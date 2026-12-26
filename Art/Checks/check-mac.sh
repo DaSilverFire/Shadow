@@ -24,6 +24,7 @@ cp -X Assets/Tangerine.png "$app/Contents/Resources/"
 printf 'module ShadowCore { header "%s" export * }\n' "$PWD/Sources/ShadowCore/include/ShadowCore.h" \
   > "$area/ShadowCore/module.modulemap"
 xcrun swiftc -Onone -enable-testing -parse-as-library -target "$(uname -m)-apple-macos14.0" \
-  -I "$area/ShadowCore" -I "$products" -o "$app/Contents/MacOS/check" Art/Checks/PetMac.swift \
+  -I "$area/ShadowCore" -I "$products" -o "$app/Contents/MacOS/check" \
+  Art/Checks/PetMac.swift Art/Checks/EdgeChecks.swift Art/Checks/ZoomChecks.swift \
   "$products"/ExecutableModules/ShadowMac-*-testable.o "$products/ShadowCore.o" -lc++
 "$app/Contents/MacOS/check"

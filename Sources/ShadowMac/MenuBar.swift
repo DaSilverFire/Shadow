@@ -156,18 +156,16 @@ final class MenuBar: NSObject, NSMenuDelegate {
                     }
                     choices.addItem(row)
                 }
-                if !dogs {
-                    for id in prefs.customIDs {
-                        let row = action(prefs.label(for: id), nil, #selector(chooseCat(_:)))
-                        row.representedObject = id
-                        row.state = id == prefs.cat ? .on : .off
-                        let base = cats.first { CatModel.name($0) == prefs.profile(for: id).template }
-                        if let face = prefs.thumbnail(for: id)?.copy() as? NSImage ?? base.flatMap(CatModel.face) {
-                            face.size = NSSize(width: 22, height: 22)
-                            row.image = face
-                        }
-                        choices.addItem(row)
+                for id in prefs.designs(dogs:dogs) {
+                    let row = action(prefs.label(for: id), nil, #selector(chooseCat(_:)))
+                    row.representedObject = id
+                    row.state = id == prefs.cat ? .on : .off
+                    let base = cats.first { CatModel.name($0) == prefs.profile(for: id).template }
+                    if let face = prefs.thumbnail(for: id)?.copy() as? NSImage ?? base.flatMap(CatModel.face) {
+                        face.size = NSSize(width: 22, height: 22)
+                        row.image = face
                     }
+                    choices.addItem(row)
                 }
             }
             who.submenu = choices
@@ -194,6 +192,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let games = action("Make Way for Games", nil, #selector(game))
         games.state = prefs.gamePause ? .on : .off
         menu.addItem(games)
+        let crosshair = action("Game Crosshair", "scope", #selector(toggleSight))
+        crosshair.state = prefs.gameSight.enabled ? .on : .off
+        menu.addItem(crosshair)
+        let edges = action("Play at Screen Edges", "rectangle.leadinghalf.inset.filled", #selector(toggleEdges))
+        edges.state = prefs.edges.enabled ? .on : .off
+        menu.addItem(edges)
         menu.addItem(.separator())
         menu.addItem(action("Quit Shadow", "power", #selector(quit), "q"))
     }
@@ -205,6 +209,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func cursorOnly() { prefs.cursorOnly.toggle() }
     @objc private func audio() { prefs.sound.toggle() }
     @objc private func game() { prefs.gamePause.toggle() }
+    @objc private func toggleSight() { prefs.gameSight.enabled.toggle() }
+    @objc private func toggleEdges() { prefs.edges.enabled.toggle() }
     @objc private func chooseCat(_ item: NSMenuItem) {
         if let name = item.representedObject as? String, name != prefs.cat { prefs.cat = name }
     }

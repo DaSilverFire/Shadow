@@ -7,6 +7,7 @@ import SwiftUI
 /// moment, so he can't lag behind a window that is carrying him.
 final class CatView: NSView {
     private let page = CALayer()
+    private var crossing: CALayer?
     private var canvases: [CatRenderer.Canvas] = []
     private var turn = 0
     private(set) var isEmpty = true
@@ -49,7 +50,8 @@ final class CatView: NSView {
     /// Draw him with his root at `root` in this view.
     @discardableResult
     func show(
-        _ model: CatModel, _ portrait: SCPortrait, at root: CGPoint, opacity: Double = 1, outline: Bool = true
+        _ model: CatModel, _ portrait: SCPortrait, at root: CGPoint, opacity: Double = 1, outline: Bool = true,
+        repeatY: Double? = nil
     ) -> Bool {
         guard let studio = CatRenderer.shared, portrait.span > 0 else { return false }
         let k = window?.backingScaleFactor ?? 2
@@ -69,6 +71,25 @@ final class CatView: NSView {
         page.position = CGPoint(x: x, y: y)
         page.contents = canvas.surface
         page.opacity = Float(opacity)
+        if let by = repeatY, page.frame.offsetBy(dx:0,dy:by).intersects(bounds) {
+            // Share the very same IOSurface. Both edges display the same
+            // subpixel pose, with no additional draw, readback or frame lag.
+            let other = crossing ?? CALayer()
+            if crossing == nil {
+                crossing = other
+                other.anchorPoint = .zero
+                other.contentsGravity = .bottomLeft
+                other.actions = page.actions
+                layer?.addSublayer(other)
+            }
+            other.contentsScale = k
+            other.bounds = page.bounds
+            other.position = CGPoint(x:x, y:y+by)
+            other.opacity = page.opacity
+            other.contents = canvas.surface
+        } else if let crossing {
+            crossing.contents = nil
+        }
         CATransaction.commit()
         isEmpty = false
         return true
@@ -112,6 +133,7 @@ final class CatView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         page.contents = nil
+        crossing?.contents = nil
         CATransaction.commit()
     }
     /// Give back the surfaces, when he will not be seen for a while.

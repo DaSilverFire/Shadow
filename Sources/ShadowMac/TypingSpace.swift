@@ -85,6 +85,7 @@ enum WritingField: Equatable {
 /// Uses the same aggregate counter as the typing animation. A burst gets one short,
 /// asynchronous geometry lookup. A pointer move, tap or app switch cancels stale replies.
 final class TypingSpace {
+    var parkedForWriting: Bool { parked != nil }
     typealias Lookup = (pid_t, Double) -> WritingField
     private let queue = DispatchQueue(label: "Shadow.typingSpace", qos: .utility)
     private let lookup: Lookup

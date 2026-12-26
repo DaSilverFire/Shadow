@@ -296,6 +296,7 @@ void SCModel::study() {
 SCModel *sc_model_open(const char *path) {
     return SCModel::open(path).release();
 }
+int32_t sc_tail_joints(const SCModel *model) { return model ? model->tailLength : 0; }
 int sc_model_is_dog(const SCModel *model) {
     return model && model->dog;
 }

@@ -17,9 +17,9 @@ struct PetSegments<Value: Hashable>: View {
             value, chosen, lit, focused in
             HStack(spacing: 6) {
                 if let symbol = icon(value) { Image(systemName: symbol).font(.system(size: 13, weight: .bold)) }
-                Text(label(value)).font(.round(14, .bold)).lineLimit(1).minimumScaleFactor(0.78)
+                Text(label(value)).font(.round(14, .bold)).lineLimit(1).minimumScaleFactor(0.75)
             }
-            .padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: height)
+            .padding(.horizontal, items.count >= 5 ? 3:6).frame(maxWidth: .infinity).frame(height: height)
             .foregroundStyle(chosen ? look.onStrong : look.ink)
             .background(Capsule().fill(chosen ? look.strong : lit ? look.paleLit : .clear))
             .overlay(FocusRing(on: focused, gap: 1))
@@ -31,7 +31,7 @@ struct PetSegments<Value: Hashable>: View {
 /// One draft, one pet. Neither the desktop nor the stored profile changes before Done.
 struct PetStudio: View {
     private enum Page: String, CaseIterable {
-        case features = "Features", colors = "Colors", outfit = "Outfit", motion = "Personality"
+        case features = "Features", colors = "Colors", details = "Details", outfit = "Outfit", motion = "Personality"
     }
     enum Rack: String, CaseIterable {
         case christmas = "Christmas", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
@@ -58,10 +58,14 @@ struct PetStudio: View {
     @State private var paws = false
     @State private var rack: Rack = Calendar.current.component(.month, from: Date()) == 12 ? .christmas : .neck
     @State private var beforeSet: PetFinish?
+    @State private var reaction: Int32 = 0
     @State private var confirmingRemoval = false
     private let creating: Bool
     private let customID: String?
-    private static let templates = CatModel.files().filter { !CatModel.isDog(named: CatModel.name($0)) }
+    private static let templates = CatModel.files()
+    private var templates: [URL] {
+        Self.templates.filter { CatModel.isDog(named:CatModel.name($0)) == model.isDog }
+    }
     private static let faces = Dictionary(uniqueKeysWithValues: templates.map { ($0, CatModel.face($0)) })
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -100,7 +104,7 @@ struct PetStudio: View {
         paws = false
     }
     private func useTemplate(_ url: URL) {
-        guard model.url != url, let next = CatModel(url: url), !next.isDog else { return }
+        guard model.url != url, let next = CatModel(url:url), next.isDog == model.isDog else { return }
         model = next
         dressed = next.wearing(draft.finish)
         turning = -0.47
@@ -134,25 +138,27 @@ struct PetStudio: View {
         .onChange(of: draft.finish) { _, new in dressed = dressed.wearing(new) }
         .onChange(of: page) { _, _ in
             paws = false
+            reaction = 0
             turning = page == .motion ? -1.16 : page == .outfit ? rack.yaw : -0.38
         }
         .onChange(of: rack) { _, new in turning = new.yaw }
         .onChange(of: reduced) { _, yes in if yes { paused = true } }
         .alert("Remove \(prefs.displayName) from Pets?", isPresented: $confirmingRemoval) {
             Button("Cancel", role: .cancel) {}
-            Button("Remove cat", role: .destructive) {
-                if let id = customID { prefs.removeCat(id) }
+            Button(model.isDog ? "Remove dog":"Remove cat", role: .destructive) {
+                if let id = customID { prefs.removePet(id) }
             }
-        } message: { Text("The original cat and your other designs will stay in Pets.") }
+        } message: { Text("The original pet and your other designs will stay in Pets.") }
     }
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(creating ? "Create a cat" : "Customize").font(.round(19, .heavy)).accessibilityAddTraits(.isHeader)
+            Text(creating ? prefs.makeTitle : "Customize").font(.round(19, .heavy)).accessibilityAddTraits(.isHeader)
             Spacer()
             if customID != nil {
                 Button { confirmingRemoval = true } label: { Image(systemName: "trash") }
-                    .press(.disc(36, size: 14)).accessibilityLabel("Remove cat").help("Remove this custom cat")
+                    .press(.disc(36, size: 14)).accessibilityLabel(model.isDog ? "Remove dog":"Remove cat")
+                    .help("Remove this custom pet")
             }
             Button("Reset", action: reset).press(Press(kind: .bare, height: 38, side: 14, size: 15))
                 .help("Restore the original name, appearance and shared motion")
@@ -173,7 +179,7 @@ struct PetStudio: View {
                     StudioPreview.still(dressed, clip: clip, yaw: turning, side: side)
                 } else {
                     StudioPreview(model: dressed, clip: clip, yaw: turning, speed: speed,
-                                  play: !paused && running && !paws)
+                                  play: !paused && running && !paws, reaction:reaction)
                 }
             }
             .frame(width: side, height: side).contentShape(Circle())
@@ -222,6 +228,7 @@ struct PetStudio: View {
                 switch page {
                 case .features: features
                 case .colors: colors
+                case .details: details
                 case .outfit: outfit
                 case .motion: personality
                 }
@@ -236,9 +243,9 @@ struct PetStudio: View {
                 HStack(spacing: 8) {
                     Text("Base").font(.round(14, .bold)).frame(width: 47, alignment: .leading)
                     GeometryReader { g in
-                        let diameter = min(34, (g.size.width + 3) / Double(max(1, Self.templates.count)) - 3)
+                        let diameter = min(34, (g.size.width + 3) / Double(max(1, templates.count)) - 3)
                         let title: (URL) -> String = { "Base · " + CatModel.name($0) }
-                        Choice(name: "Base cat", items: Self.templates,
+                        Choice(name: model.isDog ? "Base dog":"Base cat", items: templates,
                                chosen: Binding(get: { model.url }, set: useTemplate),
                                gap: 3, words: title, help: title) { url, chosen, lit, focused in
                             let c = Look.eye(of: url)
@@ -277,6 +284,42 @@ struct PetStudio: View {
         HStack(spacing: 8) {
             Text(title).font(.round(14, .bold)).frame(width: 47, alignment: .leading)
             PetSegments(title: title, items: Array(T.allCases), selection: selection, label: \.rawValue, height: 29)
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment:.leading,spacing:7) {
+            HStack(spacing:7) {
+                Text("Eyes").font(.round(14,.bold)).frame(width:42,alignment:.leading)
+                PetSegments(title:"Eye highlights",items:PetFinish.Glint.allCases,
+                            selection:$draft.finish.glint,label:\.rawValue,height:27)
+            }
+            DyeRow(name:"Glint",family:.pointer,tint:$draft.finish.glintColor,picked:{
+                if draft.finish.glint == .natural { draft.finish.glint = .sparkle }
+                turning = -0.05
+                reaction = 0
+            },original:0xfff8de).frame(height:32)
+            HStack(spacing:7) {
+                Text("Tail").font(.round(14,.bold)).frame(width:42,alignment:.leading)
+                PetSegments(title:"Tail paint",items:PetFinish.TailInk.allCases,
+                            selection:$draft.finish.tip,label:\.rawValue,height:27)
+            }
+            DyeRow(name:"Tip",family:.coat,tint:$draft.finish.tipColor,picked:{
+                if draft.finish.tip == .natural { draft.finish.tip = .tip }
+                turning = -1.12
+                reaction = 0
+            },original:0xfff2d2).frame(height:32)
+            Text("Double-click in Pets").font(.round(14,.bold)).padding(.top,4)
+            PetSegments(title:"Double-click reaction",items:Greeting.allCases.filter { $0 != .run },
+                        selection:$draft.welcome,label:{ $0.label(dog:model.isDog) },height:27)
+            Text("Tap a front paw for a high five or the tail to play.")
+                .font(.round(13,.medium)).lineLimit(1).minimumScaleFactor(0.85)
+        }
+        .onChange(of:draft.finish.glint) { _,_ in turning = -0.05; reaction = 0 }
+        .onChange(of:draft.finish.tip) { _,_ in turning = -1.12; reaction = 0 }
+        .onChange(of:draft.welcome) { _,value in
+            turning = value == .play ? -0.55:-0.17
+            reaction = value.kind(0)
         }
     }
 

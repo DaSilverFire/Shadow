@@ -177,6 +177,24 @@ struct PetFinish: Equatable, Codable {
     var fabric: UInt32 = 0xe84850
     // Keep older saved looks readable. A new pet only needs the options it uses.
     var additions: Wardrobe?
+    enum TailInk: String, CaseIterable, Codable {
+        case natural = "Original", tip = "Tip", rings = "Rings", fade = "Fade"
+    }
+    enum Glint: String, CaseIterable, Codable {
+        case natural = "Original", sparkle = "Shine", star = "Star", heart = "Heart"
+    }
+    var paintedTail: TailInk?
+    var eyeLight: Glint?
+    var tipColor: UInt32?
+    var glintColor: UInt32?
+    var tip: TailInk {
+        get { paintedTail ?? .natural }
+        set { paintedTail = newValue == .natural ? nil:newValue }
+    }
+    var glint: Glint {
+        get { eyeLight ?? .natural }
+        set { eyeLight = newValue == .natural ? nil:newValue }
+    }
     var wardrobe: Wardrobe {
         get { additions ?? Wardrobe() }
         set { additions = newValue == Wardrobe() ? nil : newValue }
@@ -187,6 +205,7 @@ struct PetFinish: Equatable, Codable {
     }
     var isPlain: Bool {
         coat == nil && eyes == nil && otherEye == nil && beans == nil && wear == .none && wardrobe.isPlain
+            && tip == .natural && glint == .natural
     }
 }
 
@@ -331,7 +350,8 @@ final class CatRenderer {
             let outfit = finish.wardrobe
             shape = SIMD4(Float(PetFinish.Ears.allCases.firstIndex(of: outfit.ears)!),
                           outfit.face == .round ? 1.105 : outfit.face == .narrow ? 0.908 : 1,
-                          Float(PetFinish.Tail.allCases.firstIndex(of: outfit.tail)!), 0)
+                          Float(PetFinish.Tail.allCases.firstIndex(of: outfit.tail)!),
+                          finish.tip == .natural ? 0:Float(sc_tail_joints(model.handle)))
             let hat = outfit.hatTint ?? outfit.hat.color
             let cloth = outfit.clothTint ?? outfit.clothes.color
             let cut = UInt32(PetFinish.Clothes.allCases.firstIndex(of: outfit.clothes)!)
@@ -379,6 +399,10 @@ final class CatRenderer {
                                   kind: p.kind, picture: p.picture, room: .zero)
                 if p.kind == SCPaintDyed.rawValue || p.kind == SCPaintByAngle.rawValue {
                     if n == 0 && cut != 0 { paint.extra.x = (cloth << 8) | cut }
+                    if n == 1 && finish.tip != .natural {
+                        let style = UInt32(PetFinish.TailInk.allCases.firstIndex(of:finish.tip)!)
+                        paint.extra.x = ((finish.tipColor ?? 0xfff2d2) << 8) | 128 | style
+                    }
                     if n <= 2 && marking != 0 {
                         paint.extra.y = ((outfit.markTint ?? 0xffefcf) << 8) | (UInt32(n) << 4) | marking
                     }
@@ -406,6 +430,12 @@ final class CatRenderer {
                         if let eye = (right ? finish.otherEye : nil) ?? finish.eyes {
                             paint.kind = 6
                             paint.colour = SIMD4(PetFinish.rgb(eye), model.isDog ? 0.718 : model.name == "Shadow" ? 0.752 : 0.66)
+                        }
+                        if finish.glint != .natural {
+                            if paint.kind != 6 { paint.colour.w = -1 }
+                            paint.kind = 6
+                            paint.room.x = UInt32(PetFinish.Glint.allCases.firstIndex(of:finish.glint)!)
+                            paint.room.y = finish.glintColor ?? 0xfff8de
                         }
                     } else if p.picture == 2, let pads = finish.beans {
                         paint.kind = 7
@@ -770,7 +800,7 @@ final class CatRenderer {
             float3 position [[attribute(0)]]; float3 normal [[attribute(1)]]; float2 uv [[attribute(2)]];
             uint4 bones [[attribute(3)]]; float4 weights [[attribute(4)]];
         };
-        struct Posed { float4 position [[position]]; float3 normal; float2 uv; float3 dye; float3 rest; };
+        struct Posed { float4 position [[position]]; float3 normal; float2 uv; float3 dye; float3 rest; float tail; };
 
         vertex Posed poseVertex(Rest v [[stage_in]], constant View &view [[buffer(1)]],
                                 constant float4 *skin [[buffer(2)]]) {
@@ -813,6 +843,9 @@ final class CatRenderer {
             out.position = float4(at / view.area.xy * float2(2, -2) + float2(-1, 1), 0.5 - nearer / 12, 1);
             out.normal = float3(m.x, n.z * view.turn.z + m.y * view.turn.w, n.z * view.turn.w - m.y * view.turn.z);
             out.rest = v.position;
+            // Weighted joint position follows the arc as the tail bends. A bobtail
+            // uses its own skinned length, even with the full twelve-bone rig.
+            out.tail = view.shape.w>0 ? saturate((dot(float4(v.bones),v.weights)-30.8)/max(1.,view.shape.w-0.82)) : 0.;
             out.uv = float2(v.uv.x, 1 - v.uv.y);
             const float red = floor(v.uv.x / 256);
             out.dye = float3(red, v.uv.x - red * 256, v.uv.y) / 255;
@@ -1068,7 +1101,19 @@ final class CatRenderer {
                 float3 fur=paint.kind==3 ? light*in.dye : light;
                 if (paint.room.x) fur=dyedFur(fur,in.dye,paint.colour.rgb,n,paint.room.x);
                 if (paint.extra.y) fur=marking(fur,in.rest,n,paint.extra.y);
-                if (paint.extra.x) fur=clothes(fur,in.rest,n,paint.extra.x);
+                if (paint.extra.x & 128) {
+                    float u=in.tail;
+                    uint style=paint.extra.x&127;
+                    float edge=clamp(fwidth(u),.007,.065);
+                    float f=smoothstep(.719-edge,.72+edge,u);
+                    if(style==2) {
+                        float band=abs(fract(u*3.75+.23)-.5);
+                        f=max(1.-smoothstep(.155-edge*2,.165+edge*2,band),smoothstep(.883,.911,u));
+                    }
+                    if(style==3) f=smoothstep(.19,.965,u);
+                    float light=.7+.31*saturate(.39+dot(n,float3(-.41,.61,.67))*.72);
+                    fur=mix(fur,rgb24(paint.extra.x>>8)*light+.057*pow(saturate(1-n.z),2.6),f);
+                } else if (paint.extra.x) fur=clothes(fur,in.rest,n,paint.extra.x);
                 if (paint.room.y) fur=fabric(fur,in.rest,n,paint.room.y);
                 return float4(saturate(fur),1);
             }
@@ -1077,7 +1122,25 @@ final class CatRenderer {
                 float3 eye=picture.sample(s,in.uv).rgb;
                 float r=length(in.uv-.5)*2;
                 float3 iris=mix(paint.colour.rgb*.86, min(paint.colour.rgb*1.18+.055,1.),in.uv.y);
-                return float4(mix(eye,iris,smoothstep(paint.colour.w-.03,paint.colour.w+.017,r)),1);
+                if(paint.colour.w>=0) eye=mix(eye,iris,smoothstep(paint.colour.w-.03,paint.colour.w+.017,r));
+                if(paint.room.x>0) {
+                    float2 pt=(in.uv-float2(.395,.398))*2;
+                    float a=atan2(pt.x,pt.y), d=length(pt)-.151;
+                    if(paint.room.x==2) {
+                        float2 u=abs(pt);
+                        d=sqrt(u.x)+sqrt(u.y)-.536;
+                    } else if(paint.room.x==3) {
+                        float2 h=float2(abs(pt.x),pt.y);
+                        d=length(float2(h.x-.091,h.y+.068))-.132;
+                        if(h.y>.015) d=h.x*.78+h.y*.72-.163;
+                    }
+                    float aa=clamp(fwidth(d)*.62,.013,.076);
+                    float mask=1.-smoothstep(-aa,aa,d);
+                    float dotSize=length((in.uv-float2(.608,.59))*2);
+                    mask=max(mask,1.-smoothstep(.042,.116,dotSize));
+                    eye=mix(eye,rgb24(paint.room.y),mask);
+                }
+                return float4(eye,1);
             }
             if (paint.kind == 7) {
                 float2 v=in.uv-.5;

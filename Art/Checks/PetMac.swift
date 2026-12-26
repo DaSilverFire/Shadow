@@ -124,10 +124,10 @@ import SwiftUI
             precondition(try! JSONDecoder().decode(PetFinish.self, from: data) == trial)
         }
         let draft = PetProfile(nickname: "Juniper", finish: look, motion: .curious)
-        prefs.createCat()
+        prefs.createPet()
         prefs.customizing = false
         precondition(prefs.customIDs.isEmpty && !prefs.creating)
-        prefs.createCat()
+        prefs.createPet()
         prefs.save(draft, on: base)
         let first = prefs.cat
         precondition(prefs.profile(for: "Mango") == PetProfile() && first != "Mango")
@@ -138,16 +138,16 @@ import SwiftUI
         precondition(fresh.isDog)
         fresh.chooseDogs(false)
         precondition(fresh.cat == first)
-        fresh.createCat()
+        fresh.createPet()
         fresh.save(draft, on: base)
         let second = fresh.cat
         precondition(first != second && fresh.customIDs == [first, second])
         fresh.save(PetProfile(nickname: "Pip"), on: base)
         precondition(fresh.name(for: first) == "Juniper" && fresh.profile.template == "Mango")
-        fresh.removeCat(second)
+        fresh.removePet(second)
         let removed = Preferences(store: store)
         precondition(removed.customIDs == [first] && removed.cat == "Mango")
-        removed.removeCat("Mango")
+        removed.removePet("Mango")
         precondition(removed.profile(for: "Mango") == PetProfile())
         for url in files {
             autoreleasepool {
@@ -462,6 +462,8 @@ import SwiftUI
         print("Dot colors, sizes, exact center, typing, persistence and reset checked")
         let files = CatModel.files()
         precondition(files.count >= 17)
+        EdgeChecks.check(files)
+        ZoomChecks.check(files)
         precondition(files.filter { CatModel.dogs[CatModel.name($0)] != nil }.count == 6)
         testCreator(files)
         testEffects(CatModel(url: files[0])!)

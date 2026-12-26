@@ -20,6 +20,7 @@ struct CatPortrait: Equatable {
     /// He sleeps for as long as he is paused.
     var asleep = false
     var canPet = false
+    var favorite = Greeting.surprise
 }
 
 struct Playground: NSViewRepresentable {
@@ -33,6 +34,7 @@ struct Playground: NSViewRepresentable {
     var pointerMode: Int32
     var reaction: (Clip?) -> Void
     var dotStyle = DotStyle()
+    var edges = EdgeHabits()
     var room: PlayControls? = nil
     var portrait: CatPortrait? = nil
     /// His line can be left out on a light page, if it is the pale one.
@@ -43,13 +45,17 @@ struct Playground: NSViewRepresentable {
         view.setAccessibilityElement(room == nil)
         view.setAccessibilityLabel(pettable ? "Pet your companion" : "Interactive preview. Move, click or scroll to play with your pet.")
         view.setAccessibilityRole(pettable ? .button : .image)
-        if pettable { view.setAccessibilityHelp("Stroke the head or back, or press for a pat.") }
+        if pettable {
+            view.setAccessibilityHelp("Stroke the head or back. Tap a paw, try the tail, or double-click for a trick.")
+            view.toolTip = "Stroke to pet · Tap a paw to high five · Double-click for a trick"
+        }
         return view
     }
     func updateNSView(_ view: PlayView, context: Context) {
         view.feedback = reaction
         view.pointerMode = pointerMode
         view.dotStyle = dotStyle
+        view.edgeOptions = edges
         view.useRoom(room)
         view.portraitStyle = portrait
         view.outline = outline
@@ -170,6 +176,9 @@ final class PlayView: NSView {
     private var sample = MouseSample()
     private var tap = false
     private var petting = Petting()
+    private var trickTurn = 0
+    var edgeOptions = EdgeHabits()
+    private var border = EdgePlay()
     var feedback: ((Clip?) -> Void)?
     private var shownReaction: Clip?
     private var returnFrom: CGPoint?
@@ -201,6 +210,7 @@ final class PlayView: NSView {
         watching = album.$model.sink { [weak self] next in
             guard let self else { return }
             // The engine first, as it looks at the old one until it is told not to.
+            self.border.stop(self.engine)
             sc_use_model(self.engine, next.handle)
             let old = self.model
             self.model = next
@@ -340,6 +350,7 @@ final class PlayView: NSView {
         guard room != nil, pointerMode != 0, live, inside, allowed, lentAt == nil, let corner else {
             return nil
         }
+        border.stop(engine)
         sc_take_over(other, engine, corner)
         lentAt = corner
         stage.clear()
@@ -348,6 +359,7 @@ final class PlayView: NSView {
     func receive(from other: OpaquePointer, stature: Double) {
         guard let from = lentAt else { return }
         lentAt = nil
+        border.stop(engine)
         sc_take_over(engine, other, SCPoint(x: -from.x, y: -from.y))
         self.stature = stature
         if let window {
@@ -374,6 +386,22 @@ final class PlayView: NSView {
         point = place
         inside = bounds.contains(place)
         if let style = portraitStyle {
+            if style.canPet && !style.asleep && !reducedMotion && event.type == .leftMouseDown {
+                let part = Petting.playSpot(place,root:stage.root,pose:portrait)
+                if event.clickCount >= 2 || part != nil {
+                    petting = Petting()
+                    let kind: Int32
+                    if event.clickCount >= 2 {
+                        kind = style.favorite.kind(trickTurn)
+                        trickTurn = (trickTurn+1)%4
+                    } else {
+                        kind = Int32(part?.tail == true ? SCFlourishPlay.rawValue:SCFlourishWave.rawValue)
+                    }
+                    sc_flourish(engine,kind,part?.side ?? (place.x<stage.root.x ? -1:1))
+                    pulse.quicken()
+                    return
+                }
+            }
             let stroked = style.canPet && !style.asleep &&
                 petting.touch(event.type, at: place, root: stage.root, pose: portrait, now: now)
             if !stroked && (event.type == .leftMouseDown || event.type == .rightMouseDown) { tap = true }
@@ -440,7 +468,8 @@ final class PlayView: NSView {
         stage.show(
             model, portrait, f, dotted: dotted, at: spot, now: now, outline: outline || !model.hasPaleLine,
             // Large as he is on a page, a whole round of pictures would take too much memory.
-            foresee: portraitStyle == nil ? { [engine] in Desktop.foresee(engine, $0) } : nil
+            foresee: portraitStyle == nil ? { [engine] in Desktop.foresee(engine, $0) } : nil,
+            repeatY: border.repeatY
         ) { CGPoint(x: $0.x, y: height - $0.y) }
     }
 
@@ -511,6 +540,7 @@ final class PlayView: NSView {
         guard let style = portraitStyle else { return hit }
         let p = convert(point, from: superview)
         if style.canPet && Petting.contact(p, root: stage.root, pose: portrait) != nil { return hit }
+        if style.canPet && Petting.playSpot(p,root:stage.root,pose:portrait) != nil { return hit }
         let feet = CGPoint(x: bounds.width * style.paws.x, y: bounds.height * (1 - style.paws.y))
         let him = CGRect(
             x: feet.x - 0.30 * style.size, y: feet.y - 0.10 * style.size, width: 0.95 * style.size,
@@ -597,7 +627,7 @@ final class PlayView: NSView {
             var adjusted = options
             adjusted.size *= stature
             let corner = window.map { $0.convertPoint(toScreen: convert(CGPoint.zero, to: nil)) } ?? .zero
-            let f = sample.take(
+            var f = sample.take(
                 now: now, pointer: p, screen: d, scale: magnification, hold: props?.held ?? SCHoldNothing,
                 place: { SCPoint(x: $0.x - corner.x, y: height + $0.y + corner.y) }
             ) { heard in
@@ -605,8 +635,14 @@ final class PlayView: NSView {
                 // Here a press belongs to whatever is under the pointer first, and only what is left
                 // of them was noted. That can be pulled across the floor.
                 if props != nil { input.pressed = (input.pressed & 7) | (tap ? 1 : 0) }
+                if room != nil {
+                    let open = inside && !reducedMotion && props?.fetching != true && props?.carrying != true
+                        && toys.needsFrame == false && !tap
+                    border.prepare(engine,input,options:adjusted,home:d,displays:[],habits:edgeOptions,allowed:open)
+                }
                 return sc_step(engine, adjusted, input)
             }
+            if room != nil { border.finish(engine,&f,now:now,size:adjusted.size*magnification) }
             tap = false
             if let props {
                 var picture = SCPortrait()

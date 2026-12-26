@@ -13,7 +13,7 @@ for src in Sources/ShadowCore/*.cpp; do
     build -c "$src" -o "$scratch/$(basename "$src" .cpp).o"
 done
 if [[ $# == 0 ]]; then set -- Assets/Cats/*.cat; fi
-for trial in Pop Typing Rest Species Motion; do
+for trial in Pop Typing Rest Species Motion Flourishes Sprint; do
     build "$scratch"/*.o "Art/Checks/$trial.cpp" -o "$scratch/take"
     "$scratch/take" "$@"
 done

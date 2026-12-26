@@ -11,6 +11,9 @@ struct CompanionSettings: View {
     let running: Bool
     @State private var apps = false
     @State private var editingDot = false
+    @State private var editingSight = false
+    @State private var editingEdges = false
+    private var editing: Bool { editingDot || editingSight || editingEdges }
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
 
@@ -48,12 +51,17 @@ struct CompanionSettings: View {
         Group {
             if place == .window { wide } else { narrow }
         }
-        .disabled(apps || editingDot)
-        .accessibilityHidden(apps || editingDot)
-        .opacity(editingDot ? 0 : 1)
+        .disabled(apps || editing)
+        .accessibilityHidden(apps || editing)
+        .opacity(editing ? 0 : 1)
         .background(look.page)
         .overlay {
-            if editingDot {
+            if editingEdges {
+                EdgeEditor(prefs:prefs, model:album.model, panel:place == .panel,
+                           running:running, close:{ editingEdges = false })
+            } else if editingSight {
+                SightEditor(prefs:prefs, model:album.model, panel:place == .panel, close:{ editingSight = false })
+            } else if editingDot {
                 DotEditor(prefs: prefs, panel: place == .panel, close: { editingDot = false })
             } else if apps {
                 AppList(prefs: prefs, place: place, close: { apps = false })
@@ -88,7 +96,7 @@ struct CompanionSettings: View {
                 LiveCat(
                     ground: Playground(
                         album: album, sounds: sounds, options: prefs.options, audible: prefs.sound,
-                        running: running && !editingDot,
+                        running: running && !editing,
                         command: nil, reducedMotion: reduced, pointerMode: prefs.pointerMode,
                         reaction: { _ in },
                         portrait: CatPortrait(
@@ -113,7 +121,7 @@ struct CompanionSettings: View {
                             excuse.padding(.top, 4).padding(.leading, 4)
                             Spacer(minLength: 0)
                             heading.padding(.bottom, 8)
-                        }.frame(height: 100).padding(.top, plan.top - 100)
+                        }.frame(height: excused ? 117:104).padding(.top, plan.top - (excused ? 117:104))
                         VStack(alignment: .leading, spacing: plan.space) {
                             interests(height: plan.row, gap: plan.space)
                             manners(height: plan.row, gap: plan.space)
@@ -206,14 +214,28 @@ struct CompanionSettings: View {
                 Text("Cursor dot")
             }
         }
-        .press(Press(kind: .pale, height: place == .panel ? 27 : 44, side: 12, size: 15))
-        .help("Customize the inner circle, outline and outer ring")
+        .press(Press(kind:.pale,height:place == .panel ? 27:44,side:place == .panel ? 7:12,size:place == .panel ? 14:15))
+        .help("Customize the dot and text pointer")
     }
     private var heading: some View {
-        Text("Takes an interest in").font(.round(16.5, .bold)).foregroundStyle(look.ink).padding(
-            .leading, 4
-        )
-        .accessibilityAddTraits(.isHeader)
+        HStack(spacing:6) {
+            Button { editingSight = true } label: {
+                HStack(spacing:5) {
+                    Image(systemName:"scope")
+                    Text("Crosshair").lineLimit(1).minimumScaleFactor(0.85)
+                }
+            }
+            .press(Press(height:place == .panel ? 27:32,side:place == .panel ? 5:10,size:14,wide:true,on:prefs.gameSight.enabled))
+            .help("Place a stationary crosshair in games")
+            Button { editingEdges = true } label: {
+                HStack(spacing:5) {
+                    Image(systemName:"rectangle.leadinghalf.inset.filled")
+                    Text("Edges")
+                }
+            }
+            .press(Press(height:place == .panel ? 27:32,side:9,size:14,wide:place != .panel))
+            .help("Set up peeking, reaching, and greetings when your pet comes back")
+        }
     }
     private func interests(height: Double, gap: Double) -> some View {
         VStack(spacing: gap) {

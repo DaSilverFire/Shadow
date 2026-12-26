@@ -264,6 +264,29 @@ void sc_show(SCCompanion *, int on, SCPoint eye);
 // relative to the face. back ranges from 0 at the cheek to 1 over the hips.
 // Renew on each stroke. The animation releases gently when contact stops.
 void sc_pet(SCCompanion *, double side, double up, double back);
+// Short skeletal overlays. Existing clip IDs, track layouts and SCOutput
+// stay stable. A new click, drag or higher-priority action interrupts one.
+enum SCFlourish {
+    SCFlourishNone, SCFlourishPeek, SCFlourishHook, SCFlourishWave,
+    SCFlourishHop, SCFlourishSnuggle, SCFlourishPlay
+};
+double sc_flourish_seconds(int32_t kind);
+void sc_flourish(SCCompanion *, int32_t kind, double side);
+int32_t sc_flourish_active(const SCCompanion *);
+// Progress for optional sound accents. Values 1–6 are SCFlourish.
+enum { SCBrakeFinish = 7, SCSlideFinish, SCBounceFinish };
+int32_t sc_motion_progress(const SCCompanion *, double *phase);
+// Start a short trip beyond an outer screen edge. The regular follow
+// controller runs out and back. Supply a pose only during the reveal.
+int sc_edge_depart(SCCompanion *, SCPoint destination);
+void sc_edge_pose(SCCompanion *, int32_t kind, double phase, double side, double idlePhase,
+                  SCPoint anchor, double yaw);
+void sc_edge_return(SCCompanion *);
+int sc_edge_away(const SCCompanion *);
+// Vertical zoomies. The adapter controls distance and wraps the same
+// surface at the top and bottom. Finish is 0 to run or 1...3 to land.
+void sc_sprint_pose(SCCompanion *, double phase, double speed, SCPoint anchor, double yaw,
+                    int32_t finish, double endingPhase);
 // Carry on from exactly where another companion is, `shift` further along. It lets
 // the one in a window and the one on the desktop be the same cat.
 void sc_take_over(SCCompanion *, const SCCompanion *from, SCPoint shift);
@@ -321,6 +344,7 @@ typedef struct {
 } SCMesh;
 SCModel *sc_model_open(const char *utf8path);
 int sc_model_is_dog(const SCModel *);
+int32_t sc_tail_joints(const SCModel *);
 // Lightweight picker lookup. Reads the idle row without loading a mesh.
 // 1 for a dog, 0 for a cat, -1 if the row cannot be read.
 int sc_model_file_is_dog(const char *utf8path);
@@ -387,6 +411,10 @@ void sc_portrait(const SCCompanion *, SCPortrait *);
 int sc_foresee(const SCCompanion *, double ahead, SCPortrait *);
 // Any moment of any performance, for the sprite sheet and the settings.
 void sc_model_portrait(const SCModel *, int32_t clip, double phase, double yaw, double size, SCPortrait *);
+void sc_model_flourish(const SCModel *, int32_t kind, double phase, double side, double idlePhase,
+                       double yaw, double size, SCPortrait *);
+void sc_model_sprint(const SCModel *, double phase, double speed, double yaw, double size, int32_t finish,
+                     double endingPhase, SCPortrait *);
 
 // Packed sprite directory. Initialization reads just the header and index.
 // A store may be shared across threads. Call sc_release only after readers exit.

@@ -109,7 +109,7 @@ struct PlayField: View {
             Playground(
                 album: album, sounds: sounds, options: prefs.options, audible: prefs.sound,
                 running: running, command: nil, reducedMotion: reduced, pointerMode: pointerMode,
-                reaction: { _ in }, dotStyle: prefs.dotStyle,
+                reaction: { _ in }, dotStyle: prefs.dotStyle, edges: prefs.edges,
                 room: PlayControls(
                     reset: reset, call: call, volume: volume, event: event, gift: gift,
                     toysChanged: { toys = $0 }, napAfter: prefs.activeNap),
@@ -267,6 +267,8 @@ private struct HowToPlay: View {
                          : "Click for a paw. Wiggle gently for a purr, shake faster for a tumble, or scroll for a roll.")
                 idea("sparkles", "Try the toys",
                      "Drag a toy into the room or click to drop it. Move the dot to start a chase. Leave the box out and watch.")
+                idea("rectangle.leadinghalf.inset.filled", "Play at the edges",
+                     "Rest your pointer at a side. Slide along it for a paw, or watch for a surprise sprint.")
             }.padding(.vertical, 5)
         }
     }

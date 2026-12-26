@@ -140,7 +140,7 @@ enum Bustle {
     }
     /// The display with most of the largest window of an app. Sizes and owners of windows
     /// can be read without asking, their contents can't.
-    static func display(of process: pid_t, among displays: [Display], ceiling: Double) -> Int? {
+    static func window(of process: pid_t) -> CGRect? {
         let list =
             CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
@@ -154,6 +154,10 @@ enum Bustle {
             if best.isNull || frame.width * frame.height > best.width * best.height { best = frame }
         }
         guard !best.isNull, best.width > 40, best.height > 40 else { return nil }
+        return best
+    }
+    static func display(of process: pid_t, among displays: [Display], ceiling: Double) -> Int? {
+        guard let best = window(of: process) else { return nil }
         let share = displays.map { d -> Double in
             let part = d.area(below: ceiling).intersection(best)
             return part.isNull ? 0 : part.width * part.height

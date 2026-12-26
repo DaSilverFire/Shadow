@@ -49,6 +49,20 @@ final class Preferences: ObservableObject {
     @Published private var napAfter: Double { didSet { write(napAfter, "napAfter") } }
     @Published var sound: Bool { didSet { write(sound, "sound") } }
     @Published var gamePause: Bool { didSet { write(gamePause, "gamePause") } }
+    @Published var edges: EdgeHabits {
+        didSet {
+            if edges != oldValue, let data = try? JSONEncoder().encode(edges) {
+                write(data, "edges.v1")
+            }
+        }
+    }
+    @Published var gameSight: GameSight {
+        didSet {
+            if gameSight != oldValue, let data = try? JSONEncoder().encode(gameSight.safe) {
+                write(data, "gameSight.v1")
+            }
+        }
+    }
     @Published var exclusions: [String: String] { didSet { write(exclusions, "exclusions") } }
     /// What he takes an interest in, besides the mouse.
     @Published var tricks: Bool { didSet { write(tricks, "tricks") } }
@@ -75,6 +89,13 @@ final class Preferences: ObservableObject {
             (profiles[$0]?.created ?? .distantPast, $0) < (profiles[$1]?.created ?? .distantPast, $1)
         }
     }
+    func designs(dogs: Bool) -> [String] {
+        customIDs.filter { id in
+            guard let stem = profiles[id]?.template else { return false }
+            return CatModel.isDog(named:stem) == dogs
+        }
+    }
+    var makeTitle: String { isDog ? "Create a dog" : "Create a cat" }
     var base: String { profile.template ?? cat }
     var isDog: Bool { CatModel.isDog(named: base) }
     var displayName: String { name(for: cat) }
@@ -86,14 +107,16 @@ final class Preferences: ObservableObject {
     }
     func label(for id: String) -> String {
         let named = name(for: id)
-        if profiles[id]?.template != nil { return "\(named) · Custom cat" }
+        if let stem = profiles[id]?.template {
+            return named + (CatModel.isDog(named:stem) ? " · Custom dog":" · Custom cat")
+        }
         if let breed = CatModel.breeds[id] { return "\(named) · \(breed)" }
         return named == id ? id : "\(named) · \(id)"
     }
     func chooseDogs(_ dogs: Bool) {
         guard dogs != isDog else { return }
         let group = CatModel.files().map(CatModel.name).filter { CatModel.isDog(named: $0) == dogs }
-            + (dogs ? [] : customIDs)
+            + designs(dogs:dogs)
         let last = store.string(forKey: dogs ? "lastDog" : "lastCat")
         if let next = group.first(where: { $0 == last }) ?? group.first { cat = next }
     }
@@ -103,7 +126,7 @@ final class Preferences: ObservableObject {
         openEditor?()
         customizing = true
     }
-    func createCat() {
+    func createPet() {
         page = .cats
         openEditor?()
         creating = true
@@ -111,14 +134,15 @@ final class Preferences: ObservableObject {
     }
     func newName() -> String {
         let used = Set(customIDs.map(name(for:)))
-        var name = "My cat", suffix = 2
+        let stem = isDog ? "My dog" : "My cat"
+        var name = stem, suffix = 2
         while used.contains(name) {
-            name = "My cat \(suffix)"
+            name = "\(stem) \(suffix)"
             suffix += 1
         }
         return name
     }
-    func removeCat(_ id: String) {
+    func removePet(_ id: String) {
         guard id.hasPrefix("custom-"), let template = profiles[id]?.template else { return }
         if cat == id { cat = template }
         storeProfile(PetProfile(), for: id)
@@ -138,7 +162,7 @@ final class Preferences: ObservableObject {
         let id = making ? "custom-" + UUID().uuidString : (profile.template == nil ? base : cat)
         var p = draft.clean(for: id)
         if making || profiles[id]?.template != nil {
-            guard !pet.isDog else { return }
+            guard pet.isDog == isDog else { return }
             p.template = base
             p.created = profiles[id]?.created ?? Date()
             if p.nickname.isEmpty { p.nickname = making ? newName() : name(for: id) }
@@ -163,7 +187,8 @@ final class Preferences: ObservableObject {
     /// He is on another display, watching what goes on.
     @Published var watching = false
     var status: String {
-        watching && suspension.isMakingWay
+        if suspension == .game && gameSight.enabled { return "Game crosshair" }
+        return watching && suspension.isMakingWay
             ? (suspension == .game ? "Watching you play" : "Watching from over there") : suspension.rawValue
     }
     var onChange: (() -> Void)?
@@ -198,6 +223,8 @@ final class Preferences: ObservableObject {
         napAfter = store.double(forKey: "napAfter")
         sound = store.bool(forKey: "sound")
         gamePause = store.bool(forKey: "gamePause")
+        edges = store.data(forKey:"edges.v1").flatMap { try? JSONDecoder().decode(EdgeHabits.self, from:$0) } ?? EdgeHabits()
+        gameSight = store.data(forKey: "gameSight.v1").flatMap { try? JSONDecoder().decode(GameSight.self, from: $0) }?.safe ?? GameSight()
         exclusions = store.dictionary(forKey: "exclusions") as? [String: String] ?? [:]
         tricks = store.bool(forKey: "tricks")
         typing = store.bool(forKey: "typing")

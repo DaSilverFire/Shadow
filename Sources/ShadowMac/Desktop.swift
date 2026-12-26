@@ -43,7 +43,8 @@ struct GameGate {
         else { return .active }
         let identifier = app.bundleIdentifier ?? ""
         if settings.exclusions[identifier] != nil { return .excluded }
-        guard settings.gamePause else { return .active }
+        guard settings.gamePause || settings.gameSight.enabled else { return .active }
+        if settings.gameSight.enabled && settings.gameSight.games[identifier] != nil { return .game }
         let url = app.bundleURL ?? app.executableURL
         let category = url.flatMap {
             Bundle(url: $0)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String
@@ -69,7 +70,7 @@ struct GameGate {
         {
             return .game
         }
-        return ownCursor ? .ownCursor : .active
+        return ownCursor && settings.gamePause ? .ownCursor : .active
     }
 }
 
@@ -84,6 +85,10 @@ final class Desktop: NSObject {
     let homes = NSHashTable<NSWindow>.weakObjects()
     private let engine: OpaquePointer
     private let cursor = CursorLease()
+    private let gameMarker = GameMarker()
+    private var usingSight = false
+    private var edges = EdgePlay()
+    private var spare = SpareRun()
     private let surroundings = Surroundings()
     private var volume: VolumeWatch?
     private var music: MusicWatch?
@@ -142,6 +147,7 @@ final class Desktop: NSObject {
     private var manners = Manners()
     private let picture = CursorPicture()
     private let typingSpace = TypingSpace()
+    private var textMouse = TextMouse()
     private var reports: UInt32 = 0
     private var screenAsleep = false
     private var away = false
@@ -248,6 +254,7 @@ final class Desktop: NSObject {
     }
     @objc private func workspaceChanged(_ note: Notification) {
         typingSpace.clear()
+        textMouse = TextMouse()
         switch note.name {
         case NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification: screenAsleep = true
         case NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification:
@@ -267,7 +274,10 @@ final class Desktop: NSObject {
         }
     }
     @objc private func rebuildDisplays() {
+        spare.reset(engine)
+        edges.stop(engine)
         typingSpace.clear()
+        textMouse = TextMouse()
         for panel in panels.values {
             panel.hideCat()
             panel.close()
@@ -341,6 +351,7 @@ final class Desktop: NSObject {
         let changed = preferences.base != CatModel.name(model.url)
         let finish = preferences.profile.finish
         guard changed || finish != model.finish else { return }
+        edges.stop(engine)
         let next: CatModel
         if changed {
             guard let file = CatModel.files().first(where: { CatModel.name($0) == preferences.base }),
@@ -377,6 +388,7 @@ final class Desktop: NSObject {
             reason = next
             preferences.suspension = next
         }
+        if next != .game || !preferences.gameSight.enabled { gameMarker.hide() }
         if next == .active {
             if !preferences.cursorOnly {
                 cursor.release(revoke: true)
@@ -393,6 +405,7 @@ final class Desktop: NSObject {
             } else if !pulse.running {
                 sc_reset(engine)
             }
+            usingSight = false
             observeMouse()
             if !pulse.running {
                 pulse.frugal = wasLowPower
@@ -401,7 +414,16 @@ final class Desktop: NSObject {
             followMusic(preferences.music)
             followFingers(preferences.gestures)
             expedite()
+        } else if next == .game, preferences.gameSight.enabled, let front {
+            // The game owns the actual cursor. No pet animation, mouse
+            // monitoring or sound should run while the fixed mark is up.
+            usingSight = true
+            handOver()
+            followMusic(false)
+            goAway()
+            gameMarker.show(game:front, on:displays, ceiling:ceiling, pet:model, style:preferences.gameSight)
         } else if next.isMakingWay {
+            usingSight = false
             makeWay(for: front)
         } else {
             suspend()
@@ -425,6 +447,7 @@ final class Desktop: NSObject {
         guard inputMonitor == nil else { return }
         // Over our own windows the mouse is reported here instead. He only has to be awake.
         ownMonitor = NSEvent.addLocalMonitorForEvents(matching: MouseSample.mask) { [weak self] e in
+            self?.textMouse.wake()
             self?.pad?.scrolled(e)
             if self?.pulse.resting == true { self?.expedite() }
             return e
@@ -505,6 +528,7 @@ final class Desktop: NSObject {
     /// The arrow stays hidden here as well. The dot by itself is the pointer, except in his
     /// room, where he carries one along.
     private func stayHome(_ home: NSWindow, _ mouse: NSPoint, on index: Int, now: Double) {
+        edges.stop(engine)
         typingSpace.clear()
         let moved = mouse != lastPoint
         if moved {
@@ -539,9 +563,14 @@ final class Desktop: NSObject {
         let panel = panel(on: index)
         if panel.level != CompanionPanel.pointerLevel { panel.level = CompanionPanel.pointerLevel }
         if PlayView.hasDot(at: mouse) {
+            textMouse = TextMouse()
             panel.surface.clear()
         } else {
             panel.surface.dotStyle = preferences.dotStyle
+            let text = picture.isText
+            panel.surface.textCursor = textMouse.sample(
+                at: mouse, overText: text, count: text && mayType ? KeyCount.now : nil,
+                buttons: UInt32(NSEvent.pressedMouseButtons & 7))
             panel.surface.showDot(at: CGPoint(x: mouse.x - displays[index].frame.minX, y: mouse.y - displays[index].frame.minY))
         }
         if !panel.isVisible {
@@ -575,7 +604,9 @@ final class Desktop: NSObject {
 
     // ---- Making way ----------------------------------------------------------
     private func handOver() {
+        edges.stop(engine)
         typingSpace.clear()
+        textMouse = TextMouse()
         cursor.release(revoke: true)
         cursorMode = false
         currentMode = 0
@@ -598,6 +629,7 @@ final class Desktop: NSObject {
         vanish()
     }
     private func vanish() {
+        spare.reset(engine)
         suppressed = false
         stature = 1
         retreat = nil
@@ -642,6 +674,11 @@ final class Desktop: NSObject {
         set(out: next, now: now)
     }
     private func set(out next: Retreat, now: Double) {
+        spare.reset(engine)
+        if next.seat != nil && preferences.edges.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            var random = SystemRandomNumberGenerator()
+            spare.consider(preferences.edges.zoom,isCrosshair:reason == .game && preferences.gameSight.enabled,using:&random)
+        }
         retreat = next
         setOutAt = now
         suppressed = false
@@ -676,7 +713,11 @@ final class Desktop: NSObject {
     /// The pointer is his again. He runs up to it from wherever he is.
     private func comeBack() {
         let was = outing
+        spare.reset(engine)
         outing = .none
+        if !usingSight && preferences.edges.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            edges.welcome(fromOffscreen:was == .gone)
+        }
         retreat = nil
         if preferences.watching { preferences.watching = false }
         sc_send(engine, SCErrand())
@@ -728,12 +769,21 @@ final class Desktop: NSObject {
                 makeWay(for: NSWorkspace.shared.frontmostApplication)
                 guard outing == .watching, self.retreat == retreat else { return }
             }
-            // An arrow that comes over is fair game.
+            // Only the spare display can host this trip. The crosshair
+            // branch never runs roam(), even with multiple displays.
             let near = displayIndex(at: mouse) == seat && now - arrowMovedAt < 2.5
                 && hypot(point.x - portrait.anchor.x, point.y - portrait.anchor.y) < 3 * preferences.size
-            sc_lure(engine, near ? SCLure(kind: Int32(SCLurePrey.rawValue), at: point, high: 0) : SCLure())
-            let follows = now - arrowMovedAt < 1.5 && displayIndex(at: mouse) != seat
-            sc_send(engine, errand(eye: follows ? point : retreat.look))
+            let allowed = preferences.edges.enabled && preferences.edges.zoom.spare
+                && preferences.edges.zoom.frequency != .off && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                && !(preferences.gameSight.enabled && reason == .game) && !near && pendingAction == nil
+            let visiting = displays.indices.contains(seat) && spare.prepare(engine,now:now,since:now-setOutAt,
+                dt:elapsed,display:displays[seat].limits,pet:portrait.anchor,seat:retreat.at,
+                size:preferences.size,tempo:preferences.activeSpeed,allowed:allowed)
+            if !visiting {
+                sc_lure(engine, near ? SCLure(kind: Int32(SCLurePrey.rawValue), at: point, high: 0) : SCLure())
+                let follows = now - arrowMovedAt < 1.5 && displayIndex(at: mouse) != seat
+                sc_send(engine, errand(eye: follows ? point : retreat.look))
+            }
         }
         if let action = pendingAction {
             sc_request(engine, action.rawValue)
@@ -752,7 +802,8 @@ final class Desktop: NSObject {
         let frame = sc_step(engine, options, input)
         sc_portrait(engine, &portrait)
         sounds.react(to: frame, from: engine, allowed: preferences.sound)
-        let seen = present(frame, dotted: false, home: nil, now: now)
+        let seen = present(frame, dotted:false, home:nil, now:now,
+                           only:spare.busy ? seat:nil,repeatY:spare.run?.now.repeatY)
         if outing == .leaving, !seen.any || now - setOutAt > 4 {
             goAway()
             return
@@ -761,7 +812,7 @@ final class Desktop: NSObject {
         #if SHADOW_AUDIT
             audit?.note(frame: frame, input: input, panels: Array(panels.values))
         #endif
-        pulse.next(after: seen.playing ? 0.5 : frame.nextTick, moving: frame.velocity > 8)
+        pulse.next(after:spare.busy ? 0 : seen.playing ? 0.5:frame.nextTick, moving:spare.busy || frame.velocity>8)
     }
     private func screen(of index: Int) -> NSScreen? {
         let all = NSScreen.screens
@@ -769,7 +820,8 @@ final class Desktop: NSObject {
     }
     /// Show him, and everything that belongs to him, wherever some of him can be seen. The
     /// dot needs his window on its own display, even while he is still on another.
-    private func present(_ frame: SCOutput, dotted: Bool, home: Int?, now: Double)
+    private func present(_ frame: SCOutput, dotted: Bool, home: Int?, now: Double,
+                         only: Int? = nil, repeatY: Double? = nil, text: TextMouse.Phase = .plain)
         -> (any: Bool, first: Int?, onSpace: Bool, playing: Bool)
     {
         let room = CatView.room(tile: frame.tile)
@@ -781,6 +833,10 @@ final class Desktop: NSObject {
         var onSpace = false
         var first: Int?
         for (i, display) in displays.enumerated() {
+            if let only, only != i {
+                panels[i]?.hideCat()
+                continue
+            }
             let visible = world.intersects(display.frame)
             guard i == home || visible else {
                 panels[i]?.hideCat()
@@ -793,9 +849,10 @@ final class Desktop: NSObject {
             let relayer = panel.level != level
             if relayer { panel.level = level }
             panel.surface.dotStyle = preferences.dotStyle
+            panel.surface.textCursor = dotted ? text : .plain
             panel.surface.show(
                 model, portrait, frame, dotted: dotted, speaks: home == nil ? first == i : i == home, now: now,
-                foresee: { [engine] in Self.foresee(engine, $0) }, place: display.local)
+                foresee: { [engine] in Self.foresee(engine, $0) }, repeatY:repeatY, place: display.local)
             if !panel.isVisible || relayer {
                 panel.orderFrontRegardless()
                 panel.lookAgain()
@@ -808,6 +865,7 @@ final class Desktop: NSObject {
         return (first != nil, first, onSpace, playing)
     }
     func stop() {
+        gameMarker.hide()
         suspend()
         volume = nil
         power = nil
@@ -911,7 +969,7 @@ final class Desktop: NSObject {
             && TypingSpace.available(after: gesture, now: now)
         if !canStepOut { typingSpace.clear() }
         var input = SCInput()
-        let frame = mouseSample.take(
+        var frame = mouseSample.take(
             now: now, pointer: point, screen: edges, scale: 1,
             hardwareButtons: UInt32(NSEvent.pressedMouseButtons & 7)
         ) {
@@ -922,11 +980,22 @@ final class Desktop: NSObject {
             {
                 sc_make_room(engine, seat)
             }
+            let safe = home == nil && goal == 1 && !covered && menuDepth == 0 && !surroundings.overDialog
+                && !lofty && !typingSpace.parkedForWriting && !picture.isText
+                && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && gesture.live == 0
+            self.edges.prepare(engine,$0,options:options,home:limits[index],displays:limits,
+                               habits:preferences.edges,allowed:safe)
             return sc_step(engine, options, $0)
         }
+        self.edges.finish(engine,&frame,now:now,size:options.size)
         sc_portrait(engine, &portrait)
         sounds.react(to: frame, from: engine, allowed: preferences.sound)
-        let seen = present(frame, dotted: cursorMode, home: index, now: now)
+        let overText = cursorMode && (picture.isText || typingSpace.parkedForWriting)
+        let text = textMouse.sample(
+            at: mouse, overText: overText, count: typing ? activity.typed : nil, buttons: input.held,
+            pressed: input.pressed, scrolled: input.scroll != 0 || input.trailCount > 0)
+        let seen = present(frame, dotted:cursorMode, home:index, now:now,
+                           only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text)
         if let here = panels[index], surroundings.overDialog {
             surroundings.confirmDialogOrder(here, now: now)
         }

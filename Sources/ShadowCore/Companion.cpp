@@ -1,7 +1,9 @@
 #include "Acting.hpp"
 #include "Balloon.hpp"
 #include "Follow.hpp"
+#include "Flourishes.hpp"
 #include "Model.hpp"
+#include "Sprint.hpp"
 #include "Transitions.hpp"
 #include "WindowClosures.hpp"
 #include <cstring>
@@ -175,6 +177,21 @@ struct SCCompanion {
         V3 point{}, pressure{};
         double began = 0;
     } stroke;
+    struct Greeting {
+        int request = 0, active = 0;
+        double side = 1, target = 1, phase = 0;
+        SCPoint from{};
+    } greeting;
+    struct EdgeVisit {
+        bool away = false;
+        int pose = 0;
+        double phase = 0, side = 1, idle = 0, yaw = 0;
+        SCPoint anchor{};
+        bool sprint = false;
+        int finish = 0;
+        double speed = 0, endingPhase = 0;
+    } edgeVisit;
+    double cameraReturn = 0;
 
     // Fingers on the trackpad, and how far he goes along with them.
     SCGesture touch{};
@@ -254,6 +271,7 @@ struct SCCompanion {
             body.turning = 0;
         }
         mode = next;
+        greeting.active = 0;
         if (next != Mode::Purr) {
             petting = 0;
             cheek = chin = 0;
@@ -1560,7 +1578,7 @@ struct SCCompanion {
         aim = goal;
         const bool idle = mode == Mode::Stand && gait == Still && !holding && grasp <= 0 && !strike.on &&
                           !queued && !swats && !body.dash.active && held <= 0;
-        if (idle && !called && !body.orbit.active && meow < 0 && quiet > (now < loadUntil || watching() ? .2 : .5)) {
+        if (idle && !greeting.active && !called && !body.orbit.active && meow < 0 && quiet > (now < loadUntil || watching() ? .2 : .5)) {
             const double to = !watching() ? comfortable() : plan >= 0 ? stage() : vantage();
             if (std::abs(wrap(to - body.yaw)) > (watching() ? .10 : .25))
                 body.orbit = {to, watching() ? 4.2 : 2.27, true};
@@ -1833,7 +1851,7 @@ struct SCCompanion {
             lift[i] += (want - lift[i]) * closing(dt, want < lift[i] ? .017 : .045);
         }
         droop += ((world.tired && gait == Still && !strike.on ? 1. : 0.) - droop) * closing(dt, .35);
-        if (mode != Mode::Stand || gait != Still || called || strike.on || queued || afterDash || body.dash.active ||
+        if (greeting.active || mode != Mode::Stand || gait != Still || called || strike.on || queued || afterDash || body.dash.active ||
             body.orbit.active || held > 0 || holding || grasp > 0 || meow >= 0)
             return;
         if (posing && !loading) {
@@ -2110,6 +2128,39 @@ struct SCCompanion {
         p.shiftHip({.048 * back * side, 0, .066 * back});
         p.ears[side < 0 ? 1 : 0].x += 6 * std::sin(17 * seconds) * (1 - back);
     }
+    void greet(double dt, const SCOptions &opt, const SCInput &in) {
+        auto &g = greeting;
+        const int ask = std::exchange(g.request, 0);
+        const bool free = model && !in.held && !in.pressed && !in.scroll && !touch.live && !strike.on &&
+                          !holding && grasp <= .01 && !queued && !body.dash.active && !balloon.busy() &&
+                          !roaming && !writing.away && !writing.returning && !after && meow < 0 &&
+                          errand.kind == SCErrandNone && gait == Still;
+        if (ask && free) {
+            if (posing && (stroke.active || mode == Mode::Aside || mode == Mode::Sit))
+                play(Mode::Stand, .16);
+            if (mode == Mode::Stand) {
+                if (g.active)
+                    easing.begin(.14);
+                g.active = ask;
+                g.side = g.target;
+                g.phase = 0;
+                g.from = in.pointer;
+                body.orbit.active = false;
+                amuseDue = now + 9;
+            }
+        }
+        if (!g.active)
+            return;
+        if (!free || mode != Mode::Stand || distance(in.pointer, g.from) > 3.5 * scale) {
+            g.active = 0;
+            if (mode == Mode::Stand)
+                easing.begin(.13);
+            return;
+        }
+        g.phase += dt * opt.speed / flourishSeconds(g.active);
+        if (g.phase >= 1)
+            g.active = 0;
+    }
     void act(double dt) {
         const double spring = mode == Mode::Stand ? 5.2 * ramp(9., 15., std::abs(body.turning)) : 0.;
         hop = floating + 12.8 * std::sin(pi * startle) + spring + leapt;
@@ -2194,6 +2245,8 @@ struct SCCompanion {
         }
         for (double &b : p.blink) // half asleep on his feet
             b = std::max(b, .44 * droop);
+        if (greeting.active)
+            flourish(p, *model, greeting.active, greeting.phase, greeting.side);
         easing.apply(p, dt);
         weight.apply(p, body.yaw);
         p.offset.z += hop / 34.94;
@@ -2202,6 +2255,8 @@ struct SCCompanion {
         s.grounded = hop < 1.4 && release < .65 && (mode == Mode::Stand || mode == Mode::Sit || mode == Mode::Watch ||
                                    mode == Mode::Load || mode == Mode::Held);
         s.lifted = mode == Mode::Stand ? striking() | (grasp > .02 ? 3u : 0u) : 0u;
+        if (greeting.active)
+            s.lifted |= flourishLifted(greeting.active, greeting.phase, greeting.side);
         feet.place(p, dt, s);
         Vec along{};
         if (mode == Mode::Stand && grasp > .02) {
@@ -2421,7 +2476,7 @@ struct SCCompanion {
     }
     /// Something about him is still on the move, whatever he is doing.
     bool stirring() const {
-        return balloon.busy() || writing.walking() || writing.returning || easing.busy() || posture.active() ||
+        return greeting.active || balloon.busy() || writing.walking() || writing.returning || easing.busy() || posture.active() ||
                std::any_of(rings.begin(), rings.end(), [](const auto &r) { return r.age >= 0; }) ||
                feet.stepping() || body.orbit.active || holding || grasp > 0 || meow >= 0 || buttons || held > 0 ||
                body.dash.active || now - movedAt < .25 || weight.restlessness() > 1.5 || effort > 1. ||
@@ -2537,6 +2592,9 @@ struct SCCompanion {
         breathe(std::clamp(dt, 0., .05));
         resize(opt.size * scale * std::exp(swell));
         arrow = in.pointer;
+        if (edgeVisit.away && (in.held || in.pressed || in.scroll || touch.live || writing.away ||
+                               rehearsePop || request >= 0 || lure.kind != SCLureNone))
+            sc_edge_return(this);
         if (errand.kind != SCErrandNone) { // the mouse is none of his business
             const SCInput was = in;
             in = {};
@@ -2550,6 +2608,44 @@ struct SCCompanion {
             place(first);
         }
         setOff(in.pointer);
+        if ((edgeVisit.pose || edgeVisit.sprint) && edgeVisit.away && model) {
+            // The root and the easing history both follow the reveal. A
+            // click anywhere in it can start moving from this exact pose.
+            const auto &e = edgeVisit;
+            const Vec root = floorOf(e.anchor);
+            body.place(root + facing(e.yaw) * body.reach(size), size, e.yaw);
+            body.root = root;
+            mode = Mode::Stand;
+            gait = Still;
+            idling = e.idle;
+            if (e.sprint) {
+                drawn = e.finish ? sprintFinish(*model, e.finish, e.endingPhase, e.phase)
+                                 : sprintPose(*model, e.phase, e.speed);
+                cameraReturn = sprintAngle(e.speed, e.finish, e.endingPhase) - elevation;
+            } else {
+                drawn = model->at(SCIdle, idling);
+                flourish(drawn, *model, e.pose, e.phase, e.side);
+            }
+            solve(model->rig, drawn, bones);
+            feet.reset();
+            weight.reset();
+            easing.reset();
+            easing.apply(drawn, 1. / 60);
+            posture = {};
+            attention = {};
+            hop = startle = 0;
+            roaming = true;
+            quiet = 0;
+            SCOutput out = output(opt, dt);
+            out.nextTick = 1. / 60;
+            out.marker = pointerMode ? 1. : 0.;
+            return out;
+        }
+        if (cameraReturn > 0) {
+            cameraReturn *= std::exp(-std::min(dt, .06)/.085);
+            if (cameraReturn < .001)
+                cameraReturn = 0;
+        }
         // His pictures may have been played without him for a while. He wakes from the
         // breath he was seen to take, so he takes that one first.
         if (breath > 0 && dt > .05) {
@@ -2573,6 +2669,8 @@ struct SCCompanion {
         settle(clock, opt);
         stepOut();
         closeReaction(dt, opt);
+        if (greeting.active || greeting.request)
+            greet(motion, opt, in);
         act(motion);
         if (errand.kind == SCErrandNone && !body.dash.active)
             roaming = false;
@@ -2653,7 +2751,12 @@ struct SCCompanion {
             portraitOfPop(out);
         else {
             paint(*model, drawn, bones, body.yaw, size, out);
-            marks(out);
+            if (edgeVisit.sprint) {
+                sprintDetails(*model, bones, edgeVisit.speed, edgeVisit.finish, edgeVisit.endingPhase, out);
+            } else {
+                out.elevation += cameraReturn;
+                marks(out);
+            }
         }
     }
     /// Asleep, a while from now. His pose is only a matter of time then.
@@ -2675,6 +2778,15 @@ struct SCCompanion {
     void dream(SCPortrait &out, const Bones &there, double turns) const;
     static void paint(const SCModel &model, const Pose &pose, const Bones &bones, double yaw, double size,
                       SCPortrait &out);
+    static double sprintAngle(double speed, int finish, double t) {
+        const double moving = sprintElevation(speed);
+        if (!finish)
+            return moving;
+        const double landing = mix(moving, .65, ramp(.0, .24, t));
+        return mix(landing, elevation, ramp(.57, 1., t));
+    }
+    static void sprintDetails(const SCModel &model, const Bones &bones, double speed, int finish, double at,
+                              SCPortrait &out);
     void marks(SCPortrait &out) const;
     void portraitOfPop(SCPortrait &out) const;
 };
@@ -2950,6 +3062,36 @@ void SCCompanion::paint(const SCModel &model, const Pose &pose, const Bones &bon
     (void)pose;
 }
 
+void SCCompanion::sprintDetails(const SCModel &model, const Bones &bones, double speed, int finish, double at,
+                                SCPortrait &out) {
+    out.elevation = sprintAngle(speed, finish, at);
+    const auto &p = bones[model.rig.head].at;
+    const double c = std::cos(out.yaw), s = std::sin(out.yaw);
+    out.head = {out.span*(p.x*c-p.y*s),
+                -out.span*((p.x*s+p.y*c)*std::sin(out.elevation)+p.z*std::cos(out.elevation))};
+    if (finish == 0) {
+        // A few narrow speed lines behind the flanks. These live in the
+        // same surface as the animal so they also flow across the seam.
+        const double alpha = ramp(.21, .88, speed);
+        if (alpha > .01)
+            for (int i = 0; i < 4; ++i) {
+                const double sign = i%2 ? -1. : 1.;
+                const double width = out.span * (i < 2 ? .95 : .62);
+                add(out, SCMarkStreak, {out.span*sign*(i < 2 ? .82:1.04), out.span*(i < 2 ? .12:.49)},
+                    width, .60*alpha, sign*pi*.5, true);
+            }
+    } else {
+        const double hit = finish == 1 ? .27 : finish == 2 ? .30 : .55;
+        const double t = (at-hit)/.28;
+        if (t > 0 && t < 1)
+            for (int i = 0; i < 6; ++i) {
+                const double side = i%2 ? -1. : 1., row = i/2;
+                add(out, SCMarkPuff, {side*out.span*(.32+.22*row+.52*t), out.span*(.39-.28*t-.07*row)},
+                    out.span*(.43-.055*row)*(.55+t), .76*std::sin(pi*t), side*.42*t, true);
+            }
+    }
+}
+
 void SCCompanion::portraitOfPop(SCPortrait &out) const {
     // A drawing-only copy. Shrinking the actual rig would move the anchor at
     // screen edges and leave the unused toy bones tiny after the pop.
@@ -3036,6 +3178,7 @@ void sc_reset(SCCompanion *c) {
 void sc_use_model(SCCompanion *c, const SCModel *model) {
     if (!c || c->model == model)
         return;
+    c->greeting = {};
     const bool newSpecies = c->model && model && c->dog() != model->dog;
     if (newSpecies) {
         // Keep the route and the clock while dropping gestures, sound and
@@ -3116,6 +3259,7 @@ void sc_send(SCCompanion *c, SCErrand errand) {
     for (const SCPoint p : {errand.at, errand.look, errand.eye})
         if (!std::isfinite(p.x) || !std::isfinite(p.y))
             return;
+    c->edgeVisit = {};
     c->errand = errand;
 }
 void sc_gesture(SCCompanion *c, SCGesture touch) {
@@ -3130,6 +3274,82 @@ void sc_enter(SCCompanion *c, SCPoint from) {
         c->entering = true;
         c->entry = from;
     }
+}
+double sc_flourish_seconds(int32_t kind) { return flourishSeconds(kind); }
+int sc_edge_depart(SCCompanion *c, SCPoint destination) {
+    if (!c || !c->model || !c->placed || !std::isfinite(destination.x + destination.y) ||
+        c->posing || c->mode != Mode::Stand || c->gait != SCCompanion::Still || c->strike.on || c->holding ||
+        c->grasp > .01 || c->queued || c->buttons || c->body.dash.active || c->touch.live ||
+        c->balloon.busy() || c->roaming || c->writing.away || c->writing.returning ||
+        c->lure.kind != SCLureNone || c->errand.kind != SCErrandNone || c->greeting.active ||
+        c->meow >= 0 || c->request >= 0 || c->rehearsePop)
+        return 0;
+    // At an edge the visible root may be inside the clamped margin.
+    // Begin the dash there so the first frame does not jump.
+    const Vec at = floorOf(c->shownAt);
+    c->feet.carry(at - c->body.root);
+    c->body.root = at;
+    c->edgeVisit.away = true;
+    c->errand = {SCErrandLeave, destination, c->pointer, c->pointer, 0};
+    return 1;
+}
+void sc_edge_pose(SCCompanion *c, int32_t kind, double phase, double side, double idlePhase,
+                  SCPoint anchor, double yaw) {
+    if (c && c->edgeVisit.away && flourishSeconds(kind) > 0 &&
+        std::isfinite(phase + side + idlePhase + anchor.x + anchor.y + yaw)) {
+        c->edgeVisit = {true, kind, std::clamp(phase, 0., 1.), std::clamp(side, -1., 1.),
+                        idlePhase - std::floor(idlePhase), yaw, anchor};
+    }
+}
+int sc_edge_away(const SCCompanion *c) { return c && c->edgeVisit.away; }
+void sc_sprint_pose(SCCompanion *c, double phase, double speed, SCPoint anchor, double yaw, int32_t finish,
+                    double endingPhase) {
+    if (!c || !c->model || c->errand.kind != SCErrandLeave || finish < 0 || finish > 3 ||
+        !std::isfinite(phase + speed + anchor.x + anchor.y + yaw + endingPhase))
+        return;
+    auto &e = c->edgeVisit;
+    e.away = e.sprint = true;
+    e.pose = 0;
+    e.finish = finish;
+    e.phase = phase - std::floor(phase);
+    e.speed = std::clamp(speed, 0., 1.);
+    e.endingPhase = std::clamp(endingPhase, 0., 1.);
+    e.yaw = yaw;
+    e.anchor = anchor;
+}
+void sc_edge_return(SCCompanion *c) {
+    if (!c || !c->edgeVisit.away)
+        return;
+    if (c->edgeVisit.pose || c->edgeVisit.sprint)
+        c->easing.begin(.21);
+    c->edgeVisit = {};
+    c->errand = {};
+}
+void sc_flourish(SCCompanion *c, int32_t kind, double side) {
+    if (c && flourishSeconds(kind) > 0 && std::isfinite(side)) {
+        c->greeting.request = kind;
+        c->greeting.target = std::clamp(side, -1., 1.);
+    }
+}
+int32_t sc_flourish_active(const SCCompanion *c) { return c ? c->greeting.active : 0; }
+int32_t sc_motion_progress(const SCCompanion *c, double *phase) {
+    if (!phase)
+        return 0;
+    *phase = 0;
+    if (!c)
+        return 0;
+    const auto &e = c->edgeVisit;
+    if (e.sprint) {
+        *phase = e.endingPhase;
+        return e.finish ? SCBrakeFinish + e.finish - 1 : 0;
+    }
+    if (e.pose) {
+        *phase = e.phase;
+        return e.pose;
+    }
+    if (c->greeting.active)
+        *phase = c->greeting.phase;
+    return c->greeting.active;
 }
 void sc_pet(SCCompanion *c, double side, double up, double back) {
     if (c && c->posing && std::isfinite(side + up + back)) {
@@ -3178,6 +3398,36 @@ void sc_portrait(const SCCompanion *c, SCPortrait *out) {
 }
 int sc_foresee(const SCCompanion *c, double ahead, SCPortrait *out) {
     return c && out && c->foresee(ahead, *out);
+}
+void sc_model_sprint(const SCModel *m, double phase, double speed, double yaw, double size, int32_t finish,
+                     double endingPhase, SCPortrait *out) {
+    if (!out)
+        return;
+    std::memset(out, 0, sizeof *out);
+    if (!m || finish < 0 || finish > 3 || size <= 0 ||
+        !std::isfinite(phase + speed + yaw + size + endingPhase))
+        return;
+    speed = std::clamp(speed, 0., 1.);
+    endingPhase = std::clamp(endingPhase, 0., 1.);
+    Pose p = finish ? sprintFinish(*m, finish, endingPhase, phase) : sprintPose(*m, phase, speed);
+    Bones bones{};
+    solve(m->rig, p, bones);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    SCCompanion::sprintDetails(*m, bones, speed, finish, endingPhase, *out);
+}
+void sc_model_flourish(const SCModel *m, int32_t kind, double phase, double side, double idlePhase,
+                       double yaw, double size, SCPortrait *out) {
+    if (!out)
+        return;
+    std::memset(out, 0, sizeof *out);
+    if (!m || !std::isfinite(phase + side + idlePhase + yaw + size) || size <= 0)
+        return;
+    Pose p = m->at(SCIdle, idlePhase - std::floor(idlePhase));
+    flourish(p, *m, kind, phase, side);
+    Bones bones{};
+    solve(m->rig, p, bones);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    out->head = seen(bones[m->rig.head].at, yaw, out->span);
 }
 void sc_model_portrait(const SCModel *m, int32_t clip, double phase, double yaw, double size, SCPortrait *out) {
     if (!m || !out)

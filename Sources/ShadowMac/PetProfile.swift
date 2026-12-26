@@ -38,6 +38,11 @@ struct PetProfile: Equatable, Codable {
     var motion: PetMotion?
     var template: String?
     var created: Date?
+    var favorite: Greeting?
+    var welcome: Greeting {
+        get { favorite ?? .surprise }
+        set { favorite = newValue == .surprise ? nil:newValue }
+    }
 
     static let nameLimit = 18
     func clean(for id: String) -> Self {

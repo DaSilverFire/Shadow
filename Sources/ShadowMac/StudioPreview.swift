@@ -10,6 +10,7 @@ struct StudioPreview: NSViewRepresentable {
     var yaw: Double
     var speed: Double
     var play: Bool
+    var reaction: Int32 = 0
 
     func makeNSView(context: Context) -> SpinView { SpinView(frame: .zero) }
     func updateNSView(_ view: SpinView, context: Context) { view.update(self) }
@@ -82,6 +83,7 @@ struct StudioPreview: NSViewRepresentable {
         private var showing: StudioPreview?
         private var framing: Framing?
         private var phase = 0.0
+        private var gesturePhase = 1.0
         private var stamp = 0.0
         private lazy var pulse = Pulse { [weak self] in self?.tick() }
         override init(frame: NSRect) {
@@ -106,6 +108,9 @@ struct StudioPreview: NSViewRepresentable {
             cat.clear()
         }
         func update(_ next: StudioPreview) {
+            if showing?.reaction != next.reaction {
+                gesturePhase = next.reaction != 0 && next.play ? 0:1
+            }
             if showing?.clip != next.clip { phase = StudioPreview.first(next.clip) }
             if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.handle != next.model.handle
                 || showing?.model.finish.wardrobe.hat != next.model.finish.wardrobe.hat
@@ -133,13 +138,20 @@ struct StudioPreview: NSViewRepresentable {
             let dt = min(0.08, max(0, now - stamp))
             stamp = now
             phase = (phase + dt * showing.speed / showing.clip.seconds).truncatingRemainder(dividingBy: 1)
+            if gesturePhase < 1 {
+                gesturePhase = min(1,gesturePhase+dt*showing.speed/max(0.01,sc_flourish_seconds(showing.reaction)))
+            }
             paint()
             pulse.next(after: showing.clip == .walk ? 0 : 1.0 / 30, moving: false)
         }
         private func paint() {
             guard let view = showing, let framing, bounds.width > 4, bounds.height > 4 else { return }
             let side = min(bounds.width, bounds.height)
-            let (p, root) = framing.pose(view.model, view.clip, view.yaw, side, phase)
+            var (p, root) = framing.pose(view.model, view.clip, view.yaw, side, phase)
+            if gesturePhase < 1 && view.reaction != 0 && view.clip == .idle {
+                sc_model_flourish(view.model.handle,view.reaction,gesturePhase,-1,phase,
+                                  view.yaw,framing.scale*side,&p)
+            }
             cat.show(view.model, p, at: CGPoint(x: root.x, y: side - root.y), outline: !view.model.hasPaleLine)
         }
     }

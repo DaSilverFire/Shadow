@@ -103,10 +103,21 @@ struct DotStyle: Equatable, Codable {
     var inner: UInt32?
     var diameter = 9.0
     var innerPercent = 80.0
+    // The optional record keeps dot preferences from 3.2 readable.
+    var text: TextPointer?
+    var writing: TextPointer {
+        get { text ?? TextPointer() }
+        set { text = newValue == TextPointer() ? nil : newValue }
+    }
 
     var radius: Double { min(18, max(7, diameter)) / 2 }
     var innerRadius: Double { radius * min(90, max(55, innerPercent)) / 100 }
     var lineWidth: Double { min(innerRadius * 0.45, 1.2 * radius / 4.5) }
+    /// Stay round and keep both colours, even between closely spaced letters.
+    func textScale(selecting: Bool) -> Double {
+        let hover = min(9, max(6, 1.44 * radius))
+        return (selecting ? hover * 0.68 : hover) / (2 * radius)
+    }
     private func color(_ value: UInt32, alpha: Double = 1) -> CGColor {
         CGColor(srgbRed: Double((value >> 16) & 255) / 255, green: Double((value >> 8) & 255) / 255,
                 blue: Double(value & 255) / 255, alpha: alpha)
@@ -116,6 +127,76 @@ struct DotStyle: Equatable, Codable {
     var center: CGColor { color(inner ?? Self.gold) }
 }
 
+/// A text selection can leave the field before the button comes up. Keep
+/// the same point for the whole drag. Only the existing aggregate count
+/// can hide the point. Never examine a key or the text being edited.
+struct TextMouse {
+    enum Phase { case plain, hover, selecting, hidden }
+    private var lastPoint: CGPoint?
+    private var lastCount: UInt32?
+    private var selecting = false
+    private var hidden = false
+    private var mouseUsed = false
+
+    mutating func wake() { mouseUsed = true }
+
+    mutating func sample(
+        at point: CGPoint, overText: Bool, count: UInt32?, buttons: UInt32,
+        pressed: UInt32 = 0, scrolled: Bool = false
+    ) -> Phase {
+        let moved = mouseUsed || lastPoint != point || buttons != 0 || pressed != 0 || scrolled
+        mouseUsed = false
+        lastPoint = point
+        let typed = count != nil && lastCount != nil && count != lastCount
+        lastCount = count
+        selecting = buttons & 1 != 0 && (selecting || overText)
+        if moved || count == nil || !overText { hidden = false }
+        else if typed { hidden = true }
+        if selecting { return .selecting }
+        if !overText { return .plain }
+        return hidden ? .hidden : .hover
+    }
+}
+
+/// The text mouse pointer. This never changes an app's insertion caret.
+struct TextPointer: Equatable, Codable {
+    enum Kind: String, CaseIterable, Codable {
+        case dot = "My dot", beam = "I-beam", slim = "Slim", ends = "Split", ring = "Ring"
+        var usesBeam: Bool { self != .dot && self != .ring }
+    }
+    var kind = Kind.dot
+    var color: UInt32?
+    var height = 20.0
+    var weight = 1.5
+    var width: Double { min(3,max(1,weight)) }
+    var length: Double { min(32,max(14,height)) }
+    var ink: CGColor {
+        let c = PetFinish.rgb(color ?? DotStyle.ink)
+        return CGColor(srgbRed:Double(c.x),green:Double(c.y),blue:Double(c.z),alpha:1)
+    }
+    var outline: CGColor {
+        let c = PetFinish.rgb(color ?? DotStyle.ink)
+        return c.x*0.25 + c.y*0.66 + c.z*0.09 > 0.56
+            ? CGColor(gray:0.05,alpha:0.98) : CGColor(gray:1,alpha:0.98)
+    }
+    /// All paths are symmetric around the actual mouse location.
+    var path: CGPath {
+        let p = CGMutablePath(), r = length/2
+        for s in [-1.0,1.0] {
+            let end = r*s
+            p.move(to:CGPoint(x:0, y:kind == .ends ? 2.75*s:0))
+            p.addLine(to:CGPoint(x:0,y:end))
+            if kind != .slim {
+                for x in [-1.0,1.0] {
+                    p.move(to:CGPoint(x:0,y:end-1.5*s))
+                    p.addQuadCurve(to:CGPoint(x:x*r*0.37,y:end),control:CGPoint(x:x*0.5,y:end))
+                }
+            }
+        }
+        return p
+    }
+}
+
 /// The very point a click goes to, while he is the pointer. It lies on top of him, or
 /// his own paws would cover it.
 final class PointerDot: NSView {
@@ -123,6 +204,10 @@ final class PointerDot: NSView {
     private let core = CALayer()
     private var reading = false
     private var style = DotStyle()
+    private let beam = CAShapeLayer()
+    private let stroke = CAShapeLayer()
+    private var lastBeam: TextPointer?
+    private var backing = 0.0
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -133,6 +218,15 @@ final class PointerDot: NSView {
         edge.addSublayer(core)
         edge.isHidden = true
         layer?.addSublayer(edge)
+        beam.isHidden = true
+        for line in [beam, stroke] {
+            line.fillColor = nil
+            line.lineJoin = .round
+            line.lineCap = .round
+            line.actions = ["path": NSNull(), "position": NSNull(), "hidden": NSNull(), "opacity": NSNull()]
+        }
+        layer?.addSublayer(beam)
+        beam.addSublayer(stroke)
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { return nil }
@@ -162,21 +256,56 @@ final class PointerDot: NSView {
     }
     /// It grows a little while he is `away` from it, as there is nothing else to find
     /// the pointer by.
-    func show(at point: CGPoint?, away: Double, typing: Bool = false, style: DotStyle = DotStyle()) {
-        edge.isHidden = point == nil
+    func show(at point: CGPoint?, away: Double, typing: Bool = false, style: DotStyle = DotStyle(),
+              textCursor: TextMouse.Phase = .plain) {
+        let writing = style.writing
+        let overText = textCursor != .plain
+        let point = textCursor == .hidden ? nil : point
+        let showBeam = point != nil && overText && writing.kind.usesBeam
+        edge.isHidden = point == nil || showBeam
+        beam.isHidden = !showBeam
         guard let point else { return }
+        let k = window?.backingScaleFactor ?? 2
+        if showBeam {
+            if lastBeam != writing || backing != k {
+                lastBeam = writing
+                backing = k
+                let path = writing.path
+                for line in [beam,stroke] {
+                    line.contentsScale = k
+                    line.path = path
+                    line.bounds = CGRect(x:-12,y:-20,width:24,height:40)
+                }
+                stroke.position = .zero
+                stroke.strokeColor = writing.ink
+                stroke.lineWidth = writing.width
+                beam.strokeColor = writing.outline
+                beam.lineWidth = writing.width + 2.0
+            }
+            beam.position = point
+            beam.opacity = typing ? 0.68 : 1
+            return
+        }
         // A hollow locator leaves a letter beneath the pointer readable.
-        if reading != typing || self.style != style {
-            reading = typing
+        let hollow = overText ? writing.kind == .ring : typing
+        if reading != hollow || self.style != style {
+            reading = hollow
             self.style = style
             paint()
         }
+        if overText && writing.kind == .dot {
+            // Never snap to a letter boundary or offset the hotspot at 1×.
+            edge.removeAnimation(forKey: "bloom")
+            edge.position = point
+            let scale = style.textScale(selecting: textCursor == .selecting)
+            edge.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+            return
+        }
         // On whole pixels, so that it is as sharp as the arrow was.
-        let k = window?.backingScaleFactor ?? 2
         edge.position = CGPoint(
             x: ((point.x - style.radius) * k).rounded() / k + style.radius,
             y: ((point.y - style.radius) * k).rounded() / k + style.radius)
-        let size = typing ? 1 : 1 + 0.5 * away
+        let size = hollow ? 1 : 1 + 0.5 * away
         edge.setAffineTransform(CGAffineTransform(scaleX: size, y: size))
     }
 }

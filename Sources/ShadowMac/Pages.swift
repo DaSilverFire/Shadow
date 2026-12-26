@@ -286,7 +286,7 @@ struct CatsPage: View {
                         portrait: CatPortrait(
                             size: plan.cat,
                             paws: UnitPoint(x: plan.paws.x / size.width, y: plan.paws.y / size.height),
-                            asleep: !prefs.enabled, canPet: true),
+                            asleep: !prefs.enabled, canPet: true, favorite:prefs.profile.welcome),
                         outline: false))
                 title(plan, texts: false)
                 if place == .panel {
@@ -327,11 +327,13 @@ struct CatsPage: View {
     }
     private var status: String {
         if beingPetted && prefs.enabled { return prefs.isDog ? "Wagging happily" : "Purring" }
-        if prefs.profile.template != nil { return "Custom cat  ·  " + prefs.status }
+        if prefs.profile.template != nil { return (prefs.isDog ? "Custom dog  ·  ":"Custom cat  ·  ") + prefs.status }
         if let breed = CatModel.breeds[prefs.cat] { return breed + "  ·  " + prefs.status }
         return prefs.status
     }
-    private var twoRows: Bool { place == .panel && Faces.count(dogs: prefs.isDog) > 7 }
+    private var twoRows: Bool {
+        place == .panel && Faces.count(dogs:prefs.isDog) + prefs.designs(dogs:prefs.isDog).count > 6
+    }
     private func customize(icon: Bool) -> some View {
         Button { prefs.customize() } label: {
             HStack(spacing: 8) {
@@ -350,7 +352,7 @@ struct CatsPage: View {
         for _ in 0..<3 {
             let reach = plan.moon.width / 2 + side / 2 + 5
             room = plan.moon.midX - max(0, reach * reach - dy * dy).squareRoot() + side / 2 - plan.left
-            let extra = prefs.isDog ? 0 : prefs.customIDs.count + 1
+            let extra = prefs.designs(dogs:prefs.isDog).count + 1
             side = Faces.side(of: max(1, Faces.count(dogs: prefs.isDog) + extra), room: room, gap: gap, sides: sides)
         }
         return room
@@ -412,8 +414,7 @@ struct Faces: View {
     }
     private var pets: [Cat] {
         let originals = Self.catalog.filter { CatModel.isDog(named: $0.name) == prefs.isDog }
-        guard !prefs.isDog else { return originals }
-        return originals + prefs.customIDs.compactMap { id in
+        return originals + prefs.designs(dogs:prefs.isDog).compactMap { id in
             let base = prefs.profile(for: id).template
             guard let pet = originals.first(where: { $0.name == base }) else { return nil }
             return Cat(name: id, face: pet.face, eye: pet.eye)
@@ -423,20 +424,18 @@ struct Faces: View {
         let group = pets
         if !group.isEmpty {
             let count = twoRows ? (group.count + 1) / 2 : group.count
-            let side = Self.side(of: count + (prefs.isDog ? 0 : 1), room: room, gap: gap, sides: sides)
+            let side = Self.side(of: count + 1, room: room, gap: gap, sides: sides)
             HStack(spacing: gap) {
                 selector(group, count: count, side: side)
-                if !prefs.isDog {
-                    Button(action: prefs.createCat) {
-                        Image(systemName: "plus")
-                            .font(.system(size: side * 0.45, weight: .bold, design: .rounded))
-                            .foregroundStyle(look.ink).frame(width: side, height: side)
-                            .background(Circle().fill(look.pale))
-                            .overlay(Circle().strokeBorder(look.ink.opacity(0.42), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain).help("Create a cat").accessibilityLabel("Create a cat")
+                Button(action: prefs.createPet) {
+                    Image(systemName: "plus")
+                        .font(.system(size: side * 0.45, weight: .bold, design: .rounded))
+                        .foregroundStyle(look.ink).frame(width: side, height: side)
+                        .background(Circle().fill(look.pale))
+                        .overlay(Circle().strokeBorder(look.ink.opacity(0.42), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain).help(prefs.makeTitle).accessibilityLabel(prefs.makeTitle)
             }
         }
     }

@@ -19,6 +19,27 @@ struct Petting {
     private var next: Contact?
     private var point: CGPoint?
 
+    /// Pool positions come from the current set of solved joints. The last
+    /// joint can be different on a bobtail. Never turn empty space into a hit.
+    static func playSpot(_ p:CGPoint, root:CGPoint, pose:SCPortrait) -> (tail:Bool,side:Double)? {
+        guard pose.span>0,pose.poolCount>=7 else { return nil }
+        let x = (p.x-root.x)/pose.span, y = (p.y-root.y)/pose.span
+        let c = cos(pose.yaw), s = sin(pose.yaw)
+        return withUnsafeBytes(of:pose.pools) { bytes in
+            let pools=bytes.bindMemory(to:Float.self)
+            func distance(_ i:Int) -> Double {
+                let a=Double(pools[i*5]), b=Double(pools[i*5+1]), z=Double(pools[i*5+2])
+                let h=(a*s+b*c)*sin(pose.elevation)+z*cos(pose.elevation)
+                return hypot(x-a*c+b*s,y-h)
+            }
+            let left=distance(3), right=distance(5)
+            if min(left,right)<0.245 { return (false,left<right ? 1:-1) }
+            if distance(2)<0.68 || distance(1)<0.49 || distance(0)<0.48 { return nil }
+            for i in 7..<min(16,Int(pose.poolCount)) where distance(i)<0.165 { return (true,x<0 ? -1:1) }
+            return nil
+        }
+    }
+
     static func contact(_ p: CGPoint, root: CGPoint, pose: SCPortrait) -> Contact? {
         let unit = pose.span
         guard unit > 0, pose.poolCount >= 3 else { return nil }

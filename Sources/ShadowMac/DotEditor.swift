@@ -10,7 +10,9 @@ struct DotSample: View {
         ZStack {
             Circle().fill(Color(cgColor: style.rim))
             Circle().fill(Color(cgColor: style.center))
-                .overlay(Circle().strokeBorder(Color(cgColor: style.line), lineWidth: style.lineWidth * scale))
+                .overlay(
+                    Circle().strokeBorder(Color(cgColor: style.line), lineWidth: style.lineWidth * scale)
+                )
                 .frame(width: size, height: size)
         }
         .frame(width: 2 * style.radius * scale, height: 2 * style.radius * scale)
@@ -24,37 +26,92 @@ struct DotEditor: View {
     let panel: Bool
     let close: () -> Void
     @Environment(\.look) private var look
+    @State private var editingText = false
+    @State private var practice = "Shadow is sleeping."
 
     var body: some View {
-        VStack(spacing: panel ? 10 : 12) {
+        VStack(spacing: panel ? 10 : 8) {
             HStack {
-                Text("Cursor dot").font(.round(21, .heavy)).accessibilityAddTraits(.isHeader)
+                Text("Cursor").font(.round(21, .heavy)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Reset") { prefs.dotStyle = DotStyle() }
-                    .press(Press(kind: .bare, height: 36, side: 12, size: 15))
-                    .help("Restore the original gold dot")
+                Button("Reset") {
+                    if editingText {
+                        prefs.dotStyle.writing = TextPointer()
+                    } else {
+                        prefs.dotStyle = DotStyle(text: prefs.dotStyle.text)
+                    }
+                }
+                .press(Press(kind: .bare, height: 36, side: 12, size: 15))
+                .help(editingText ? "Restore the original text cursor" : "Restore the original gold dot")
                 Button("Done", action: close).press(.strong(36)).keyboardShortcut(.defaultAction)
             }
+            PetSegments(
+                title: "Cursor appearance", items: [false, true], selection: $editingText,
+                label: { $0 ? "Text cursor" : "Dot" }, height: 29)
             let preview = HStack(spacing: 0) {
                 forBackground(0xfff9f1)
                 forBackground(0x282434)
             }
-            preview.frame(height: panel ? 99 : 91)
+            preview.frame(height: panel ? 100 : 82)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Actual size and enlarged on light and dark backgrounds")
-            VStack(spacing: 1) {
-                DyeRow(name: "Outer", family: .pointer, tint: $prefs.dotStyle.outer, picked: {}, original: DotStyle.cream)
-                DyeRow(name: "Outline", family: .pointer, tint: $prefs.dotStyle.outline, picked: {}, original: DotStyle.ink)
-                DyeRow(name: "Inner", family: .pointer, tint: $prefs.dotStyle.inner, picked: {}, original: DotStyle.gold)
-            }.frame(height: panel ? 125 : 118)
-            VStack(spacing: 7) {
-                Bar(name: "Dot size", said: "\(Int(prefs.dotStyle.diameter)) pt",
-                    value: $prefs.dotStyle.diameter, range: 7...18, step: 1, height: 38)
-                Bar(name: "Inner circle", said: "\(Int(prefs.dotStyle.innerPercent))%",
-                    value: $prefs.dotStyle.innerPercent, range: 55...90, step: 5, height: 38)
+            if editingText {
+                PetSegments(
+                    title: "Text cursor style", items: TextPointer.Kind.allCases,
+                    selection: $prefs.dotStyle.writing.kind, label: \.rawValue, height: 30)
+                if prefs.dotStyle.writing.kind == .dot {
+                    VStack(spacing: 11) {
+                        Text("Try selecting a word or typing here.")
+                            .font(.round(15, .bold))
+                        TextField("Try your text cursor", text: $practice)
+                            .textFieldStyle(.plain).font(.round(16, .medium))
+                            .padding(.horizontal, 16).frame(height: 40)
+                            .background(Capsule().fill(look.pale))
+                            .accessibilityLabel("Try your text cursor")
+                        Text("Uses your dot colors. This sample isn’t saved.")
+                            .font(.round(13, .medium))
+                    }
+                    .frame(height: 128)
+                } else if prefs.dotStyle.writing.kind == .ring {
+                    Text("The ring uses your dot colors and leaves the center clear for reading.")
+                        .font(.round(15, .medium)).multilineTextAlignment(.center)
+                        .frame(height: 128).padding(.horizontal, 12)
+                } else {
+                    DyeRow(
+                        name: "Ink", family: .pointer, tint: $prefs.dotStyle.writing.color, picked: {},
+                        original: DotStyle.ink
+                    )
+                    .frame(height: 44)
+                    Bar(
+                        name: "Height", said: "\(Int(prefs.dotStyle.writing.length)) pt",
+                        value: $prefs.dotStyle.writing.height, range: 14...32, step: 1, height: 38)
+                    Bar(
+                        name: "Weight", said: prefs.dotStyle.writing.width.formatted() + " pt",
+                        value: $prefs.dotStyle.writing.weight, range: 1...3, step: 0.5, height: 38)
+                }
+            } else {
+                VStack(spacing: 1) {
+                    DyeRow(
+                        name: "Outer", family: .pointer, tint: $prefs.dotStyle.outer, picked: {},
+                        original: DotStyle.cream)
+                    DyeRow(
+                        name: "Outline", family: .pointer, tint: $prefs.dotStyle.outline, picked: {},
+                        original: DotStyle.ink)
+                    DyeRow(
+                        name: "Inner", family: .pointer, tint: $prefs.dotStyle.inner, picked: {},
+                        original: DotStyle.gold)
+                }.frame(height: panel ? 125 : 112)
+                VStack(spacing: 7) {
+                    Bar(
+                        name: "Dot size", said: "\(Int(prefs.dotStyle.diameter)) pt",
+                        value: $prefs.dotStyle.diameter, range: 7...18, step: 1, height: 38)
+                    Bar(
+                        name: "Inner circle", said: "\(Int(prefs.dotStyle.innerPercent))%",
+                        value: $prefs.dotStyle.innerPercent, range: 55...90, step: 5, height: 38)
+                }
             }
-            Text("Applies to all pets. The center stays on your click point.")
+            Text(hint)
                 .font(.round(14, .medium)).foregroundStyle(look.ink)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
@@ -68,12 +125,55 @@ struct DotEditor: View {
         .onExitCommand(perform: close)
     }
 
+    private var hint: String {
+        guard editingText else { return "Applies to all pets. The center stays on your click point." }
+        if prefs.dotStyle.writing.kind == .dot {
+            return prefs.typing
+                ? "The dot gets smaller when you select text. It hides as you type and returns when you move the mouse."
+                : "The dot gets smaller when you select text. Turn on Typing to hide it as you type."
+        }
+        return "Over text, this marks the mouse position. The app controls its own insertion caret."
+    }
+
     private func forBackground(_ rgb: UInt32) -> some View {
         HStack(spacing: panel ? 20 : 27) {
-            DotSample(style: prefs.dotStyle, scale: 1).frame(width: 20)
-            DotSample(style: prefs.dotStyle, scale: 4).frame(width: 74, height: 74)
+            if editingText {
+                textSample(1).frame(width: 22, height: 40)
+                textSample(2.25).frame(width: 54, height: 80)
+            } else {
+                DotSample(style: prefs.dotStyle, scale: 1).frame(width: 20)
+                DotSample(style: prefs.dotStyle, scale: 4).frame(width: 74, height: 74)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Look.tone(SIMD3<Double>(PetFinish.rgb(rgb))))
+    }
+
+    @ViewBuilder private func textSample(_ zoom: Double) -> some View {
+        let style = prefs.dotStyle
+        let pen = style.writing
+        if pen.kind == .dot {
+            DotSample(style: style, scale: zoom * style.textScale(selecting: false))
+        } else {
+            Canvas { c, size in
+                c.translateBy(x: size.width / 2, y: size.height / 2)
+                c.scaleBy(x: zoom, y: zoom)
+                if pen.kind == .ring {
+                    let r = style.innerRadius
+                    let circle = Path(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r))
+                    c.opacity = 0.58
+                    c.stroke(
+                        circle, with: .color(Color(cgColor: style.rim)), lineWidth: 2 * (style.radius - r))
+                    c.stroke(circle, with: .color(Color(cgColor: style.line)), lineWidth: 0.7)
+                } else {
+                    for outer in [true, false] {
+                        c.stroke(
+                            Path(pen.path), with: .color(Color(cgColor: outer ? pen.outline : pen.ink)),
+                            style: StrokeStyle(
+                                lineWidth: pen.width + (outer ? 2 : 0), lineCap: .round, lineJoin: .round))
+                    }
+                }
+            }
+        }
     }
 }

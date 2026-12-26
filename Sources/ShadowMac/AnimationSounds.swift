@@ -87,6 +87,28 @@ struct EffectTiming {
     private var last: Clip?
     private var phase = 0.0
     private var burst = false
+    private var gesture: Int32 = 0
+    private var gestureTime = 0.0
+
+    /// The sprint itself is quiet, even when it lasts a full minute.
+    /// A single accent belongs to the actual contact in each landing.
+    mutating func accent(_ kind: Int32, at time: Double) -> PetEffect? {
+        let previous = kind == gesture && time >= gestureTime ? gestureTime:0
+        defer { gesture = kind; gestureTime = time }
+        func crossed(_ t:Double) -> Bool { previous<t && time>=t }
+        switch kind {
+        case Int32(SCFlourishHook.rawValue): return crossed(0.38) ? .paw:nil
+        case Int32(SCFlourishWave.rawValue): return crossed(0.40) ? .boop:nil
+        case Int32(SCFlourishHop.rawValue):
+            if crossed(0.20) { return .leap }
+            return crossed(0.50) ? .paw:nil
+        case Int32(SCFlourishPlay.rawValue): return crossed(0.58) ? .paws:nil
+        case Int32(SCBrakeFinish): return crossed(0.27) ? .paws:nil
+        case Int32(SCSlideFinish): return crossed(0.30) ? .roll:nil
+        case Int32(SCBounceFinish): return crossed(0.55) ? .land:nil
+        default: return nil
+        }
+    }
 
     mutating func next(_ frame: SCOutput, popped: Bool) -> PetEffect? {
         let clip = Clip(rawValue: frame.clip)
@@ -129,7 +151,10 @@ final class AnimationSounds {
 
     func react(_ frame: SCOutput, from engine: OpaquePointer, volume: Double) {
         if timeline.count >= 8 && timeline[engine] == nil { timeline.removeAll(keepingCapacity: true) }
-        guard let cue = timeline[engine, default: EffectTiming()].next(frame, popped: sc_pop_visible(engine) != 0)
+        var progress = 0.0
+        let kind = sc_motion_progress(engine,&progress)
+        let accent = timeline[engine,default:EffectTiming()].accent(kind,at:progress)
+        guard let cue = timeline[engine, default: EffectTiming()].next(frame, popped: sc_pop_visible(engine) != 0) ?? accent
         else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - last >= 0.11, volume > 0 else { return }

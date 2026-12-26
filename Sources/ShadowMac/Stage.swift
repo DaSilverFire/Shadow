@@ -11,6 +11,7 @@ final class StageView: NSView {
     private let cat = CatView(frame: .zero)
     private let dot = PointerDot(frame: .zero)
     var dotStyle = DotStyle()
+    var textCursor = TextMouse.Phase.plain
     private let bubble = SpeechBubble(frame: NSRect(origin: .zero, size: SpeechBubble.size))
     /// Only the dot is here, and he is somewhere else.
     private var alone = false
@@ -45,6 +46,7 @@ final class StageView: NSView {
     func show(
         _ model: CatModel, _ portrait: SCPortrait, _ f: SCOutput, dotted: Bool, speaks: Bool = true,
         at spot: CGPoint? = nil, now: Double = 0, outline: Bool = true, foresee: Reel.Foresight? = nil,
+        repeatY: Double? = nil,
         place: (SCPoint) -> CGPoint
     ) {
         alone = false
@@ -60,10 +62,11 @@ final class StageView: NSView {
             }
         } else {
             cat.takeBack()
-            cat.show(model, portrait, at: root, opacity: f.opacity, outline: outline)
+            cat.show(model, portrait, at: root, opacity: f.opacity, outline: outline, repeatY:repeatY)
         }
-        dot.show(at: dotted ? place(f.hotspot) : nil, away: f.marker,
-                 typing: f.clip == Clip.type.rawValue && f.marker > 0.8, style: dotStyle)
+        let typing = f.clip == Clip.type.rawValue && f.marker > 0.8
+        dot.show(at: dotted ? place(f.hotspot) : nil, away: f.marker, typing: typing, style: dotStyle,
+                 textCursor: typing && textCursor == .plain ? .hover : textCursor)
         bubble.isDog = model.isDog
         bubble.say(f, aloud: speaks && f.speech > 0.01, within: bounds, place: place)
     }
@@ -73,8 +76,8 @@ final class StageView: NSView {
         if fresh { clear() }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        dot.show(at: p, away: 1.6, style: dotStyle)
-        if fresh { dot.bloom() }
+        dot.show(at: p, away: 1.6, style: dotStyle, textCursor: textCursor)
+        if fresh && textCursor == .plain { dot.bloom() }
         CATransaction.commit()
         alone = true
     }
