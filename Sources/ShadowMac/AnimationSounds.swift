@@ -1,0 +1,150 @@
+import AppKit
+import ShadowCore
+
+/// Short original Foley sounds. No files or sound players are needed while muted.
+/// Make each sound once on its first cue, then keep the small PCM buffer.
+enum PetEffect: CaseIterable {
+    case paw, paws, roll, spin, land, pop, nibble, boop, leap, stretch
+
+    private var duration: Double {
+        switch self {
+        case .paw: return 0.085
+        case .paws: return 0.151
+        case .roll: return 0.31
+        case .spin: return 0.64
+        case .land: return 0.25
+        case .pop: return 0.24
+        case .nibble: return 0.19
+        case .boop: return 0.17
+        case .leap: return 0.27
+        case .stretch: return 0.53
+        }
+    }
+
+    func pcm() -> [Int16] {
+        let rate = 24_000.0
+        var noise: UInt32 = 128397
+        var low = 0.0, velvet = 0.0
+        var phase = 0.0
+        var samples = [Int16]()
+        let count = Int(duration * rate)
+        samples.reserveCapacity(count)
+        for i in 0..<count {
+            let t = Double(i) / rate, f = t / duration
+            noise = noise &* 1664525 &+ 1013904223
+            let air = Double(noise) / 2147483648 - 1
+            low += (air - low) * 0.26
+            velvet += (low - velvet) * 0.083
+            func wave(_ frequency: Double) -> Double {
+                phase += 2 * .pi * frequency / rate
+                return sin(phase)
+            }
+            func touch(_ start: Double, _ pitch: Double) -> Double {
+                let age = t - start
+                guard age > 0 else { return 0 }
+                let thud = sin(2 * Double.pi * (age * pitch + 2.4 * (1 - exp(-68 * age))))
+                let tone = 0.56 * thud + 1.3 * low + 0.16 * air
+                return min(1, age * 460) * exp(-53 * age) * tone
+            }
+            let raw: Double
+            switch self {
+            case .paw:
+                raw = 1140 * touch(0, 162)
+            case .paws:
+                raw = 1250 * (touch(0, 153) + 0.84 * touch(0.053, 128))
+            case .roll:
+                let brush = sin(Double.pi * f) * (0.77 + 0.23 * cos(f * 4 * .pi))
+                raw = 1350 * brush * (0.46 * low + velvet + 0.09 * wave(180 - 80*f))
+            case .spin:
+                let sweep = 0.65 - 0.35 * cos(2 * Double.pi * (1.9*f + 1.8*f*f))
+                raw = 1630 * sweep * sin(.pi*f) * (0.40*low + 0.93*velvet + 0.09*wave(185+140*f))
+            case .land:
+                raw = 1980 * touch(0, 87) + 800 * touch(0.079, 114)
+                    + 760 * velvet * sin(.pi*f)
+            case .pop:
+                let snap = wave(122 + 748 * exp(-44*t)) * exp(-23*t)
+                raw = 2350 * (snap + (0.68*air + 0.82*low)*exp(-83*t))
+            case .nibble:
+                let bites = touch(0, 298) + 0.86 * touch(0.083, 248)
+                raw = 1340 * bites + 345 * air * pow(abs(sin(2 * .pi*f)), 3)
+            case .boop:
+                raw = 1370 * wave(420 + 365 * sin(.pi*f)) * sin(.pi*f) * exp(-10*t)
+            case .leap:
+                raw = 1130 * (low + 0.14 * wave(149 + 314 * f)) * sin(.pi*f)
+            case .stretch:
+                raw = 1090 * (0.47 * low + velvet + 0.065 * wave(189 + 93 * sin(.pi*f))) * pow(sin(.pi*f), 2)
+            }
+            let fade = min(1, Double(i)/34, Double(count-1-i)/142)
+            samples.append(Int16((raw * fade).rounded()))
+        }
+        return samples
+    }
+}
+
+/// Follow actual contact and phase crossings. An interrupted fall cannot
+/// leave a scheduled landing sound behind. A held scroll makes one rustle.
+struct EffectTiming {
+    private var last: Clip?
+    private var phase = 0.0
+    private var burst = false
+
+    mutating func next(_ frame: SCOutput, popped: Bool) -> PetEffect? {
+        let clip = Clip(rawValue: frame.clip)
+        let fresh = clip != last
+        defer { last = clip; phase = frame.phase; burst = popped }
+        if popped && !burst { return .pop }
+        if frame.clip == Clip.left.rawValue || frame.clip == Clip.right.rawValue || frame.clip == Clip.both.rawValue {
+            if frame.rings.0.age == 0 { return frame.rings.0.reach > 1 ? .paws : .paw }
+        }
+        guard let clip else { return nil }
+        let time = frame.phase * clip.seconds
+        func reached(_ at: Double) -> Bool { (fresh || phase * clip.seconds < at) && time >= at }
+        switch clip {
+        case .roll: return fresh ? .roll : nil
+        case .spin, .trip, .teeter, .coin, .copter, .timber:
+            let impact: Double
+            switch clip {
+            case .spin: impact = 1.94
+            case .trip: impact = 1.78
+            case .teeter: impact = 1.40
+            case .coin: impact = 2.16
+            case .copter: impact = 2.22
+            default: impact = 2.48
+            }
+            if reached(impact) { return .land }
+            return fresh ? .spin : nil
+        case .eat: return reached(0.18) ? .nibble : nil
+        case .boop: return reached(0.1) ? .boop : nil
+        case .leap, .pounce: return reached(0.065) ? .leap : nil
+        case .stretch: return reached(0.42) ? .stretch : nil
+        default: return nil
+        }
+    }
+}
+
+final class AnimationSounds {
+    private var players: [PetEffect: NSSound] = [:]
+    private var timeline: [OpaquePointer: EffectTiming] = [:]
+    private var last = -Double.infinity
+
+    func react(_ frame: SCOutput, from engine: OpaquePointer, volume: Double) {
+        if timeline.count >= 8 && timeline[engine] == nil { timeline.removeAll(keepingCapacity: true) }
+        guard let cue = timeline[engine, default: EffectTiming()].next(frame, popped: sc_pop_visible(engine) != 0)
+        else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - last >= 0.11, volume > 0 else { return }
+        if players[cue] == nil {
+            players[cue] = NSSound(data: PetAudio.wav(cue.pcm(), rate: 24_000))
+        }
+        guard let player = players[cue], !player.isPlaying else { return }
+        player.currentTime = 0
+        player.volume = Float(min(1, volume))
+        player.play()
+        last = now
+    }
+
+    func quiet() {
+        for p in players.values { p.stop() }
+        timeline.removeAll()
+    }
+}

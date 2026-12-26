@@ -1,0 +1,66 @@
+#pragma once
+// While he is the pointer, Windows' own one is a small dot, wherever it goes: over other
+// programs, the Start menu and everything else he can't be on top of himself. It is the real
+// pointer, so it is exact and never late, and nobody has to draw it.
+//
+// Windows keeps the pictures of its cursors for as long as the session lasts, so they have to be
+// put back by all means. A second Shadow.exe does nothing but wait for the first one to end,
+// however that happens, and then has Windows load the pointers you have chosen again. It is on its
+// own, so that ending the first one in the Task Manager doesn't end both. And should it be the one
+// that is ended, the first one notices at once and gets another.
+#include "Dot.hpp"
+
+namespace win {
+class Pointer {
+  public:
+    ~Pointer();
+    /// How the dot looks from now on, also if it is there already.
+    void style(const DotStyle &, UINT dpi);
+    /// The dot instead of the arrow, and of every other shape. False if that isn't possible.
+    bool take(UINT dpi);
+    void giveBack();
+    bool taken() const { return active && !alone; }
+    /// Windows has loaded its own again, or the pointer is on another display now.
+    void renew(UINT dpi);
+    /// Him in the picture of the pointer, dot and all. That is above everything there is, also
+    /// above the Start menu, where no program can put a window. `bits` are premultiplied BGRA, and
+    /// `hand` is the place in them the pointer is at. False if a program shows a pointer of its own.
+    bool wear(const uint8_t *bits, size_t row, Size, POINT hand, UINT dpi);
+    /// Only the dot again.
+    void takeOff(UINT dpi);
+    bool worn() const { return !wearing.empty(); }
+    /// Hollow while somebody writes, so that the letter under it can be read.
+    void readable(bool on, UINT dpi);
+    struct Worn {
+        int side = 0;
+        POINT hot{};
+        vector<uint8_t> pixels; // straight alpha, BGRA
+    };
+    /// How the two go together. For tests as well.
+    static Worn together(const uint8_t *bits, size_t row, Size, POINT hand, const vector<uint8_t> &dot, int dotSide);
+
+    /// The dot, for anyone who wants to look at it. `side` in pixels, straight alpha, BGRA.
+    static vector<uint8_t> picture(int side, const DotStyle & = {}, bool hollow = false);
+    static HCURSOR make(UINT dpi, const DotStyle &, bool hollow = false);
+    /// Every shape that Windows has a name for, and that is the dot now.
+    static bool isOrdinary(HCURSOR);
+    static void restore();
+    /// What the second one does. First it only starts the one that stays, and tells its number.
+    static int guard(DWORD parent, bool stays);
+
+  private:
+    bool hire();
+    void dismiss();
+    bool dress(UINT dpi);
+    static void CALLBACK gone(void *, BOOLEAN);
+    static HCURSOR make(const vector<uint8_t> &pixels, int side, POINT hot, UINT dpi);
+    HANDLE watcher = nullptr, armed = nullptr, ready = nullptr, vigil = nullptr;
+    vector<DWORD> wearing; // the shapes that have him in them right now
+    DotStyle how;
+    vector<uint8_t> dot;
+    int dotSide = 0;
+    UINT dotFor = 0;
+    bool hollow = false;
+    std::atomic<bool> active{false}, alone{false};
+};
+} // namespace win

@@ -1,0 +1,53 @@
+#pragma once
+// Who there is. Every pet is a file inside of the .exe, and is opened when he is wanted. The
+// counterpart of CatModel on the Mac.
+#include "Finish.hpp"
+
+namespace win {
+/// One of them, ready to be posed and drawn, and dressed the way he is wanted.
+struct Cat {
+    std::shared_ptr<SCModel> owner; // the same for all who only wear something else
+    SCModel *model = nullptr;
+    wstring name; // of his file. What he is called is up to whoever has him
+    /// Another one for every pet that is opened or dressed. An address in memory is used again.
+    uint64_t serial = another();
+    uint64_t body = serial; // the same for all who only wear something else
+    /// What a page of his is painted in. It goes with his eyes.
+    std::array<float, 3> eye{1.f, .8235f, .3412f};
+    /// The line around him is the pale one, which he only needs where it is dark.
+    bool paleLine = true, painted = true; // as he is dressed, and as he was painted
+    bool dog = false;
+    Finish finish;
+    Trim trim;
+    static uint64_t another() {
+        static std::atomic<uint64_t> last{0};
+        return ++last;
+    }
+};
+using CatRef = std::shared_ptr<const Cat>;
+/// The same one in other colours, or with something else on.
+CatRef dressed(const CatRef &, const Finish &);
+
+/// Where to find each of them, before any is opened.
+struct CatFile {
+    wstring name;
+    Resource inside; // in the .exe
+    wstring path;    // or next to it
+    Resource face;   // a PNG
+    std::array<float, 3> eye{1.f, .8235f, .3412f};
+    const wchar_t *breed = L""; // nothing for Shadow
+    bool dog = false;
+    /// How far down his face is in a round picture of it. Short and folded ears leave more room above.
+    double brow = .64;
+
+    /// Opens him, which takes a moment. For as long as anybody has him, all get the same one.
+    CatRef open() const;
+    /// The same, but he is fetched on a thread of its own. Nothing until he is there.
+    CatRef fetch() const;
+    /// False once it is known that his file can't be read.
+    bool opens() const;
+    static const vector<CatFile> &all(); // Shadow first, then the others by name
+    static const CatFile *named(const wstring &); // or Shadow
+    static vector<const CatFile *> kind(bool dogs);
+};
+} // namespace win

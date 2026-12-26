@@ -1,0 +1,261 @@
+#include "Voice.hpp"
+#include <mmsystem.h>
+
+namespace win {
+namespace {
+constexpr double rate = 24000;
+/// Plays one sound after the other, in a thread that sleeps when there is none. Windows' own call for
+/// this can only break off, which clicks.
+class Speaker {
+    std::mutex lock;
+    std::shared_ptr<const Voice::Sound> wanted;
+    double volume = 1;
+    bool busy = false;
+    std::atomic<bool> fading{false};
+    const HANDLE bell = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+
+    static DWORD WINAPI run(void *raw) {
+        auto &me = *static_cast<Speaker *>(raw);
+        for (;;) {
+            std::shared_ptr<const Voice::Sound> s;
+            double loud = 1;
+            {
+                const std::lock_guard<std::mutex> hold(me.lock);
+                s = std::exchange(me.wanted, nullptr), loud = me.volume;
+                me.busy = s != nullptr;
+                if (s)
+                    me.fading = false;
+            }
+            if (s)
+                me.perform(*s, loud);
+            else
+                WaitForSingleObject(me.bell, INFINITE);
+        }
+    }
+    void perform(const Voice::Sound &s, double loud) {
+        WAVEFORMATEX f{WAVE_FORMAT_PCM, WORD(s.channels), DWORD(s.rate), DWORD(s.rate * s.channels * 2), WORD(s.channels * 2), 16, 0};
+        const HANDLE done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        HWAVEOUT out = nullptr;
+        if (waveOutOpen(&out, WAVE_MAPPER, &f, DWORD_PTR(done), 0, CALLBACK_EVENT) == MMSYSERR_NOERROR) {
+            // Four pieces of 20 ms go round and round.
+            const size_t piece = size_t(s.rate / 50) * size_t(s.channels);
+            vector<int16_t> room(piece * 4);
+            WAVEHDR head[4]{};
+            size_t at = 0;
+            double left = 1;
+            bool more = true;
+            const auto write = [&](int i) {
+                int16_t *to = &room[piece * size_t(i)];
+                more = more && Voice::next(s, at, loud, fading, left, to, piece);
+                return more && waveOutWrite(out, &head[i], sizeof head[i]) == MMSYSERR_NOERROR;
+            };
+            int going = 0;
+            for (int i = 0; i < 4; i++) {
+                head[i].lpData = reinterpret_cast<LPSTR>(&room[piece * size_t(i)]), head[i].dwBufferLength = DWORD(piece * 2);
+                waveOutPrepareHeader(out, &head[i], sizeof head[i]);
+            }
+            bool waits[4]{};
+            for (int i = 0; i < 4; i++)
+                going += waits[i] = write(i);
+            // A device that was unplugged may never say that it is done.
+            while (going > 0 && WaitForSingleObject(done, 1500) == WAIT_OBJECT_0)
+                for (int i = 0; i < 4; i++)
+                    if (waits[i] && (head[i].dwFlags & WHDR_DONE))
+                        going += (waits[i] = write(i)) - 1;
+            waveOutReset(out);
+            for (auto &h : head)
+                waveOutUnprepareHeader(out, &h, sizeof h);
+            waveOutClose(out);
+        }
+        CloseHandle(done);
+    }
+
+  public:
+    static Speaker &here() {
+        static auto *one = new Speaker; // until the program ends
+        return *one;
+    }
+    /// While there is one already, only what belongs right behind it still comes.
+    void play(const std::shared_ptr<const Voice::Sound> &s, double how, bool behind) {
+        if (!s || s->samples.empty())
+            return;
+        const std::lock_guard<std::mutex> hold(lock);
+        if (busy && !behind && !fading)
+            return;
+        wanted = s, volume = how, busy = true;
+        static const HANDLE thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
+        SetEvent(bell);
+        (void)thread;
+    }
+    void fade() {
+        const std::lock_guard<std::mutex> hold(lock);
+        wanted = nullptr;
+        fading = true;
+    }
+};
+/// A hollow that something rings in, such as a throat.
+struct Resonance {
+    double a = 0, b = 0;
+    double sample(double source, double centre, double width) {
+        const double r = std::exp(-pi * width / rate), c = 2 * pi * centre / rate;
+        const double next = 2 * r * std::cos(c) * a - r * r * b + source * (1 - r) * std::sin(c);
+        b = a;
+        return a = next;
+    }
+};
+} // namespace
+
+/// A little pressure, a rough source that vibrates, and three hollows that change give a short
+/// yap. Breath alone makes the huffs of a play bow.
+Voice::Sound Voice::puppy(bool bark, const wstring &name, double speed) {
+    static const std::map<wstring, double> voices{{L"Bruno", .72}, {L"Frankie", 1.11}, {L"Koda", .86}, {L"Pepper", 1.06}, {L"Sunny", .91}};
+    const auto known = voices.find(name);
+    const double voice = known == voices.end() ? 1 : known->second;
+    // It follows his mouth. How high it is doesn't change with how fast he moves.
+    const double tempo = std::clamp(speed, .5, 2.);
+    const int length = int(rate * (bark ? .96 : 1.66) / tempo);
+    vector<double> samples(size_t(length), 0.);
+    uint32_t seed = 0x836b1;
+    const auto noise = [&] {
+        seed = 1664525u * seed + 1013904223u;
+        return double(seed) / 2147483648. - 1;
+    };
+    const auto pulse = [&](double at, double seconds, double pitch, double strength) {
+        Resonance throat, muzzle, air;
+        double cycle = 0, jitter = 0, last = 0, flutter = 0;
+        const int from = int(at * rate / tempo), count = std::min(length - from, int(seconds * rate / std::max(.86, tempo)));
+        for (int j = 0; j < count; j++) {
+            const double u = double(j) / count, t = j / rate;
+            const double open = std::exp(-std::pow((u - .265) * 4.2, 2));
+            const double start = std::min(1., u * (bark ? 8.7 : 5.6));
+            const double envelope = start * std::pow(1 - u, bark ? 1.65 : 1.36) * std::min(1., (1 - u) * 6);
+            const double breath = noise();
+            flutter += (breath - flutter) * .07;
+            cycle += pitch * voice * (.86 + .37 * open - .27 * u + jitter + .05 * std::sin(159 * t)) / rate;
+            if (cycle >= 1) {
+                cycle -= 1;
+                jitter = noise() * .083;
+            }
+            const double voiced = std::pow(std::max(0., std::sin(cycle * 2 * pi)), 3.);
+            const double raw = bark ? voiced * (1 + .6 * flutter) + breath * (.055 + .25 * u) : .24 * breath + flutter * .64 + .135 * voiced * open;
+            const double source = raw - (bark ? .81 : .05) * last;
+            last = raw;
+            const double a = throat.sample(source, (588 + 290 * open) * voice, bark ? 306 : 530);
+            const double b = muzzle.sample(source, (1198 + 332 * open) * std::sqrt(voice), 481);
+            const double c = air.sample(source, 2640 - 525 * u, 740);
+            const double colour = bark ? 1.12 * a + .67 * b + .21 * c : 1.14 * a + .63 * b + .13 * c;
+            samples[size_t(from + j)] += (bark ? std::tanh(6.4 * colour) : colour) * envelope * strength;
+        }
+    };
+    if (bark) {
+        pulse(.119, .27, 403, 1);
+        pulse(.482, .31, 355, .83);
+    } else {
+        pulse(.18, .197, 185, .90);
+        pulse(.469, .235, 203, 1);
+        pulse(.96, .178, 196, .74);
+        pulse(1.21, .251, 179, .84);
+    }
+    double loudest = .001;
+    for (const double s : samples)
+        loudest = std::max(loudest, std::abs(s));
+    const double gain = (bark ? 3120. : 1450.) / loudest;
+    Sound made{int(rate), 1, {}};
+    for (const double s : samples)
+        made.samples.push_back(int16_t(std::lround(s * gain)));
+    return made;
+}
+/// It lies beside his movements, and is as long as they are.
+Voice::Sound Voice::purr(const Cat &who, double speed) {
+    Sound s{SCPurrSampleRate, 1, {}};
+    if (const int32_t n = sc_model_purr(who.model, speed, nullptr, 0); n > 0) {
+        s.samples.resize(size_t(n));
+        sc_model_purr(who.model, speed, s.samples.data(), n);
+    }
+    return s;
+}
+Voice::Sound Voice::wave(const Resource &r) {
+    Sound s;
+    s.samples.clear();
+    const auto word = [&](size_t at, int bytes) {
+        uint32_t v = 0;
+        std::memcpy(&v, r.data + at, size_t(bytes));
+        return v;
+    };
+    if (!r || r.size < 44)
+        return s;
+    for (size_t at = 12; at + 8 <= r.size;) {
+        const uint32_t size = word(at + 4, 4);
+        if (!std::memcmp(r.data + at, "fmt ", 4) && at + 24 <= r.size) {
+            if (word(at + 8, 2) != 1 || word(at + 22, 2) != 16)
+                return s;
+            s.channels = int(word(at + 10, 2)), s.rate = int(word(at + 12, 4));
+        } else if (!std::memcmp(r.data + at, "data", 4)) {
+            s.samples.resize(std::min<size_t>(size, r.size - at - 8) / 2);
+            std::memcpy(s.samples.data(), r.data + at + 8, s.samples.size() * 2);
+            break;
+        }
+        at += 8 + size_t(size) + (size & 1);
+    }
+    return s;
+}
+bool Voice::next(const Sound &s, size_t &at, double volume, bool fading, double &left, int16_t *out, size_t count) {
+    if (at >= s.samples.size() || left <= 0)
+        return false;
+    const double less = 1 / (.06 * s.rate);
+    for (size_t i = 0; i < count; i++) {
+        out[i] = at < s.samples.size() ? int16_t(std::lround(s.samples[at++] * volume * left)) : int16_t(0);
+        if (fading && (i + 1) % size_t(s.channels) == 0)
+            left = std::max(0., left - less);
+    }
+    return true;
+}
+
+void Voice::match(const CatRef &who, double how) {
+    if (pet && pet->body == who->body && speed == how)
+        return;
+    quiet();
+    pet = who, speed = how;
+    loud = soft = nullptr;
+    purring = nullptr;
+}
+void Voice::react(const SCOutput &f, const SCCompanion *from, bool allowed, double volume) {
+    if (allowed) {
+        if (hearing.size() >= 8 && !hearing.count(from)) // they are gone by now
+            hearing.clear();
+        Foley::play(hearing[from].next(f, sc_pop_visible(from)), volume);
+    }
+    // Another one who is on the same page doesn't stop him.
+    if (purring == from && (f.clip != SCPurr || !allowed)) {
+        purring = nullptr;
+        Speaker::here().fade();
+    }
+    if (!allowed || f.cue < 0)
+        return;
+    if (f.cue == SCVoicePurr)
+        purring = from;
+    say(f.cue, volume);
+}
+void Voice::say(int cue, double volume) {
+    if (!pet)
+        return;
+    // One that comes late may still be from the pet before, and a cat doesn't bark.
+    const bool calls = cue == (pet->dog ? int(SCVoiceBark) : int(SCVoiceMeow));
+    if (!calls && cue != (pet->dog ? int(SCVoicePant) : int(SCVoicePurr)))
+        return;
+    auto &s = calls ? loud : soft;
+    if (!s) {
+        Sound made = pet->dog ? puppy(calls, pet->name, speed) : calls ? Sound{} : purr(*pet, speed);
+        if (made.samples.empty())
+            made = wave(Resource::find(calls ? L"MEOW" : L"PURR", L"WAVE"));
+        s = std::make_shared<const Sound>(std::move(made));
+    }
+    // A purr is as long as the movement, and the next one may come a moment before it has ended.
+    Speaker::here().play(s, std::clamp(volume, 0., 1.), cue == SCVoicePurr);
+}
+void Voice::quiet() {
+    Speaker::here().fade();
+    Foley::quiet();
+    hearing.clear();
+}
+} // namespace win

@@ -1,0 +1,345 @@
+import AppKit
+import Combine
+import Foundation
+import ShadowCore
+
+enum WindowPage: Int, CaseIterable {
+    case cats, play, settings
+    #if DEBUG || SHADOW_AUDIT
+        // Retain the offscreen art inspection fixture for the renderer tests only.
+        case sheet
+    #endif
+    static let allCases: [WindowPage] = [.cats, .play, .settings]
+}
+enum Suspension: String, Equatable {
+    case active = "On your desktop"
+    case disabled = "Paused"
+    case game = "Away while you play"
+    case screen = "Display asleep"
+    case excluded = "Making way for this app"
+    case ownCursor = "Making way for its cursor"
+    /// Another app has the pointer, and he runs off or watches.
+    var isMakingWay: Bool { self == .game || self == .excluded || self == .ownCursor }
+}
+
+final class Preferences: ObservableObject {
+    private let store: UserDefaults
+    @Published var cursorOnly: Bool { didSet { write(cursorOnly, "cursorOnly") } }
+    @Published var pinned: Bool { didSet { write(pinned, "pinned") } }
+    @Published var dotStyle: DotStyle {
+        didSet {
+            if dotStyle != oldValue, let data = try? JSONEncoder().encode(dotStyle) {
+                write(data, "dotStyle.v1")
+            }
+        }
+    }
+    var pointerMode: Int32 {
+        get { cursorOnly ? (pinned ? 1 : 2) : 0 }
+        set {
+            if newValue != 0 && pinned != (newValue == 1) { pinned = newValue == 1 }
+            if cursorOnly != (newValue != 0) { cursorOnly = newValue != 0 }
+        }
+    }
+    @Published var cursorAvailable = true
+    @Published var enabled: Bool { didSet { write(enabled, "enabled") } }
+    @Published var size: Double { didSet { write(size, "size") } }
+    @Published var speed: Double { didSet { write(speed, "speed") } }
+    @Published var sensitivity: Double { didSet { write(sensitivity, "sensitivity") } }
+    @Published var delay: Double { didSet { write(delay, "sitAfter") } }
+    @Published private var napAfter: Double { didSet { write(napAfter, "napAfter") } }
+    @Published var sound: Bool { didSet { write(sound, "sound") } }
+    @Published var gamePause: Bool { didSet { write(gamePause, "gamePause") } }
+    @Published var exclusions: [String: String] { didSet { write(exclusions, "exclusions") } }
+    /// What he takes an interest in, besides the mouse.
+    @Published var tricks: Bool { didSet { write(tricks, "tricks") } }
+    @Published var typing: Bool { didSet { write(typing, "typing") } }
+    @Published var music: Bool { didSet { write(music, "music") } }
+    @Published var power: Bool { didSet { write(power, "power") } }
+    @Published var gestures: Bool { didSet { write(gestures, "gestures") } }
+    /// The selected ID is a file stem or a private ID for a saved design.
+    @Published var cat: String {
+        didSet {
+            if cat != oldValue { customizing = false }
+            store.set(cat, forKey: isDog ? "lastDog" : "lastCat")
+            write(cat, "cat")
+        }
+    }
+    @Published var page = WindowPage.cats { didSet { if page != .cats { customizing = false } } }
+    @Published var customizing = false { didSet { if !customizing { creating = false } } }
+    @Published private(set) var creating = false
+    var openEditor: (() -> Void)?
+    @Published private(set) var profiles: [String: PetProfile] = [:]
+    private var faces: [String: NSImage] = [:]
+    var customIDs: [String] {
+        profiles.keys.filter { $0.hasPrefix("custom-") && profiles[$0]?.template != nil }.sorted {
+            (profiles[$0]?.created ?? .distantPast, $0) < (profiles[$1]?.created ?? .distantPast, $1)
+        }
+    }
+    var base: String { profile.template ?? cat }
+    var isDog: Bool { CatModel.isDog(named: base) }
+    var displayName: String { name(for: cat) }
+    var profile: PetProfile { profile(for: cat) }
+    func profile(for id: String) -> PetProfile { profiles[id] ?? PetProfile() }
+    func name(for id: String) -> String {
+        let chosen = profiles[id]?.nickname ?? ""
+        return chosen.isEmpty ? (profiles[id]?.template ?? id) : chosen
+    }
+    func label(for id: String) -> String {
+        let named = name(for: id)
+        if profiles[id]?.template != nil { return "\(named) · Custom cat" }
+        if let breed = CatModel.breeds[id] { return "\(named) · \(breed)" }
+        return named == id ? id : "\(named) · \(id)"
+    }
+    func chooseDogs(_ dogs: Bool) {
+        guard dogs != isDog else { return }
+        let group = CatModel.files().map(CatModel.name).filter { CatModel.isDog(named: $0) == dogs }
+            + (dogs ? [] : customIDs)
+        let last = store.string(forKey: dogs ? "lastDog" : "lastCat")
+        if let next = group.first(where: { $0 == last }) ?? group.first { cat = next }
+    }
+    func customize() {
+        creating = false
+        page = .cats
+        openEditor?()
+        customizing = true
+    }
+    func createCat() {
+        page = .cats
+        openEditor?()
+        creating = true
+        customizing = true
+    }
+    func newName() -> String {
+        let used = Set(customIDs.map(name(for:)))
+        var name = "My cat", suffix = 2
+        while used.contains(name) {
+            name = "My cat \(suffix)"
+            suffix += 1
+        }
+        return name
+    }
+    func removeCat(_ id: String) {
+        guard id.hasPrefix("custom-"), let template = profiles[id]?.template else { return }
+        if cat == id { cat = template }
+        storeProfile(PetProfile(), for: id)
+        faces[id] = nil
+        store.removeObject(forKey: "petFace.\(id)")
+    }
+    func thumbnail(for id: String) -> NSImage? {
+        if let image = faces[id] { return image }
+        guard profiles[id]?.finish.isPlain == false,
+            let data = store.data(forKey: "petFace.\(id)"), let image = NSImage(data: data) else { return nil }
+        faces[id] = image
+        return image
+    }
+    func save(_ draft: PetProfile, on pet: CatModel) {
+        let base = CatModel.name(pet.url)
+        let making = creating
+        let id = making ? "custom-" + UUID().uuidString : (profile.template == nil ? base : cat)
+        var p = draft.clean(for: id)
+        if making || profiles[id]?.template != nil {
+            guard !pet.isDog else { return }
+            p.template = base
+            p.created = profiles[id]?.created ?? Date()
+            if p.nickname.isEmpty { p.nickname = making ? newName() : name(for: id) }
+        }
+        if p.finish != profile(for: id).finish || p.template != profiles[id]?.template {
+            let data = p.finish.isPlain ? nil : pet.wearing(p.finish).faceData()
+            store.set(data, forKey: "petFace.\(id)")
+            faces[id] = nil
+        }
+        storeProfile(p, for: id)
+        if making { cat = id }
+    }
+    private func storeProfile(_ p: PetProfile, for id: String) {
+        guard p != profile(for: id) else { return }
+        var next = profiles
+        next[id] = p == PetProfile() ? nil : p
+        guard let data = try? JSONEncoder().encode(next) else { return }
+        profiles = next
+        write(data, "petProfiles.v1")
+    }
+    @Published var suspension = Suspension.active
+    /// He is on another display, watching what goes on.
+    @Published var watching = false
+    var status: String {
+        watching && suspension.isMakingWay
+            ? (suspension == .game ? "Watching you play" : "Watching from over there") : suspension.rawValue
+    }
+    var onChange: (() -> Void)?
+
+    init(store: UserDefaults = .standard) {
+        self.store = store
+        let defaults = sc_defaults()
+        // The previous one-second default cut off the opening idle. Retain a
+        // deliberately longer wait from the earlier single-slider version.
+        let previous = store.double(forKey: "delay")
+        let sit = previous > defaults.idleDelay ? previous : PetMotion.standard.delay
+        store.register(defaults: [
+            "cursorOnly": true, "pinned": false, "enabled": true, "size": defaults.size,
+            "speed": defaults.speed,
+            "sensitivity": defaults.sensitivity, "sitAfter": sit, "napAfter": PetMotion.standard.napAfter,
+            "gamePause": true, "sound": false, "cat": "Shadow",
+            "tricks": true, "typing": true, "music": true, "power": true, "gestures": true,
+        ])
+        let o = sc_sanitize(
+            SCOptions(
+                size: store.double(forKey: "size"), speed: store.double(forKey: "speed"),
+                sensitivity: store.double(forKey: "sensitivity"), idleDelay: store.double(forKey: "sitAfter")))
+        pinned = store.bool(forKey: "pinned")
+        dotStyle = store.data(forKey: "dotStyle.v1").flatMap { try? JSONDecoder().decode(DotStyle.self, from: $0) }
+            ?? DotStyle()
+        cursorOnly = store.bool(forKey: "cursorOnly")
+        enabled = store.bool(forKey: "enabled")
+        size = o.size
+        speed = o.speed
+        sensitivity = o.sensitivity
+        delay = o.idleDelay
+        napAfter = store.double(forKey: "napAfter")
+        sound = store.bool(forKey: "sound")
+        gamePause = store.bool(forKey: "gamePause")
+        exclusions = store.dictionary(forKey: "exclusions") as? [String: String] ?? [:]
+        tricks = store.bool(forKey: "tricks")
+        typing = store.bool(forKey: "typing")
+        music = store.bool(forKey: "music")
+        power = store.bool(forKey: "power")
+        gestures = store.bool(forKey: "gestures")
+        cat = store.string(forKey: "cat") ?? "Shadow"
+        if let data = store.data(forKey: "petProfiles.v1"),
+            let saved = try? JSONDecoder().decode([String: PetProfile].self, from: data)
+        {
+            for (id, pet) in saved { profiles[id] = pet.clean(for: id) }
+        }
+    }
+    private func write(_ value: Any, _ name: String) {
+        store.set(value, forKey: name)
+        onChange?()
+    }
+    var sharedMotion: PetMotion {
+        PetMotion(speed: speed, sensitivity: sensitivity, delay: delay, napAfter: PetMotion.nap(napAfter, after: delay))
+    }
+    private func tune(_ key: WritableKeyPath<PetMotion, Double>, _ value: Double) {
+        var p = profile
+        p.motion?[keyPath: key] = value
+        storeProfile(p.clean(for: cat), for: cat)
+    }
+    var activeSpeed: Double {
+        get { profile.motion?.speed ?? speed }
+        set { if profile.motion == nil { speed = newValue } else { tune(\.speed, newValue) } }
+    }
+    var activeSensitivity: Double {
+        get { profile.motion?.sensitivity ?? sensitivity }
+        set { if profile.motion == nil { sensitivity = newValue } else { tune(\.sensitivity, newValue) } }
+    }
+    var activeDelay: Double {
+        get { profile.motion?.delay ?? delay }
+        set { if profile.motion == nil { delay = newValue } else { tune(\.delay, newValue) } }
+    }
+    var activeNap: Double {
+        get { profile.motion?.napAfter ?? PetMotion.nap(napAfter, after: delay) }
+        set {
+            let value = PetMotion.nap(newValue, after: activeDelay)
+            if profile.motion == nil { napAfter = value } else { tune(\.napAfter, value) }
+        }
+    }
+    var options: SCOptions {
+        let motion = profile.motion ?? sharedMotion
+        return sc_sanitize(SCOptions(size: size, speed: motion.speed, sensitivity: motion.sensitivity, idleDelay: motion.delay))
+    }
+    func resetMotion() {
+        let d = sc_defaults()
+        size = d.size
+        if profile.motion != nil {
+            var p = profile
+            p.motion = nil
+            storeProfile(p, for: cat)
+            return
+        }
+        speed = d.speed
+        sensitivity = d.sensitivity
+        delay = PetMotion.standard.delay
+        napAfter = PetMotion.standard.napAfter
+    }
+}
+
+final class Soundboard {
+    enum Voice { case meow, purr, bark, pant }
+    private var effects: [Voice: NSSound] = [:]
+    private let motion = AnimationSounds()
+    private var pet: CatModel?
+    private var dog: String? { pet?.isDog == true ? pet?.name : nil }
+    private var purring: OpaquePointer?
+    private var speed = 1.0
+    func match(_ pet: CatModel, speed: Double) {
+        guard self.pet?.handle != pet.handle || self.speed != speed else { return }
+        quiet()
+        effects.removeAll()
+        self.pet = pet
+        self.speed = speed
+    }
+    /// Reject a delayed cue from a pet that has just left the page.
+    func voice(for cue: Int32) -> Voice? {
+        if dog != nil {
+            if cue == Int32(SCVoiceBark.rawValue) { return .bark }
+            if cue == Int32(SCVoicePant.rawValue) { return .pant }
+        } else {
+            if cue == Int32(SCVoiceMeow.rawValue) { return .meow }
+            if cue == Int32(SCVoicePurr.rawValue) { return .purr }
+        }
+        return nil
+    }
+    func preview(_ clip: Clip, allowed: Bool) {
+        guard clip == .purr || clip == .meow else { return }
+        let cue = dog == nil ? clip.rawValue : Int32((clip == .meow ? SCVoiceBark : SCVoicePant).rawValue)
+        play(cue: cue, allowed: allowed)
+    }
+    func react(to frame: SCOutput, from engine: OpaquePointer, allowed: Bool, volume: Double = 0.62) {
+        if allowed { motion.react(frame, from: engine, volume: volume) }
+        if purring == engine && (frame.clip != Clip.purr.rawValue || !allowed) {
+            purring = nil
+            // Fade an interrupted throat sound promptly. No timer runs during
+            // normal playback. Other hidden windows cannot interrupt this one.
+            if let old = effects[.purr], old.isPlaying {
+                effects[.purr] = nil
+                let start = old.volume
+                for i in 1...5 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.012) {
+                        old.volume = start * Float(5 - i) / 5
+                        if i == 5 { old.stop() }
+                    }
+                }
+            }
+        }
+        guard allowed, frame.cue >= 0 else { return }
+        if frame.cue == Int32(SCVoicePurr.rawValue) { purring = engine }
+        play(cue: frame.cue, allowed: true, volume: volume)
+    }
+    private func play(cue: Int32, allowed: Bool, volume: Double = 0.62) {
+        guard allowed, cue >= 0, let voice = voice(for: cue) else { return }
+        if effects[voice] == nil, let dog {
+            effects[voice] = NSSound(data: PuppyVoice.wav(bark: voice == .bark, dog: dog, speed: speed))
+        } else if effects[voice] == nil, voice == .purr, let pet, let data = PetAudio.purr(pet, speed: speed) {
+            effects[voice] = NSSound(data: data)
+        } else if effects[voice] == nil {
+            let name = voice == .meow ? "meow" : "purr"
+            if let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds") {
+                effects[voice] = NSSound(contentsOf: url, byReference: false)
+            }
+        }
+        guard let sound = effects[voice] else { return }
+        if sound.isPlaying {
+            // A new breath can arrive one refresh before the previous
+            // player's completion callback. Its tail is already silent.
+            guard voice == .purr else { return }
+            sound.stop()
+        }
+        sound.currentTime = 0
+        sound.volume = Float(max(0, min(1, volume)))
+        sound.play()
+    }
+    func quiet() {
+        purring = nil
+        motion.quiet()
+        effects.values.forEach { $0.stop() }
+    }
+}

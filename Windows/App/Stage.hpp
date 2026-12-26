@@ -1,0 +1,63 @@
+#pragma once
+// The see-through window he is in on the desktop. It is only as large as he needs, moves along
+// with him, and lets every click through. Picture and place reach the screen in one step.
+#include "Marks.hpp"
+
+namespace win {
+/// One such window, with a picture of its own.
+class Glass {
+  public:
+    Glass(Studio &, const wchar_t *kind);
+    ~Glass();
+    Glass(const Glass &) = delete;
+    /// Somewhere to draw, at least so large.
+    bool prepare(Size);
+    /// What has been drawn, and where on the desktop it belongs.
+    bool fetch(Size, POINT corner);
+    /// Onto the screen with it.
+    bool put(double opacity);
+    void hide();
+
+    HWND window = nullptr;
+    std::shared_ptr<Studio::Canvas> canvas;
+    uint8_t *bits = nullptr;
+    Size size, used; // of the surfaces, and of the picture
+    POINT at{};
+    bool shown = false;
+
+  private:
+    Studio &studio;
+    HDC memory = nullptr;
+    HBITMAP bitmap = nullptr;
+    HGDIOBJ before = nullptr;
+};
+class Stage {
+  public:
+    explicit Stage(Studio &);
+    /// With `aside` he is only drawn, for the pointer to wear. The window stays as it is.
+    bool show(const Cat &, const SCPortrait &, const SCOutput &, double scale, const SCDisplay &display, bool aside = false);
+    void hide();
+    /// Only his window, as he can be seen elsewhere. A ring that is still spreading stays.
+    void withdraw() { him.hide(); }
+    bool visible() const { return him.shown; }
+    /// To the top again, if something that has come up covers him.
+    void raise();
+    HWND handle() const { return him.window; }
+    /// For tests that only want the pictures: everything as ever, but nothing on the screen.
+    static bool offstage;
+    /// And for the ones about a graphics chip that fails: so many pictures come to nothing.
+    static int refuse;
+    /// The last picture: BGRA, premultiplied, and where it was.
+    const uint8_t *pixels(Size &, POINT &, size_t &row) const;
+
+  private:
+    void leaveBehind(const SCOutput &, double scale, double unit, uint32_t which);
+    Studio &studio;
+    Marks marks;
+    Glass him;
+    std::array<std::unique_ptr<Glass>, SCRingCount> rings; // around clicks he has run away from
+    bool drawn = false;
+    HWND above = nullptr; // the one that covers him, and since when
+    double since = 0, tried = -10;
+};
+} // namespace win

@@ -1,0 +1,489 @@
+import ShadowCore
+import SwiftUI
+
+/// Whether anyone can see the pages. Nothing in them moves otherwise.
+final class WindowActivity: ObservableObject {
+    @Published var visible = false
+}
+
+extension WindowPage {
+    var title: String {
+        switch self {
+        case .cats: return "Pets"
+        case .play: return "Play"
+        case .settings: return "Settings"
+        #if DEBUG || SHADOW_AUDIT
+            case .sheet: return "Sprites"
+        #endif
+        }
+    }
+}
+
+/// The whole app. The window shows it, and so does the panel that drops down from the menu
+/// bar, with the same pages arranged for their size.
+struct AppPages: View {
+    enum Place { case window, panel }
+    let place: Place
+    @ObservedObject var album: CatAlbum
+    let sounds: Soundboard
+    @ObservedObject var prefs: Preferences
+    @ObservedObject var activity: WindowActivity
+    let transport: Transport
+    var quit: () -> Void = { NSApp.terminate(nil) }
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    /// The room in Play can have its light switched, and the names of the pages lie on it.
+    @State private var switched = false
+    @State private var volume = 0.62
+    /// The pointer is on the names of the pages, or beside them.
+    @State private var atHead = false
+
+    /// Kept free at the top for the names of the pages, and in the panel at the bottom for
+    /// Pause and Quit.
+    static let head = 56.0, foot = 64.0
+    static let panelWidth = 380.0
+    /// The panel is as high as its page.
+    static func height(_ page: WindowPage) -> Double {
+        switch page {
+        case .cats: return 598
+        case .play: return 620
+        case .settings: return 616
+        #if DEBUG || SHADOW_AUDIT
+            case .sheet: return 578
+        #endif
+        }
+    }
+    private var running: Bool {
+        guard activity.visible else { return false }
+        switch prefs.suspension {
+        case .active, .disabled: return true
+        case .game, .excluded, .ownCursor, .screen: return false
+        }
+    }
+    var body: some View {
+        Painted(eye: prefs.profile.theme(Look.eye(of: album.model.url)), dark: scheme == .dark) {
+            Group {
+                switch place {
+                case .window:
+                    if prefs.customizing {
+                        PetStudio(prefs: prefs, model: album.model, running: running).id(album.model.url)
+                    } else {
+                        window
+                    }
+                case .panel: panel
+                }
+            }
+            .onContinuousHover { at in
+                var there = false
+                if case .active(let p) = at { there = p.y < Self.head }
+                if there != atHead { atHead = there }
+            }
+            // Only the colours take their time. Names and places are new at once.
+            .transaction(value: album.model.url) { $0.animation = nil }
+        }
+        .animation(reduced ? nil : .easeInOut(duration: 0.3), value: album.model.url)
+    }
+    @ViewBuilder private var page: some View {
+        switch prefs.page {
+        case .cats: CatsPage(place: place, prefs: prefs, album: album, sounds: sounds, running: running)
+        case .play:
+            PlayField(
+                place: place, prefs: prefs, album: album, sounds: sounds, running: running,
+                atHead: atHead, switched: $switched, volume: $volume)
+        case .settings:
+            CompanionSettings(place: place, prefs: prefs, album: album, sounds: sounds, running: running)
+        #if DEBUG || SHADOW_AUDIT
+            case .sheet: Inspector(place: place, album: album, player: transport, running: running)
+        #endif
+        }
+    }
+    private var window: some View {
+        ZStack(alignment: .top) {
+            page
+            HStack(spacing: 0) {
+                // The other pages have their own Pause control.
+                if prefs.page == .play { PauseButton(prefs: prefs, height: 38) }
+                Spacer(minLength: 12)
+                PageNames(page: $prefs.page)
+            }
+            .padding(.leading, 98).padding(.trailing, 20).frame(height: Self.head)
+            .accessibilitySortPriority(3)
+            .lightSwitched(switched && prefs.page == .play)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    private var panel: some View {
+        ZStack {
+            page
+            VStack(spacing: 0) {
+                PageNames(page: $prefs.page, wide: true).padding(.horizontal, 12).padding(.top, 14)
+                    .accessibilitySortPriority(3)
+                    .lightSwitched(switched && prefs.page == .play)
+                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    PauseButton(prefs: prefs, height: 46, wide: true)
+                    Button("Quit", action: quit).press(.pale(46, wide: true)).accessibilityLabel(
+                        "Quit Shadow")
+                }.padding(.horizontal, 18).padding(.bottom, 18)
+            }
+        }
+        .frame(width: Self.panelWidth, height: Self.height(prefs.page))
+    }
+}
+
+private struct PageNames: View {
+    @Binding var page: WindowPage
+    var wide = false
+    @Environment(\.look) private var look
+    var body: some View {
+        Choice(name: "Pages", items: WindowPage.allCases, chosen: $page, gap: wide ? 0 : 4, words: \.title)
+        {
+            item, chosen, lit, focused in
+            ZStack {
+                // As wide as it gets, so that nothing moves aside for the bold one.
+                Text(item.title).font(.round(16, .bold)).hidden()
+                Text(item.title).font(.round(16, chosen ? .bold : .semibold))
+            }
+            .foregroundStyle(chosen ? look.onStrong : look.ink)
+            .padding(.horizontal, wide ? 0 : 17).frame(maxWidth: wide ? .infinity : nil).frame(height: 38)
+            .background(Capsule(style: .circular).fill(chosen ? look.strong : lit ? look.pale : .clear))
+            .overlay(FocusRing(on: focused, gap: 1))
+        }
+    }
+}
+
+struct PauseButton: View {
+    @ObservedObject var prefs: Preferences
+    var height = 52.0
+    var wide = false
+    var body: some View {
+        Button {
+            prefs.enabled.toggle()
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: prefs.enabled ? "pause.fill" : "play.fill").font(
+                    .system(size: 15, weight: .bold))
+                Text(prefs.enabled ? "Pause" : "Resume")
+            }
+        }
+        .press(.strong(height, wide: wide))
+        .help(prefs.enabled ? "Gives you the normal arrow back" : "\(prefs.displayName) comes back to the desktop")
+        .accessibilityLabel((prefs.enabled ? "Pause " : "Resume ") + prefs.displayName)
+    }
+}
+
+// ---- The cat on a page -----------------------------------------------------------------------
+
+private struct StillCatKey: EnvironmentKey {
+    static let defaultValue: ((Playground) -> AnyView)? = nil
+}
+extension EnvironmentValues {
+    /// The graphics chip draws the live view, and a picture taken of a page leaves it out. Who
+    /// takes one can put something still in its place.
+    var stillCat: ((Playground) -> AnyView)? {
+        get { self[StillCatKey.self] }
+        set { self[StillCatKey.self] = newValue }
+    }
+}
+struct LiveCat: View {
+    let ground: Playground
+    @Environment(\.stillCat) private var still
+    var body: some View { if let still { still(ground) } else { ground } }
+}
+/// How he stands on show, measured from his forepaws in parts of his size.
+enum Stance {
+    /// The middle of him, tail and all, lies this far to the right.
+    static let middle = 0.33
+}
+
+// ---- Who is on the desktop, large, and everyone else -------------------------------------------
+
+struct CatsPage: View {
+    let place: AppPages.Place
+    @ObservedObject var prefs: Preferences
+    let album: CatAlbum
+    let sounds: Soundboard
+    let running: Bool
+    @State private var beingPetted = false
+    @Environment(\.look) private var look
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    /// Where everything goes, for a page of this size.
+    struct Plan {
+        let size: CGSize
+        var moon: CGRect
+        var cat: Double
+        var paws: CGPoint
+        /// The name: how large, where it begins, and how much room there is.
+        var type: Double
+        var left: Double
+        var words: Double
+        /// The rest only grows with a very large window.
+        var grown = 1.0
+        init(window size: CGSize) {
+            self.size = size
+            let k = min(3, max(0.8, min(size.width / 862, size.height / 541)))
+            grown = max(1, k / 1.25)
+            let r = 226 * k
+            let middle = CGPoint(x: size.width - 190 * k, y: size.height / 2 + 25 * k)
+            moon = CGRect(x: middle.x - r, y: middle.y - r, width: 2 * r, height: 2 * r)
+            cat = 384 * k
+            // A little to the left, as his tail takes up less room than his head.
+            paws = CGPoint(x: middle.x - 10 * k - Stance.middle * cat, y: middle.y + 200 * k)
+            type = 104 * k
+            left = 36
+            words = moon.minX - left - 6
+        }
+        init(panel size: CGSize, twoRows: Bool = false) {
+            self.size = size
+            let diameter = twoRows ? 206.0 : 242.0
+            moon = CGRect(x: 205 - diameter / 2, y: 163, width: diameter, height: diameter)
+            cat = twoRows ? 172 : 205
+            paws = CGPoint(x: moon.midX - Stance.middle * cat, y: moon.maxY - 14)
+            type = 56
+            left = 22
+            words = size.width - 2 * left
+        }
+        func framing(_ id: String, outfit: PetFinish.Wardrobe) -> Self {
+            // Some tails wag out behind the pet. Leave space for the whole arc.
+            var plan = self
+            var room: Double
+            switch id {
+            case "Frankie": room = 0.82
+            case "Sunny", "Pepper": room = 0.87
+            case "Miso", "Atlas": room = 0.91
+            default: room = 1
+            }
+            if outfit.tail == .plume || outfit.tail == .brush {
+                room = min(room, 0.86)
+                // The large window crops the moon on the right. Shift a
+                // wide tail inward so its tip stays visible through the wag.
+                if moon.maxX > size.width { plan.paws.x -= cat * 0.064 }
+            }
+            if outfit.hat != .none || outfit.ears == .tall { room = min(room, 0.96) }
+            plan.cat *= room
+            plan.paws.y -= (cat - plan.cat) * 0.47
+            plan.paws.x += (cat - plan.cat) * 0.145
+            return plan
+        }
+    }
+    var body: some View {
+        GeometryReader { g in
+            let size = CGSize(width: max(1, g.size.width), height: max(1, g.size.height))
+            let plan = (place == .window ? Plan(window: size) : Plan(panel: size, twoRows: twoRows))
+                .framing(prefs.base, outfit: prefs.profile.finish.wardrobe)
+            ZStack(alignment: .topLeading) {
+                look.page
+                Circle().fill(look.moon).frame(width: plan.moon.width, height: plan.moon.height)
+                    .position(x: plan.moon.midX, y: plan.moon.midY)
+                title(plan, texts: true)
+                LiveCat(
+                    ground: Playground(
+                        album: album, sounds: sounds, options: prefs.options, audible: prefs.sound,
+                        running: running,
+                        command: nil, reducedMotion: reduced, pointerMode: prefs.pointerMode,
+                        reaction: { action in beingPetted = action == .purr },
+                        portrait: CatPortrait(
+                            size: plan.cat,
+                            paws: UnitPoint(x: plan.paws.x / size.width, y: plan.paws.y / size.height),
+                            asleep: !prefs.enabled, canPet: true),
+                        outline: false))
+                title(plan, texts: false)
+                if place == .panel {
+                    customize(icon: true).position(x: plan.size.width - 45, y: 110)
+                }
+                faces(plan)
+            }
+        }
+        .clipped()
+        .onChange(of: prefs.cat) { _, _ in beingPetted = false }
+        .onChange(of: running) { _, on in if !on { beingPetted = false } }
+    }
+    /// The words lie under the cat, and what can be pressed over him. Both keep their places.
+    @ViewBuilder private func title(_ plan: Plan, texts: Bool) -> some View {
+        let window = place == .window
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                Text.tight(prefs.displayName, by: 0.028 * plan.type).font(.round(plan.type, .heavy))
+                    .foregroundStyle(look.dark ? look.strong : look.ink)
+                    .lineLimit(1).minimumScaleFactor(0.22).accessibilityAddTraits(.isHeader)
+                    .padding(.trailing, window ? 0 : 52)
+                Text(status).font(.round(window ? 22 * plan.grown : 18)).foregroundStyle(look.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7).padding(.leading, window ? 6 : 3)
+                    .padding(.trailing, window ? 0 : 48)
+            }.opacity(texts ? 1 : 0).accessibilityHidden(!texts)
+            if window {
+                HStack(spacing: 10) {
+                    PauseButton(prefs: prefs)
+                    customize(icon: false)
+                }.padding(.top, 24 * plan.grown).padding(.leading, 4)
+                    .opacity(texts ? 0 : 1).disabled(texts).accessibilityHidden(texts)
+            }
+        }
+        .frame(width: plan.words, alignment: .leading)
+        .frame(height: window ? plan.size.height * 0.776 : 122)
+        .padding(.leading, plan.left - 2).padding(.top, window ? 0 : 52)
+        .allowsHitTesting(!texts)
+    }
+    private var status: String {
+        if beingPetted && prefs.enabled { return prefs.isDog ? "Wagging happily" : "Purring" }
+        if prefs.profile.template != nil { return "Custom cat  ·  " + prefs.status }
+        if let breed = CatModel.breeds[prefs.cat] { return breed + "  ·  " + prefs.status }
+        return prefs.status
+    }
+    private var twoRows: Bool { place == .panel && Faces.count(dogs: prefs.isDog) > 7 }
+    private func customize(icon: Bool) -> some View {
+        Button { prefs.customize() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "slider.horizontal.3")
+                if !icon { Text("Customize") }
+            }
+        }
+        .press(icon ? .disc(44) : .pale(52))
+        .accessibilityLabel("Customize").help("Customize " + prefs.displayName)
+    }
+    /// They end where the moon comes down to them, and how near that is depends on how large they are.
+    private func room(_ plan: Plan, y: Double, gap: Double, sides: ClosedRange<Double>) -> Double {
+        guard place == .window else { return plan.size.width - 2 * 18 }
+        let dy = y - plan.moon.midY
+        var side = sides.lowerBound, room = 0.0
+        for _ in 0..<3 {
+            let reach = plan.moon.width / 2 + side / 2 + 5
+            room = plan.moon.midX - max(0, reach * reach - dy * dy).squareRoot() + side / 2 - plan.left
+            let extra = prefs.isDog ? 0 : prefs.customIDs.count + 1
+            side = Faces.side(of: max(1, Faces.count(dogs: prefs.isDog) + extra), room: room, gap: gap, sides: sides)
+        }
+        return room
+    }
+    @ViewBuilder private func faces(_ plan: Plan) -> some View {
+        let window = place == .window
+        let y = window ? plan.size.height - 65 * plan.grown : twoRows ? 469 : 492
+        let gap = window ? (prefs.isDog ? 8.5 : 5.5) * plan.grown : 7
+        let sides = window ? 34...(58 * max(1, plan.type / 104)) : 43...43
+        let room = room(plan, y: y, gap: gap, sides: sides)
+        if Faces.hasBoth {
+            let width = window ? 200.0 : 190.0
+            PetSegments(title: "Pets", items: [false, true],
+                        selection: Binding(get: { prefs.isDog }, set: { prefs.chooseDogs($0) }),
+                        label: { $0 ? "Dogs" : "Cats" }, icon: { $0 ? "dog.fill" : "cat.fill" })
+                .frame(width: width)
+                .position(x: window ? plan.left + width / 2 : plan.size.width / 2,
+                          y: window ? y - 68 * max(1, plan.type / 104) : twoRows ? 395 : 436)
+        }
+        Faces(
+            prefs: prefs, sides: sides, gap: gap, room: room, twoRows: twoRows
+        )
+        .frame(width: room, alignment: window ? .leading : .center)
+        .position(x: window ? plan.left + room / 2 : plan.size.width / 2, y: y)
+    }
+}
+
+/// Everyone there is. With more of them than there is room for, the row scrolls. With only
+/// one there is no choice.
+struct Faces: View {
+    @ObservedObject var prefs: Preferences
+    /// How large one may be. They get smaller before the row starts to scroll.
+    let sides: ClosedRange<Double>
+    let gap: Double
+    let room: Double
+    let twoRows: Bool
+    @Environment(\.look) private var look
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private struct Cat {
+        let name: String
+        let face: NSImage?
+        let eye: SIMD3<Double>
+    }
+    private static let catalog = CatModel.files().map {
+        Cat(name: CatModel.name($0), face: CatModel.face($0), eye: Look.eye(of: $0))
+    }
+    static let hasBoth = Set(catalog.map { CatModel.isDog(named: $0.name) }).count > 1
+    static func count(dogs: Bool) -> Int {
+        catalog.filter { CatModel.isDog(named: $0.name) == dogs }.count
+    }
+    /// Around them, for the ring of the chosen one.
+    private static let edge = 6.0
+    /// How large each of so many is. If they can't all be seen, the last one is cut in half, so
+    /// that it is plain there are more.
+    static func side(of n: Int, room: Double, gap: Double, sides: ClosedRange<Double>) -> Double {
+        let all = (room + gap) / Double(n) - gap
+        if all >= sides.lowerBound { return min(all, sides.upperBound) }
+        return (room + gap) / (((room + gap) / (sides.lowerBound + gap)).rounded(.down) - 0.5) - gap
+    }
+    private var pets: [Cat] {
+        let originals = Self.catalog.filter { CatModel.isDog(named: $0.name) == prefs.isDog }
+        guard !prefs.isDog else { return originals }
+        return originals + prefs.customIDs.compactMap { id in
+            let base = prefs.profile(for: id).template
+            guard let pet = originals.first(where: { $0.name == base }) else { return nil }
+            return Cat(name: id, face: pet.face, eye: pet.eye)
+        }
+    }
+    var body: some View {
+        let group = pets
+        if !group.isEmpty {
+            let count = twoRows ? (group.count + 1) / 2 : group.count
+            let side = Self.side(of: count + (prefs.isDog ? 0 : 1), room: room, gap: gap, sides: sides)
+            HStack(spacing: gap) {
+                selector(group, count: count, side: side)
+                if !prefs.isDog {
+                    Button(action: prefs.createCat) {
+                        Image(systemName: "plus")
+                            .font(.system(size: side * 0.45, weight: .bold, design: .rounded))
+                            .foregroundStyle(look.ink).frame(width: side, height: side)
+                            .background(Circle().fill(look.pale))
+                            .overlay(Circle().strokeBorder(look.ink.opacity(0.42), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain).help("Create a cat").accessibilityLabel("Create a cat")
+                }
+            }
+        }
+    }
+    private func selector(_ group: [Cat], count: Int, side: Double) -> some View {
+        let wide = Double(count) * (side + gap) - gap + 2 * Self.edge
+        return
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Choice(
+                        name: prefs.isDog ? "Dogs" : "Cats", items: group.map(\.name), chosen: $prefs.cat,
+                        gap: gap, columns: twoRows ? count : nil, words: { prefs.label(for: $0) },
+                        help: { prefs.label(for: $0) }
+                    ) {
+                        name, chosen, lit, focused in
+                        if let pet = group.first(where: { $0.name == name }) {
+                            face(pet, side, chosen, lit, focused).id(name)
+                        }
+                    }.padding(Self.edge)
+                }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .frame(maxWidth: wide).frame(height: (twoRows ? 2 * side + gap : side) + 2 * Self.edge)
+                .onAppear { reader.scrollTo(prefs.cat, anchor: .center) }
+                .onChange(of: prefs.cat) { _, now in
+                    withAnimation(reduced ? nil : .easeOut(duration: 0.2)) {
+                        reader.scrollTo(now, anchor: .center)
+                    }
+                }
+            }
+            .padding(.horizontal, -Self.edge)
+    }
+    private func face(_ one: Cat, _ side: Double, _ chosen: Bool, _ lit: Bool, _ focused: Bool) -> some View
+    {
+        Group {
+            if let face = prefs.thumbnail(for: one.name) ?? one.face {
+                Image(nsImage: face).resizable().interpolation(.high).offset(y: side * 0.08)
+            } else {
+                Image(systemName: "pawprint.fill").font(.system(size: side * 0.4)).foregroundStyle(
+                    Look.tone(Look.soot))
+            }
+        }
+        .frame(width: side * 0.84, height: side * 0.84).frame(width: side, height: side)
+        .background(chosen ? look.pale : Look.tone(prefs.profile(for: one.name).theme(one.eye))).clipShape(Circle())
+        .overlay(
+            Circle().strokeBorder(
+                chosen ? look.strong : look.ink.opacity(lit ? 0.75 : look.dark ? 0 : 0.10),
+                lineWidth: chosen ? 3.5 : lit ? 2.5 : 1)
+        )
+        .overlay(FocusRing(on: focused, gap: 0.5))
+    }
+}

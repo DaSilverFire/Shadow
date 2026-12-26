@@ -1,0 +1,1362 @@
+import AppKit
+import IOSurface
+import Metal
+import ShadowCore
+import simd
+
+/// The file packer also compiles this renderer on its own. Colors are sRGB
+/// triples packed as 0xRRGGBB. Absent overrides retain the authored materials.
+struct PetFinish: Equatable, Codable {
+    enum Wear: UInt32, Codable, CaseIterable { case none, collar, bandana, bow, scarf }
+    enum Pattern: UInt32, Codable, CaseIterable { case plain, edge, dots, plaid, chevron }
+    enum Charm: UInt32, Codable, CaseIterable { case disc, heart, star, none, bell }
+    enum Hat: String, Codable, CaseIterable {
+        case none = "None", beanie = "Beanie", cap = "Cap", crown = "Crown", top = "Top hat", sprout = "Sprout"
+        case beret = "Beret", wizard = "Wizard", mushroom = "Mushroom", daisy = "Daisy", frog = "Frog", chef = "Chef"
+        case cowboy = "Cowboy", party = "Party", propeller = "Propeller", pirate = "Pirate", berry = "Strawberry", sailor = "Sailor cap"
+        case duck = "Duckling", hearts = "Hearts", halo = "Halo", saucer = "UFO", night = "Nightcap", ribbon = "Ribbon"
+        case santa = "Santa hat", deer = "Antlers", elf = "Elf hat", frost = "Snow hat", cookie = "Cookie", pine = "Fir tree"
+        var color: UInt32 {
+            switch self {
+            case .beanie: return 0xd84255
+            case .cap: return 0x347ccc
+            case .crown: return 0xffbd34
+            case .top: return 0x38345a
+            case .sprout: return 0x5cba47
+            case .beret: return 0xcd344e
+            case .wizard: return 0x6741be
+            case .mushroom: return 0xf03839
+            case .daisy: return 0xfff4dd
+            case .frog: return 0x75c84f
+            case .chef: return 0xfff7e4
+            case .cowboy: return 0xc27b3f
+            case .party: return 0x25baca
+            case .propeller: return 0xffb025
+            case .pirate: return 0x363252
+            case .berry: return 0xf64363
+            case .sailor: return 0xf4f3e2
+            case .duck: return 0xffd03f
+            case .hearts: return 0xff406a
+            case .halo: return 0xffd33e
+            case .saucer: return 0x709bdb
+            case .night: return 0x796bd5
+            case .ribbon: return 0xf5417c
+            case .santa: return 0xe12939
+            case .deer: return 0x995832
+            case .elf: return 0x169565
+            case .frost: return 0x333353
+            case .cookie: return 0xcf7639
+            case .pine: return 0x139258
+            case .none: return 0
+            }
+        }
+    }
+    enum Clothes: String, Codable, CaseIterable {
+        case none = "None", knit = "Sweater", varsity = "Varsity", overalls = "Overalls", sailor = "Sailor", rain = "Raincoat"
+        case tux = "Tuxedo", bee = "Bumblebee", stars = "Pajamas", argyle = "Argyle", explorer = "Explorer", check = "Gingham"
+        case claus = "Santa coat", nordic = "Snowflakes", elf = "Elf tunic", snow = "Snow coat", icing = "Icing", tinsel = "Tinsel"
+        var color: UInt32 {
+            switch self {
+            case .knit: return 0xd44451
+            case .varsity: return 0x328568
+            case .overalls: return 0x346bb5
+            case .sailor: return 0x284e94
+            case .rain: return 0xffbd29
+            case .tux: return 0x353046
+            case .bee: return 0xffb824
+            case .stars: return 0x8672d5
+            case .argyle: return 0x569179
+            case .explorer: return 0xb48a4e
+            case .check: return 0xe9495e
+            case .claus: return 0xd8203a
+            case .nordic: return 0xb4213b
+            case .elf: return 0x178151
+            case .snow: return 0xebf7ff
+            case .icing: return 0xbd692e
+            case .tinsel: return 0x097048
+            case .none: return 0
+            }
+        }
+    }
+    enum Eyewear: String, Codable, CaseIterable {
+        case none = "None", round = "Round", shades = "Shades", love = "Heart eyes", scholar = "Bookworm"
+        case flower = "Daisies", aviator = "Pilot", star = "Superstar", cat = "Cat eye", monocle = "Monocle"
+        case arcade = "Arcade", goggles = "Goggles"
+        case rudolf = "Red nose", candy = "Peppermint", holly = "Holly", ice = "Frost"
+        case lights = "Lights", snowball = "Snowballs"
+        var color: UInt32 {
+            switch self {
+            case .none: return 0
+            case .round, .monocle: return 0xffbd42
+            case .shades: return 0x433c69
+            case .love: return 0xff4678
+            case .scholar: return 0xa76640
+            case .flower: return 0xfff5c7
+            case .aviator: return 0xf19a37
+            case .star: return 0xffca23
+            case .cat: return 0x2ebbbb
+            case .arcade: return 0x282843
+            case .goggles: return 0xfb612c
+            case .rudolf: return 0xf22232
+            case .candy: return 0xf1243e
+            case .holly: return 0x0c7d4c
+            case .ice: return 0x81dffb
+            case .lights: return 0x29604c
+            case .snowball: return 0x6495d3
+            }
+        }
+    }
+    enum Back: String, Codable, CaseIterable {
+        case none = "None", pack = "Backpack", angel = "Angel", butterfly = "Butterfly", bat = "Bat wings"
+        case windup = "Wind-up", ladybug = "Ladybug", dino = "Dinosaur", rocket = "Jetpack", bear = "Teddy"
+        case bee = "Bee wings", gift = "Present"
+        case sack = "Toy sack", sleigh = "Sleigh", snow = "Snow pal", canes = "Candy canes"
+        case wreath = "Wreath", stocking = "Stocking"
+        var color: UInt32 {
+            switch self {
+            case .none: return 0
+            case .pack: return 0xe34143
+            case .angel: return 0xfff5de
+            case .butterfly: return 0xdb68cd
+            case .bat: return 0x554488
+            case .windup: return 0xffb52a
+            case .ladybug: return 0xf04348
+            case .dino: return 0x359870
+            case .rocket: return 0x5699f1
+            case .bear: return 0xcf884c
+            case .bee: return 0x94def3
+            case .gift: return 0xe43d50
+            case .sack: return 0xb81632
+            case .sleigh: return 0xc33236
+            case .snow: return 0xecfaff
+            case .canes: return 0xe62b3c
+            case .wreath: return 0x159659
+            case .stocking: return 0xe63040
+            }
+        }
+    }
+    enum Ears: String, Codable, CaseIterable { case natural = "Original", short = "Short", tall = "Tall", tilted = "Tilted" }
+    enum Tail: String, Codable, CaseIterable { case natural = "Original", slim = "Slim", plume = "Plume", brush = "Brush" }
+    enum Face: String, Codable, CaseIterable { case natural = "Original", round = "Round", narrow = "Narrow" }
+    enum Mark: String, Codable, CaseIterable { case natural = "Original", socks = "Socks", blaze = "Blaze", spots = "Spots" }
+    struct Wardrobe: Equatable, Codable {
+        var hat = Hat.none
+        var clothes = Clothes.none
+        var hatTint: UInt32?
+        var clothTint: UInt32?
+        var ears = Ears.natural
+        var tail = Tail.natural
+        var face = Face.natural
+        var mark = Mark.natural
+        var markTint: UInt32?
+        // Optional fields decode older designs without migrating the profile store.
+        private(set) var spectacles: Eyewear?
+        private(set) var pack: Back?
+        var eyeTint: UInt32?
+        var backTint: UInt32?
+        var glasses: Eyewear {
+            get { spectacles ?? .none }
+            set { spectacles = newValue == .none ? nil : newValue }
+        }
+        var back: Back {
+            get { pack ?? .none }
+            set { pack = newValue == .none ? nil : newValue }
+        }
+        var isPlain: Bool {
+            hat == .none && clothes == .none && glasses == .none && back == .none
+                && ears == .natural && tail == .natural && face == .natural && mark == .natural
+        }
+    }
+    var coat: UInt32?
+    var eyes: UInt32?
+    var otherEye: UInt32?
+    var beans: UInt32?
+    var wear = Wear.none
+    var pattern = Pattern.edge
+    var charm = Charm.disc
+    var fabric: UInt32 = 0xe84850
+    // Keep older saved looks readable. A new pet only needs the options it uses.
+    var additions: Wardrobe?
+    var wardrobe: Wardrobe {
+        get { additions ?? Wardrobe() }
+        set { additions = newValue == Wardrobe() ? nil : newValue }
+    }
+
+    static func rgb(_ value: UInt32) -> SIMD3<Float> {
+        SIMD3(Float((value >> 16) & 255), Float((value >> 8) & 255), Float(value & 255)) / 255
+    }
+    var isPlain: Bool {
+        coat == nil && eyes == nil && otherEye == nil && beans == nil && wear == .none && wardrobe.isPlain
+    }
+}
+
+/// All wearable pieces share the pet's skeleton and one draw call.
+struct PetTrim {
+    var vertices: [SCVertex] = []
+    var indices: [UInt32] = []
+}
+
+/// One cat, ready to be posed and drawn. Everything about him is in his file, so
+/// another cat is another file and nothing else.
+final class CatModel {
+    let handle: OpaquePointer
+    let name: String
+    let url: URL
+    let finish: PetFinish
+    let trim: PetTrim?
+    private let original: CatModel?
+
+    /// Keep one owner of the file and the engine pointer, including when
+    /// comparing an edited pet to its original in the same window.
+    init(_ model: CatModel, finish: PetFinish, trim: PetTrim?) {
+        original = model.original ?? model
+        handle = model.handle
+        name = model.name
+        url = model.url
+        self.finish = finish
+        self.trim = trim
+    }
+
+    init?(url: URL) {
+        guard let model = sc_model_open(url.path) else { return nil }
+        original = nil
+        finish = PetFinish()
+        trim = nil
+        handle = model
+        self.url = url
+        name = String(cString: sc_model_mesh(model).name)
+    }
+    deinit { if original == nil { sc_model_close(handle) } }
+
+    static let dogs = [
+        "Biscuit": "Corgi", "Bruno": "Pit bull", "Frankie": "Dachshund",
+        "Koda": "Husky", "Pepper": "Dalmatian", "Sunny": "Golden retriever",
+    ]
+    static let breeds = dogs.merging([
+        "Atlas": "Maine Coon", "Chai": "Bengal", "Dumpling": "Scottish Fold", "Miso": "Ragdoll",
+        "Domino": "Tuxedo", "Latte": "Siamese", "Mango": "Orange tabby", "Mochi": "White longhair",
+        "Pebble": "Blue shorthair", "Poppy": "Calico",
+    ]) { original, _ in original }
+    // Read just the species flag once per bundled file. The picker, toys and
+    // settings should agree with the rig even if a new file has an unknown name.
+    private static let species: [String: Bool] = {
+        var pets: [String: Bool] = [:]
+        for url in files() {
+            let flag = sc_model_file_is_dog(url.path)
+            if flag >= 0 { pets[name(url)] = flag != 0 }
+        }
+        return pets
+    }()
+    static func isDog(named id: String) -> Bool { species[id] ?? (dogs[id] != nil) }
+    var isDog: Bool { sc_model_is_dog(handle) != 0 }
+    func label(_ clip: Clip) -> String {
+        String(cString: sc_model_clip(handle, clip.rawValue).title).replacingOccurrences(of: " his ", with: " ")
+    }
+    /// Short and folded ears leave more space above the eyes in the round menu crop.
+    var faceCenter: Double {
+        switch name {
+        case "Frankie": return 0.482
+        case "Sunny", "Pepper", "Dumpling": return 0.526
+        case "Bruno": return 0.553
+        default: return 0.64
+        }
+    }
+
+    /// Every pet that came with the app, by name, and Shadow before all others.
+    static func files(in bundle: Bundle = .main) -> [URL] {
+        (bundle.urls(forResourcesWithExtension: "cat", subdirectory: "Cats") ?? [])
+            .sorted { a, b in
+                let (x, y) = (name(a), name(b))
+                return x == "Shadow" ? y != "Shadow" : y != "Shadow" && x < y
+            }
+    }
+    static func name(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+    /// The picture of his face that lies next to his file.
+    static func face(_ url: URL) -> NSImage? {
+        NSImage(contentsOf: url.deletingPathExtension().appendingPathExtension("png"))
+    }
+    /// What a page of his is painted in, red, green and blue from 0 to 1. It goes with his
+    /// eyes. One who brings no colour gets Shadow's gold.
+    static func page(_ url: URL) -> SIMD3<Double> {
+        var c: [Float] = [1, 0.8235, 0.3412]
+        _ = sc_model_page(url.path, &c)
+        return SIMD3(Double(c[0]), Double(c[1]), Double(c[2]))
+    }
+    /// The line around him is the pale one, which he only needs where it is dark.
+    var hasPaleLine: Bool {
+        let m = sc_model_mesh(handle)
+        return finish.coat == nil && !(0..<Int(m.paintCount)).contains { m.paints[$0].kind == SCPaintOutline.rawValue }
+    }
+    /// A single moment of one performance, for the sprite sheet and the settings.
+    func portrait(_ clip: Clip, phase: Double, yaw: Double, size: Double) -> SCPortrait {
+        var p = SCPortrait()
+        sc_model_portrait(handle, clip.rawValue, phase, yaw, size, &p)
+        return p
+    }
+}
+
+/// Draws a posed cat. One skinned shape, coloured by the angle of its surface, then a
+/// second pass for the shade under him and the pale line around him. There is no scene,
+/// no light and no clock in here: it draws when it is asked to, and is idle otherwise.
+final class CatRenderer {
+    static let shared = CatRenderer()
+
+    private let device: MTLDevice
+    private let queue: MTLCommandQueue
+    private let shape: MTLRenderPipelineState
+    private let finish: MTLRenderPipelineState
+    private let sign: MTLRenderPipelineState
+    private let depth: MTLDepthStencilState
+    private let linear: MTLSamplerState
+    private let signs: MTLTexture
+    private var coats: [ObjectIdentifier: Coat] = [:]
+    private var easels: [Easel] = []
+    private(set) var drawings = 0
+
+    /// What the graphics chip holds of one pet. Editing shares the original
+    /// immutable buffers. Only an accessory has geometry of its own.
+    private final class Coat {
+        let vertices: MTLBuffer
+        let indices: MTLBuffer
+        let pictures: [MTLTexture]
+        var parts: [(first: Int, count: Int, paint: Paint)] = []
+        /// The line around him, and how strong it is. Pale, unless his file says otherwise.
+        var outline = SIMD4<Float>(1, 248.0 / 255, 229.0 / 255, 0.83)
+        weak var model: CatModel?
+        var accessory: (vertices: MTLBuffer, indices: MTLBuffer, count: Int, paint: Paint)?
+        let shape: SIMD4<Float>
+        init?(_ model: CatModel, _ device: MTLDevice, sharing shared: Coat?) {
+            let m = sc_model_mesh(model.handle)
+            let finish = model.finish
+            let outfit = finish.wardrobe
+            shape = SIMD4(Float(PetFinish.Ears.allCases.firstIndex(of: outfit.ears)!),
+                          outfit.face == .round ? 1.105 : outfit.face == .narrow ? 0.908 : 1,
+                          Float(PetFinish.Tail.allCases.firstIndex(of: outfit.tail)!), 0)
+            let hat = outfit.hatTint ?? outfit.hat.color
+            let cloth = outfit.clothTint ?? outfit.clothes.color
+            let cut = UInt32(PetFinish.Clothes.allCases.firstIndex(of: outfit.clothes)!)
+            let marking = UInt32(PetFinish.Mark.allCases.firstIndex(of: outfit.mark)!)
+            if let shared {
+                vertices = shared.vertices
+                indices = shared.indices
+                pictures = shared.pictures
+            } else {
+                guard
+                    let v = device.makeBuffer(
+                        bytes: m.vertices, length: Int(m.vertexCount) * MemoryLayout<SCVertex>.stride),
+                    let i = device.makeBuffer(bytes: m.indices, length: Int(m.indexCount) * 4)
+                else { return nil }
+                vertices = v
+                indices = i
+                let side = Int(m.pictureSide)
+                pictures = (0..<Int(m.pictureCount)).compactMap { n in
+                    let d = MTLTextureDescriptor.texture2DDescriptor(
+                        pixelFormat: .rgba8Unorm, width: side, height: side, mipmapped: false)
+                    guard let t = device.makeTexture(descriptor: d) else { return nil }
+                    t.replace(
+                        region: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0,
+                        withBytes: m.pictures + n * side * side * 4, bytesPerRow: side * 4)
+                    return t
+                }
+                guard pictures.count == Int(m.pictureCount) else { return nil }
+            }
+            if let extra = model.trim, !extra.indices.isEmpty {
+                guard let v = device.makeBuffer(bytes: extra.vertices, length: extra.vertices.count * MemoryLayout<SCVertex>.stride),
+                      let i = device.makeBuffer(bytes: extra.indices, length: extra.indices.count * 4) else { return nil }
+                let tints = SIMD2(outfit.eyeTint ?? outfit.glasses.color, outfit.backTint ?? outfit.back.color)
+                accessory = (v, i, extra.indices.count,
+                    Paint(colour: SIMD4(PetFinish.rgb(finish.fabric), 1), kind: 8, picture: 0,
+                          room: SIMD2(hat, cloth), extra: tints))
+            }
+            for n in 0..<Int(m.paintCount) where m.paints[n].kind == SCPaintOutline.rawValue {
+                let c = m.paints[n].colour
+                outline = SIMD4(c.0, c.1, c.2, c.3)
+            }
+            for n in 0..<Int(m.partCount) {
+                let part = m.parts[n]
+                let p = m.paints[Int(part.paint)]
+                var paint = Paint(colour: SIMD4(p.colour.0, p.colour.1, p.colour.2, p.colour.3),
+                                  kind: p.kind, picture: p.picture, room: .zero)
+                if p.kind == SCPaintDyed.rawValue || p.kind == SCPaintByAngle.rawValue {
+                    if n == 0 && cut != 0 { paint.extra.x = (cloth << 8) | cut }
+                    if n <= 2 && marking != 0 {
+                        paint.extra.y = ((outfit.markTint ?? 0xffefcf) << 8) | (UInt32(n) << 4) | marking
+                    }
+                    // The nose is the first separate fur detail after trunk, tail and head.
+                    if let tint = finish.coat, !model.isDog || n != 3 {
+                        paint.colour = SIMD4(PetFinish.rgb(tint), 1)
+                        switch model.name {
+                        case "Shadow": paint.room.x = 1
+                        case "Mochi", "Pebble": paint.room.x = 2
+                        case "Domino", "Koda", "Pepper", "Bruno": paint.room.x = 3
+                        case "Latte", "Miso": paint.room.x = 4
+                        case "Poppy": paint.room.x = 5
+                        case "Frankie": paint.room.x = 7
+                        case "Chai", "Atlas": paint.room.x = 8
+                        case "Dumpling": paint.room.x = 9
+                        default: paint.room.x = 6
+                        }
+                    }
+                    if n == 0 && finish.wear != .none {
+                        paint.room.y = (finish.fabric << 8) | (finish.pattern.rawValue << 4) | finish.wear.rawValue
+                    }
+                } else if p.kind == SCPaintByMap.rawValue {
+                    if p.picture == 1 && part.count > 0 {
+                        let right = m.vertices[Int(m.indices[Int(part.first)])].position.0 < 0
+                        if let eye = (right ? finish.otherEye : nil) ?? finish.eyes {
+                            paint.kind = 6
+                            paint.colour = SIMD4(PetFinish.rgb(eye), model.isDog ? 0.718 : model.name == "Shadow" ? 0.752 : 0.66)
+                        }
+                    } else if p.picture == 2, let pads = finish.beans {
+                        paint.kind = 7
+                        paint.colour = SIMD4(PetFinish.rgb(pads),1)
+                    }
+                }
+                parts.append((Int(part.first), Int(part.count), paint))
+            }
+            if let dye = finish.coat {
+                // A pale coat needs ink against a white desktop, and vice versa.
+                let rgb = PetFinish.rgb(dye)
+                let dark = simd_dot(rgb, SIMD3(0.21,0.72,0.07)) < 0.35
+                outline = dark ? SIMD4(1,0.96,0.87,0.83) : SIMD4(rgb*0.33+SIMD3(0.16,0.13,0.18),0.70)
+            }
+            self.model = model
+        }
+    }
+    /// Keep projection and texture sampling in the requested pixel grid.
+    /// A large preview must not change rounding on the desktop, or force
+    /// every subsequent cursor frame to clear a window-sized texture.
+    private final class Easel {
+        var lastUsed = 0
+        let wide: Int
+        let high: Int
+        let rough: MTLTexture
+        let distance: MTLTexture
+        let clean: MTLTexture
+        init?(_ device: MTLDevice, wide: Int, high: Int) {
+            self.wide = wide
+            self.high = high
+            func make(_ format: MTLPixelFormat, samples: Int, usage: MTLTextureUsage) -> MTLTexture? {
+                let d = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: format, width: wide, height: high, mipmapped: false)
+                d.usage = usage
+                d.storageMode = samples > 1 && device.supportsFamily(.apple1) ? .memoryless : .private
+                if samples > 1 {
+                    d.textureType = .type2DMultisample
+                    d.sampleCount = samples
+                }
+                return device.makeTexture(descriptor: d)
+            }
+            guard let r = make(.bgra8Unorm, samples: 4, usage: .renderTarget),
+                let z = make(.depth32Float, samples: 4, usage: .renderTarget),
+                let c = make(.bgra8Unorm, samples: 1, usage: [.renderTarget, .shaderRead])
+            else { return nil }
+            rough = r
+            distance = z
+            clean = c
+        }
+    }
+
+    private struct Paint {
+        var colour: SIMD4<Float>
+        var kind: UInt32
+        var picture: UInt32
+        var room: SIMD2<UInt32>
+        var extra = SIMD2<UInt32>.zero
+    }
+    private struct View {
+        var turn: SIMD4<Float>  // cosine and sine of the yaw, then of the camera's height
+        var place: SIMD4<Float>  // where his root is, pixels per model unit, and the outline's width
+        var area: SIMD4<Float>  // pixels wide and high, then how many pools of shade there are
+        var line: SIMD4<Float>  // the colour of the outline, and how strong it is
+        var shape = SIMD4<Float>.zero
+    }
+    private struct Pool {
+        var at: SIMD4<Float>  // centre, and one over the width and height
+        var weight: SIMD4<Float>
+    }
+    private struct Sign {
+        var at: SIMD4<Float>  // centre, half the side, and how it is squashed
+        var look: SIMD4<Float>  // cosine and sine of its angle, alpha, and which one
+    }
+
+    private init?(device wanted: MTLDevice? = nil) {
+        // The low power chip where a Mac has two. He is a very small picture.
+        let all = MTLCopyAllDevices()
+        guard
+            let device = wanted ?? all.first(where: { $0.isLowPower && !$0.isRemovable })
+                ?? MTLCreateSystemDefaultDevice(),
+            let queue = device.makeCommandQueue(),
+            let library = try? device.makeLibrary(source: Self.source, options: nil)
+        else { return nil }
+        self.device = device
+        self.queue = queue
+        let layout = MTLVertexDescriptor()
+        for (n, (format, offset)) in [
+            (MTLVertexFormat.float3, 0), (.float3, 12), (.float2, 24), (.uchar4, 32), (.uchar4Normalized, 36),
+        ].enumerated() {
+            layout.attributes[n].format = format
+            layout.attributes[n].offset = offset
+            layout.attributes[n].bufferIndex = 0
+        }
+        layout.layouts[0].stride = MemoryLayout<SCVertex>.stride
+        func pipeline(_ vertex: String, _ fragment: String, blend: Bool, samples: Int, mesh: Bool)
+            -> MTLRenderPipelineState?
+        {
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = library.makeFunction(name: vertex)
+            d.fragmentFunction = library.makeFunction(name: fragment)
+            d.rasterSampleCount = samples
+            if mesh {
+                d.vertexDescriptor = layout
+                d.depthAttachmentPixelFormat = .depth32Float
+            }
+            let c = d.colorAttachments[0]!
+            c.pixelFormat = .bgra8Unorm
+            c.isBlendingEnabled = blend
+            c.sourceRGBBlendFactor = .one
+            c.sourceAlphaBlendFactor = .one
+            c.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            return try? device.makeRenderPipelineState(descriptor: d)
+        }
+        let z = MTLDepthStencilDescriptor()
+        z.depthCompareFunction = .less
+        z.isDepthWriteEnabled = true
+        let s = MTLSamplerDescriptor()
+        s.minFilter = .linear
+        s.magFilter = .linear
+        s.sAddressMode = .clampToEdge
+        s.tAddressMode = .clampToEdge
+        s.rAddressMode = .clampToEdge
+        guard let shape = pipeline("poseVertex", "paintFragment", blend: false, samples: 4, mesh: true),
+            let finish = pipeline("wholeVertex", "finishFragment", blend: true, samples: 1, mesh: false),
+            let sign = pipeline("signVertex", "signFragment", blend: true, samples: 1, mesh: false),
+            let depth = device.makeDepthStencilState(descriptor: z),
+            let linear = device.makeSamplerState(descriptor: s),
+            let signs = Signs.texture(device, queue)
+        else { return nil }
+        self.shape = shape
+        self.finish = finish
+        self.sign = sign
+        self.depth = depth
+        self.linear = linear
+        self.signs = signs
+    }
+
+    /// A surface that a layer can show, and that he can be drawn on.
+    final class Canvas {
+        let surface: IOSurface
+        fileprivate let texture: MTLTexture
+        let wide: Int
+        let high: Int
+        fileprivate init?(_ device: MTLDevice, wide: Int, high: Int) {
+            guard
+                let surface = IOSurface(properties: [
+                    .width: wide, .height: high, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA,
+                ])
+            else { return nil }
+            if let space = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList() {
+                IOSurfaceSetValue(surface, kIOSurfaceColorSpace, space)
+            }
+            let d = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .bgra8Unorm, width: wide, height: high, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead]
+            d.storageMode = device.hasUnifiedMemory ? .shared : .managed
+            guard let t = device.makeTexture(descriptor: d, iosurface: surface, plane: 0) else { return nil }
+            self.surface = surface
+            texture = t
+            self.wide = wide
+            self.high = high
+        }
+    }
+    func canvas(wide: Int, high: Int) -> Canvas? { Canvas(device, wide: max(1, wide), high: max(1, high)) }
+
+    private func easel(for canvas: Canvas) -> Easel? {
+        // The desktop, main window and menu can all draw at once. Drop
+        // inactive sizes as the remaining views draw their next frames.
+        if drawings.isMultiple(of: 32) { easels.removeAll { drawings - $0.lastUsed > 90 } }
+        if let found = easels.first(where: { $0.wide == canvas.wide && $0.high == canvas.high }) {
+            found.lastUsed = drawings
+            return found
+        }
+        if easels.count >= 3, let oldest = easels.indices.min(by: { easels[$0].lastUsed < easels[$1].lastUsed }) {
+            easels.remove(at: oldest)
+        }
+        guard let next = Easel(device, wide: canvas.wide, high: canvas.high) else { return nil }
+        next.lastUsed = drawings
+        easels.append(next)
+        return next
+    }
+
+    /// Draw him with his root at `root`, in pixels from the canvas's top left. Returns
+    /// once the picture is finished, which takes well under a millisecond, so that it
+    /// can go on screen together with everything around him. Without `body` only the
+    /// little signs about him are drawn.
+    @discardableResult
+    func draw(
+        _ model: CatModel, _ portrait: SCPortrait, on canvas: Canvas, root: CGPoint, pixels: Double,
+        outline: Bool = true, body whole: Bool = true
+    ) -> Bool {
+        let key = ObjectIdentifier(model)
+        if coats[key]?.model !== model {
+            coats = coats.filter { $0.value.model != nil }
+            let shared = coats.values.first { $0.model?.handle == model.handle }
+            coats[key] = Coat(model, device, sharing: shared)
+        }
+        guard let coat = coats[key], let easel = easel(for: canvas), portrait.boneCount > 0,
+            let commands = queue.makeCommandBuffer()
+        else { return false }
+        let p = portrait
+        let unit = p.span * pixels
+        let c = cos(p.yaw), s = sin(p.yaw)
+        let ce = cos(p.elevation), se = sin(p.elevation)
+        let tile = p.span * 4.76 * pixels
+        var view = View(
+            turn: SIMD4(Float(c), Float(s), Float(ce), Float(se)),
+            place: SIMD4(Float(root.x), Float(root.y), Float(unit), Float(outline ? tile * 4.2 / 384 : 0)),
+            area: SIMD4(Float(easel.wide), Float(easel.high), 0, 0), line: coat.outline, shape: coat.shape)
+        let window = MTLViewport(
+            originX: 0, originY: 0, width: Double(easel.wide), height: Double(easel.high), znear: 0, zfar: 1)
+        let part = MTLScissorRect(x: 0, y: 0, width: canvas.wide, height: canvas.high)
+
+        // His shape.
+        let first = MTLRenderPassDescriptor()
+        first.colorAttachments[0].texture = easel.rough
+        first.colorAttachments[0].resolveTexture = easel.clean
+        first.colorAttachments[0].loadAction = .clear
+        first.colorAttachments[0].storeAction = .multisampleResolve
+        first.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        first.depthAttachment.texture = easel.distance
+        first.depthAttachment.loadAction = .clear
+        first.depthAttachment.storeAction = .dontCare
+        first.depthAttachment.clearDepth = 1
+        guard let body = commands.makeRenderCommandEncoder(descriptor: first) else { return false }
+        body.setViewport(window)
+        body.setScissorRect(part)
+        body.setRenderPipelineState(shape)
+        body.setDepthStencilState(depth)
+        body.setVertexBuffer(coat.vertices, offset: 0, index: 0)
+        body.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 1)
+        withUnsafeBytes(of: p.skin) {
+            body.setVertexBytes($0.baseAddress!, length: Int(p.boneCount) * 48, index: 2)
+        }
+        body.setFragmentSamplerState(linear, index: 0)
+        for var run in coat.parts where whole {
+            body.setFragmentBytes(&run.paint, length: MemoryLayout<Paint>.stride, index: 0)
+            body.setFragmentTexture(
+                coat.pictures.isEmpty ? nil : coat.pictures[min(coat.pictures.count - 1, Int(run.paint.picture))],
+                index: 0)
+            body.drawIndexedPrimitives(
+                type: .triangle, indexCount: run.count, indexType: .uint32, indexBuffer: coat.indices,
+                indexBufferOffset: run.first * 4)
+        }
+        if whole, var extra = coat.accessory {
+            body.setVertexBuffer(extra.vertices, offset: 0, index: 0)
+            body.setFragmentBytes(&extra.paint, length: MemoryLayout<Paint>.stride, index: 0)
+            body.drawIndexedPrimitives(type: .triangle, indexCount: extra.count, indexType: .uint32,
+                                       indexBuffer: extra.indices, indexBufferOffset: 0)
+        }
+        body.endEncoding()
+
+        // The shade under him, the line around him, and the small signs about him.
+        var pools: [Pool] = []
+        withUnsafeBytes(of: p.pools) { raw in
+            let v = raw.bindMemory(to: Float.self)
+            for n in 0..<(whole ? Int(p.poolCount) : 0) {
+                let x = Double(v[n * 5]), y = Double(v[n * 5 + 1]), z = Double(v[n * 5 + 2])
+                let radius = Double(v[n * 5 + 3])
+                let gap = max(0, z - radius * 0.83)
+                let weight = Double(v[n * 5 + 4]) * exp(-gap * 1.82)
+                if weight < 0.006 { continue }
+                let across = x * c - y * s + 0.046 * z
+                let away = x * s + y * c - 0.055 * z
+                pools.append(
+                    Pool(
+                        at: SIMD4(
+                            Float(root.x + unit * across), Float(root.y - unit * away * se),
+                            Float(1 / (unit * (radius * 0.88 + 0.18 * gap))),
+                            Float(1 / (unit * (radius * 0.42 + 0.133 * gap)))),
+                        weight: SIMD4(Float(weight), 0, 0, 0)))
+            }
+        }
+        if pools.isEmpty { pools.append(Pool(at: .zero, weight: .zero)) }
+        var last = view
+        last.area = SIMD4(Float(canvas.wide), Float(canvas.high), Float(pools.count), 0)
+        let second = MTLRenderPassDescriptor()
+        second.colorAttachments[0].texture = canvas.texture
+        second.colorAttachments[0].loadAction = .clear
+        second.colorAttachments[0].storeAction = .store
+        second.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        guard let page = commands.makeRenderCommandEncoder(descriptor: second) else { return false }
+        page.setFragmentSamplerState(linear, index: 0)
+        func pin(behind: Bool) {
+            withUnsafeBytes(of: p.marks) { raw in
+                let all = raw.bindMemory(to: SCMark.self)
+                for n in 0..<Int(p.markCount) where (all[n].behind != 0) == behind {
+                    let m = all[n]
+                    var look = Sign(
+                        at: SIMD4(
+                            Float(root.x + m.at.x * pixels), Float(root.y + m.at.y * pixels),
+                            Float(m.size * pixels / 2), Float(m.squash)),
+                        look: SIMD4(Float(cos(m.angle)), Float(sin(m.angle)), Float(m.alpha), Float(m.kind)))
+                    page.setRenderPipelineState(sign)
+                    page.setVertexBytes(&look, length: MemoryLayout<Sign>.stride, index: 0)
+                    page.setVertexBytes(&last, length: MemoryLayout<View>.stride, index: 1)
+                    page.setFragmentTexture(signs, index: 0)
+                    page.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                }
+            }
+        }
+        pin(behind: true)
+        page.setRenderPipelineState(finish)
+        page.setFragmentBytes(&last, length: MemoryLayout<View>.stride, index: 0)
+        page.setFragmentBytes(pools, length: MemoryLayout<Pool>.stride * pools.count, index: 1)
+        page.setFragmentTexture(easel.clean, index: 0)
+        page.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        pin(behind: false)
+        page.endEncoding()
+        if !device.hasUnifiedMemory, let copy = commands.makeBlitCommandEncoder() {
+            copy.synchronize(resource: canvas.texture)
+            copy.endEncoding()
+        }
+        commands.commit()
+        commands.waitUntilCompleted()
+        drawings += 1
+        return commands.status == .completed
+    }
+
+    /// A finished picture of one moment, with his root in the usual place. He is a little
+    /// smaller in it than a cell would allow, or a flung tail would not fit.
+    func still(
+        _ model: CatModel, _ clip: Clip, phase: Double, yaw: Double, side: Int, outline: Bool = true
+    ) -> CGImage? {
+        guard side > 0, let canvas = canvas(wide: side, high: side) else { return nil }
+        let size = Double(side) / 1.54 * 0.9
+        let p = model.portrait(clip, phase: phase, yaw: yaw, size: size)
+        guard
+            draw(
+                model, p, on: canvas,
+                root: CGPoint(x: Double(side) / 2, y: Double(side) * sc_pivot_y()), pixels: 1, outline: outline)
+        else { return nil }
+        return Self.image(canvas)
+    }
+    static func image(_ canvas: Canvas) -> CGImage? {
+        let s = canvas.surface
+        s.lock(options: .readOnly, seed: nil)
+        defer { s.unlock(options: .readOnly, seed: nil) }
+        let row = s.bytesPerRow
+        let data = Data(bytes: s.baseAddress, count: row * canvas.high)
+        guard let source = CGDataProvider(data: data as CFData),
+            let space = CGColorSpace(name: CGColorSpace.sRGB)
+        else { return nil }
+        return CGImage(
+            width: canvas.wide, height: canvas.high, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row,
+            space: space,
+            bitmapInfo: CGBitmapInfo(
+                rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+            provider: source, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
+    // Colours are used as they are stored, the way they appear on screen.
+    private static let source = """
+        #include <metal_stdlib>
+        using namespace metal;
+        struct View { float4 turn, place, area, line, shape; };
+        struct Paint { float4 colour; uint kind, picture; uint2 room, extra; };
+        struct Pool { float4 at, weight; };
+        struct Sign { float4 at, look; };
+        struct Rest {
+            float3 position [[attribute(0)]]; float3 normal [[attribute(1)]]; float2 uv [[attribute(2)]];
+            uint4 bones [[attribute(3)]]; float4 weights [[attribute(4)]];
+        };
+        struct Posed { float4 position [[position]]; float3 normal; float2 uv; float3 dye; float3 rest; };
+
+        vertex Posed poseVertex(Rest v [[stage_in]], constant View &view [[buffer(1)]],
+                                constant float4 *skin [[buffer(2)]]) {
+            float4 a = 0, b = 0, c = 0;
+            for (int i = 0; i < 4; i++) {
+                const uint k = v.bones[i] * 3;
+                a += skin[k] * v.weights[i];
+                b += skin[k + 1] * v.weights[i];
+                c += skin[k + 2] * v.weights[i];
+            }
+            float3 fitted = v.position;
+            const uint mainBone = v.bones.x;
+            if (mainBone>=5 && mainBone<=16) {
+                fitted.x *= view.shape.y;
+                if (view.shape.x>0 && (mainBone==7 || mainBone==12)) {
+                    float ear = smoothstep(1.84,2.3,v.position.z)*v.weights.x;
+                    if (view.shape.x==1) fitted.z -= .17*ear;
+                    if (view.shape.x==2) fitted.z += .115*ear;
+                    if (view.shape.x==3) {
+                        fitted.x += sign(v.position.x)*.139*ear;
+                        fitted.z -= .07*ear;
+                    }
+                }
+            } else if (view.shape.z>0 && mainBone>=31 && mainBone<=42) {
+                float arc=dot(float4(v.bones),v.weights)-31;
+                float amount=view.shape.z==1 ? -.027 : view.shape.z==2
+                    ? .098*smoothstep(.0,5.,arc) : .082*(.85+.15*cos(arc*3.4));
+                fitted += normalize(v.normal)*amount;
+            }
+            const float4 rest = float4(fitted, 1);
+            const float3 p = float3(dot(a, rest), dot(b, rest), dot(c, rest));
+            const float3 n = float3(dot(cross(b.xyz, c.xyz), v.normal), dot(cross(c.xyz, a.xyz), v.normal),
+                                    dot(cross(a.xyz, b.xyz), v.normal));
+            const float2 q = float2(p.x * view.turn.x - p.y * view.turn.y, p.x * view.turn.y + p.y * view.turn.x);
+            const float2 m = float2(n.x * view.turn.x - n.y * view.turn.y, n.x * view.turn.y + n.y * view.turn.x);
+            const float up = p.z * view.turn.z + q.y * view.turn.w;
+            const float nearer = p.z * view.turn.w - q.y * view.turn.z;
+            const float2 at = view.place.xy + float2(q.x, -up) * view.place.z;
+            Posed out;
+            out.position = float4(at / view.area.xy * float2(2, -2) + float2(-1, 1), 0.5 - nearer / 12, 1);
+            out.normal = float3(m.x, n.z * view.turn.z + m.y * view.turn.w, n.z * view.turn.w - m.y * view.turn.z);
+            out.rest = v.position;
+            out.uv = float2(v.uv.x, 1 - v.uv.y);
+            const float red = floor(v.uv.x / 256);
+            out.dye = float3(red, v.uv.x - red * 256, v.uv.y) / 255;
+            return out;
+        }
+        float3 dyedFur(float3 original, float3 pigment, float3 tint, float3 n, uint group) {
+            float v = dot(pigment, float3(0.30,0.55,0.15));
+            float chroma = max(pigment.r, max(pigment.g, pigment.b))-min(pigment.r, min(pigment.g, pigment.b));
+            float shade = 0.78 + 0.22*saturate(dot(n,float3(-0.38,0.61,0.67))+.28);
+            float edge = pow(saturate(1-n.z), 2.6);
+            float3 fresh = tint*shade + 0.08*edge;
+            if (group == 1) return fresh;
+            // Preserve ear linings, socks, points, stripes and markings.
+            if (group == 2) return mix(fresh * (0.36+0.64*v), original, smoothstep(.065,.185,pigment.r-pigment.g));
+            if (group == 3) return mix(fresh * (.75+.58*v), original, smoothstep(.43,.82,v));
+            if (group == 4) return mix(original, fresh, smoothstep(.27,.89,v));
+            if (group == 5) return mix(original, fresh, smoothstep(.27,.63,chroma)*smoothstep(.49,.77,pigment.r));
+            // Keep tan points and brows, the Bengal's dark rosettes and the Fold's pale bib.
+            if (group == 7) return mix(fresh*(.76+.72*v), original, smoothstep(.14,.35,chroma));
+            if (group == 8) return mix(original, fresh*(.46+.77*v), smoothstep(.28,.68,v)*smoothstep(.11,.31,chroma));
+            if (group == 9) return mix(original, fresh*(.44+.68*v), smoothstep(.06,.26,chroma));
+            return mix(original, fresh * (.42+.82*v), smoothstep(.22,.54,chroma));
+        }
+        // Cut the cloth in rest space, so it follows the fur exactly as the
+        // shoulders and paws move. The seam follows the lower point of the scarf.
+        float3 fabric(float3 base, float3 at, float3 normal, uint choice) {
+            float3 dye = float3((choice>>24)&255,(choice>>16)&255,(choice>>8)&255)/255;
+            uint kind=choice&15, pattern=(choice>>4)&15;
+            float slope=at.z-.774-.73*(at.y+.93)-.17*at.x*at.x;
+            float drape=kind==2 ? .30*saturate(1-abs(at.x)/.42)*smoothstep(.56,.76,-at.y) : 0;
+            float width=kind==2 ? .105 : kind==4 ? .139 : .079;
+            float hem=min(width-slope,slope+width+drape);
+            float aa=clamp(fwidth(hem),.003,.04);
+            float3 cloth=dye*(.77+.24*saturate(dot(normal,float3(-.42,.57,.73))+.41));
+            float stitch=0;
+            if(pattern==1) stitch=1-smoothstep(.006,.012+aa*.65,abs(hem-.039));
+            if(pattern==2) {
+                // Twenty in a row around the neck, and every other row between them.
+                // The chest leans away under the chin, which would press them flat.
+                // So the distance to the middle of a dot is measured the way it is seen.
+                float2 from=float2(at.x,-.5-at.y);
+                float2 on=float2(atan2(from.x,from.y)*3.1831,slope*4.2+.5);
+                float2 off=fract(float2(on.x+floor(on.y)*.5,on.y))-.5;
+                float3 p=dfdx(at), q=dfdy(at);
+                float3 across=3.1831*float3(from.y,from.x,0)/(dot(from,from)+1e-6);
+                float3 down=4.2*float3(-.34*at.x,-.73,1);
+                float2 a=float2(dot(p,across),dot(p,down)), b=float2(dot(q,across),dot(q,down));
+                float2 away=float2(off.x*b.y-off.y*b.x,off.y*a.x-off.x*a.y)/(abs(a.x*b.y-a.y*b.x)+1e-9);
+                float e=dot(p,p), f=dot(p,q), g=dot(q,q);
+                float pixel=sqrt(max(1e-9,.5*(e+g-sqrt((e-g)*(e-g)+4*f*f))));
+                stitch=1-smoothstep(.024-pixel*.5,.024+pixel*.7,length(away)*pixel);
+            }
+            if(pattern>=3) {
+                float along=atan2(at.x,-.5-at.y);
+                if (pattern==3) {
+                    float a=smoothstep(-.08,.11,sin(12*along));
+                    float b=smoothstep(-.10,.10,sin(39*slope));
+                    cloth*=.63+.37*a;
+                    stitch=.55*b+.32*a*b;
+                } else {
+                    float zig=abs(fract(along*1.91)-.5)*.21;
+                    stitch=1-smoothstep(.018,.029+aa,abs(slope+zig-.049));
+                }
+            }
+            cloth=mix(cloth,float3(1,.963,.845),.88*stitch);
+            cloth*=.8+.20*smoothstep(.00,.039,hem);
+            return mix(base,cloth,smoothstep(-aa*.5,aa*.5,hem));
+        }
+        float3 rgb24(uint code) {
+            return float3((code>>16)&255,(code>>8)&255,code&255)/255.0;
+        }
+        float stroke(float value, float halfWidth) {
+            float aa = clamp(fwidth(value)*.57,.001,.034);
+            return 1-smoothstep(halfWidth-aa,halfWidth+aa,abs(value));
+        }
+        float3 marking(float3 fur,float3 p,float3 n,uint choice) {
+            uint part=(choice>>4)&15, kind=choice&15;
+            float x=abs(p.x), y=p.y, z=p.z;
+            float amount=0;
+            if(kind==1) {
+                if (part==0) amount=1-smoothstep(.303,.331,z+.048*sin(8*p.x+4*y));
+                if (part==1) amount=smoothstep(2.045,2.078,z);
+            } else if(kind==2) {
+                if (part==2) {
+                    float width=.072+.228*saturate((1.41-z)*4.1)+.034*sin(z*8.1);
+                    amount=(1-smoothstep(width-.014,width+.014,x))*smoothstep(.86,1.,-y)
+                           *(1-smoothstep(1.69,1.81,z));
+                }
+                if(part==0) amount=smoothstep(.62,.82,-y)*(1-smoothstep(.19,.28,x));
+            } else {
+                float2 uv=float2(y,z)*float2(2.5,2.2);
+                uv.x+=.38*floor(uv.y);
+                float a=length((fract(uv+.3)-.5)*float2(1,1.19));
+                if(part==0) amount=(1-smoothstep(.21,.25,a))*smoothstep(.26,.40,x);
+                if(part==2) amount=(1-smoothstep(.112,.145,length(float2(x-.36,z-1.2))))*smoothstep(.91,1.16,-y);
+                if(part==1) amount=smoothstep(.13,.25,sin((z+y*.43)*16.));
+            }
+            float lit=.81+.2*saturate(dot(n,float3(-.38,.61,.67))+.23);
+            return mix(fur,rgb24(choice>>8)*lit,amount);
+        }
+        // Pattern pieces are laid out on the rest mesh. The neck, torso
+        // and sleeves follow exactly the same weighted joints as the fur.
+        float3 clothes(float3 fur,float3 p,float3 n,uint choice) {
+            uint cut=choice&255;
+            float3 dye=rgb24(choice>>8);
+            float3 milk=float3(1,.966,.866), accent=float3(.93,.205,.235);
+            float x=abs(p.x), y=p.y, z=p.z;
+            float chest=smoothstep(.26,.53,-y);
+            float cuff=z-(cut==5 ? .445 : .392);
+            float end=.45-y+.102*(z-.9);
+            float side=smoothstep(.18,.42,y);
+            float lower=mix(cuff,z-.71,side);
+            float hem=min(lower,end);
+            float seam=z-.785-.73*(y+.93)-.17*x*x;
+            float neck=-seam+.135;
+            float edge=min(hem,neck);
+            float aa=clamp(fwidth(edge),.003,.032);
+            float3 c=dye;
+            float rib=stroke(hem-.049,.012);
+            float front=smoothstep(.60,.87,-y);
+            float sleeve=1-smoothstep(.70,.91,z-.06*front);
+            if(cut==1) {
+                float courses=-y+z*.50;
+                float stripe=sin(20*courses+.8);
+                c=mix(dye,milk,.91*smoothstep(.38,.57,stripe));
+                c=mix(c,dye*.85,1-smoothstep(.09,.113,edge));
+                c*=.97+.03*cos(x*89+z*6)*cos(y*74);
+            } else if(cut==2) {
+                c=mix(dye,milk,sleeve);
+                c=mix(c,dye,1-smoothstep(.095,.113,edge));
+                c=mix(c,milk,max(rib,stroke(neck-.064,.014)));
+                c=mix(c,milk,front*stroke(x,.028));
+                float badge=length(float2(p.x+.215,z-.716));
+                c=mix(c,milk,(1-smoothstep(.084,.101,badge))*front);
+            } else if(cut==3) {
+                float strap=stroke(x-.23,.059);
+                float bib=(1-smoothstep(.26,.29,x))*front*(1-smoothstep(.73,.75,z));
+                float trousers=smoothstep(-.042,.008,y);
+                float denim=max(max(trousers,bib),strap*smoothstep(.70,.83,z));
+                c=mix(milk,dye,denim);
+                c=mix(c,milk,.7*stroke(y-.109,.009)*denim);
+                c=mix(c,float3(1,.73,.18),front*(1-smoothstep(.031,.049,length(float2(x-.226,z-.746)))));
+            } else if(cut==4) {
+                float band=sin(26*(z*.65-y*.78));
+                c=mix(milk,dye,smoothstep(.05,.28,band));
+                float collar=neck-.24-.16*front*saturate(1-x*2.8);
+                c=mix(c,dye,1-smoothstep(-.01,.012,collar));
+                c=mix(c,milk,stroke(collar+.05,.013));
+                c=mix(c,accent,front*stroke(x,.066)*(1-smoothstep(.76,.93,z)));
+            } else if(cut==5) {
+                c=mix(dye,dye*.64,front*stroke(x,.018));
+                c=mix(c,milk,max(stroke(end-.13,.045),stroke(cuff-.10,.027)*chest));
+                float stud=length(float2(p.x-.049,(fract((z+.027)*6.)-.5)/6.));
+                c=mix(c,float3(.18,.16,.24),front*(1-smoothstep(.022,.037,stud)));
+            } else if(cut==6) {
+                float bib=x-.48*(z-.441);
+                c=mix(dye,milk,front*(1-smoothstep(-.01,.01,bib)));
+                c=mix(c,dye*1.58,front*stroke(bib-.05,.039));
+                c=mix(c,milk,max(stroke(cuff-.044,.032)*chest,stroke(end-.06,.013)));
+                float button=length(float2(p.x,(fract((z+.015)*8.)-.5)/8.));
+                c=mix(c,float3(.98,.63,.18),front*(1-smoothstep(.021,.034,button)));
+            } else if(cut==7) {
+                float band=sin(17*(y-.28*z)+.83);
+                c=mix(dye,float3(.155,.117,.155),smoothstep(-.18,.19,band));
+                c=mix(c,dye,1-smoothstep(.092,.11,edge));
+                c=mix(c,milk,max(rib,stroke(neck-.048,.014)));
+            } else if(cut==8) {
+                float2 q=float2((y-.28*z)*3.38,(z+x*.81)*3.21);
+                float2 f=fract(q+float2(.5*floor(q.y),0))-.5;
+                float r=length(f);
+                float radius=.24+.079*cos(5*atan2(f.x,f.y));
+                float stars=1-smoothstep(radius-.013,radius+.041,r);
+                c=mix(dye,mix(milk,float3(1,.81,.39),step(1.,fmod(abs(floor(q.y)),2.))),stars);
+                c=mix(c,milk,max(stroke(neck-.045,.022),stroke(hem-.046,.024)));
+            } else if(cut==9) {
+                float2 point=float2((y-.28*z)*2.55,(z+.45*x)*3.3);
+                float2 diamond=abs(fract(point)-.5);
+                float k=diamond.x+diamond.y;
+                c=mix(dye*.68,mix(dye,milk,.54),smoothstep(.48,.52,k));
+                c=mix(c,milk,stroke(abs(diamond.x-diamond.y),.023));
+                c=mix(c,milk,sleeve);
+                c=mix(c,dye,1-smoothstep(.072,.094,edge));
+            } else if(cut==10) {
+                float belt=y-.31*z+.45;
+                c=mix(dye,dye*.46,max(stroke(belt,.049),front*stroke(x,.035)));
+                float flap=max(abs(y-.103)-.151,abs(z-.942)-.107);
+                c=mix(c,dye*.72,1-smoothstep(-.005,.013,flap));
+                c=mix(c,milk,stroke(flap+.023,.008));
+                c=mix(c,float3(1,.775,.22),1-smoothstep(.023,.042,length(float2(y-.103,z-.942))));
+                c=mix(c,milk,stroke(hem-.06,.013));
+            } else if (cut==11) {
+                float a=smoothstep(-.22,.22,sin(34.*(y-.31*z)));
+                float b=smoothstep(-.22,.22,sin(34.*(z+x*.56)));
+                c=mix(dye,milk,.5*(a+b));
+                c=mix(c,dye,1-smoothstep(.072,.092,edge));
+                c=mix(c,milk,max(rib,stroke(neck-.038,.011)));
+            } else if(cut==12 || cut==14) {
+                float trim = 1.-smoothstep(.088,.112,hem);
+                float band=y-.25*z+.22;
+                float buckle=max(abs(band)-.066,abs(z-1.023)-.087);
+                if(cut==12) {
+                    c=mix(dye,milk,max(trim,max(front*stroke(x,.077),1.-smoothstep(.108,.144,neck))));
+                } else {
+                    float points=neck-.209-.102*cos(29*x+18*y);
+                    c=mix(dye,accent,max(trim,1-smoothstep(-.014,.012,points)));
+                    c=mix(c,float3(1,.74,.21),stroke(points,.014));
+                }
+                c=mix(c,float3(.17,.102,.135),stroke(band,.082));
+                c=mix(c,float3(1,.72,.115),stroke(buckle,.022));
+                float button=length(float2(p.x,(fract(z*7.)-.5)/7.));
+                c=mix(c,float3(1,.69,.163),front*(1-smoothstep(.027,.042,button)));
+            } else if(cut==13) {
+                float u=.32*z-y, v=z+.48*x;
+                float2 tile=fract(float2(u*3.1,v*2.66))-.5;
+                float a=atan2(tile.y,tile.x);
+                float f=length(tile);
+                float star=stroke(f*sin(3*a),.045)*(1.-smoothstep(.31,.37,f));
+                float tips=stroke(f-.22,.023)*stroke(f*sin(3*a),.088);
+                c=mix(dye,milk,max(tips,star));
+                c=mix(c,dye,1.-smoothstep(.12,.16,edge));
+                c=mix(c,milk,max(stroke(edge-.047,.020),stroke(edge-.116,.011)));
+            } else if(cut==15) {
+                c=mix(dye,float3(.23,.43,.64),stroke(hem-.074,.032));
+                float coal=length(float2(p.x,(fract((z+.04)*5.7)-.5)/5.7));
+                c=mix(c,float3(.12,.105,.153),front*(1.-smoothstep(.048,.062,coal)));
+            } else if(cut==16) {
+                float icing=stroke(edge-.071-.023*sin(46*(x+y)),.033);
+                c=mix(dye,milk,max(icing,stroke(y-.28*z+.53+.036*cos(27*x+21*z),.023)));
+                float sweet=length(float2(p.x,(fract((z+.04)*5.7)-.5)/5.7));
+                float3 candy=z>.714?accent:z>.532?float3(.13,.76,.69):float3(1,.75,.19);
+                c=mix(c,candy,front*(1.-smoothstep(.049,.064,sweet)));
+            } else {
+                float turn=3.28*(y-.28*z+.061*cos(11*x+8*z));
+                float strand=fract(turn)-.5;
+                float along=5.8*(z+.62*x);
+                float bulb=length(float2(strand,0.56*(fract(along)-.5)));
+                c=mix(dye,milk,stroke(strand,.049));
+                float tone=fmod(abs(floor(along)+floor(turn)),3.);
+                float3 light=tone<1?float3(1,.8,.14):tone<2?float3(1,.16,.24):float3(.46,.88,1);
+                c=mix(c,light,1.-smoothstep(.112,.147,bulb));
+                c=mix(c,float3(1,.8,.17),stroke(edge-.041,.021));
+            }
+            float lit=saturate(dot(n,float3(-.46,.60,.69))*.68+.36);
+            c=(c*(.68+.36*lit)+.09*pow(saturate(1.-n.z),2.5))*(.76+.24*smoothstep(.0,.042,edge));
+            if(cut==5) c+=.18*pow(lit,17.);
+            return mix(fur,c,smoothstep(-aa*.5,aa*.5,edge));
+        }
+        fragment float4 paintFragment(Posed in [[stage_in]], constant Paint &paint [[buffer(0)]],
+                                      texture2d<float> picture [[texture(0)]], sampler s [[sampler(0)]]) {
+            if (paint.kind == 0 || paint.kind == 3) {
+                const float3 n = normalize(in.normal);
+                const float3 light = picture.sample(s, float2(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5)).rgb;
+                float3 fur=paint.kind==3 ? light*in.dye : light;
+                if (paint.room.x) fur=dyedFur(fur,in.dye,paint.colour.rgb,n,paint.room.x);
+                if (paint.extra.y) fur=marking(fur,in.rest,n,paint.extra.y);
+                if (paint.extra.x) fur=clothes(fur,in.rest,n,paint.extra.x);
+                if (paint.room.y) fur=fabric(fur,in.rest,n,paint.room.y);
+                return float4(saturate(fur),1);
+            }
+            if (paint.kind == 1) return float4(picture.sample(s, in.uv).rgb, 1);
+            if (paint.kind == 6) {
+                float3 eye=picture.sample(s,in.uv).rgb;
+                float r=length(in.uv-.5)*2;
+                float3 iris=mix(paint.colour.rgb*.86, min(paint.colour.rgb*1.18+.055,1.),in.uv.y);
+                return float4(mix(eye,iris,smoothstep(paint.colour.w-.03,paint.colour.w+.017,r)),1);
+            }
+            if (paint.kind == 7) {
+                float2 v=in.uv-.5;
+                float shine=exp(-dot((v+float2(.14,.18))*float2(7,9),(v+float2(.14,.18))*float2(7,9)));
+                float3 pad=paint.colour.rgb*(1-.29*smoothstep(.15,.54,length(v)));
+                return float4(mix(pad,float3(1,.98,.96),shine*.43),1);
+            }
+            if (paint.kind == 8) {
+                float3 n=normalize(in.normal);
+                float lit=saturate(dot(n,float3(-.44,.65,.64))*.68+.36);
+                uint id=uint(round(in.uv.x));
+                float3 hat=rgb24(paint.room.x);
+                // The accessory's UV selects a swatch shared by all its vertices.
+                // Keep in sync with PetTrim.Ink. No texture atlas or extra draw passes.
+                float3 pigment;
+                switch(id) {
+                    case 0: pigment=paint.colour.rgb; break;
+                    case 1: pigment=float3(1,.736,.258); break;
+                    case 2: pigment=hat; break;
+                    case 3: pigment=hat*.69; break;
+                    case 4: pigment=float3(1.,.963,.849); break;
+                    case 5: pigment=float3(.94,.19,.29); break;
+                    case 6: pigment=rgb24(paint.room.y); break;
+                    case 7: pigment=rgb24(paint.room.y)*.71; break;
+                    case 8: pigment=mix(hat,float3(1),.23); break;
+                    case 9: pigment=float3(.115,.086,.161); break;
+                    case 10: pigment=float3(.30,.72,.21); break;
+                    case 11: pigment=float3(.954,.705,.416); break;
+                    case 12: pigment=float3(1,.52,.64); break;
+                    case 13: pigment=float3(.46,.86,1); break;
+                    case 14: pigment=float3(.71,.57,.99); break;
+                    case 15: pigment=float3(1,.441,.073); break;
+                    case 16: pigment=rgb24(paint.extra.x); break;
+                    case 17: pigment=rgb24(paint.extra.x)*.61; break;
+                    case 18: pigment=mix(rgb24(paint.extra.x),float3(1),.40); break;
+                    case 19: pigment=mix(float3(.075,.064,.152),float3(.22,.27,.45),saturate(.32+.91*n.y)); break;
+                    case 20: pigment=rgb24(paint.extra.y); break;
+                    case 21: pigment=rgb24(paint.extra.y)*.65; break;
+                    case 22: pigment=mix(rgb24(paint.extra.y),float3(1),.37); break;
+                    case 23: pigment=float3(.145,.247,.592); break;
+                    case 24: pigment=float3(.408,.196,.135); break;
+                    default: pigment=float3(1); break;
+                }
+                float rim=pow(saturate(1-n.z),2.3);
+                float gloss=id==19 ? .38 : id<2 || id==5 || id==13 || id==16 ? .22 : .056;
+                return float4(saturate(pigment*(.66+.41*lit)+.13*rim+gloss*pow(lit,15.)),1);
+            }
+            return float4(paint.colour.rgb, 1);
+        }
+
+        struct Page { float4 position [[position]]; };
+        vertex Page wholeVertex(uint i [[vertex_id]]) {
+            const float2 p[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+            return { float4(p[i], 0, 1) };
+        }
+        fragment float4 finishFragment(Page in [[stage_in]], constant View &view [[buffer(0)]],
+                                       constant Pool *pools [[buffer(1)]], texture2d<float> cat [[texture(0)]],
+                                       sampler s [[sampler(0)]]) {
+            const float2 at = in.position.xy;
+            float shade = 0;
+            for (int i = 0; i < int(view.area.z); i++) {
+                const float2 d = (at - pools[i].at.xy) * pools[i].at.zw;
+                shade += pools[i].weight.x * exp(-dot(d, d));
+            }
+            shade = min(shade, 0.33);
+            float4 out = float4(float3(25, 15, 30) / 255 * shade, shade);
+            const float2 whole = 1 / float2(cat.get_width(), cat.get_height());
+            const float wide = view.place.w;
+            if (wide > 0) {
+                float edge = cat.sample(s, at * whole).a;
+                for (int i = 0; i < 24 && edge < 0.999; i++) {
+                    const float a = 0.2618 * float(i);
+                    const float2 way = float2(cos(a), sin(a));
+                    edge = max(edge, cat.sample(s, (at + way * wide) * whole).a);
+                    if (i % 2 == 0) edge = max(edge, cat.sample(s, (at + way * wide * 0.55) * whole).a);
+                }
+                edge *= view.line.w;
+                out = float4(view.line.rgb * edge, edge) + out * (1 - edge);
+            }
+            const float4 c = cat.sample(s, at * whole);
+            return c + out * (1 - c.a);
+        }
+
+        struct Pinned { float4 position [[position]]; float2 uv; float alpha; uint kind [[flat]]; };
+        vertex Pinned signVertex(uint i [[vertex_id]], constant Sign &sign [[buffer(0)]],
+                                 constant View &view [[buffer(1)]]) {
+            const float2 corner = float2(i & 1 ? 1 : -1, i & 2 ? 1 : -1);
+            const float2 d = corner * sign.at.z;
+            const float2 at = sign.at.xy + float2(d.x * sign.look.x - d.y * sign.look.y,
+                                                  d.x * sign.look.y + d.y * sign.look.x);
+            Pinned out;
+            out.position = float4(at / view.area.xy * float2(2, -2) + float2(-1, 1), 0, 1);
+            out.uv = float2(corner.x * sign.at.w, corner.y) * 0.5 + 0.5;
+            out.alpha = sign.look.z;
+            out.kind = uint(sign.look.w + 0.5);
+            return out;
+        }
+        fragment float4 signFragment(Pinned in [[stage_in]], texture2d_array<float> signs [[texture(0)]],
+                                     sampler s [[sampler(0)]]) {
+            return signs.sample(s, in.uv, in.kind) * in.alpha;
+        }
+        """
+}
+
+/// The stars, hearts, z's, notes and all the other little signs, drawn once and kept.
+enum Signs {
+    static let side = 160
+    static func texture(_ device: MTLDevice, _ queue: MTLCommandQueue) -> MTLTexture? {
+        let d = MTLTextureDescriptor()
+        d.textureType = .type2DArray
+        d.pixelFormat = .rgba8Unorm
+        d.width = side
+        d.height = side
+        d.arrayLength = Int(SCMarkKindCount.rawValue)
+        d.mipmapLevelCount = 4
+        d.usage = .shaderRead
+        guard let t = device.makeTexture(descriptor: d) else { return nil }
+        for kind in 0..<d.arrayLength {
+            guard
+                let c = CGContext(
+                    data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return nil }
+            // Measured from the top left, like everything else he is made of.
+            c.translateBy(x: 0, y: CGFloat(side))
+            c.scaleBy(x: 1, y: -1)
+            draw(SCMarkKind(UInt32(kind)), c)
+            guard let bytes = c.data else { return nil }
+            t.replace(
+                region: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0, slice: kind, withBytes: bytes,
+                bytesPerRow: side * 4, bytesPerImage: side * side * 4)
+        }
+        guard let work = queue.makeCommandBuffer(), let blit = work.makeBlitCommandEncoder() else { return nil }
+        blit.generateMipmaps(for: t)
+        blit.endEncoding()
+        work.commit()
+        return t
+    }
+    private static func tone(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 255) -> CGColor {
+        CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a / 255)
+    }
+    static func draw(_ kind: SCMarkKind, _ c: CGContext) {
+        let ink = tone(37, 32, 43), gold = tone(255, 187, 63)
+        c.setLineJoin(.round)
+        c.setLineCap(.round)
+        func stroke(_ path: CGPath, _ colour: CGColor, _ width: CGFloat) {
+            c.addPath(path)
+            c.setStrokeColor(colour)
+            c.setLineWidth(width)
+            c.strokePath()
+        }
+        func fill(_ path: CGPath, _ colour: CGColor) {
+            c.addPath(path)
+            c.setFillColor(colour)
+            c.fillPath()
+        }
+        let path = CGMutablePath()
+        switch kind {
+        case SCMarkStar:
+            for m in 0..<10 {
+                let b = Double.pi * Double(m) / 5 - .pi / 2
+                let q = m % 2 == 0 ? 55.0 : 25.0
+                let p = CGPoint(x: 80 + q * cos(b), y: 80 + q * sin(b))
+                m == 0 ? path.move(to: p) : path.addLine(to: p)
+            }
+            path.closeSubpath()
+            stroke(path, tone(255, 248, 229, 236), 30)
+            fill(path, gold)
+            stroke(path, gold, 9)
+        case SCMarkHeart:
+            for n in 0..<60 {
+                let a = 2 * Double.pi * Double(n) / 60
+                let x = 16 * pow(sin(a), 3)
+                let y = 13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)
+                let p = CGPoint(x: 80 + x * 3.8, y: 74 - y * 3.8)
+                n == 0 ? path.move(to: p) : path.addLine(to: p)
+            }
+            path.closeSubpath()
+            stroke(path, tone(255, 247, 233, 246), 17)
+            fill(path, tone(247, 91, 113))
+            let glint = CGMutablePath()
+            glint.move(to: CGPoint(x: 37, y: 53))
+            glint.addQuadCurve(to: CGPoint(x: 57, y: 42), control: CGPoint(x: 42, y: 39))
+            stroke(glint, tone(255, 217, 203), 9)
+        case SCMarkSnooze:
+            path.addLines(between: [(25, 37), (80, 25), (46, 100), (105, 86)].map {
+                CGPoint(x: Double($0.0) * 1.25, y: Double($0.1) * 1.25)
+            })
+            stroke(path, tone(255, 248, 229, 215), 42)
+            stroke(path, ink, 20)
+        case SCMarkRipple:
+            for n in 0...24 {
+                let f = Double(n) / 24 - 0.5
+                let p = CGPoint(x: 72 + 26 * cos(1.58 * .pi * f) * 0.56, y: 80 + 132 * f)
+                n == 0 ? path.move(to: p) : path.addLine(to: p)
+            }
+            stroke(path, tone(255, 248, 228, 226), 11)
+            stroke(path, tone(37, 27, 39, 188), 5.5)
+        case SCMarkWheel:
+            for n in 0..<9 {
+                let age = 1 - Double(n) / 9
+                let b = 2 * Double.pi * Double(n) / 9 - .pi / 2
+                let v = 70 + 185 * pow(1 - age, 1.5)
+                let line = CGMutablePath()
+                line.move(to: CGPoint(x: 80 + 36 * cos(b), y: 80 + 36 * sin(b)))
+                line.addLine(to: CGPoint(x: 80 + 63 * cos(b), y: 80 + 63 * sin(b)))
+                stroke(line, tone(v, v, min(255, v + 3)), 15.5)
+            }
+        case SCMarkNote:
+            // The head of it, then the stem, and a flag in the wind.
+            var lean = CGAffineTransform(translationX: 60, y: 116).rotated(by: -0.35)
+            path.addEllipse(in: CGRect(x: -23, y: -16, width: 46, height: 32), transform: lean)
+            lean = .identity
+            let stem = CGMutablePath()
+            stem.move(to: CGPoint(x: 79, y: 108))
+            stem.addLine(to: CGPoint(x: 79, y: 32))
+            stem.addCurve(to: CGPoint(x: 112, y: 80), control1: CGPoint(x: 84, y: 56), control2: CGPoint(x: 124, y: 54))
+            for (colour, width) in [(tone(255, 248, 229, 225), 33.0), (ink, 15.0)] {
+                stroke(stem, colour, width)
+                stroke(path, colour, width - 10)
+                fill(path, colour)
+            }
+        case SCMarkBolt:
+            path.addLines(between: [(96, 12), (42, 90), (75, 90), (62, 148), (120, 64), (86, 64)].map {
+                CGPoint(x: Double($0.0), y: Double($0.1))
+            })
+            path.closeSubpath()
+            stroke(path, tone(255, 248, 229, 236), 26)
+            stroke(path, ink, 13)
+            fill(path, gold)
+            stroke(path, gold, 4)
+        case SCMarkBattery:
+            let shell = CGPath(
+                roundedRect: CGRect(x: 18, y: 50, width: 108, height: 62), cornerWidth: 15, cornerHeight: 15, transform: nil)
+            let tip = CGPath(
+                roundedRect: CGRect(x: 131, y: 68, width: 13, height: 26), cornerWidth: 6, cornerHeight: 6, transform: nil)
+            for part in [shell, tip] { stroke(part, tone(255, 248, 229, 232), 26) }
+            fill(shell, tone(255, 250, 240))
+            fill(tip, ink)
+            stroke(shell, ink, 10)
+            fill(
+                CGPath(
+                    roundedRect: CGRect(x: 31, y: 63, width: 20, height: 36), cornerWidth: 5, cornerHeight: 5,
+                    transform: nil), tone(226, 72, 56))
+        case SCMarkStreak:
+            // The near half of a ring round him, thin at both ends.
+            func sickle(_ thick: Double) -> CGPath {
+                let p = CGMutablePath()
+                p.move(to: CGPoint(x: 9, y: 66))
+                p.addCurve(
+                    to: CGPoint(x: 151, y: 66), control1: CGPoint(x: 34, y: 98 + thick),
+                    control2: CGPoint(x: 126, y: 98 + thick))
+                p.addCurve(
+                    to: CGPoint(x: 9, y: 66), control1: CGPoint(x: 126, y: 98 - thick),
+                    control2: CGPoint(x: 34, y: 98 - thick))
+                p.closeSubpath()
+                return p
+            }
+            stroke(sickle(3.4), tone(37, 27, 39, 70), 3.6)
+            fill(sickle(3.4), tone(255, 251, 240, 250))
+        case SCMarkPuff:
+            path.addEllipse(in: CGRect(x: 20, y: 20, width: 120, height: 120))
+            // The colour of dust, which shows on white and on black.
+            stroke(path, tone(255, 250, 240, 235), 13)
+            fill(path, tone(216, 205, 190))
+        case SCMarkQuestion:
+            path.move(to: CGPoint(x: 47, y: 58))
+            path.addCurve(to: CGPoint(x: 80, y: 25), control1: CGPoint(x: 47, y: 37), control2: CGPoint(x: 61, y: 25))
+            path.addCurve(to: CGPoint(x: 113, y: 57), control1: CGPoint(x: 100, y: 25), control2: CGPoint(x: 113, y: 38))
+            path.addCurve(to: CGPoint(x: 80, y: 98), control1: CGPoint(x: 113, y: 79), control2: CGPoint(x: 80, y: 76))
+            let dot = CGMutablePath()
+            dot.move(to: CGPoint(x: 80, y: 130))
+            dot.addLine(to: CGPoint(x: 80, y: 130.1))
+            for (colour, width) in [(tone(255, 248, 229, 236), 42.0), (ink, 32.0), (gold, 18.0)] {
+                stroke(path, colour, width)
+                stroke(dot, colour, width + 4)
+            }
+        default: break
+        }
+    }
+}

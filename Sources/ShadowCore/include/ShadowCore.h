@@ -1,0 +1,406 @@
+#ifndef SHADOW_CORE_H
+#define SHADOW_CORE_H
+// Plain C ABI for the AppKit and Win32 adapters. No input hooks in this library.
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum SCClip {
+    SCIdle,
+    SCWalk,
+    SCRun,
+    SCSit,
+    SCLoading,
+    SCLie,
+    SCSleep,
+    SCWake,
+    SCLeft,
+    SCRight,
+    SCBoth,
+    SCSpin,
+    SCPurr,
+    SCStretch,
+    SCMeow,
+    SCRoll,
+    SCWobble,
+    SCYarn,
+    SCListen,
+    SCGroom,
+    SCLower,
+    SCRise,
+    SCTiptoe,
+    SCTrot,
+    SCCanter,
+    SCQuick,
+    SCGrip,
+    SCCarry,
+    SCCurl,
+    SCUncurl,
+    // From here on only the live cat can do it. There are no sheets of these.
+    SCYawn,
+    SCScratch,
+    SCTailChase,
+    SCKnead,
+    SCDream,
+    SCBelly,
+    SCResettle,
+    SCStalk,
+    SCPounce,
+    SCType,
+    SCGroove,
+    SCPerk,
+    SCEat,
+    SCYum,
+    SCLeap,
+    SCPeek,
+    // Other ways to end a spin.
+    SCTrip,
+    SCTeeter,
+    SCCoin,
+    SCCopter,
+    SCTimber,
+    // Answers to gestures. The first half of each of the six is played by the fingers.
+    SCPuff,
+    SCTiny,
+    SCRear,
+    SCDuck,
+    SCHuddle,
+    SCStar,
+    SCBoop,
+    SCWonder,
+    SCClipCount
+};
+enum SCButtons { SCPrimary = 1, SCSecondary = 2, SCMiddle = 4 };
+// Something picked up inside our own window. Whatever is dragged with the button down needs no
+// telling: he holds on to it as he would to a note.
+enum SCHold { SCHoldNothing, SCHoldNote, SCHoldBall };
+enum { SCRingCount = 3 };
+// Sound events have their own namespace. Older adapters only recognize the
+// two feline cues and will stay quiet when the pet is a dog.
+enum SCVoiceCue { SCVoicePurr = SCPurr, SCVoiceMeow = SCMeow, SCVoiceBark = 256, SCVoicePant };
+
+typedef struct {
+    const char *key;
+    const char *title;
+    const char *category;
+    double seconds;
+    int32_t frames, headings, offset, loops;
+} SCClipInfo;
+
+// Desktop coordinates increase rightward and downward, with arbitrary origins.
+// The adapters use macOS points and Windows physical pixels respectively.
+typedef struct {
+    double x, y;
+} SCPoint;
+typedef struct {
+    double left, top, width, height;
+} SCDisplay;
+typedef struct {
+    double size;        // his size in logical units. Smaller than the settings allow on a menu
+    double speed;       // animation rate
+    double sensitivity; // pursuit and gesture scale
+    double idleDelay;   // real seconds before sitting
+} SCOptions;
+// One place the mouse reported on its way.
+typedef struct {
+    double at; // seconds, on the same clock as SCInput.now
+    SCPoint p;
+} SCSample;
+enum { SCTrailCount = 24 };
+typedef struct {
+    double now; // monotonic seconds
+    SCPoint pointer;
+    SCDisplay screen; // display under the pointer
+    double scale;     // 1 for AppKit points, monitor DPI / 96 for Windows
+    uint32_t held;    // live button bit mask
+    uint32_t pressed; // edges, including clicks shorter than the display tick
+    double scroll;    // points scrolled since the last step. Positive moves down the page
+    int32_t hold;     // SCHold, for something picked up inside our own window
+    // Movement since the last step, oldest first, so that a quick shake reads the
+    // same on a 60 Hz display as on a 120 Hz one. Used for this step and dropped.
+    const SCSample *trail;
+    int32_t trailCount;
+} SCInput;
+// A ring on the floor where a paw landed.
+typedef struct {
+    SCPoint at;
+    SCPoint way;  // unit direction of the paw across the screen
+    double age;   // 0..1, or -1 when unused
+    double reach; // 1 for one paw, larger for two
+} SCRing;
+typedef struct {
+    SCPoint anchor;
+    double tile; // entire common sprite cell, in desktop units
+    double velocity;
+    double phase;
+    double mix;      // alpha of the incoming frame
+    double opacity;  // entrance/resume fade
+    double nextTick; // seconds until suggested refresh
+    int32_t clip, heading, frame, sprite, previous;
+    int32_t cue;     // -1 or SCVoiceCue. Consumed once, never replayed on pause.
+    SCPoint hotspot; // true system position, never written to
+    SCPoint paws;    // where his forepaws reach as drawn. Meets the hotspot at rest
+    double marker;   // 0..1 while his paws are away from the pointer
+    SCRing rings[SCRingCount];
+    // Weight. Apply about the anchor when drawing, with y measured upward from it.
+    double shear;    // sideways travel per unit of height
+    double stretch;  // vertical scale, close to 1
+    double lift;     // desktop units off the floor
+    int32_t holding; // SCHold
+    double grasp;    // 0..1 as the paws close on it
+    double speech;   // 0..1 while a meow is being said out loud
+    SCPoint crown;   // just above the ears, for the speech bubble
+    // Fast asleep, or listening to music, he does the same thing over and over: after how
+    // many seconds that comes round again, and his little signs. 0 at any other time.
+    double breath, snore;
+    double beat; // and how far apart the pictures of it may be
+    int32_t boxed; // 1 while the front of his box is in front of him
+} SCOutput;
+
+// What goes on around him, besides the mouse. Tell him whenever any of it changes.
+typedef struct {
+    int32_t tricks; // 1 lets him do things of his own accord now and then
+    int32_t music;  // 1 while something is playing
+    int32_t tired;  // 1 while the battery is low
+    uint32_t typed; // keys pressed so far. How many, never which
+} SCWorld;
+
+// Something in our own window that he would rather have than the pointer. He goes for it
+// once the mouse lies still, and comes back as soon as it moves.
+enum SCLureKind {
+    SCLureNone,
+    SCLureFood,  // eats until it is gone
+    SCLurePrey,  // creeps up on it and pounces
+    SCLureWings, // watches it from below, and leaps when it comes near
+    SCLureBox    // gets in, and has a look over the edge
+};
+typedef struct {
+    int32_t kind;
+    SCPoint at;  // on the floor, or the floor below it
+    double high; // how far up in the air it is
+} SCLure;
+
+// Another app has the pointer: a game, or one with a cursor of its own. He leaves it alone
+// and goes somewhere else, whatever the mouse does. Called back, he runs up to the pointer.
+enum SCErrandKind {
+    SCErrandNone,
+    SCErrandLeave, // runs to `at`, which is out of sight
+    SCErrandWatch  // runs to `at`, sits down there and watches
+};
+typedef struct {
+    int32_t kind;
+    SCPoint at;      // where his paws are to be
+    SCPoint look;    // the middle of what he watches. He turns to it
+    SCPoint eye;     // the spot he looks at right now, such as the arrow in it
+    uint32_t pressed; // clicks and keys so far. How many, never which
+} SCErrand;
+
+// ---- Gestures on a trackpad --------------------------------------------------
+// Where one finger is, in millimetres to the right and down. It keeps its number for as
+// long as it stays there.
+typedef struct {
+    int32_t id;
+    double x, y;
+} SCFinger;
+enum SCGestureKind {
+    SCGestureNone,
+    SCGesturePinch,     // two fingers, apart or together
+    SCGestureTwist,     // two fingers, round each other
+    SCGestureSwipe,     // three or more, side by side
+    SCGestureGather,    // four or more, apart or together
+    SCGestureDoubleTap, // two fingers, twice
+    SCGestureTripleTap  // three fingers, once
+};
+typedef struct {
+    int32_t kind;
+    int32_t live;    // 1 while the fingers are at it
+    uint32_t serial; // another one for each gesture
+    double at;       // when it began, on the same clock as SCInput.now
+    double zoom;     // how much further apart they are, as a natural logarithm
+    double turn;     // radians, clockwise
+    SCPoint slide;   // millimetres. Either across, or up and down
+} SCGesture;
+typedef struct SCFingers SCFingers;
+SCFingers *sc_fingers_create(void);
+void sc_fingers_destroy(SCFingers *);
+// All the fingers on the pad, on every report, and once more when there are none left.
+void sc_fingers_frame(SCFingers *, double now, const SCFinger *fingers, int32_t count);
+// The system scrolls with what they are doing. Then it is nothing else.
+void sc_fingers_scrolled(SCFingers *);
+SCGesture sc_fingers_read(const SCFingers *);
+
+typedef struct SCCompanion SCCompanion;
+SCCompanion *sc_create(uint64_t seed);
+void sc_destroy(SCCompanion *);
+void sc_reset(SCCompanion *);
+// 0 keeps beside the visible arrow, 1 pins the paws to the pointer, 2 follows
+// it on a short lead with the arrow hidden. Input always goes to the OS target.
+void sc_cursor_mode(SCCompanion *, int mode);
+// Change while visible, preserving the current gesture, facing and ground anchor.
+void sc_retarget(SCCompanion *, int mode, double size);
+void sc_request(SCCompanion *, int32_t clip);
+// Rehearse the balloon trick on his next free step, without a real window close.
+// This is a layer on the current stride, so it needs no extra clip in the cat file.
+void sc_pop(SCCompanion *);
+// True during the burst, for synchronizing a local sound effect.
+int sc_pop_visible(const SCCompanion *);
+void sc_tell(SCCompanion *, SCWorld); // tricks are on, and all else quiet, until told
+// Optional seat clear of a text field, in screen points at the pet's feet.
+// Send before each desktop step while wanted. The real pointer stays in SCInput.
+void sc_make_room(SCCompanion *, SCPoint seat);
+// Total quiet seconds before sleep, including the standing and sitting phases.
+// Zero keeps the original coupled timing. SCOptions retains its existing layout.
+void sc_nap_after(SCCompanion *, double seconds);
+void sc_lure(SCCompanion *, SCLure);  // where it is now, for as long as it is there
+void sc_send(SCCompanion *, SCErrand); // until told otherwise
+void sc_gesture(SCCompanion *, SCGesture); // the latest there was, on every step
+// The next time he appears he comes running in from here, rather than being there at once.
+void sc_enter(SCCompanion *, SCPoint from);
+// On show, large, in a window of ours. He keeps his place on his feet, has an eye on this
+// spot of the glass in front of him, and does something of his own now and then.
+void sc_show(SCCompanion *, int on, SCPoint eye);
+// Contact on the Pets portrait only. side and up range from -1 to 1
+// relative to the face. back ranges from 0 at the cheek to 1 over the hips.
+// Renew on each stroke. The animation releases gently when contact stops.
+void sc_pet(SCCompanion *, double side, double up, double back);
+// Carry on from exactly where another companion is, `shift` further along. It lets
+// the one in a window and the one on the desktop be the same cat.
+void sc_take_over(SCCompanion *, const SCCompanion *from, SCPoint shift);
+SCOutput sc_step(SCCompanion *, SCOptions options, SCInput input);
+// Play one performance on the spot, eased out of whatever he was doing before.
+SCOutput sc_act(SCCompanion *, SCOptions options, int32_t clip, double phase, SCPoint anchor, double yaw,
+                double now);
+SCOptions sc_defaults(void);
+SCOptions sc_sanitize(SCOptions options);
+int32_t sc_clip_count(void);
+int32_t sc_sheet_count(void); // the first so many of them have sprite sheets
+SCClipInfo sc_clip(int32_t clip);
+int32_t sc_frame(int32_t clip, double phase);
+int32_t sc_sprite(int32_t clip, int32_t heading, int32_t frame);
+double sc_pivot_y(void);
+int32_t sc_tile_side(void);
+int32_t sc_sprite_count(void);
+double sc_tile_for_size(double size);
+int32_t sc_display_at(SCPoint point, const SCDisplay *displays, int32_t count);
+// Extend along the pointer's row and column through adjacent displays. The
+// returned rectangle is for edge easing only, never for choosing a monitor.
+SCDisplay sc_cursor_bounds(SCPoint point, SCDisplay display, const SCDisplay *displays, int32_t count);
+SCPoint sc_tile_origin(SCPoint anchor, double tile);
+
+// ---- Drawing him live ------------------------------------------------------
+// A model file holds one cat: his shape, bones, paint and movements. The engine
+// poses him from it on every step, and an adapter draws the result with nothing
+// more than a skinned mesh, small texture maps and a handful of soft shadows.
+typedef struct SCModel SCModel;
+typedef struct {
+    // In a dyed part, uv holds the colour of this spot instead: 256 times red plus
+    // green, and blue, each a whole number from 0 to 255.
+    float position[3], normal[3], uv[2];
+    uint8_t bones[4], weights[4]; // the weights add up to 255
+} SCVertex;
+typedef struct {
+    uint32_t first, count, paint, unused; // a run of indices, three to a triangle
+} SCPart;
+// By the angle of the surface, by a map, in one colour, or by the angle and then dyed
+// spot by spot. The last two belong to no part: the line around him, and the colour that
+// a page of his is painted in, which goes with his eyes.
+enum SCPaintKind { SCPaintByAngle, SCPaintByMap, SCPaintFlat, SCPaintDyed, SCPaintOutline, SCPaintPage };
+typedef struct {
+    uint32_t kind, picture, unused[2];
+    float colour[4];
+} SCPaint;
+typedef struct {
+    const char *name;
+    const SCVertex *vertices;
+    const uint32_t *indices;
+    const SCPart *parts;
+    const SCPaint *paints;
+    const uint8_t *pictures; // square, RGBA, top row first, one after another
+    int32_t vertexCount, indexCount, partCount, paintCount, pictureCount, pictureSide, boneCount;
+} SCMesh;
+SCModel *sc_model_open(const char *utf8path);
+int sc_model_is_dog(const SCModel *);
+// Lightweight picker lookup. Reads the idle row without loading a mesh.
+// 1 for a dog, 0 for a cat, -1 if the row cannot be read.
+int sc_model_file_is_dog(const char *utf8path);
+int sc_model_is_dog_in(const void *file, uint64_t size); // the same from memory
+enum { SCPurrSampleRate = 24000 };
+// Signed mono PCM. Returns the required sample count. A null or short buffer
+// is left alone. Dogs and files without a purr return zero.
+int32_t sc_model_purr(const SCModel *, double speed, int16_t *pcm, int32_t capacity);
+// The common input slot with this pet's actual Action title. The title
+// stays valid until the model is closed.
+SCClipInfo sc_model_clip(const SCModel *, int32_t clip);
+// The same from memory, which has to stay there until the model is closed.
+SCModel *sc_model_load(const void *file, uint64_t size);
+void sc_model_close(SCModel *);
+SCMesh sc_model_mesh(const SCModel *); // valid until the model is closed
+// The colour of his page, 0 to 1 each, without opening the rest of his file. 0 if he has none.
+int sc_model_page(const char *utf8path, float rgb[3]);
+int sc_model_page_in(const void *file, uint64_t size, float rgb[3]);
+
+enum { SCBoneLimit = 64, SCPoolLimit = 16, SCMarkLimit = 16 };
+enum SCMarkKind {
+    SCMarkStar,
+    SCMarkHeart,
+    SCMarkSnooze,
+    SCMarkRipple,
+    SCMarkWheel,
+    SCMarkNote,
+    SCMarkBolt,
+    SCMarkBattery,
+    SCMarkStreak,
+    SCMarkPuff,
+    SCMarkQuestion,
+    SCMarkKindCount
+};
+typedef struct {
+    SCPoint at;    // desktop units from the anchor, y down
+    double size;   // side of its square picture
+    double squash; // 1, or -1 when mirrored
+    double angle;  // radians, clockwise
+    double alpha;
+    int32_t kind, behind; // behind him, or in front
+} SCMark;
+typedef struct {
+    float skin[SCBoneLimit][12]; // rows of a 3 by 4 for each bone: rest to pose, in model units
+    float pools[SCPoolLimit][5]; // shade on the floor: x, y, z, radius, weight
+    SCMark marks[SCMarkLimit];
+    SCPoint anchor;   // where on the desktop his root stands
+    SCPoint head;     // from the anchor. The z's of his sleep go where it goes
+    double desk;      // 0..1 as he gets out a keyboard of his own, in front of his paws
+    double keys[2];   // 0..1 how far his left and right paw are down on it
+    double lift;      // how far he is off the floor. Already part of the pose
+    double yaw;       // to turn the model by about its upright, positive to screen right
+    double span;      // desktop units to one model unit
+    double elevation; // radians the camera looks down from
+    int32_t boneCount, poolCount, markCount;
+} SCPortrait;
+// Without a model the companion still moves and decides, but has no pose.
+void sc_use_model(SCCompanion *, const SCModel *);
+// Enable only on an adapter that can draw a dog bubble instead of "MEOW!".
+void sc_dog_bubbles(SCCompanion *, int enabled);
+void sc_portrait(const SCCompanion *, SCPortrait *);
+// How he will look this many seconds from now if nothing disturbs him, so that a whole
+// round can be drawn ahead and played without him. 0 unless `breath` says he is at it.
+int sc_foresee(const SCCompanion *, double ahead, SCPortrait *);
+// Any moment of any performance, for the sprite sheet and the settings.
+void sc_model_portrait(const SCModel *, int32_t clip, double phase, double yaw, double size, SCPortrait *);
+
+// Packed sprite directory. Initialization reads just the header and index.
+// A store may be shared across threads. Call sc_release only after readers exit.
+typedef struct SCSprites SCSprites;
+typedef struct {
+    uint32_t offset, bytes;
+    uint16_t x, y, width, height;
+} SCRegion;
+SCSprites *sc_open(const char *utf8path);
+SCRegion sc_region(const SCSprites *, int32_t sprite);
+int sc_read(const SCSprites *, int32_t sprite, void *buffer, uint32_t capacity);
+void sc_release(SCSprites *);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

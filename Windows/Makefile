@@ -1,0 +1,60 @@
+# Builds the Windows app with MinGW-w64, on a Mac, Linux or Windows. script/windows.sh calls this.
+#   make -C Windows OUT=/somewhere            Shadow.exe
+#   make -C Windows OUT=/somewhere tools      and what tests it
+#   make -C Windows PETS=/a/folder            with only those who are in there, for a small one to try
+CXX = x86_64-w64-mingw32-g++
+RC = x86_64-w64-mingw32-windres
+PYTHON ?= python3
+OUT ?= ../.build/windows
+PETS ?= ../Assets/Cats
+FLAGS = -std=c++20 -O2 -Wall -Wextra -Wno-unknown-pragmas -Wno-missing-field-initializers -Wno-cast-function-type \
+	-I ../Sources/ShadowCore/include -I ../Sources/ShadowCore -I App -MMD -MP
+LIBS = -ld3d11 -ldxgi -ld2d1 -ldwrite -lole32 -loleaut32 -luuid -lwindowscodecs -lgdi32 -luser32 -lshell32 -lshlwapi \
+	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32
+
+core = $(patsubst ../Sources/ShadowCore/%.cpp,$(OUT)/o/core-%.o,$(wildcard ../Sources/ShadowCore/*.cpp))
+parts = $(patsubst App/%.cpp,$(OUT)/o/%.o,$(filter-out App/Main.cpp,$(wildcard App/*.cpp)))
+
+app: $(OUT)/Shadow.exe
+tools: $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe
+
+$(OUT)/Shadow.exe: $(core) $(parts) $(OUT)/o/Main.o $(OUT)/o/Shadow.res
+	$(CXX) -mwindows -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Draw.exe: $(core) $(OUT)/o/Base.o $(OUT)/o/Finish.o $(OUT)/o/Gear.o $(OUT)/o/Pets.o $(OUT)/o/Studio.o $(OUT)/o/test-Draw.o $(OUT)/o/Signs.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Rehearse.exe: $(core) $(parts) $(OUT)/o/test-Rehearse.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Pages.exe: $(core) $(parts) $(OUT)/o/test-Pages.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Drive.exe: $(OUT)/o/Base.o $(OUT)/o/test-Drive.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Hum.exe: $(core) $(parts) $(OUT)/o/test-Hum.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Closes.exe: $(OUT)/o/Base.o $(OUT)/o/test-Closes.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Package.exe: $(OUT)/o/Base.o $(OUT)/o/test-Package.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Trial.exe: $(OUT)/o/Base.o $(OUT)/o/test-Trial.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS) -lpdh
+$(OUT)/Behavior.exe: $(core) $(OUT)/o/Behavior.o
+	$(CXX) -static -s -o $@ $^
+
+$(OUT)/o/core-%.o: ../Sources/ShadowCore/%.cpp | $(OUT)/o
+	$(CXX) $(FLAGS) -std=c++17 -c $< -o $@
+$(OUT)/o/%.o: App/%.cpp | $(OUT)/o
+	$(CXX) $(FLAGS) -c $< -o $@
+$(OUT)/o/test-%.o: ../Tests/Windows/%.cpp | $(OUT)/o
+	$(CXX) $(FLAGS) -c $< -o $@
+$(OUT)/o/Behavior.o: ../Tests/Core/Behavior.cpp | $(OUT)/o
+	$(CXX) $(FLAGS) -std=c++17 -c $< -o $@
+$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest $(OUT)/pets/Cats.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
+	$(RC) -I $(OUT)/pets -O coff $< -o $@
+# Everybody in Assets/Cats, packed, and a list of them. That is less than a third of the size.
+$(OUT)/pets/Cats.rc: $(wildcard $(PETS)/*) ../script/pack.py
+	$(PYTHON) -B ../script/pack.py windows $(PETS) $(OUT)/pets
+$(OUT)/o/Signs.res: Signs.rc Art/Signs.png | $(OUT)/o
+	$(RC) -O coff $< -o $@
+$(OUT)/o:
+	mkdir -p $@
+.PHONY: app tools
+-include $(wildcard $(OUT)/o/*.d)

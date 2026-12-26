@@ -1,0 +1,222 @@
+import AppKit
+import SwiftUI
+
+/// The cat in the menu bar. A click drops the whole app down from it. The other mouse
+/// button, or Control, has a plain menu with everything in it.
+final class MenuBar: NSObject, NSMenuDelegate {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let menu = NSMenu()
+    private let prefs: Preferences
+    private let desktop: Desktop
+    private let clicked: () -> Void
+    private let openWindow: () -> Void
+    init(
+        _ prefs: Preferences, desktop: Desktop, clicked: @escaping () -> Void, openWindow: @escaping () -> Void
+    ) {
+        self.prefs = prefs
+        self.desktop = desktop
+        self.clicked = clicked
+        self.openWindow = openWindow
+        super.init()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        item.button?.target = self
+        item.button?.action = #selector(pressed)
+        item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        update()
+    }
+    var button: NSStatusBarButton? { item.button }
+    @objc private func pressed() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true {
+            item.menu = menu
+            item.button?.performClick(nil)
+            item.menu = nil
+        } else {
+            clicked()
+        }
+    }
+    /// It stays lit while the app hangs from it.
+    func light(_ on: Bool) {
+        DispatchQueue.main.async { [weak self] in self?.item.button?.highlight(on) }
+    }
+    func remove() { NSStatusBar.system.removeStatusItem(item) }
+    func update() {
+        item.button?.image = prefs.isDog
+            ? NSImage(systemSymbolName: "dog.fill", accessibilityDescription: nil) ?? Self.symbol()
+            : Self.symbol()
+        item.button?.toolTip = prefs.displayName + " · " + prefs.status
+        item.button?.setAccessibilityLabel("Shadow")
+        item.button?.appearsDisabled = prefs.suspension != .active && !prefs.watching
+    }
+    static func symbol() -> NSImage {
+        let image = NSImage(size: NSSize(width: 20, height: 18), flipped: false) { _ in
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: 1.8, y: 8.8))
+            p.curve(
+                to: NSPoint(x: 3.2, y: 16.8), controlPoint1: NSPoint(x: 1.8, y: 11.5),
+                controlPoint2: NSPoint(x: 1.8, y: 16.8))
+            p.curve(
+                to: NSPoint(x: 8.3, y: 13.1), controlPoint1: NSPoint(x: 4.4, y: 16.8),
+                controlPoint2: NSPoint(x: 6.3, y: 14.3))
+            p.curve(
+                to: NSPoint(x: 11.7, y: 13.1), controlPoint1: NSPoint(x: 9.2, y: 12.65),
+                controlPoint2: NSPoint(x: 10.8, y: 12.65))
+            p.curve(
+                to: NSPoint(x: 16.8, y: 16.8), controlPoint1: NSPoint(x: 13.7, y: 14.3),
+                controlPoint2: NSPoint(x: 15.6, y: 16.8))
+            p.curve(
+                to: NSPoint(x: 18.2, y: 8.8), controlPoint1: NSPoint(x: 18.2, y: 16.8),
+                controlPoint2: NSPoint(x: 18.2, y: 11.5))
+            p.curve(
+                to: NSPoint(x: 10, y: 1.4), controlPoint1: NSPoint(x: 18.6, y: 3.2),
+                controlPoint2: NSPoint(x: 14.9, y: 1.4))
+            p.curve(
+                to: NSPoint(x: 1.8, y: 8.8), controlPoint1: NSPoint(x: 5.1, y: 1.4),
+                controlPoint2: NSPoint(x: 1.4, y: 3.2))
+            p.close()
+            p.windingRule = .evenOdd
+            for x in [6.55, 13.45] {
+                p.appendOval(in: NSRect(x: x - 2.03, y: 5.3, width: 4.06, height: 4.06))
+                p.appendOval(in: NSRect(x: x - 0.93, y: 6.4, width: 1.86, height: 1.86))
+            }
+            NSColor.black.setFill()
+            p.fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+    private func action(
+        _ label: String, _ symbol: String? = nil, _ selector: Selector, _ shortcut: String = ""
+    ) -> NSMenuItem {
+        let m = NSMenuItem(title: label, action: selector, keyEquivalent: shortcut)
+        m.target = self
+        if let symbol { m.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        return m
+    }
+    private func presets(
+        _ name: String, _ values: [Double], _ current: Double, _ format: (Double) -> String, _ key: Int
+    ) -> NSMenuItem {
+        let m = NSMenuItem()
+        let choices = NSMenu(title: name)
+        m.title = name + " · " + format(current)
+        var list = values
+        if !list.contains(where: { abs(current - $0) < 0.001 }) {
+            list.append(current)
+            list.sort()
+        }
+        for v in list {
+            let row = action(format(v), nil, #selector(change(_:)))
+            row.tag = key
+            row.representedObject = NSNumber(value: v)
+            row.state = abs(current - v) < 0.001 ? .on : .off
+            choices.addItem(row)
+        }
+        m.submenu = choices
+        return m
+    }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let title = NSMenuItem(
+            title: prefs.displayName + " · " + prefs.status, action: nil, keyEquivalent: "")
+        title.isEnabled = false
+        menu.addItem(title)
+        menu.addItem(
+            action(
+                prefs.enabled ? "Pause \(prefs.displayName)" : "Resume \(prefs.displayName)",
+                prefs.enabled ? "pause.fill" : "play.fill", #selector(toggle)))
+        let cursor = action("Use \(prefs.displayName) as Cursor", nil, #selector(cursorOnly))
+        cursor.state = prefs.cursorOnly ? .on : .off
+        menu.addItem(cursor)
+        let lock = action("Pin Paws to Pointer", nil, #selector(pin))
+        lock.state = prefs.pinned ? .on : .off
+        lock.isEnabled = prefs.cursorOnly
+        menu.addItem(lock)
+        menu.addItem(action("Open as Window", "macwindow", #selector(showWindow)))
+        menu.addItem(.separator())
+        let cats = CatModel.files()
+        if cats.count > 1 {
+            let who = NSMenuItem()
+            who.title = "Pet · " + prefs.displayName
+            who.image = NSImage(systemSymbolName: prefs.isDog ? "dog" : "cat", accessibilityDescription: nil)
+            let choices = NSMenu()
+            for dogs in [false, true] {
+                let group = cats.filter { CatModel.isDog(named: CatModel.name($0)) == dogs }
+                guard !group.isEmpty else { continue }
+                choices.addItem(.sectionHeader(title: dogs ? "Dogs" : "Cats"))
+                for url in group {
+                    let id = CatModel.name(url)
+                    let row = action(prefs.label(for: id), nil, #selector(chooseCat(_:)))
+                    row.representedObject = id
+                    row.state = id == prefs.cat ? .on : .off
+                    if let face = prefs.thumbnail(for: id)?.copy() as? NSImage ?? CatModel.face(url) {
+                        face.size = NSSize(width: 22, height: 22)
+                        row.image = face
+                    }
+                    choices.addItem(row)
+                }
+                if !dogs {
+                    for id in prefs.customIDs {
+                        let row = action(prefs.label(for: id), nil, #selector(chooseCat(_:)))
+                        row.representedObject = id
+                        row.state = id == prefs.cat ? .on : .off
+                        let base = cats.first { CatModel.name($0) == prefs.profile(for: id).template }
+                        if let face = prefs.thumbnail(for: id)?.copy() as? NSImage ?? base.flatMap(CatModel.face) {
+                            face.size = NSSize(width: 22, height: 22)
+                            row.image = face
+                        }
+                        choices.addItem(row)
+                    }
+                }
+            }
+            who.submenu = choices
+            menu.addItem(who)
+        }
+        menu.addItem(action("Customize…", "slider.horizontal.3", #selector(customize)))
+        menu.addItem(presets("Size", [40, 54, 72, 96, 108, 132], prefs.size, { "\(Int($0)) pt" }, 0))
+        menu.addItem(
+            presets(
+                "Animation Speed", [0.5, 0.75, 1, 1.25, 1.5, 2], prefs.activeSpeed, CompanionSettings.rate, 1))
+        menu.addItem(
+            presets(
+                "Mouse Sensitivity", [0.5, 0.75, 1, 1.25, 1.5, 2], prefs.activeSensitivity,
+                { "\(Int(($0*100).rounded()))%" }, 2))
+        menu.addItem(presets("Sit After", [1, 2, 5, 10, 15, 30, 60], prefs.activeDelay, { "\(Int($0)) sec" }, 3))
+        let naps = [15.0, 30, 45, 60, 90, 120, 180, 240, 300].filter {
+            PetMotion.naps(after: prefs.activeDelay).contains($0)
+        }
+        menu.addItem(presets("Sleep After", naps, prefs.activeNap, CompanionSettings.wait, 4))
+        menu.addItem(.separator())
+        let sound = action("Sound Effects", nil, #selector(audio))
+        sound.state = prefs.sound ? .on : .off
+        menu.addItem(sound)
+        let games = action("Make Way for Games", nil, #selector(game))
+        games.state = prefs.gamePause ? .on : .off
+        menu.addItem(games)
+        menu.addItem(.separator())
+        menu.addItem(action("Quit Shadow", "power", #selector(quit), "q"))
+    }
+    @objc private func customize() { prefs.customize() }
+    @objc private func showWindow() { openWindow() }
+    @objc private func quit() { NSApp.terminate(nil) }
+    @objc private func toggle() { prefs.enabled.toggle() }
+    @objc private func pin() { prefs.pinned.toggle() }
+    @objc private func cursorOnly() { prefs.cursorOnly.toggle() }
+    @objc private func audio() { prefs.sound.toggle() }
+    @objc private func game() { prefs.gamePause.toggle() }
+    @objc private func chooseCat(_ item: NSMenuItem) {
+        if let name = item.representedObject as? String, name != prefs.cat { prefs.cat = name }
+    }
+    @objc private func change(_ item: NSMenuItem) {
+        guard let value = (item.representedObject as? NSNumber)?.doubleValue else { return }
+        switch item.tag {
+        case 0: prefs.size = value
+        case 1: prefs.activeSpeed = value
+        case 2: prefs.activeSensitivity = value
+        case 3: prefs.activeDelay = value
+        case 4: prefs.activeNap = value
+        default: break
+        }
+    }
+}

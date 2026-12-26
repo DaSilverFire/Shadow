@@ -1,0 +1,843 @@
+#include "Front.hpp"
+#include <dwmapi.h>
+#include <imm.h>
+#include <shellapi.h>
+#include <shellscalingapi.h>
+#include <shobjidl.h>
+
+namespace win {
+namespace {
+constexpr wchar_t className[] = L"ShadowWindow";
+constexpr double usualWide = 862, usualHigh = 541, leastWide = 762, leastHigh = 500, margin = 12;
+constexpr auto home = L"Software\\ShadowCat\\Companion";
+
+bool isDark() {
+    DWORD light = 1, size = sizeof light;
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+    return light == 0;
+}
+bool movesLess() {
+    BOOL moves = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0);
+    return !moves;
+}
+/// What a program calls itself, or its file.
+wstring nameOf(const wstring &path) {
+    wstring name = path.substr(path.find_last_of(L'\\') + 1);
+    DWORD none = 0;
+    if (const DWORD size = GetFileVersionInfoSizeW(path.c_str(), &none)) {
+        vector<BYTE> about(size);
+        struct Language {
+            WORD language, page;
+        } *languages = nullptr;
+        UINT n = 0;
+        if (GetFileVersionInfoW(path.c_str(), 0, size, about.data()) &&
+            VerQueryValueW(about.data(), L"\\VarFileInfo\\Translation", reinterpret_cast<void **>(&languages), &n) && n >= sizeof(Language)) {
+            wchar_t key[80];
+            std::swprintf(key, 80, L"\\StringFileInfo\\%04x%04x\\FileDescription", languages[0].language, languages[0].page);
+            wchar_t *text = nullptr;
+            if (VerQueryValueW(about.data(), key, reinterpret_cast<void **>(&text), &n) && n > 1 && text && *text)
+                return text;
+        }
+    }
+    if (name.size() > 4 && !_wcsicmp(name.c_str() + name.size() - 4, L".exe"))
+        name.resize(name.size() - 4);
+    return name;
+}
+wstring small(wstring s) {
+    CharLowerBuffW(s.data(), DWORD(s.size()));
+    return s;
+}
+/// A taskbar that hides at an edge of a display until it is needed. The main one says itself where
+/// it would be, and for the others there is only the window.
+struct Hiding {
+    UINT edge = 0;
+    LONG deep = 0; // 0 without one
+};
+Hiding hiding(HMONITOR display, const RECT &all) {
+    APPBARDATA bar{};
+    bar.cbSize = sizeof bar;
+    if (!(SHAppBarMessage(ABM_GETSTATE, &bar) & ABS_AUTOHIDE))
+        return {};
+    RECT r{};
+    bool found = SHAppBarMessage(ABM_GETTASKBARPOS, &bar) && MonitorFromRect(&bar.rc, MONITOR_DEFAULTTONEAREST) == display;
+    if (found)
+        r = bar.rc;
+    for (HWND w = nullptr; !found && (w = FindWindowExW(nullptr, w, L"Shell_SecondaryTrayWnd", nullptr));)
+        found = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST) == display && GetWindowRect(w, &r);
+    const LONG w = r.right - r.left, h = r.bottom - r.top, deep = std::min(w, h);
+    if (!found || deep < 4 || deep > 200)
+        return {};
+    if (w > h)
+        return {UINT(r.top + r.bottom > all.top + all.bottom ? ABE_BOTTOM : ABE_TOP), deep};
+    return {UINT(r.left + r.right > all.left + all.right ? ABE_RIGHT : ABE_LEFT), deep};
+}
+void cut(RECT &r, UINT edge, LONG by) {
+    switch (edge) {
+    case ABE_BOTTOM: r.bottom -= by; break;
+    case ABE_TOP: r.top += by; break;
+    case ABE_LEFT: r.left += by; break;
+    default: r.right -= by;
+    }
+}
+uint32_t buttonOf(UINT m) {
+    switch (m) {
+    case WM_LBUTTONDOWN: case WM_LBUTTONUP: return SCPrimary;
+    case WM_RBUTTONDOWN: case WM_RBUTTONUP: return SCSecondary;
+    default: return SCMiddle;
+    }
+}
+} // namespace
+
+Front::Front(Prefs &p, Desktop &d, Program q) : prefs(p), desktop(d), program(std::move(q)) {
+    timer = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* high resolution */, TIMER_ALL_ACCESS);
+    if (!timer)
+        timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+    window.where = Where::Window;
+    panel.where = Where::Panel;
+    dark = isDark();
+}
+Front::~Front() {
+    if (isWindowOpen())
+        remember();
+    for (Pane *p : {&window, &panel})
+        if (p->handle)
+            DestroyWindow(std::exchange(p->handle, nullptr));
+    sleep();
+    if (dot)
+        DestroyCursor(dot);
+    if (timer)
+        CloseHandle(timer);
+}
+
+// ---- Drawing ----------------------------------------------------------------------------------------
+bool Front::wake() {
+    if (pages)
+        return true;
+    if (!studio)
+        studio = Studio::open();
+    if (!studio)
+        return false;
+    House h;
+    h.changed = program.changed;
+    h.quit = program.quit;
+    h.status = [this] { return desktop.state().words(); };
+    h.cursorAvailable = [this] { return desktop.state().cursorAvailable; };
+    h.touch = [this] { return prefs.gestures ? desktop.gesture() : SCGesture{}; };
+    h.programs = [this] { return choosePrograms(); };
+    h.customize = [this](bool fresh) { customize(fresh); };
+    pages = std::make_unique<Pages>(*studio, prefs, h);
+    pages->page = page;
+    pages->ui.reduced = movesLess();
+    return true;
+}
+/// Nobody has looked at it for a while, so all of it can go.
+void Front::sleep() {
+    drop(window);
+    drop(panel);
+    pages.reset();
+    studio.reset();
+}
+void Front::drop(Pane &p) {
+    p.canvas.reset();
+    p.size = {};
+    if (!p.chain)
+        return;
+    p.chain = nullptr;
+    // It is only gone once the chip has heard of it, and a window can't have two of them.
+    studio->immediate()->ClearState();
+    studio->immediate()->Flush();
+}
+/// Somewhere to draw, as large as the window is now.
+bool Front::prepare(Pane &p) {
+    RECT r{};
+    GetClientRect(p.handle, &r);
+    const Size want{int(r.right), int(r.bottom)};
+    if (want.wide < 1 || want.high < 1)
+        return false;
+    if (!p.chain) {
+        Ref<IDXGIAdapter> adapter;
+        Ref<IDXGIFactory2> factory;
+        const auto dxgi = Ref<ID3D11Device>(studio->device()).as<IDXGIDevice>();
+        if (!dxgi || FAILED(dxgi->GetAdapter(adapter.put())) || FAILED(adapter->GetParent(__uuidof(IDXGIFactory2), factory.any())))
+            return false;
+        DXGI_SWAP_CHAIN_DESC1 d{};
+        d.Width = UINT(want.wide), d.Height = UINT(want.high);
+        d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        d.BufferCount = 2;
+        d.Scaling = DXGI_SCALING_NONE;
+        d.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+        HRESULT ok = E_FAIL;
+        for (const auto how : {DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_SWAP_EFFECT_DISCARD}) {
+            d.SwapEffect = how;
+            if (how == DXGI_SWAP_EFFECT_DISCARD)
+                d.Scaling = DXGI_SCALING_STRETCH, d.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
+            if (SUCCEEDED(ok = factory->CreateSwapChainForHwnd(studio->device(), p.handle, &d, nullptr, nullptr, p.chain.put())))
+                break;
+        }
+        if (FAILED(ok)) {
+            note("no way to draw in the window: %08lx", ok);
+            return false;
+        }
+        factory->MakeWindowAssociation(p.handle, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
+        p.size = want;
+    } else if (p.size != want) {
+        p.canvas.reset();
+        studio->immediate()->ClearState();
+        studio->immediate()->Flush();
+        if (FAILED(p.chain->ResizeBuffers(0, UINT(want.wide), UINT(want.high), DXGI_FORMAT_UNKNOWN, 0)))
+            return false;
+        p.size = want;
+    }
+    if (!p.canvas) {
+        Ref<IDXGISurface> surface;
+        if (FAILED(p.chain->GetBuffer(0, __uuidof(IDXGISurface), surface.any())))
+            return false;
+        p.canvas = studio->wrap(surface.get(), 96);
+    }
+    return p.canvas != nullptr;
+}
+void Front::paint(Pane &p, bool hidden) {
+    if (painting || !wake())
+        return;
+    const double t = now();
+    p.due = t + .25;
+    if (!prepare(p)) {
+        if (studio && studio->lost())
+            sleep();
+        return;
+    }
+    painting = true;
+    auto &ui = pages->ui;
+    POINT mouse{};
+    if (GetCursorPos(&mouse)) {
+        // Every place the mouse has been, or a quick shake would be missed.
+        ui.trail.clear();
+        MOUSEMOVEPOINT from{mouse.x & 0xffff, mouse.y & 0xffff, 0, 0}, points[64];
+        const int n = lastTrail > 0 && ui.in.inside ? GetMouseMovePointsEx(sizeof from, &from, points, 64, GMMP_USE_DISPLAY_POINTS) : 0;
+        const DWORD tick = GetTickCount();
+        POINT corner{};
+        ClientToScreen(p.handle, &corner);
+        for (int i = n - 1; i >= 0; i--) {
+            const double at = t - (tick - points[i].time) / 1000.;
+            if (at <= lastTrail || at > t || ui.trail.size() >= SCTrailCount)
+                continue;
+            // Displays to the left or above come as very large numbers.
+            const int x = points[i].x > 32767 ? points[i].x - 65536 : points[i].x, y = points[i].y > 32767 ? points[i].y - 65536 : points[i].y;
+            ui.trail.push_back({at, {double(x - corner.x), double(y - corner.y)}});
+        }
+        ScreenToClient(p.handle, &mouse);
+        ui.anywhere = {mouse.x / p.k, mouse.y / p.k};
+    }
+    lastTrail = t;
+    pages->buttons.large = p.handle == window.handle && IsZoomed(p.handle);
+    const uint64_t number = ++pictures;
+    const double wait = pages->draw(*p.canvas, p.k, t, p.where, dark);
+    painting = false;
+    p.due = 0;
+    // It may have been closed meanwhile, or a menu was open and others have been shown since.
+    if (!p.handle || !(hidden || IsWindowVisible(p.handle)) || !p.chain || number != pictures)
+        return;
+    // Seen at the edge for a moment while the window is made larger.
+    const Tone g = pages->ground(dark);
+    const DXGI_RGBA behind{float(g.r), float(g.g), float(g.b), 1};
+    p.chain->SetBackgroundColor(&behind);
+    const HRESULT shown_ = p.chain->Present(hidden ? 0 : 1, 0);
+    if (!pages->isFine() || shown_ == DXGI_ERROR_DEVICE_REMOVED || shown_ == DXGI_ERROR_DEVICE_RESET) {
+        note("the window has to be drawn anew: %08lx", shown_);
+        sleep();
+        p.due = t + .3;
+        return;
+    }
+    p.due = t + wait;
+    // Behind a game, on another desktop or behind the lock nobody sees him move.
+    DWORD cloaked = 0;
+    const auto reason = desktop.state().reason;
+    if (shown_ == DXGI_STATUS_OCCLUDED || (reason != Desktop::Active && reason != Desktop::Disabled) ||
+        (SUCCEEDED(DwmGetWindowAttribute(p.handle, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked))
+        p.due = std::max(p.due, t + .5);
+    if (page != pages->page) {
+        page = pages->page;
+        if (p.where == Where::Panel)
+            hang();
+    }
+    // Whatever nobody wanted.
+    if (ui.in.key == VK_ESCAPE && p.where == Where::Panel)
+        dismiss();
+    else if (ui.in.key == 'W' && ui.in.control)
+        PostMessageW(p.handle, WM_CLOSE, 0, 0);
+}
+double Front::tick() {
+    const double t = now();
+    for (Pane *p : {&window, &panel}) {
+        if (!p->handle || !IsWindowVisible(p->handle) || IsIconic(p->handle))
+            continue;
+        if (t >= p->due || (pages && pages->ui.hasNews()))
+            paint(*p);
+        const double wait = std::clamp(p->due - now(), 0., 3600.);
+        LARGE_INTEGER l;
+        l.QuadPart = -LONGLONG(wait * 1e7) - 1;
+        SetWaitableTimer(timer, &l, 0, nullptr, nullptr, FALSE);
+        return wait;
+    }
+    if (studio && t - closedAt > 60 && !busy)
+        sleep();
+    return studio ? 15 : 3600;
+}
+void Front::refresh() {
+    dark = isDark();
+    if (pages)
+        pages->ui.reduced = movesLess();
+    for (Pane *p : {&window, &panel}) {
+        p->due = 0;
+        if (p->handle)
+            light(p->handle);
+    }
+}
+void Front::light(HWND w) {
+    const BOOL on = dark;
+    DwmSetWindowAttribute(w, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &on, sizeof on);
+}
+
+// ---- The window -----------------------------------------------------------------------------------------
+double Front::frame(const Pane &p) const {
+    const UINT dpi = UINT(std::lround(p.k * 96));
+    return GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+}
+void Front::makeWindow() {
+    const HINSTANCE self = GetModuleHandleW(nullptr);
+    static const ATOM known_ = [&] {
+        WNDCLASSEXW c{};
+        c.cbSize = sizeof c;
+        c.lpfnWndProc = procedure;
+        c.hInstance = self;
+        c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        c.lpszClassName = className;
+        const auto icon = [&](int side) { return static_cast<HICON>(LoadImageW(self, MAKEINTRESOURCEW(1), IMAGE_ICON, side, side, 0)); };
+        c.hIcon = icon(GetSystemMetrics(SM_CXICON)), c.hIconSm = icon(GetSystemMetrics(SM_CXSMICON));
+        return RegisterClassExW(&c);
+    }();
+    if (!known_)
+        return;
+    // Where it was the last time, or in the middle of the display with the pointer.
+    WINDOWPLACEMENT was{};
+    DWORD size = sizeof was;
+    POINT mouse{};
+    GetCursorPos(&mouse);
+    HMONITOR display = MonitorFromPoint(mouse, MONITOR_DEFAULTTOPRIMARY);
+    const bool known = RegGetValueW(HKEY_CURRENT_USER, home, L"Window", RRF_RT_REG_BINARY, nullptr, &was, &size) == ERROR_SUCCESS && size == sizeof was &&
+                       was.length == sizeof was && MonitorFromRect(&was.rcNormalPosition, MONITOR_DEFAULTTONULL);
+    if (known)
+        display = MonitorFromRect(&was.rcNormalPosition, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO about{};
+    about.cbSize = sizeof about;
+    GetMonitorInfoW(display, &about);
+    window.k = 1;
+    const DWORD style = WS_OVERLAPPEDWINDOW;
+    // Made on that display first, as only then does it know how fine that is.
+    window.handle = CreateWindowExW(0, className, L"Shadow", style, about.rcWork.left + 40, about.rcWork.top + 40, 400, 300, nullptr, nullptr, self, this);
+    if (!window.handle)
+        return;
+    window.k = GetDpiForWindow(window.handle) / 96.;
+    light(window.handle);
+    const double f = frame(window);
+    const RECT &work = about.rcWork;
+    if (known) {
+        large = was.showCmd == SW_SHOWMAXIMIZED;
+        was.showCmd = SW_HIDE;
+        SetWindowPlacement(window.handle, &was);
+    } else {
+        const int w = std::min<int>(int(std::lround(usualWide * window.k + 2 * f)), work.right - work.left),
+                  h = std::min<int>(int(std::lround(usualHigh * window.k + f)), work.bottom - work.top);
+        SetWindowPos(window.handle, nullptr, work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    SetWindowPos(window.handle, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+bool Front::open() {
+    dismiss();
+    if (!wake())
+        return false;
+    if (!window.handle)
+        makeWindow();
+    if (!window.handle)
+        return false;
+    if (IsIconic(window.handle))
+        ShowWindow(window.handle, SW_RESTORE);
+    else if (!IsWindowVisible(window.handle)) {
+        pages->page = page;
+        shown(window, true);
+        paint(window, true); // so that it doesn't come up empty
+        ShowWindow(window.handle, std::exchange(large, false) ? SW_SHOWMAXIMIZED : SW_SHOW);
+        window.due = 0;
+    }
+    SetForegroundWindow(window.handle);
+    return true;
+}
+void Front::customize(bool fresh) {
+    if (!open())
+        return;
+    page = Page::Cats;
+    pages->customize(fresh);
+    window.due = 0;
+}
+void Front::remember() {
+    WINDOWPLACEMENT p{};
+    p.length = sizeof p;
+    if (window.handle && GetWindowPlacement(window.handle, &p))
+        RegSetKeyValueW(HKEY_CURRENT_USER, home, L"Window", REG_BINARY, &p, sizeof p);
+}
+/// He is on the page himself there, so the one on the desktop keeps away.
+void Front::shown(Pane &p, bool there) {
+    desktop.home(p.handle, there);
+    p.due = 0;
+    if (there)
+        return;
+    if (pages)
+        pages->leave();
+    if (p.where == Where::Window)
+        drop(p); // the window itself goes next. The panel stays for the next time
+    closedAt = now();
+}
+void Front::close() {
+    if (!isWindowOpen())
+        return;
+    remember();
+    ShowWindow(window.handle, SW_HIDE);
+    shown(window, false);
+    DestroyWindow(std::exchange(window.handle, nullptr));
+    program.closed();
+}
+
+// ---- The panel ---------------------------------------------------------------------------------------------
+void Front::makePanel() {
+    WNDCLASSEXW c{};
+    c.cbSize = sizeof c;
+    c.lpfnWndProc = procedure;
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    c.lpszClassName = L"ShadowPanel";
+    c.style = CS_DROPSHADOW; // where Windows has no other one for it
+    RegisterClassExW(&c); // once, as there is one panel for as long as the program runs
+    panel.handle = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, c.lpszClassName, L"Shadow", WS_POPUP, head.left, head.top, 10, 10, nullptr, nullptr, c.hInstance, this);
+    if (!panel.handle)
+        return;
+    const int rounded = 2;
+    DwmSetWindowAttribute(panel.handle, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &rounded, sizeof rounded);
+    light(panel.handle);
+}
+/// By his head, and always inside of the display. The edge next to the taskbar stays where it is
+/// while the panel gets higher or lower.
+void Front::hang() {
+    MONITORINFO m{};
+    m.cbSize = sizeof m;
+    const HMONITOR display = MonitorFromRect(&head, MONITOR_DEFAULTTONEAREST);
+    GetMonitorInfoW(display, &m);
+    RECT work = m.rcWork;
+    if (const Hiding bar = hiding(display, m.rcMonitor); bar.deep) // it is out right now, or he couldn't have been clicked
+        cut(work, bar.edge, bar.deep);
+    UINT dpi = 96, same = 96;
+    GetDpiForMonitor(display, MDT_EFFECTIVE_DPI, &dpi, &same);
+    const double k = dpi / 96., gap = margin * k;
+    double most = 0;
+    for (const Page p : {Page::Cats, Page::Play, Page::Settings})
+        most = std::max(most, Pages::height(p));
+    // Smaller if the display is so low that it would not fit.
+    panel.k = std::min(k, (work.bottom - work.top - 2 * gap) / most);
+    const int w = int(std::lround(Pages::panelWide * panel.k)), h = int(std::lround(Pages::height(page) * panel.k));
+    const int middle = (head.left + head.right) / 2, high = (head.top + head.bottom) / 2;
+    const int x = std::clamp<int>(middle - w / 2, int(work.left + gap), std::max<int>(int(work.left + gap), int(work.right - gap) - w));
+    const bool above = high > (work.top + work.bottom) / 2;
+    const int y = above ? int(work.bottom - gap) - h : int(work.top + gap);
+    SetWindowPos(panel.handle, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
+    panel.due = 0;
+}
+bool Front::fromTray(const RECT &r) {
+    if (window.handle && (IsWindowVisible(window.handle) || IsIconic(window.handle)))
+        return open();
+    if (panel.handle && IsWindowVisible(panel.handle)) {
+        dismiss();
+        return true;
+    }
+    // It closes as soon as the click lands outside of it, and his head is outside.
+    if (now() - dismissedAt < .3)
+        return true;
+    head = r;
+    if (!wake())
+        return false;
+    if (!panel.handle)
+        makePanel();
+    if (!panel.handle)
+        return false;
+    hang();
+    pages->page = page;
+    shown(panel, true);
+    paint(panel, true);
+    ShowWindow(panel.handle, SW_SHOWNA);
+    panel.due = 0;
+    SetForegroundWindow(panel.handle);
+    SetFocus(panel.handle);
+    return true;
+}
+void Front::dismiss() {
+    if (!panel.handle || !IsWindowVisible(panel.handle))
+        return;
+    ShowWindow(panel.handle, SW_HIDE);
+    shown(panel, false);
+    dismissedAt = now();
+}
+
+// ---- What Windows has to say ---------------------------------------------------------------------------------
+LRESULT CALLBACK Front::procedure(HWND w, UINT m, WPARAM a, LPARAM b) {
+    if (m == WM_NCCREATE)
+        SetWindowLongPtrW(w, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW *>(b)->lpCreateParams));
+    auto *self = reinterpret_cast<Front *>(GetWindowLongPtrW(w, GWLP_USERDATA));
+    if (!self)
+        return DefWindowProcW(w, m, a, b);
+    wchar_t kind[32] = {};
+    GetClassNameW(w, kind, 32);
+    Pane &p = std::wcscmp(kind, className) ? self->panel : self->window;
+    if (m == WM_NCCREATE)
+        p.handle = w;
+    // On its way out it means nothing to anybody any more.
+    return p.handle == w ? self->event(p, m, a, b) : DefWindowProcW(w, m, a, b);
+}
+/// The pages reach up to the top edge. Its free part moves the window, as in any other.
+LRESULT Front::touch(Pane &p, LPARAM screen) {
+    POINT at{GET_X_LPARAM(screen), GET_Y_LPARAM(screen)};
+    ScreenToClient(p.handle, &at);
+    RECT r{};
+    GetClientRect(p.handle, &r);
+    const double x = at.x / p.k, y = at.y / p.k, wide = r.right / p.k;
+    if (y < Pages::buttonHigh && x >= wide - 3 * Pages::buttonWide && x < wide && y >= (IsZoomed(p.handle) ? 0 : 1))
+        return x < wide - 2 * Pages::buttonWide ? HTMINBUTTON : x < wide - Pages::buttonWide ? HTMAXBUTTON : HTCLOSE;
+    if (!IsZoomed(p.handle) && at.y < frame(p) * .7) {
+        const double corner = 2 * frame(p);
+        return at.x < corner ? HTTOPLEFT : at.x > r.right - corner ? HTTOPRIGHT : HTTOP;
+    }
+    return y < Pages::head && pages && pages->isFree({x, y}) ? HTCAPTION : HTCLIENT;
+}
+void Front::feedMouse(Pane &p, Event::Kind kind, LPARAM b, uint32_t button) {
+    if (!pages)
+        return;
+    Event e;
+    e.kind = kind;
+    e.at = {GET_X_LPARAM(b) / p.k, GET_Y_LPARAM(b) / p.k};
+    e.button = button;
+    e.clicks = clicks;
+    e.shift = GetKeyState(VK_SHIFT) < 0;
+    e.control = GetKeyState(VK_CONTROL) < 0;
+    pages->ui.feed(e);
+    p.due = std::min(p.due, now());
+}
+LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
+    const HWND w = p.handle;
+    const bool isWindow = p.where == Where::Window;
+    switch (m) {
+    case WM_NCCALCSIZE:
+        if (isWindow && a) {
+            // The usual frame at the sides and below, but nothing above.
+            auto &r = reinterpret_cast<NCCALCSIZE_PARAMS *>(b)->rgrc[0];
+            const LONG top = r.top;
+            DefWindowProcW(w, m, a, b);
+            r.top = top;
+            if (IsZoomed(w)) {
+                r.top += LONG(frame(p));
+                // A taskbar that hides needs a line to come out of.
+                MONITORINFO i{};
+                i.cbSize = sizeof i;
+                GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &i);
+                if (const Hiding bar = hiding(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), i.rcMonitor); bar.deep)
+                    cut(r, bar.edge, 2);
+            }
+            return 0;
+        }
+        break;
+    case WM_NCHITTEST:
+        if (isWindow) {
+            const LRESULT r = DefWindowProcW(w, m, a, b);
+            return r == HTCLIENT || r == HTCAPTION || r == HTSYSMENU || r == HTMINBUTTON || r == HTMAXBUTTON || r == HTCLOSE || r == HTTOP ? touch(p, b) : r;
+        }
+        return HTCLIENT;
+    case WM_NCMOUSEMOVE:
+    case WM_NCLBUTTONDOWN:
+    case WM_NCLBUTTONUP: {
+        if (!isWindow || !pages)
+            break;
+        const int over = a == HTMINBUTTON ? 0 : a == HTMAXBUTTON ? 1 : a == HTCLOSE ? 2 : -1;
+        auto &s = pages->buttons;
+        if (s.lit != over)
+            p.due = 0;
+        s.lit = over;
+        TRACKMOUSEEVENT track{sizeof track, TME_LEAVE | TME_NONCLIENT, w, 0};
+        TrackMouseEvent(&track);
+        if (m == WM_NCMOUSEMOVE) {
+            // He follows the pointer up here as well.
+            POINT at{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+            ScreenToClient(w, &at);
+            feedMouse(p, over < 0 ? Event::Move : Event::Leave, MAKELPARAM(at.x, at.y));
+            break; // Windows 11 has to hear of it, too. It shows places for the window over the middle one
+        }
+        if (over < 0)
+            break;
+        p.due = 0;
+        if (m == WM_NCLBUTTONDOWN) {
+            s.down = over;
+            return 0;
+        }
+        if (std::exchange(s.down, -1) == over)
+            PostMessageW(w, WM_SYSCOMMAND, over == 0 ? SC_MINIMIZE : over == 1 ? IsZoomed(w) ? SC_RESTORE : SC_MAXIMIZE : SC_CLOSE, b);
+        return 0;
+    }
+    case WM_NCMOUSELEAVE:
+        if (pages) {
+            pages->buttons.lit = -1;
+            pages->ui.feed({Event::Leave});
+            p.due = 0;
+        }
+        break;
+    case WM_GETMINMAXINFO:
+        if (isWindow) {
+            auto *i = reinterpret_cast<MINMAXINFO *>(b);
+            i->ptMinTrackSize = {LONG(leastWide * p.k + 2 * frame(p)), LONG(leastHigh * p.k + frame(p))};
+            return 0;
+        }
+        break;
+    case WM_DPICHANGED:
+        if (isWindow) {
+            p.k = LOWORD(a) / 96.;
+            const auto *r = reinterpret_cast<const RECT *>(b);
+            SetWindowPos(w, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        return 0;
+    case WM_SIZE:
+        p.due = 0;
+        if (a == SIZE_MINIMIZED) {
+            if (pages)
+                pages->ui.forget();
+        } else if (p.chain) // at once, or the page would lag behind its frame
+            paint(p);
+        return 0;
+    case WM_ENTERSIZEMOVE:
+    case WM_ENTERMENULOOP: // Windows has a loop of its own now, and he goes on moving in it
+        SetTimer(w, 1, 10, nullptr);
+        break;
+    case WM_EXITSIZEMOVE:
+        remember();
+        [[fallthrough]];
+    case WM_EXITMENULOOP: KillTimer(w, 1); break;
+    case WM_TIMER: tick(); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT s;
+        BeginPaint(w, &s);
+        EndPaint(w, &s);
+        p.due = 0;
+        return 0;
+    }
+    case WM_SETCURSOR:
+        if (LOWORD(b) == HTCLIENT) {
+            // In his room he is the pointer, also while the rest of Windows has its arrow.
+            HCURSOR c = LoadCursorW(nullptr, pages && pages->ui.overWords() ? IDC_IBEAM : IDC_ARROW);
+            if (pages && pages->wantsDot() && !desktop.hasDot()) {
+                const UINT dpi = UINT(std::lround(p.k * 96));
+                if (!dot || dotFor != dpi || !(dotLike == prefs.dot)) {
+                    if (dot)
+                        DestroyCursor(dot);
+                    dot = Pointer::make(dotFor = dpi, dotLike = prefs.dot);
+                }
+                c = dot ? dot : c;
+            }
+            SetCursor(c);
+            return TRUE;
+        }
+        break;
+    case WM_MOUSEMOVE: {
+        if (pages && pages->buttons.lit >= 0)
+            pages->buttons.lit = -1;
+        TRACKMOUSEEVENT track{sizeof track, TME_LEAVE, w, 0};
+        TrackMouseEvent(&track);
+        feedMouse(p, Event::Move, b);
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        feedMouse(p, Event::Leave, 0);
+        return 0;
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN:
+    case WM_MBUTTONDOWN: {
+        const uint32_t button = buttonOf(m);
+        const POINT at{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+        const bool again = button == pressedButton && now() - pressedAt < GetDoubleClickTime() / 1000. &&
+                           std::abs(at.x - pressedWhere.x) <= GetSystemMetrics(SM_CXDOUBLECLK) && std::abs(at.y - pressedWhere.y) <= GetSystemMetrics(SM_CYDOUBLECLK);
+        clicks = again ? clicks + 1 : 1;
+        pressedAt = now(), pressedWhere = at, pressedButton = button;
+        SetCapture(w);
+        feedMouse(p, Event::Down, b, button);
+        return 0;
+    }
+    case WM_LBUTTONUP:
+    case WM_RBUTTONUP:
+    case WM_MBUTTONUP:
+        feedMouse(p, Event::Up, b, buttonOf(m));
+        if (!(a & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+            ReleaseCapture();
+        return 0;
+    case WM_CAPTURECHANGED: // a click elsewhere, or a menu, took over
+        if (pages && reinterpret_cast<HWND>(b) != w && (pages->ui.in.held & 7u) && !(GetAsyncKeyState(VK_LBUTTON) & 0x8000))
+            for (const uint32_t one : {uint32_t(SCPrimary), uint32_t(SCSecondary), uint32_t(SCMiddle)})
+                if (pages->ui.in.held & one)
+                    pages->ui.feed({Event::Up, pages->ui.in.at, one});
+        return 0;
+    case WM_MOUSEWHEEL:
+    case WM_MOUSEHWHEEL:
+        if (pages) {
+            POINT at{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+            ScreenToClient(w, &at);
+            Event e;
+            e.kind = Event::Wheel;
+            e.at = {at.x / p.k, at.y / p.k};
+            const double by = GET_WHEEL_DELTA_WPARAM(a) / double(WHEEL_DELTA) * 100;
+            (m == WM_MOUSEWHEEL ? e.wheel : e.across) = m == WM_MOUSEWHEEL ? -by : by;
+            pages->ui.feed(e);
+            p.due = 0;
+        }
+        return 0;
+    case WM_KEYDOWN:
+        if (pages) {
+            Event e;
+            e.kind = Event::Key;
+            e.at = pages->ui.in.at;
+            e.key = UINT(a);
+            e.shift = GetKeyState(VK_SHIFT) < 0;
+            e.control = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0; // or it is AltGr
+            pages->ui.feed(e);
+            p.due = 0;
+        }
+        return 0;
+    case WM_CHAR:
+        if (pages && !iswcntrl(wchar_t(a))) {
+            Event e;
+            e.kind = Event::Letter;
+            e.at = pages->ui.in.at;
+            e.key = UINT(a);
+            pages->ui.feed(e);
+            p.due = 0;
+        }
+        return 0;
+    case WM_IME_STARTCOMPOSITION: // where its letters are put together
+        if (const auto at = pages ? pages->ui.caret() : std::nullopt)
+            if (const HIMC c = ImmGetContext(w)) {
+                COMPOSITIONFORM f{};
+                f.dwStyle = CFS_POINT;
+                f.ptCurrentPos = {LONG(at->x * p.k), LONG(at->y * p.k)};
+                ImmSetCompositionWindow(c, &f);
+                ImmReleaseContext(w, c);
+            }
+        break;
+    case WM_GETDLGCODE: return DLGC_WANTALLKEYS;
+    case WM_ACTIVATE:
+        p.due = 0;
+        if (isWindow) {
+            if (pages)
+                pages->buttons.active = LOWORD(a) != WA_INACTIVE;
+        } else if (LOWORD(a) == WA_INACTIVE && !busy)
+            dismiss(); // it goes away as soon as you turn to something else
+        break;
+    case WM_CLOSE:
+        isWindow ? close() : dismiss();
+        return 0;
+    case WM_NCACTIVATE:
+        if (isWindow) // or some versions of Windows draw a title bar over the page
+            return DefWindowProcW(w, m, a, -1);
+        break;
+    }
+    return DefWindowProcW(w, m, a, b);
+}
+
+// ---- Choosing ---------------------------------------------------------------------------------------------------
+int Front::choose(const vector<wstring> &rows) {
+    const HWND owner = panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
+    const HMENU m = CreatePopupMenu();
+    for (size_t i = 0; i < rows.size(); i++)
+        rows[i].empty() ? AppendMenuW(m, MF_SEPARATOR, 0, nullptr) : AppendMenuW(m, MF_STRING, UINT(i + 1), inMenu(rows[i]).c_str());
+    POINT p{};
+    GetCursorPos(&p);
+    // He goes on moving behind it.
+    busy = true;
+    const bool was = std::exchange(painting, false);
+    const int chosen = int(TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, owner, nullptr));
+    painting = was;
+    busy = false;
+    DestroyMenu(m);
+    return chosen - 1;
+}
+/// One that is open right now, or any other by its file.
+vector<std::pair<wstring, wstring>> Front::choosePrograms() {
+    std::map<wstring, wstring> open_; // by .exe
+    EnumWindows(
+        [](HWND w, LPARAM to) -> BOOL {
+            DWORD process = 0, cloaked = 0;
+            GetWindowThreadProcessId(w, &process);
+            if (!IsWindowVisible(w) || GetWindow(w, GW_OWNER) || !GetWindowTextLengthW(w) || process == GetCurrentProcessId() ||
+                (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) ||
+                (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked))
+                return TRUE;
+            if (const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process)) {
+                wchar_t path[2048];
+                DWORD n = 2048;
+                if (QueryFullProcessImageNameW(h, 0, path, &n)) {
+                    const wstring exe = small(wstring(path, n).substr(wstring(path, n).find_last_of(L'\\') + 1));
+                    auto &all = *reinterpret_cast<std::map<wstring, wstring> *>(to);
+                    if (exe != L"explorer.exe" && exe != L"applicationframehost.exe" && exe != L"textinputhost.exe" && !all.count(exe))
+                        all[exe] = nameOf(path);
+                }
+                CloseHandle(h);
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&open_));
+    vector<std::pair<wstring, wstring>> all;
+    for (const auto &one : open_)
+        if (!prefs.excluded.count(one.first))
+            all.push_back(one);
+    std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return CompareStringOrdinal(a.second.c_str(), -1, b.second.c_str(), -1, TRUE) == CSTR_LESS_THAN; });
+    if (all.size() > 24)
+        all.resize(24);
+    vector<wstring> rows;
+    for (const auto &one : all)
+        rows.push_back(one.second);
+    if (!rows.empty())
+        rows.push_back({});
+    rows.push_back(L"Choose a file…");
+    const int chosen = rows.size() > 1 ? choose(rows) : 0;
+    if (chosen < 0)
+        return {};
+    if (chosen < int(all.size()))
+        return {all[size_t(chosen)]};
+    Ref<IFileOpenDialog> dialog;
+    Ref<IShellItem> item;
+    wchar_t *path = nullptr;
+    vector<std::pair<wstring, wstring>> out;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_IFileOpenDialog, dialog.any())))
+        return out;
+    const COMDLG_FILTERSPEC kinds[] = {{L"Programs", L"*.exe"}};
+    dialog->SetFileTypes(1, kinds);
+    dialog->SetTitle(L"Make way in this app");
+    dialog->SetOkButtonLabel(L"Add");
+    const HWND owner = panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
+    busy = true;
+    const bool was = std::exchange(painting, false);
+    if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+        const wstring file = path;
+        out.push_back({small(file.substr(file.find_last_of(L'\\') + 1)), nameOf(file)});
+        CoTaskMemFree(path);
+    }
+    painting = was;
+    busy = false;
+    if (owner)
+        SetForegroundWindow(owner);
+    return out;
+}
+} // namespace win

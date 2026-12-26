@@ -1,0 +1,528 @@
+#include "World.hpp"
+#include "Pointer.hpp"
+#include <audiopolicy.h>
+#include <dwmapi.h>
+#include <endpointvolume.h>
+#include <mmdeviceapi.h>
+#include <shellapi.h>
+#include <shellscalingapi.h>
+#include <shobjidl.h>
+
+namespace win {
+// ---- Displays ---------------------------------------------------------------------------
+vector<Display> Display::all() {
+    vector<Display> found;
+    EnumDisplayMonitors(
+        nullptr, nullptr,
+        [](HMONITOR m, HDC, LPRECT, LPARAM to) -> BOOL {
+            MONITORINFO i{};
+            i.cbSize = sizeof i;
+            if (!GetMonitorInfoW(m, &i))
+                return TRUE;
+            const auto box = [](const RECT &r) { return SCDisplay{double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}; };
+            UINT x = 96, y = 96;
+            GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &x, &y);
+            Display d;
+            d.limits = box(i.rcMonitor), d.open = box(i.rcWork), d.scale = std::clamp(x / 96., .5, 5.);
+            auto &all = *reinterpret_cast<vector<Display> *>(to);
+            // The main one first.
+            all.insert(i.dwFlags & MONITORINFOF_PRIMARY ? all.begin() : all.end(), d);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&found));
+    return found;
+}
+int Display::at(const vector<Display> &all, SCPoint p) {
+    vector<SCDisplay> limits;
+    for (const auto &d : all)
+        limits.push_back(d.limits);
+    return limits.empty() ? -1 : sc_display_at(p, limits.data(), int32_t(limits.size()));
+}
+
+// ---- Other programs ------------------------------------------------------------------------
+Program Program::inFront() {
+    Program p;
+    p.window = GetForegroundWindow();
+    if (!p.window || !GetWindowThreadProcessId(p.window, &p.process) || !p.process)
+        return p;
+    const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, p.process);
+    if (!h)
+        return p;
+    wchar_t path[2048];
+    DWORD n = 2048;
+    if (QueryFullProcessImageNameW(h, 0, path, &n)) {
+        CharLowerBuffW(path, n);
+        p.path.assign(path, n);
+        p.exe = p.path.substr(p.path.find_last_of(L'\\') + 1);
+    }
+    CloseHandle(h);
+    return p;
+}
+namespace {
+bool among(const wstring &one, std::initializer_list<const wchar_t *> all) {
+    return std::any_of(all.begin(), all.end(), [&](const wchar_t *a) { return one == a; });
+}
+bool coversDisplay(HWND w) {
+    RECT r{};
+    MONITORINFO i{};
+    i.cbSize = sizeof i;
+    return GetWindowRect(w, &r) && GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &i) && r.left <= i.rcMonitor.left &&
+           r.top <= i.rcMonitor.top && r.right >= i.rcMonitor.right && r.bottom >= i.rcMonitor.bottom;
+}
+/// Held inside a window, as many games do with the pointer.
+bool isPenned() {
+    RECT r{};
+    if (!GetClipCursor(&r))
+        return false;
+    const int x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    return r.left > x + 1 || r.top > y + 1 || r.right < x + GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1 ||
+           r.bottom < y + GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1;
+}
+/// They have shapes of their own for dragging a map or a column, and are no games.
+bool isEveryday(const wstring &exe) {
+    return among(exe, {L"chrome.exe", L"msedge.exe", L"firefox.exe", L"brave.exe", L"opera.exe", L"vivaldi.exe", L"arc.exe", L"zen.exe",
+                       L"librewolf.exe", L"msedgewebview2.exe", L"explorer.exe", L"searchhost.exe", L"startmenuexperiencehost.exe",
+                       L"shellexperiencehost.exe", L"applicationframehost.exe", L"excel.exe", L"winword.exe", L"powerpnt.exe",
+                       L"outlook.exe", L"olk.exe", L"onenote.exe", L"msaccess.exe", L"visio.exe", L"ms-teams.exe", L"teams.exe",
+                       L"code.exe", L"cursor.exe", L"devenv.exe", L"notepad.exe", L"notepad++.exe", L"windowsterminal.exe",
+                       L"discord.exe", L"slack.exe", L"spotify.exe", L"steam.exe", L"steamwebhelper.exe", L"whatsapp.exe",
+                       L"telegram.exe", L"claude.exe", L"chatgpt.exe", L"obsidian.exe", L"notion.exe", L"figma.exe", L"soffice.bin",
+                       L"acrobat.exe", L"taskmgr.exe", L"systemsettings.exe", L"mstsc.exe"});
+}
+} // namespace
+
+bool isGame(const Program &p) {
+    if (p.process == GetCurrentProcessId())
+        return false;
+    QUERY_USER_NOTIFICATION_STATE state = QUNS_ACCEPTS_NOTIFICATIONS;
+    if (SUCCEEDED(SHQueryUserNotificationState(&state)) && state == QUNS_RUNNING_D3D_FULL_SCREEN)
+        return true;
+    if (p.path.empty() || isEveryday(p.exe))
+        return false;
+    for (const auto *place : {L"\\steamapps\\common\\", L"\\epic games\\", L"\\gog galaxy\\games\\", L"\\gog games\\", L"\\xboxgames\\",
+                              L"\\riot games\\", L"\\ea games\\", L"\\origin games\\", L"\\ubisoft game launcher\\games\\"})
+        if (p.path.find(place) != wstring::npos && p.path.find(L"launcher\\") == wstring::npos && p.path.find(L"\\riot client\\") == wstring::npos)
+            return true;
+    if (p.exe.find(L"-win64-shipping.exe") != wstring::npos ||
+        among(p.exe, {L"robloxplayerbeta.exe", L"minecraft.windows.exe", L"league of legends.exe", L"valorant.exe", L"fortniteclient-win64-shipping.exe",
+                      L"wow.exe", L"cs2.exe", L"csgo.exe", L"dota2.exe", L"overwatch.exe", L"gta5.exe", L"gta5_enhanced.exe", L"rdr2.exe", L"osu!.exe",
+                      L"genshinimpact.exe", L"starrail.exe", L"zenlesszonezero.exe", L"terraria.exe", L"stardew valley.exe", L"hollow_knight.exe",
+                      L"rocketleague.exe", L"eldenring.exe", L"factorio.exe", L"balatro.exe", L"geometrydash.exe"}))
+        return true;
+    wchar_t kind[120] = {};
+    GetClassNameW(p.window, kind, 120);
+    // Minecraft is only a Java program, but one with a window made for games.
+    if (among(p.exe, {L"javaw.exe", L"java.exe"}) && !std::wcsncmp(kind, L"GLFW", 4))
+        return true;
+    // Anything else that has a display to itself and doesn't let the pointer off it.
+    return coversDisplay(p.window) && isPenned();
+}
+Shape shapeOf(const Program &p) {
+    CURSORINFO c{};
+    c.cbSize = sizeof c;
+    if (!GetCursorInfo(&c))
+        return Shape::Ordinary;
+    if (c.flags == 0)
+        return Shape::None;
+    if (c.flags != CURSOR_SHOWING || !c.hCursor || isEveryday(p.exe))
+        return Shape::Ordinary; // hidden because of a pen or a finger
+    static HCURSOR last = nullptr;
+    static Shape said = Shape::Ordinary;
+    if (c.hCursor == last)
+        return said;
+    last = c.hCursor;
+    if (Pointer::isOrdinary(c.hCursor))
+        return said = Shape::Ordinary;
+    // Out of one of Windows' own libraries it is as good as one with a name: for dragging, or in a
+    // text field.
+    ICONINFOEXW i{};
+    i.cbSize = sizeof i;
+    if (GetIconInfoExW(c.hCursor, &i)) {
+        for (const HBITMAP b : {i.hbmMask, i.hbmColor})
+            if (b)
+                DeleteObject(b);
+        wchar_t windows[MAX_PATH] = {};
+        const UINT n = GetWindowsDirectoryW(windows, MAX_PATH);
+        if (n && !_wcsnicmp(i.szModName, windows, n))
+            return said = Shape::Ordinary;
+    }
+    return said = Shape::Own;
+}
+
+double Manners::patience() const {
+    const auto t = times.find(program);
+    return std::min(45., 2.6 * std::pow(2, double(std::max(0, (t == times.end() ? 0 : t->second) - 1))));
+}
+void Manners::enter(const wstring &name) {
+    if (name == program)
+        return;
+    program = name;
+    forget();
+}
+void Manners::forget() {
+    makingWay = false;
+    signs = ordinary = 0;
+    stuck = 0;
+}
+bool Manners::look(Shape shape, bool moved, int reports, bool atEdge, bool pressed, double elapsed) {
+    // Dragging a knob holds the pointer, and so does pushing against the edge.
+    stuck = moved || atEdge || pressed ? 0 : stuck + std::max(0, reports);
+    const bool caught = stuck >= 14;
+    if (pressed || !(moved || (caught && reports > 0)))
+        return false;
+    if (shape != Shape::Ordinary || caught) {
+        signs += elapsed;
+        ordinary = 0;
+    } else {
+        signs = std::max(0., signs - 1.5 * elapsed);
+        ordinary += elapsed;
+    }
+    if (!makingWay && signs >= (times[program] > 1 ? .35 : .9)) {
+        makingWay = true;
+        ordinary = 0;
+        times[program]++;
+        return true;
+    }
+    if (makingWay && ordinary >= patience()) {
+        makingWay = false;
+        signs = 0;
+        return true;
+    }
+    return false;
+}
+
+bool Retreat::operator==(const Retreat &o) const {
+    return seat == o.seat && std::hypot(at.x - o.at.x, at.y - o.at.y) < 2 && std::hypot(look.x - o.look.x, look.y - o.look.y) < 2;
+}
+Retreat Retreat::plan(SCPoint here, double size, int game, const vector<Display> &displays) {
+    if (game < 0 || game >= int(displays.size()))
+        return {-1, {here.x - 4000, here.y}, here};
+    const auto show = displays[size_t(game)].limits;
+    const SCPoint look{show.left + show.width / 2, show.top + show.height / 2};
+    // The one that is closest to the game, and shares the most of an edge with it.
+    const auto apart = [&](const SCDisplay &a) {
+        const double x = std::min(a.left + a.width, show.left + show.width) - std::max(a.left, show.left);
+        const double y = std::min(a.top + a.height, show.top + show.height) - std::max(a.top, show.top);
+        return std::pair(std::hypot(std::max(0., -x), std::max(0., -y)), std::max(x, y));
+    };
+    int seat = -1;
+    for (int i = 0; i < int(displays.size()); i++) {
+        const auto &d = displays[size_t(i)].limits;
+        if (i == game || (d.left == show.left && d.top == show.top && d.width == show.width && d.height == show.height))
+            continue;
+        if (seat < 0) {
+            seat = i;
+            continue;
+        }
+        const auto [gap, shared] = apart(d);
+        const auto [g, s] = apart(displays[size_t(seat)].limits);
+        if (std::abs(gap - g) > 1 ? gap < g : shared > s + 1)
+            seat = i;
+    }
+    if (seat < 0) {
+        // Off by the nearer side, and far enough that nothing of him is left to see.
+        const double beyond = 2.6 * size;
+        return {-1, {here.x - show.left < show.width / 2 ? show.left - beyond : show.left + show.width + beyond, here.y}, look};
+    }
+    const auto room = displays[size_t(seat)].open;
+    size *= displays[size_t(seat)].scale / displays[size_t(game)].scale;
+    const double margin = std::min(.62 * size, room.width / 2), left = room.left + margin, right = room.left + room.width - margin;
+    const double middle = room.left + room.width / 2;
+    const double beside = std::abs(look.x - middle) / (show.width + room.width);
+    const double above = std::abs(look.y - room.top - room.height / 2) / (show.height + room.height);
+    const double x = beside >= above ? (look.x > middle ? right : left) : std::clamp(look.x, left, right);
+    return {seat, {x, room.top + room.height - .36 * size}, look};
+}
+SCPoint Retreat::outside(SCPoint p, const SCDisplay &d, double size) {
+    const double beyond = 1.7 * size;
+    return {p.x - d.left < d.width / 2 ? d.left - beyond : d.left + d.width + beyond, p.y};
+}
+int displayOf(HWND w, const vector<Display> &displays) {
+    RECT r{};
+    if (!w || !GetWindowRect(w, &r))
+        return -1;
+    int best = -1;
+    double most = 0;
+    for (int i = 0; i < int(displays.size()); i++) {
+        const auto &d = displays[size_t(i)].limits;
+        const double x = std::min(double(r.right), d.left + d.width) - std::max(double(r.left), d.left);
+        const double y = std::min(double(r.bottom), d.top + d.height) - std::max(double(r.top), d.top);
+        if (x > 0 && y > 0 && x * y > most)
+            most = x * y, best = i;
+    }
+    return best;
+}
+
+bool isUnderWindows(const RECT &place, POINT mouse) {
+    // Every window has a layer, and 1 is the one for programs. Microsoft doesn't write about the
+    // function that tells, but it has been there since Windows 8.
+    using Ask = BOOL(WINAPI *)(HWND, DWORD *);
+    static const auto ask = reinterpret_cast<Ask>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetWindowBand")));
+    if (!ask)
+        return false;
+    HWND last = nullptr;
+    const auto above = [&](POINT p) {
+        const HWND w = WindowFromPoint(p); // he lets everything through himself
+        if (!w || w == last)
+            return false;
+        last = w;
+        DWORD layer = 0;
+        return ask(GetAncestor(w, GA_ROOT), &layer) && layer > 1;
+    };
+    if (above(mouse))
+        return true;
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 3; x++)
+            if (above({LONG(mix(place.left, place.right, (x + .5) / 3)), LONG(mix(place.top, place.bottom, (y + .5) / 4))}))
+                return true;
+    return false;
+}
+
+// ---- Menus ------------------------------------------------------------------------------------
+namespace {
+struct Raised {
+    HWND window;
+    RECT box;
+    bool menu; // one that Windows itself made
+};
+vector<Raised> raisedWindows() {
+    vector<Raised> all;
+    EnumWindows(
+        [](HWND w, LPARAM to) -> BOOL {
+            if (!IsWindowVisible(w))
+                return TRUE;
+            wchar_t kind[64] = {};
+            GetClassNameW(w, kind, 64);
+            const bool menu = !std::wcscmp(kind, L"#32768");
+            const LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE), more = GetWindowLongPtrW(w, GWL_EXSTYLE);
+            if (!menu) {
+                DWORD process = 0;
+                GetWindowThreadProcessId(w, &process);
+                // It has no title, floats, and can be clicked.
+                if (process == GetCurrentProcessId() || (style & WS_CAPTION) == WS_CAPTION || (more & WS_EX_TRANSPARENT) ||
+                    !((more & (WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) || GetWindow(w, GW_OWNER)))
+                    return TRUE;
+                DWORD cloaked = 0;
+                if (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked)
+                    return TRUE;
+            }
+            RECT r{};
+            if (GetWindowRect(w, &r) && r.right - r.left > 24 && r.bottom - r.top > 12)
+                reinterpret_cast<vector<Raised> *>(to)->push_back({w, r, menu});
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&all));
+    return all;
+}
+} // namespace
+void Menus::update(double t, double pressed) {
+    if (pressed > last) {
+        last = pressed;
+        before.clear();
+        for (const auto &w : raisedWindows())
+            if (!w.menu && !open.count(w.window))
+                before.push_back(w.window);
+        asked = t - 1;
+    }
+    if (!(expecting(t) ? t - asked > .04 : isOpen() && t - asked > .12))
+        return;
+    asked = t;
+    std::map<HWND, RECT> found;
+    for (const auto &w : raisedWindows()) {
+        const bool fresh = expecting(t) && std::find(before.begin(), before.end(), w.window) == before.end() && w.box.right - w.box.left < 1400;
+        if (w.menu || open.count(w.window) || fresh)
+            found[w.window] = w.box;
+    }
+    open = found;
+}
+/// On a menu, or so close that he would cover its first lines.
+bool Menus::holds(POINT p, double scale) const {
+    const int room = int(8 * scale);
+    return std::any_of(open.begin(), open.end(), [&](const auto &w) {
+        RECT r = w.second;
+        InflateRect(&r, room, room);
+        return PtInRect(&r, p);
+    });
+}
+
+// ---- Sound --------------------------------------------------------------------------------------
+/// IAudioMeterInformation, which the headers of MinGW only mention. It must not go into the
+/// nameless part below: nobody else could have made one then, so the compiler would replace every
+/// call to it with a call to nothing. script/windows.sh looks for such calls.
+struct Meter : IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE GetPeakValue(float *) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetMeteringChannelCount(UINT *) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetChannelsPeakValues(UINT32, float *) = 0;
+    virtual HRESULT STDMETHODCALLTYPE QueryHardwareSupport(DWORD *) = 0;
+};
+namespace {
+const IID volumeCallbackID = __uuidof(IAudioEndpointVolumeCallback);
+constexpr IID meterID{0xC02216F6, 0x8C67, 0x4B5B, {0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64}};
+struct VolumeListener final : IAudioEndpointVolumeCallback {
+    std::atomic<ULONG> count{1};
+    std::atomic<uint32_t> &changes;
+    const HANDLE stir;
+    float level = -1;
+    BOOL muted = FALSE;
+    VolumeListener(std::atomic<uint32_t> &c, HANDLE s) : changes(c), stir(s) {}
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++count; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG n = --count;
+        if (!n)
+            delete this;
+        return n;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **out) override {
+        if (id != IID_IUnknown && id != volumeCallbackID) {
+            *out = nullptr;
+            return E_NOINTERFACE;
+        }
+        *out = static_cast<IAudioEndpointVolumeCallback *>(this);
+        AddRef();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA d) override {
+        if (d && (std::abs(d->fMasterVolume - level) > .001f || d->bMuted != muted)) {
+            const bool first = level < 0;
+            level = d->fMasterVolume, muted = d->bMuted;
+            if (!first) {
+                changes++;
+                SetEvent(stir);
+            }
+        }
+        return S_OK;
+    }
+    virtual ~VolumeListener() = default;
+};
+bool isPlayer(DWORD process) {
+    const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process);
+    if (!h)
+        return false;
+    wchar_t path[2048];
+    DWORD n = 2048;
+    const bool ok = QueryFullProcessImageNameW(h, 0, path, &n);
+    CloseHandle(h);
+    if (!ok)
+        return false;
+    CharLowerBuffW(path, n);
+    const wstring exe = wstring(path, n).substr(wstring(path, n).find_last_of(L'\\') + 1);
+    return among(exe, {L"spotify.exe", L"chrome.exe", L"msedge.exe", L"firefox.exe", L"brave.exe", L"opera.exe", L"vivaldi.exe", L"arc.exe",
+                       L"zen.exe", L"applemusic.exe", L"itunes.exe", L"amplibraryagent.exe", L"vlc.exe", L"wmplayer.exe",
+                       L"microsoft.media.player.exe", L"video.ui.exe", L"music.ui.exe", L"foobar2000.exe", L"winamp.exe", L"musicbee.exe",
+                       L"aimp.exe", L"tidal.exe", L"tidalplayer.exe", L"deezer.exe", L"amazon music.exe", L"plex.exe", L"plexamp.exe",
+                       L"mpc-hc64.exe", L"mpc-be64.exe", L"mpv.exe", L"potplayermini64.exe", L"cider.exe", L"soundcloud.exe",
+                       L"youtube music.exe", L"youtube music desktop app.exe"});
+}
+bool sounding(IMMDevice *device) {
+    Ref<IAudioSessionManager2> manager;
+    Ref<IAudioSessionEnumerator> all;
+    int n = 0;
+    if (FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, manager.any())) ||
+        FAILED(manager->GetSessionEnumerator(all.put())) || FAILED(all->GetCount(&n)))
+        return false;
+    for (int i = 0; i < n; i++) {
+        Ref<IAudioSessionControl> one;
+        AudioSessionState state = AudioSessionStateInactive;
+        if (FAILED(all->GetSession(i, one.put())) || FAILED(one->GetState(&state)) || state != AudioSessionStateActive)
+            continue;
+        const auto more = one.as<IAudioSessionControl2>();
+        Ref<Meter> meter;
+        one->QueryInterface(meterID, meter.any());
+        DWORD process = 0;
+        float peak = 0;
+        if (more && meter && SUCCEEDED(more->GetProcessId(&process)) && SUCCEEDED(meter->GetPeakValue(&peak)) && peak > .0004f &&
+            isPlayer(process))
+            return true;
+    }
+    return false;
+}
+} // namespace
+Ears::Ears(HANDLE s) : quit(CreateEventW(nullptr, TRUE, FALSE, nullptr)), stir(s) { thread = CreateThread(nullptr, 0, run, this, 0, nullptr); }
+Ears::~Ears() {
+    SetEvent(quit);
+    if (thread) {
+        WaitForSingleObject(thread, 3000);
+        CloseHandle(thread);
+    }
+    CloseHandle(quit);
+}
+DWORD WINAPI Ears::run(void *raw) {
+    auto *self = static_cast<Ears *>(raw);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))
+        return 1;
+    {
+        Ref<IMMDeviceEnumerator> devices;
+        CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), devices.any());
+        Ref<IMMDevice> device;
+        Ref<IAudioEndpointVolume> volume;
+        VolumeListener *listener = nullptr;
+        wstring name;
+        const auto leave = [&] {
+            if (volume && listener)
+                volume->UnregisterControlChangeNotify(listener);
+            if (listener)
+                listener->Release();
+            listener = nullptr;
+            volume = nullptr;
+        };
+        int score = 0;
+        while (devices && WaitForSingleObject(self->quit, 2000) == WAIT_TIMEOUT) {
+            // Headphones may have been put in since.
+            Ref<IMMDevice> current;
+            LPWSTR id = nullptr;
+            if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eMultimedia, current.put())) || FAILED(current->GetId(&id))) {
+                self->playing = false;
+                continue;
+            }
+            const wstring here = id;
+            CoTaskMemFree(id);
+            if (here != name) {
+                leave();
+                name = here;
+                device = current;
+                if (SUCCEEDED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, volume.any()))) {
+                    listener = new VolumeListener(self->volumeChanges, self->stir);
+                    volume->GetMasterVolumeLevelScalar(&listener->level);
+                    volume->GetMute(&listener->muted);
+                    volume->RegisterControlChangeNotify(listener);
+                }
+            }
+            // A chime or the gap between two songs is not worth sitting up for.
+            score = self->wanted && sounding(device.get()) ? std::min(3, score + 1) : std::max(0, score - 1);
+            const bool on = self->wanted && (self->playing ? score > 0 : score > 1);
+            if (on != self->playing) {
+                note(on ? "there is music" : "the music is over");
+                self->playing = on;
+                SetEvent(self->stir);
+            }
+        }
+        leave();
+    }
+    CoUninitialize();
+    return 0;
+}
+
+Battery::Event Battery::look() {
+    SYSTEM_POWER_STATUS s{};
+    if (!GetSystemPowerStatus(&s))
+        return Nothing;
+    saving = s.SystemStatusFlag == 1;
+    if (s.BatteryFlag & 128 || s.BatteryLifePercent > 100) { // there is none
+        tired = false;
+        return Nothing;
+    }
+    const bool plugged = s.ACLineStatus == 1, low = !plugged && s.BatteryLifePercent <= (tired ? 22 : 20);
+    Event e = Nothing;
+    if (low != tired) {
+        tired = low;
+        if (known || low)
+            e = low ? Low : Fine;
+    }
+    if (known && plugged && !charger)
+        e = PluggedIn;
+    charger = plugged;
+    known = true;
+    return e;
+}
+} // namespace win

@@ -1,0 +1,149 @@
+#pragma once
+// The whole app: who is on the desktop, the room to play in, the settings, and where a pet gets his
+// name, his colours and something to wear. A window shows it, and so does the panel over the
+// notification area, with the same pages arranged for their size. The counterpart of Pages.swift,
+// PlayField.swift, ControlRoom.swift and PetStudio.swift.
+#include "Show.hpp"
+
+namespace win {
+enum class Page { Cats, Play, Settings };
+enum class Where { Window, Panel };
+
+/// What the pages want from the app around them.
+struct House {
+    std::function<void()> changed = [] {};               // the settings
+    std::function<void()> quit = [] {};
+    std::function<const wchar_t *()> status = [] { return L"On your desktop"; };
+    std::function<bool()> cursorAvailable = [] { return true; };
+    std::function<SCGesture()> touch = [] { return SCGesture{}; };
+    /// Programs to make way for: the .exe in small letters, and its name.
+    std::function<vector<std::pair<wstring, wstring>>()> programs = [] { return vector<std::pair<wstring, wstring>>{}; };
+    /// There is only room for it in the window. For the pet there is, or for a new one.
+    std::function<void(bool)> customize = [](bool) {};
+};
+
+class Pages {
+  public:
+    Pages(Studio &, Prefs &, House);
+    ~Pages();
+    /// One picture. Gives back how many seconds it can stay.
+    double draw(Studio::Canvas &, double scale, double now, Where, bool dark);
+    bool isFine() const { return fine; }
+    void turn(Page);
+    /// Give him a name, another look and an outfit, or make a new cat that has all of that. Nothing is
+    /// kept before Done.
+    void customize(bool fresh = false);
+    bool isCustomizing() const { return draft != nullptr; }
+    /// What they are painted in, where nothing else is.
+    Tone ground(bool dark) const { return Look{eye, dark}.ground(); }
+    /// Nobody can see them any more.
+    void leave();
+    /// Nothing to press there, in the top row of a window.
+    bool isFree(Spot p) const { return std::none_of(top.begin(), top.end(), [&](const Box &b) { return b.in(-2).has(p); }) && !help && !programs; }
+    /// In his room he is the pointer, and has its dot with him.
+    bool wantsDot() const { return page == Page::Play && room && room->isIn() && pointerMode() != 0; }
+
+    /// Kept free at the top for the names of the pages, and in the panel at the bottom for Pause
+    /// and Quit. The three buttons of the window are as wide as in other programs.
+    static constexpr double head = 56, foot = 64, panelWide = 380, buttonWide = 46, buttonHigh = 32;
+    /// The panel is as high as its page.
+    static double height(Page);
+    Page page = Page::Cats;
+    struct Buttons {
+        int lit = -1, down = -1; // smaller, larger, close
+        bool large = false, active = true;
+    } buttons;
+    Ui ui;
+    /// What can lie over a page. For tests as well.
+    bool help = false, programs = false, switched = false, editing = false;
+    /// For tests: which of the three sheets, and a draft to begin with.
+    enum class Sheet { Features, Colours, Outfit, Personality };
+    enum class Rack { Christmas, Neck, Hats, Clothes, Glasses, Back };
+    void sketch(Sheet, const Profile &, Rack = Rack::Neck, bool fresh = false);
+    /// What the room has to tell just now, or nothing.
+    const wstring &telling() const { return said; }
+    /// So many seconds, in few letters.
+    static wstring wait(double seconds);
+
+  private:
+    void tidy(); // whatever belongs to the page that was there
+    void names();
+    void frame();
+    void cats();
+    void kinds(const Box &);
+    void faces(const Box &room, double least, double most, double gap, bool twoRows);
+    const Art &face(const wstring &pet);
+    const Art &portrait(const wstring &as, const Resource &picture);
+    void play();
+    void strip(const Box &);
+    void howTo();
+    void settings();
+    void motion(double x, double &y, double w, double h, double gap);
+    void habits(double x, double &y, double w, double h, double gap);
+    void pointers(const Box &);
+    void programCard();
+    void pause(const Box &, double height);
+    void changed();
+    int pointerMode() const;
+    void tell(const wstring &);
+    CatRef cat();
+    Company company() { return {prefs, cat(), house.touch()}; }
+    // Customize.cpp
+    struct Draft;
+    bool isFor(const wstring &pet) const;
+    std::array<float, 3> groundOf(const Cat &) const; // the colour of his pages, or the one he has been given for them
+    void putAside(); // the draft, without keeping any of it
+    void tailor();
+    void preview(const Box &);
+    void features(const Box &);
+    void colours(const Box &);
+    void outfit(const Box &);
+    void neckwear(const Box &);
+    void christmas(const Box &);
+    void shelf(const Box &);
+    /// A thing on a rack: his picture with it, and its name.
+    void tile(const Box &, const std::shared_ptr<Studio::Canvas> &, int pixels, const wchar_t *name, bool on, double lit, bool focused, bool nothing = false);
+    std::shared_ptr<Studio::Canvas> sample(const Cat &, int clip, double yaw, int side);
+    void personality(const Box &);
+    void farewell(); // asks before a cat that was made goes
+    /// True if another colour was picked, or is about to be.
+    bool dyes(int row, const Box &, const wchar_t *name, int family, Finish::Dye &, uint32_t original = 0);
+    void done();
+    /// The card with every colour there is, and the row it is open for.
+    struct Mixing {
+        int row = -1;
+        Tone tone;
+        Box well;
+    } mixing;
+    bool blend(); // true if it is another colour now
+    // The dot, which is the same with every pet
+    void editDot();
+    void dotSample(Spot middle, double scale);
+    void dotButton(double right, double y, double height);
+
+    Studio &studio;
+    Prefs &prefs;
+    House house;
+    Where where = Where::Window;
+    Box all;
+    double k = 1, now = 0;
+    bool fine = true;
+    CatRef current;
+    Tone eyeFrom, eyeTo, eye;
+    double eyeAt = -10;
+    Voice voice;
+    std::unique_ptr<Performer> stage, small;
+    std::unique_ptr<Room> room;
+    std::map<wstring, Art> portraits; // everybody's face
+    double volume = .62;
+    vector<Box> top; // what there is to press in the top row
+    bool known = false, choosing = false;
+    // Play
+    wstring said, playing; // and with whom
+    double saidAt = -10;
+    int dragged = -1; // a toy on its way into the room, and where it was taken
+    Spot draggedFrom;
+    bool dragging = false;
+    std::unique_ptr<Draft> draft;
+};
+} // namespace win

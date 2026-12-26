@@ -1,0 +1,25 @@
+"""Presentation lengths in seconds at 1x, independent of editable key spacing."""
+
+LENGTHS = {
+    "idle": 4.0,
+    "walk": 0.72,
+    "run": 0.44,
+    "sit": 4.0,
+    "loading": 3.2,
+    "lie": 2.1,
+    "sleep": 3.6,
+    "wake": 2.8,
+    "left": 0.42,
+    "right": 0.42,
+    "both": 0.52,
+    "spin": 3.6,
+    "purr": 2.6,
+    "stretch": 2.8,
+    "meow": 1.1,
+    "roll": 0.64,
+    "quick": 0.50,
+    "curl": 0.15,
+    "uncurl": 0.26,
+    "pounce": 0.62,
+    "groove": 1.16,
+}

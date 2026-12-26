@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+dist/
+.DS_Store
+__pycache__/
+*.blend[0-9]*
+.venv/
+*.tmp
+.ruff_cache/
+# Generated from Assets/Sprites: Art/Pipeline/pack.py store Assets/Sprites Assets/Shadow.spr
+Assets/Shadow.spr
