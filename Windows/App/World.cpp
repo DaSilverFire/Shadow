@@ -7,6 +7,7 @@
 #include <shellapi.h>
 #include <shellscalingapi.h>
 #include <shobjidl.h>
+#include <tuple>
 
 namespace win {
 // ---- Displays ---------------------------------------------------------------------------
@@ -199,24 +200,25 @@ Retreat Retreat::plan(SCPoint here, double size, int game, const vector<Display>
         return {-1, {here.x - 4000, here.y}, here};
     const auto show = displays[size_t(game)].limits;
     const SCPoint look{show.left + show.width / 2, show.top + show.height / 2};
-    // The one that is closest to the game, and shares the most of an edge with it.
-    const auto apart = [&](const SCDisplay &a) {
+    // Adjacent displays all have a gap of zero. Measure from where the pet
+    // leaves, projected onto the game if the window moved to another screen.
+    const double x0 = std::clamp(here.x, show.left, show.left + show.width);
+    const double y0 = std::clamp(here.y, show.top, show.top + show.height);
+    const auto rank = [&](const SCDisplay &a) {
+        const double dx = x0 - std::clamp(x0, a.left, a.left + a.width);
+        const double dy = y0 - std::clamp(y0, a.top, a.top + a.height);
         const double x = std::min(a.left + a.width, show.left + show.width) - std::max(a.left, show.left);
         const double y = std::min(a.top + a.height, show.top + show.height) - std::max(a.top, show.top);
-        return std::pair(std::hypot(std::max(0., -x), std::max(0., -y)), std::max(x, y));
+        // Only break equal distances by the shared edge and physical layout.
+        return std::tuple(dx * dx + dy * dy, -std::max(x, y), a.left, a.top);
     };
     int seat = -1;
     for (int i = 0; i < int(displays.size()); i++) {
         const auto &d = displays[size_t(i)].limits;
-        if (i == game || (d.left == show.left && d.top == show.top && d.width == show.width && d.height == show.height))
+        if (i == game || d.width <= 0 || d.height <= 0 ||
+            (d.left == show.left && d.top == show.top && d.width == show.width && d.height == show.height))
             continue;
-        if (seat < 0) {
-            seat = i;
-            continue;
-        }
-        const auto [gap, shared] = apart(d);
-        const auto [g, s] = apart(displays[size_t(seat)].limits);
-        if (std::abs(gap - g) > 1 ? gap < g : shared > s + 1)
+        if (seat < 0 || rank(d) < rank(displays[size_t(seat)].limits))
             seat = i;
     }
     if (seat < 0) {

@@ -41,14 +41,18 @@ struct Take {
             tick();
     }
     bool burst() const {
-        bool star = false, puff = false;
+        if (!picture.impactAlpha) return false;
+        assert(picture.impactAge >= 0 && picture.impactAge < .436 && picture.impactAlpha <= 1);
+        if (picture.impactAlpha <= .01) return false;
+        int puffs = 0;
         for (int i = 0; i < picture.markCount; ++i) {
             const auto &sign = picture.marks[i];
-            star |= sign.kind == SCMarkStar;
-            puff |= sign.kind == SCMarkPuff;
+            puffs += sign.kind == SCMarkPuff;
+            assert(std::abs(sign.at.y) < picture.span);
             assert(sign.alpha > 0 && sign.alpha <= 1 && sign.size > 0);
         }
-        return star && puff && picture.markCount >= 6;
+        assert(puffs == 7);
+        return true;
     }
 };
 
@@ -82,6 +86,7 @@ static void perform(const SCModel &model, double pace, double speed, int hz) {
     bool seen = false;
     int bursts = 0, absent = 0;
     double border = 10;
+    float round = 0;
     for (int i = -hz; i <= (Balloon::duration + .2) / (speed * dt); ++i) {
         if (i == 0)
             sc_pop(cat.cat);
@@ -89,6 +94,7 @@ static void perform(const SCModel &model, double pace, double speed, int hz) {
         plain.tick(dt, pace);
         if (i < 0)
             continue;
+        round = std::max(round, cat.picture.face.articulation);
         assert(distance(cat.frame.anchor, plain.frame.anchor) < .001);
         if (cat.burst()) {
             if (!seen)
@@ -103,7 +109,9 @@ static void perform(const SCModel &model, double pace, double speed, int hz) {
         if (speed == 1 && i * dt < Balloon::duration)
             border = std::min(border, clearance(model.mesh, cat.picture));
     }
-    assert(bursts == 1 && absent >= 1 && absent < .2 * hz / speed + 1);
+    const double hold = (Balloon::back - Balloon::burst - .012) * hz / speed;
+    assert(bursts == 1 && std::abs(absent - hold) <= 1.1);
+    assert(round > .93 && cat.picture.face.articulation == plain.picture.face.articulation);
     assert(border >= 0);
     assert(!cat.picture.markCount);
     assert(!std::memcmp(cat.picture.skin, plain.picture.skin, sizeof cat.picture.skin));
@@ -128,7 +136,7 @@ static void priorities(const SCModel &m) {
     Take interrupt(&m);
     interrupt.wait(34);
     sc_pop(interrupt.cat);
-    interrupt.wait(29);
+    interrupt.wait(int(60 * (Balloon::burst + .095)));
     assert(interrupt.burst());
     interrupt.input.pressed = SCSecondary;
     interrupt.tick();

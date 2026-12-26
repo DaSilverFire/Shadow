@@ -3,6 +3,7 @@
 // them is a cat of its own with an engine of its own, and follows the same rules as the one on the
 // desktop. The counterpart of Playground.swift.
 #include "Prefs.hpp"
+#include "Dreams.hpp"
 #include "Toys.hpp"
 #include "Voice.hpp"
 
@@ -22,6 +23,22 @@ class Petting {
     struct Contact {
         double side, up, back; // as `sc_pet` wants them
     };
+    struct Target { bool tail; double side; };
+    struct NosePress {
+        Spot start;
+        double time;
+        enum Next { Wait, Stroke, Sneeze };
+        Next decide(Spot at, double now, double span, bool released) const {
+            if (now - time >= .27 || std::hypot(at.x - start.x, at.y - start.y) > std::max(4., span * .055))
+                return Stroke;
+            return released ? Sneeze : Wait;
+        }
+    };
+    static bool nose(const Cat &pet, Spot at, Spot root, const SCPortrait &pose) {
+        const auto p = projectFace(pose, {root.x, root.y}, pet.nose);
+        return p && std::hypot(p->x - at.x, p->y - at.y) <= std::max(6., pose.span * .125);
+    }
+    static std::optional<Target> target(Spot, Spot root, const SCPortrait &);
     static std::optional<Contact> contact(Spot, Spot root, const SCPortrait &);
     enum Hand { Moves, Presses, Drags, LetsGo };
     /// True if he has felt it.
@@ -67,7 +84,18 @@ class Performer {
     std::unique_ptr<Leaver> leaver;
     std::shared_ptr<Studio::Canvas> spare;
     bool dozing = false, seen = false, tap = false, patted = false, petted = false;
-    std::optional<std::pair<uint32_t, Spot>> asked; // a click that something over him may still take
+    // Keep the point hit in the displayed pose. The head can turn before UI hit testing ends.
+    struct Click {
+        uint32_t button;
+        Spot at;
+        int count;
+        double time;
+        bool nose;
+        std::optional<Petting::Target> part;
+    };
+    std::optional<Petting::NosePress> nosePress;
+    int turn = 0;
+    std::optional<Click> asked; // a click that something over him may still take
     double lastMoved = -10;
     Spot mouse;
     Petting petting;
@@ -98,6 +126,8 @@ class Room {
     CatRef cat;
     SCPortrait portrait{};
     std::shared_ptr<Studio::Canvas> spare;
+    Dreams dreams;
+    EdgePlay edges;
     Ball ball;
     Toys toys;
     Art wool;

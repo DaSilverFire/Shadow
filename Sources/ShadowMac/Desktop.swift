@@ -104,6 +104,7 @@ final class Desktop: NSObject {
     private var retryCursorAt = 0.0
     private var pendingAction: Clip?
     private var pendingPop = false
+    private var pendingMeme: (PetMeme, Double)?
     private var menuDepth = 0
     /// He came from a window of ours, to be on a menu that covers it.
     private var lent = false
@@ -443,6 +444,12 @@ final class Desktop: NSObject {
         pendingPop = true
         expedite()
     }
+    func playCostume() {
+        guard reason == .active, let style = model.meme,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        pendingMeme = (style, ProcessInfo.processInfo.systemUptime + 3)
+        expedite()
+    }
     private func observeMouse() {
         guard inputMonitor == nil else { return }
         // Over our own windows the mouse is reported here instead. He only has to be awake.
@@ -620,6 +627,8 @@ final class Desktop: NSObject {
         followFingers(false)
         mouseSample = MouseSample()
         pendingAction = nil
+        pendingPop = false
+        pendingMeme = nil
     }
     private func suspend() {
         followMusic(false)
@@ -987,8 +996,16 @@ final class Desktop: NSObject {
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && gesture.live == 0
             self.edges.prepare(engine,$0,options:options,home:limits[index],displays:limits,
                                habits:preferences.edges,allowed:safe)
+            if let (style, deadline) = pendingMeme {
+                if now >= deadline || model.meme != style || $0.pressed != 0 || $0.scroll != 0 {
+                    pendingMeme = nil
+                } else if safe && now - lastMoved > 0.17 && $0.held == 0 {
+                    sc_flourish(engine, style.kind, -1)
+                }
+            }
             return sc_step(engine, options, $0)
         }
+        if pendingMeme != nil, sc_flourish_active(engine) != 0 { pendingMeme = nil }
         self.edges.finish(engine,&frame,now:now,size:options.size)
         sc_portrait(engine, &portrait)
         sounds.react(to: frame, from: engine, allowed: preferences.sound)
@@ -1015,6 +1032,7 @@ final class Desktop: NSObject {
         // the picture can stay up by itself.
         var delay = frame.nextTick
         if seen.playing { delay = 0.5 }
+        if pendingMeme != nil { delay = min(delay, 1.0/30) }
         if stature != goal || menuDepth > 0 { delay = 0 }
         if !menus.open.isEmpty || menus.isExpecting(now: now) || surroundings.overDialog {
             delay = min(delay, 0.05)

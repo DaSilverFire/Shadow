@@ -9,6 +9,12 @@ enum Greeting: String, CaseIterable, Codable {
     case hop = "Hop"
     case snuggle = "Nuzzle"
     case play = "Play"
+    case sneeze = "Sneeze"
+    case grab = "Catch"
+    case kiss = "Kiss"
+    case show = "Show"
+
+    static let surprises: [Greeting] = [.wave, .kiss, .grab, .snuggle, .show, .hop, .sneeze, .play]
 
     func kind(_ turn: Int) -> Int32 {
         switch self {
@@ -17,14 +23,20 @@ enum Greeting: String, CaseIterable, Codable {
         case .hop: return Int32(SCFlourishHop.rawValue)
         case .snuggle: return Int32(SCFlourishSnuggle.rawValue)
         case .play: return Int32(SCFlourishPlay.rawValue)
+        case .sneeze: return Int32(SCFlourishSneeze.rawValue)
+        case .grab: return Int32(SCFlourishCatch.rawValue)
+        case .kiss: return Int32(SCFlourishKiss.rawValue)
+        case .show: return Int32(SCFlourishShow.rawValue)
         case .surprise:
-            let choices: [Greeting] = [.wave, .hop, .play, .snuggle]
-            return choices[turn % choices.count].kind(0)
+            return Self.surprises[max(0, turn) % Self.surprises.count].kind(0)
         }
     }
     func label(dog: Bool) -> String {
         if dog && self == .snuggle { return "Tilt" }
         if self == .play { return dog ? "Bow" : "Pounce" }
+        if self == .grab { return dog ? "Air catch" : "Flycatcher" }
+        if self == .show { return dog ? "Howl" : "Arch" }
+        if self == .kiss { return dog ? "Kisses" : "Kiss" }
         return rawValue
     }
 }
@@ -170,7 +182,7 @@ struct EdgePlay {
         edge = nil
         rearm = false
         greeting = greet ? habits.greeting.kind(subsequent) : 0
-        if greet { subsequent = (subsequent + 1) % 4 }
+        if greet { subsequent = (subsequent + 1) % Greeting.surprises.count }
     }
     private func ease(_ x: Double) -> Double {
         let t = min(1, max(0, x))

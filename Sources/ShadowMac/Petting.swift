@@ -19,6 +19,29 @@ struct Petting {
     private var next: Contact?
     private var point: CGPoint?
 
+    /// Cats keep their simple two-eye design. For them a boop lands just
+    /// between and below the eyes. A dog's nose is a separate raised mesh.
+    static func nose(_ pet: CatModel, root: CGPoint, pose: SCPortrait) -> CGPoint? {
+        guard pose.span > 0 else { return nil }
+        var rest = SIMD4<Float>(0, -1.244, 1.322, 1)
+        if pet.isDog {
+            let mesh = sc_model_mesh(pet.handle)
+            guard mesh.partCount > 3 else { return nil }
+            let nose = mesh.parts[3]
+            guard nose.count > 0 else { return nil }
+            var y = Float.greatestFiniteMagnitude
+            for i in 0..<Int(nose.count) {
+                let vertex = mesh.vertices[Int(mesh.indices[Int(nose.first) + i])]
+                if vertex.position.1 < y {
+                    y = vertex.position.1
+                    rest = SIMD4(0, y, vertex.position.2, 1)
+                }
+            }
+        }
+        guard let position = pose.projectFacePoint(rest) else { return nil }
+        return CGPoint(x:root.x + position.x,y:root.y + position.y)
+    }
+
     /// Pool positions come from the current set of solved joints. The last
     /// joint can be different on a bobtail. Never turn empty space into a hit.
     static func playSpot(_ p:CGPoint, root:CGPoint, pose:SCPortrait) -> (tail:Bool,side:Double)? {

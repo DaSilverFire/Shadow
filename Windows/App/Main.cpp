@@ -9,7 +9,7 @@ namespace {
 constexpr UINT trayMessage = WM_APP + 1, stateMessage = WM_APP + 2, openMessage = WM_APP + 3;
 constexpr wchar_t className[] = L"ShadowApp";
 enum Command : UINT {
-    Toggle = 100, UseCursor, Pin, Window, Customize, SoundOn, Games, Quit,
+    Toggle = 100, UseCursor, Pin, Window, Customize, SoundOn, Games, Quit, Crosshair, Edges, PlayCostume,
     CatFrom = 2000, SizeFrom = 3000, SpeedFrom = 3100, SenseFrom = 3200, SitFrom = 3300, SleepFrom = 3400
 };
 constexpr double sizes[] = {40, 54, 72, 96, 108, 132}, speeds[] = {.5, .75, 1, 1.25, 1.5, 2}, senses[] = {.5, .75, 1, 1.25, 1.5, 2},
@@ -133,6 +133,8 @@ class App {
             if (desktop) {
                 if (a == SPI_SETCURSORS)
                     desktop->pointersReloaded();
+                else if (a == SPI_SETCLIENTAREAANIMATION)
+                    desktop->use(prefs);
                 else if (a == SPI_SETWORKAREA)
                     desktop->displaysChanged();
             }
@@ -337,6 +339,9 @@ class App {
         SetMenuInfo(who, &style);
         sub(who, L"Pet · " + name);
         row(m, Customize, L"Customize…");
+        if (const auto *outfit = costume(prefs.profile().finish.meme, prefs.isDog()))
+            row(m, PlayCostume, wstring(L"Play ") + outfit->action, false,
+                state.reason == Desktop::Active && !state.reduced);
         sub(presets(SizeFrom, sizes, prefs.size, points), L"Size · " + points(prefs.size));
         sub(presets(SpeedFrom, speeds, now_.speed, times), L"Animation speed · " + times(now_.speed));
         sub(presets(SenseFrom, senses, now_.sensitivity, percent), L"Mouse sensitivity · " + percent(now_.sensitivity));
@@ -349,6 +354,8 @@ class App {
         line(m);
         row(m, SoundOn, L"Sounds", prefs.sound);
         row(m, Games, L"Make way for games", prefs.games);
+        row(m, Crosshair, L"Game crosshair", prefs.sight.enabled);
+        row(m, Edges, L"Play at screen edges", prefs.edges.enabled);
         line(m);
         row(m, Quit, L"Quit Shadow");
         POINT p{};
@@ -383,8 +390,11 @@ class App {
             case Pin: prefs.pinned = !prefs.pinned; break;
             case Window: front->open(); return;
             case Customize: front->customize(); return;
+            case PlayCostume: desktop->playCostume(prefs.cat, prefs.profile().finish.meme); return;
             case SoundOn: prefs.sound = !prefs.sound; break;
             case Games: prefs.games = !prefs.games; break;
+            case Crosshair: prefs.sight.enabled = !prefs.sight.enabled; break;
+            case Edges: prefs.edges.enabled = !prefs.edges.enabled; break;
             case Quit: DestroyWindow(window); return;
             }
         if (c >= SpeedFrom)
@@ -409,7 +419,7 @@ int start(int count, wchar_t **words) {
     }
     taking_notes = has(L"--log") != 0;
     if (const auto v = version(); taking_notes)
-        note("Shadow 3.2, build 22, Windows %lu.%lu.%lu", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber);
+        note("Shadow 3.6.1, build 29, Windows %lu.%lu.%lu", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber);
     const HANDLE one = CreateMutexW(nullptr, TRUE, L"Local\\ShadowCatCompanion");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         // He is here already. Ask him to show himself, or to go.

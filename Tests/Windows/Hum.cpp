@@ -79,7 +79,7 @@ static int noises() {
         return most;
     };
     int heard_ = 0;
-    for (int n = 1; n <= int(Noise::Stretch); n++) {
+    for (int n = 1; n < int(Noise::Count); n++) {
         Foley::play(Noise(n), .02);
         const double t = now();
         double after = -1;
@@ -106,7 +106,7 @@ static int noises() {
         if (still = loudest() > 0 ? 0 : still + 1; still == 10)
             silent = now() - t - .02;
     Sleep(2600);
-    const bool fine = heard_ == int(Noise::Stretch) && before > 0 && silent >= 0 && silent < .25;
+    const bool fine = heard_ == int(Noise::Count) - 1 && before > 0 && silent >= 0 && silent < .25;
     std::printf("broken off at %.5f, it is silent after %.0f ms. In the end %.5f\n%s\n", before, 1000 * silent, loudest(), fine ? "right" : "WRONG");
     return fine ? 0 : 1;
 }

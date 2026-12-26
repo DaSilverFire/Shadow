@@ -1,0 +1,195 @@
+// Offline bridge. Use the very same surface colours and poses as the live app.
+// The staging files are local to one build, not a second runtime asset format.
+#include "Model.hpp"
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+namespace fs = std::filesystem;
+
+namespace {
+void write(const fs::path &path, const void *data, size_t size) {
+    std::ofstream file(path, std::ios::binary);
+    file.write(static_cast<const char *>(data), std::streamsize(size));
+    if (!file)
+        throw std::runtime_error("Cannot write " + path.string());
+}
+// One surface for all visemes. The extra drawing joints are only used
+// offline here to sculpt shape keys around the original Head and Jaw.
+void jaw(const SCModel &model, const SCVertex *fitted, const fs::path &folder) {
+    SCMuzzleMesh data{};
+    const std::unique_ptr<SCMuzzle, decltype(&sc_muzzle_free)> owner(
+        sc_muzzle_make(&model, fitted, model.mesh.vertexCount, &data), sc_muzzle_free);
+    if (!owner)
+        throw std::runtime_error("Cannot fit dog head");
+    static_assert(sizeof(SCVertex) == 40, "Canine export layout");
+    const auto count = size_t(data.vertexCount);
+    write(folder / "head.vtx", data.vertices, count * sizeof(SCVertex));
+    write(folder / "head.tri", data.indices, size_t(data.headCount+data.mouthCount)*sizeof(uint32_t));
+    std::vector<float> surfaces;
+    surfaces.reserve(25*count*3);
+    const auto sculpt = [&](float jaw, float articulation) {
+        SCPortrait p{};
+        p.boneCount = 48;
+        for (int i = 0; i < 48; ++i)
+            p.skin[i][0] = p.skin[i][5] = p.skin[i][10] = 1.f;
+        p.face = {0,0,.26f*jaw,jaw,articulation};
+        sc_muzzle_pose(data.fit,&p);
+        for (size_t j = 0; j < count; ++j) {
+            const auto &v = data.vertices[j];
+            for (int row = 0; row < 3; ++row) {
+                double value = 0;
+                for (int i = 0; i < 4; ++i) {
+                    const auto *m = p.skin[v.bones[i]] + 4*row;
+                    value += v.weights[i]*(m[0]*v.position[0]+m[1]*v.position[1]+m[2]*v.position[2]+m[3]);
+                }
+                surfaces.push_back(float(value/255.));
+            }
+        }
+    };
+    sculpt(.04f,0);
+    for (float voice : {0.f,1.f,-1.f})
+        for (int i = 1; i <= 8; ++i)
+            sculpt(.04f + (.93f/8)*i, voice);
+    write(folder / "head.f32",surfaces.data(),surfaces.size()*sizeof(float));
+}
+void save(const fs::path &file, const fs::path &destination, int index) {
+    auto m = SCModel::open(file.string().c_str());
+    if (!m)
+        throw std::runtime_error("Invalid source " + file.string());
+    const auto look = sc_look_info(index);
+    const std::string key = index ? look.key : m->name;
+    auto dir = destination / key;
+    fs::create_directories(dir);
+    const auto &mesh = m->mesh;
+    std::ofstream metadata(dir / "model.txt");
+    metadata << m->name << '\n'
+             << (index ? look.title : m->name) << '\n'
+             << m->dog << ' ' << index << ' ' << look.iris << ' ' << look.otherIris << '\n';
+    std::vector<SCVertex> fresh;
+    if (index) {
+        fresh.resize(mesh.vertexCount);
+        if (!sc_model_look(m.get(), index, -1, fresh.data(), mesh.vertexCount))
+            throw std::runtime_error("Cannot resolve " + key);
+        // Each fur part occupies a contiguous range in the project exporter.
+        std::vector<float> fur;
+        for (int i = 0; i < std::min(6, mesh.partCount); ++i) {
+            const auto &part = mesh.parts[i];
+            if (mesh.paints[part.paint].kind != SCPaintDyed)
+                continue;
+            const auto *start = mesh.indices + part.first;
+            const auto range = std::minmax_element(start, start + part.count);
+            const auto lower = *range.first, upper = *range.second;
+            for (unsigned k = lower; k <= upper; ++k) {
+                const auto &v = fresh[k];
+                for (float f : mesh.vertices[k].position)
+                    fur.push_back(f);
+                for (float f : v.position)
+                    fur.push_back(f);
+                const auto rg = unsigned(v.uv[0]);
+                for (auto c : {rg >> 8, rg & 255u, unsigned(v.uv[1])})
+                    fur.push_back(float(c) / 255);
+            }
+        }
+        write(dir / "fur.f32", fur.data(), fur.size() * sizeof(float));
+    }
+    if (m->dog)
+        jaw(*m,index ? fresh.data() : mesh.vertices,dir);
+    const char *cat[] = {"Wind-up sneeze", "Flycatcher", "Blow a kiss", "Spooky arch"};
+    const char *dog[] = {"Double sneeze", "Air catch", "Puppy kisses", "Howl"};
+    const auto action = [&](int code, const char *name, int clip = -1) {
+        const double span = clip < 0 ? sc_flourish_seconds(code) : m->clips[clip].seconds;
+        const int ticks = int(std::lround(60 * span));
+        metadata << code << ' ' << ticks << ' ' << name << '\n';
+        std::vector<float> values;
+        std::vector<float> voice;
+        // Leave the 43 pet joints intact. The five normally unused prop
+        // rows travel with these shots so Blender can key each piece too.
+        const bool costume = code >= SCFlourishGnarp && code <= SCFlourishSnoop;
+        SCMemeMesh gear{};
+        if (costume) {
+            const std::unique_ptr<SCMemeKit, decltype(&sc_meme_free)> owner(
+                sc_meme_make(m.get(),code,index ? fresh.data() : mesh.vertices,mesh.vertexCount,&gear),
+                sc_meme_free);
+            if (!owner)
+                throw std::runtime_error("Cannot fit stage prop");
+            const auto prefix = dir / std::to_string(code);
+            write(prefix.string()+".vtx",gear.vertices,sizeof(SCVertex)*gear.vertexCount);
+            write(prefix.string()+".tri",gear.indices,sizeof(uint32_t)*gear.indexCount);
+        }
+        std::vector<float> bridge;
+        for (int frame = 0; frame <= ticks; ++frame) {
+            const double t = double(frame) / ticks;
+            SCPortrait p{};
+            if (clip < 0)
+                sc_model_flourish(m.get(), code, t, -1, .085 + t * span / 4., 0, 108, &p);
+            else
+                sc_model_portrait(m.get(), clip, t, 0, 108, &p);
+            if (p.boneCount != 48)
+                throw std::runtime_error("Unexpected rig");
+            if (m->dog)
+                voice.push_back(p.face.articulation);
+            if (costume)
+                bridge.push_back(sc_meme_pose(gear.fit,&p));
+            for (int i = 0; i < p.boneCount; ++i)
+                for (float v : p.skin[i])
+                    values.push_back(v);
+        }
+        write(dir / (std::to_string(code) + ".f32"), values.data(), values.size() * sizeof(float));
+        if (m->dog)
+            write(dir / (std::to_string(code) + ".voice"), voice.data(), voice.size() * sizeof(float));
+        if (code == SCFlourishSnoop) {
+            bridge.push_back(gear.fit.tipY);
+            write(dir / "bridge.f32",bridge.data(),bridge.size()*sizeof(float));
+        }
+    };
+    for (int kind = SCFlourishSneeze; kind <= SCFlourishShow; ++kind)
+        action(kind, (m->dog ? dog : cat)[kind - SCFlourishSneeze]);
+    // The IDs above 100 are local to this exporter, never new clip slots.
+    action(100+SCPurr, m->dog ? "Play bow" : "Purr and knead", SCPurr);
+    action(100+SCIdle, "At rest", SCIdle);
+    action(100+SCListen, "Listen", SCListen);
+    action(100+SCRun, "Ears in flight", SCRun);
+    action(100+SCSleep, "Dream flick", SCSleep);
+    if (m->dog) {
+        action(SCFlourishGeeble, "Space paddle");
+        action(SCFlourishWow, "Much wow");
+        action(SCFlourishFetch, "Keep away");
+        action(SCFlourishSnoop, "Let me do it");
+    } else {
+        action(SCFlourishGnarp, "Alien chirp");
+        action(SCFlourishKeys, "Piano solo");
+        action(SCFlourishBanana, "Big tears");
+        action(SCFlourishToast, "Toaster pop");
+    }
+    if (!metadata)
+        throw std::runtime_error("Cannot write model metadata");
+    std::cout << key << " on " << m->name << '\n';
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    if (argc != 3) {
+        std::cerr << "Usage: export Assets/Cats staging\n";
+        return 1;
+    }
+    const fs::path cats = argv[1], destination = argv[2];
+    try {
+        if (fs::exists(destination) && !fs::is_empty(destination))
+            throw std::runtime_error("Use a fresh destination");
+        for (const auto &file : fs::directory_iterator(cats))
+            if (file.path().extension() == ".cat")
+                save(file.path(), destination, 0);
+        for (int i = 1; i <= sc_look_count(); ++i) {
+            const auto f = cats / (std::string(sc_look_info(i).base) + ".cat");
+            if (fs::is_regular_file(f))
+                save(f, destination, i);
+        }
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

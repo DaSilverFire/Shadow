@@ -25,6 +25,7 @@ struct SCModel {
     int samples = 0;
     SCMesh mesh{};
     int tailLength = 0; // last joint carrying fur, even on a bobtail with all twelve bones
+    double earDrop = 0, earFold = 0; // measured from the weighted tips, in the rest pose
 
     // Worked out from the movements themselves, so another cat can differ.
     shadow::Pose standing;

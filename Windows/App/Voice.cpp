@@ -223,7 +223,12 @@ void Voice::react(const SCOutput &f, const SCCompanion *from, bool allowed, doub
     if (allowed) {
         if (hearing.size() >= 8 && !hearing.count(from)) // they are gone by now
             hearing.clear();
-        Foley::play(hearing[from].next(f, sc_pop_visible(from)), volume);
+        auto &sounds = hearing[from];
+        double progress = 0;
+        const int kind = sc_motion_progress(from, &progress);
+        const Noise accent = sounds.accent(kind, progress);
+        const Noise usual = sounds.next(f, sc_pop_visible(from));
+        Foley::play(usual == Noise::None ? accent : usual, volume, kind);
     }
     // Another one who is on the same page doesn't stop him.
     if (purring == from && (f.clip != SCPurr || !allowed)) {

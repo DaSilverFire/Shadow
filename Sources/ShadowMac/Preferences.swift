@@ -107,6 +107,7 @@ final class Preferences: ObservableObject {
     }
     func label(for id: String) -> String {
         let named = name(for: id)
+        if let look = profiles[id]?.finish.look { return named + " · " + look.title }
         if let stem = profiles[id]?.template {
             return named + (CatModel.isDog(named:stem) ? " · Custom dog":" · Custom cat")
         }

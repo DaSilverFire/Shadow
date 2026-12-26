@@ -187,6 +187,7 @@ struct WardrobeShelf: View {
 
     private func thumbnail(_ i: Int) -> CGImage? {
         var sample = finish
+        sample.wearMeme(nil)
         sample.wear = .none
         sample.wardrobe.hat = .none
         sample.wardrobe.clothes = .none
@@ -282,7 +283,9 @@ struct ChristmasShelf: View {
         .task(id: model.name) {
             for item in ChristmasLook.allCases {
                 guard !Task.isCancelled else { return }
-                let pet = model.wearing(finish.withOutfit(item.clothes))
+                var regular = finish
+                regular.wearMeme(nil)
+                let pet = model.wearing(regular.withOutfit(item.clothes))
                 images[item] = StudioPreview.image(pet, clip: .idle, yaw: -0.54, pixels: 246)
                 await Task.yield()
             }

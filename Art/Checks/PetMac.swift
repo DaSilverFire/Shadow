@@ -211,6 +211,18 @@ import SwiftUI
             if let fx = cues.next(f, popped: sc_pop_visible(engine) != 0) { heard.append(fx) }
         }
         precondition(heard == [.paw,.paws,.roll,.pop,.spin,.land], "Unexpected effects \(heard)")
+        for rate in [30,60,120] {
+            var timing = EffectTiming()
+            func sequence(_ kind: SCFlourish) -> [PetEffect] {
+                let code = Int32(kind.rawValue)
+                let frames = sc_flourish_seconds(code) * Double(rate)
+                return (0...Int(frames)).compactMap { timing.accent(code,at:Double($0)/frames) }
+            }
+            precondition(sequence(SCFlourishGnarp) == [.highPing,.lowPing])
+            precondition(sequence(SCFlourishGeeble) == [.lowPing,.highPing,.land])
+            precondition(sequence(SCFlourishKeys) == [.fifth,.tonic,.sixth,.third,.sixth,.tonic,.fifth,.third,.chord])
+            precondition(sequence(SCFlourishSnoop) == [.sniff,.sniff])
+        }
     }
 
     static func testIdleMigration() {
@@ -242,7 +254,7 @@ import SwiftUI
             board.match(pet, speed: 1)
             let accepted = cues.compactMap { board.voice(for: Int32($0.rawValue)) }
             precondition(accepted == (dog ? [.bark, .pant] : [.purr, .meow]))
-            precondition(pet.label(.purr) == (dog ? "Play bow" : "Purr and turn"))
+            precondition(pet.label(.purr) == (dog ? "Play bow" : "Purr and knead"))
             precondition(pet.label(.meow) == (dog ? "Bark" : "Meow"))
             if dog {
                 precondition(PetAudio.purr(pet, speed: 1) == nil)
@@ -465,6 +477,8 @@ import SwiftUI
         EdgeChecks.check(files)
         ZoomChecks.check(files)
         DreamChecks.check(files)
+        MouthChecks.check(files)
+        LookChecks.check(files)
         precondition(files.filter { CatModel.dogs[CatModel.name($0)] != nil }.count == 6)
         testCreator(files)
         testEffects(CatModel(url: files[0])!)

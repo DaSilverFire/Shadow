@@ -16,6 +16,7 @@ using namespace win;
 
 // ---- Writing it down ---------------------------------------------------------------------------
 inline FILE *report = nullptr;
+inline bool noPictures = false, externalWatch = false;
 inline wstring folder;
 inline int right = 0, wrong = 0;
 inline void line(const char *kind, const char *format, va_list list) {
@@ -45,12 +46,11 @@ inline bool expect(bool ok, const char *format, ...) {
 struct Stopped {
     const char *why;
 };
-inline std::atomic<bool> somebody{false};
+inline std::atomic<bool> somebody{false}, watchingInput{false};
 inline double limit = 1e9;
 inline double idle() {
     LASTINPUTINFO i{sizeof i, 0};
-    GetLastInputInfo(&i);
-    return (GetTickCount() - i.dwTime) / 1000.;
+    return GetLastInputInfo(&i) ? (GetTickCount() - i.dwTime) / 1000. : 0;
 }
 /// A real mouse or keyboard has a device. What a program like this one sends has none.
 inline DWORD WINAPI watch(void *ready) {
@@ -59,11 +59,10 @@ inline DWORD WINAPI watch(void *ready) {
         if (m == WM_INPUT) {
             RAWINPUT r{};
             UINT n = sizeof r;
-            static int stirred = 0;
             if (GetRawInputData(reinterpret_cast<HRAWINPUT>(b), RID_INPUT, &r, &n, sizeof r.header) != UINT(-1) && r.header.hDevice) {
-                if (r.header.dwType == RIM_TYPEMOUSE)
-                    stirred += std::abs(r.data.mouse.lLastX) + std::abs(r.data.mouse.lLastY) + (r.data.mouse.usButtonFlags ? 100 : 0);
-                if (r.header.dwType == RIM_TYPEKEYBOARD || stirred > 3)
+                const bool mouse = r.header.dwType == RIM_TYPEMOUSE &&
+                                   (r.data.mouse.lLastX || r.data.mouse.lLastY || r.data.mouse.usButtonFlags);
+                if (r.header.dwType == RIM_TYPEKEYBOARD || mouse)
                     somebody = true;
             }
         }
@@ -74,7 +73,7 @@ inline DWORD WINAPI watch(void *ready) {
     RegisterClassW(&c);
     const HWND w = CreateWindowExW(0, c.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
     const RAWINPUTDEVICE d[] = {{1, 2, RIDEV_INPUTSINK, w}, {1, 6, RIDEV_INPUTSINK, w}};
-    RegisterRawInputDevices(d, 2, sizeof *d);
+    watchingInput = w && RegisterRawInputDevices(d, 2, sizeof *d);
     SetEvent(HANDLE(ready));
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0)
@@ -84,6 +83,8 @@ inline DWORD WINAPI watch(void *ready) {
 /// Every wait goes through here, so this is where it stops.
 inline void rest(double seconds) {
     for (const double end = now() + seconds;;) {
+        if (externalWatch && GetFileAttributesW((folder + L"stop.now").c_str()) != INVALID_FILE_ATTRIBUTES)
+            somebody = true;
         if (somebody)
             throw Stopped{"somebody is back"};
         if (now() > limit)
@@ -189,13 +190,35 @@ inline void haul(POINT from, POINT to, double seconds) {
 
 // ---- Shadow, from outside -------------------------------------------------------------------------------
 inline wstring program;
-inline vector<DWORD> shadows() {
+/// Only affect processes from the test folder. A similarly named app is never a trial process.
+inline bool matchingFile(HANDLE process) {
+    wchar_t path[32768];
+    DWORD length = DWORD(std::size(path));
+    return QueryFullProcessImageNameW(process, 0, path, &length) && !_wcsicmp(path, program.c_str());
+}
+inline bool fromTrial(DWORD id) {
+    const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    if (!h)
+        return false;
+    const bool ours = matchingFile(h);
+    CloseHandle(h);
+    return ours;
+}
+inline bool endTrialCopy(DWORD id) {
+    const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, id);
+    if (!h)
+        return false;
+    const bool stopped = matchingFile(h) && TerminateProcess(h, 9);
+    CloseHandle(h);
+    return stopped;
+}
+inline vector<DWORD> shadows(bool anyPath = false) {
     vector<DWORD> all;
     const HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     PROCESSENTRY32W e{};
     e.dwSize = sizeof e;
     for (BOOL ok = Process32FirstW(s, &e); ok; ok = Process32NextW(s, &e))
-        if (!_wcsicmp(e.szExeFile, L"Shadow.exe"))
+        if (!_wcsicmp(e.szExeFile, L"Shadow.exe") && (anyPath || fromTrial(e.th32ProcessID)))
             all.push_back(e.th32ProcessID);
     CloseHandle(s);
     return all;
@@ -265,50 +288,63 @@ inline std::string notes() {
 }
 /// His settings, put back the way they were. If there were none, none are left.
 class Kept {
-    static constexpr auto theirs = L"Software\\ShadowCat", mine = L"Software\\ShadowCat before the trial";
-    static bool copy(const wchar_t *from, const wchar_t *to) {
-        HKEY a{}, b{};
-        if (RegOpenKeyExW(HKEY_CURRENT_USER, from, 0, KEY_READ, &a) != ERROR_SUCCESS)
-            return false;
-        const bool ok = RegCreateKeyExW(HKEY_CURRENT_USER, to, 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &b, nullptr) == ERROR_SUCCESS &&
-                        RegCopyTreeW(a, nullptr, b) == ERROR_SUCCESS;
-        RegCloseKey(a);
-        if (b)
-            RegCloseKey(b);
-        return ok;
+    static constexpr auto home = L"Software\\ShadowCat", backup = L"Companion (before the trial)";
+    static inline bool active = false, original = false, createdHome = false;
+    static LSTATUS exists(HKEY parent, const wchar_t *name) {
+        HKEY k{};
+        const auto found = RegOpenKeyExW(parent, name, 0, KEY_READ, &k);
+        if (k)
+            RegCloseKey(k);
+        return found;
     }
 
   public:
     bool good = false;
-    static void restore() {
-        HKEY k{};
-        if (RegOpenKeyExW(HKEY_CURRENT_USER, mine, 0, KEY_READ, &k) != ERROR_SUCCESS)
-            return;
-        DWORD none = 0, size = sizeof none;
-        const bool wasThere = RegQueryValueExW(k, L"None", nullptr, nullptr, reinterpret_cast<BYTE *>(&none), &size) != ERROR_SUCCESS;
-        RegCloseKey(k);
-        RegDeleteTreeW(HKEY_CURRENT_USER, theirs);
-        if (!wasThere || copy(mine, theirs))
-            RegDeleteTreeW(HKEY_CURRENT_USER, mine);
+    // Rename the original intact. Only the temporary trial profile may be deleted.
+    static bool restore() {
+        if (!active)
+            return true;
+        HKEY parent{};
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, home, 0, KEY_READ | KEY_WRITE | DELETE, &parent) != ERROR_SUCCESS)
+            return false;
+        if (original && exists(parent, backup) != ERROR_SUCCESS) {
+            RegCloseKey(parent);
+            return false;
+        }
+        const auto removed = RegDeleteTreeW(parent, L"Companion");
+        const bool ok = (removed == ERROR_SUCCESS || removed == ERROR_FILE_NOT_FOUND)
+                     && (!original || RegRenameKey(parent, backup, L"Companion") == ERROR_SUCCESS);
+        RegCloseKey(parent);
+        if (ok && createdHome)
+            RegDeleteKeyW(HKEY_CURRENT_USER, home);
+        if (ok)
+            active = false;
+        return ok;
     }
     Kept() {
-        restore(); // from a trial that was cut short
-        if (!copy(theirs, mine)) {
-            const DWORD none = 1;
-            RegSetKeyValueW(HKEY_CURRENT_USER, mine, L"None", REG_DWORD, &none, sizeof none);
-        }
-        HKEY k{};
-        good = RegOpenKeyExW(HKEY_CURRENT_USER, mine, 0, KEY_READ, &k) == ERROR_SUCCESS;
-        if (k)
-            RegCloseKey(k);
+        HKEY parent{};
+        DWORD created = 0;
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, home, 0, nullptr, 0, KEY_READ | KEY_WRITE | DELETE, nullptr, &parent, &created) != ERROR_SUCCESS)
+            return;
+        createdHome = created == REG_CREATED_NEW_KEY;
+        const auto saved = exists(parent, backup), current = exists(parent, L"Companion");
+        original = current == ERROR_SUCCESS;
+        if (saved == ERROR_FILE_NOT_FOUND && (current == ERROR_FILE_NOT_FOUND ||
+                (original && RegRenameKey(parent, L"Companion", backup) == ERROR_SUCCESS)))
+            good = active = true;
+        RegCloseKey(parent);
     }
-    ~Kept() { restore(); }
+    ~Kept() {
+        if (good)
+            expect(restore(), "the original Shadow settings are back");
+    }
 };
 
 // ---- The pointer ------------------------------------------------------------------------------------------
 struct Look {
     int wide = 0, high = 0, hotX = 0, hotY = 0, seen = 0, gold = 0, dark = 0;
     uint64_t print = 0;
+    int top = INT_MAX, bottom = -1;
     wstring from; // the library it is out of, if that is known
     bool isDot() const { return gold > 4 && gold * 8 > seen; }
     /// Shadow himself, with the dot.
@@ -336,6 +372,9 @@ inline Look lookOf(HCURSOR c) {
             l.print = (l.print ^ px[k + size_t(n)]) * 1099511628211u;
         if (i.hbmColor && px[k + 3] > 128) {
             l.seen++;
+            const int row = int(k / 4 / size_t(l.wide));
+            l.top = std::min(l.top, row);
+            l.bottom = std::max(l.bottom, row);
             l.gold += px[k + 2] > 220 && px[k + 1] > 150 && px[k + 1] < 215 && px[k] < 120;
             l.dark += px[k + 3] > 200 && px[k] <= 22 && px[k + 1] <= 22 && px[k + 2] <= 22;
         }
@@ -526,6 +565,8 @@ inline DWORD bandOf(HWND w) {
 /// How much black there is in a place on the screen. That is all that is kept of it, and enough
 /// to know whether Shadow can be seen there.
 inline int black(const RECT &r) {
+    if (noPictures)
+        throw Stopped{"this chapter needs screen pixels"};
     const int w = r.right - r.left, h = r.bottom - r.top;
     BITMAPINFO b{};
     b.bmiHeader.biSize = sizeof b.bmiHeader, b.bmiHeader.biWidth = w, b.bmiHeader.biHeight = -h, b.bmiHeader.biPlanes = 1, b.bmiHeader.biBitCount = 32;
@@ -548,6 +589,8 @@ inline int black(const RECT &r) {
 
 // ---- Eyes ----------------------------------------------------------------------------------------------------------
 inline std::string nameOf(HWND w) {
+    if (noPictures)
+        return "window (name omitted)";
     DWORD p = 0;
     GetWindowThreadProcessId(w, &p);
     std::string exe = "?";
@@ -607,6 +650,8 @@ struct Picture {
 /// The screen there, with the pointer on it. Empty if it would show anything of anybody else.
 inline Picture grab(const RECT &area, std::string *who = nullptr) {
     Picture p;
+    if (noPictures)
+        return p;
     if (!isOurs(area, who))
         return p;
     const int w = area.right - area.left, h = area.bottom - area.top;
@@ -644,6 +689,8 @@ inline Picture grab(const RECT &area, std::string *who = nullptr) {
     return p;
 }
 inline void look(const wstring &name, RECT area, int shrink = 1) {
+    if (noPictures)
+        return;
     std::string who;
     auto p = grab(area, &who);
     if (!p) {
@@ -722,8 +769,15 @@ class Portraits {
     }
 
   public:
-    Portraits(const wstring &n, double seconds) : name(n), every(seconds), page(size_t(columns * side) * rows * side * 4, 255) { thread = CreateThread(nullptr, 0, roll, this, 0, nullptr); }
+    Portraits(const wstring &n, double seconds) : name(n), every(seconds) {
+        if (!noPictures) {
+            page.assign(size_t(columns * side) * rows * side * 4, 255);
+            thread = CreateThread(nullptr, 0, roll, this, 0, nullptr);
+        }
+    }
     ~Portraits() {
+        if (!thread)
+            return;
         quit = true;
         WaitForSingleObject(thread, 5000);
         CloseHandle(thread);
@@ -763,7 +817,7 @@ class Film {
     }
 
   public:
-    Film(const wstring &n, double seconds, int s = 230, HWND on = nullptr) : name(n), every(seconds), side(s), follow(on) { thread = CreateThread(nullptr, 0, roll, this, 0, nullptr); }
+    Film(const wstring &n, double seconds, int s = 230, HWND on = nullptr) : name(n), every(seconds), side(s), follow(on) { if (!noPictures) thread = CreateThread(nullptr, 0, roll, this, 0, nullptr); }
     void stop() {
         quit = true;
         if (!thread)
@@ -786,6 +840,8 @@ class Film {
         return all;
     }
     ~Film() {
+        if (noPictures)
+            return;
         stop();
         const int columns = std::max(1, std::min(10, int(shots.size()))), rows = std::max(1, (int(shots.size()) + columns - 1) / columns);
         Picture all;

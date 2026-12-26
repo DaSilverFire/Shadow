@@ -6,6 +6,36 @@
 #include <optional>
 
 namespace win {
+/// A choice of mouse marks over text. Windows and the editor still own the insertion caret.
+struct TextPointer {
+    enum Kind { Dot, Beam, Slim, Split, Ring } kind = Dot;
+    std::optional<uint32_t> color;
+    double height = 20, weight = 1.5;
+    bool operator==(const TextPointer &) const = default;
+    bool beam() const { return kind >= Beam && kind <= Split; }
+    double length() const { return std::clamp(height, 14., 32.); }
+    double width() const { return std::clamp(weight, 1., 3.); }
+};
+
+class TextMouse {
+    POINT last{LONG_MIN, LONG_MIN};
+    std::optional<uint32_t> count;
+    bool selecting = false, hidden = false;
+
+  public:
+    enum class Phase { Plain, Hover, Selecting, Hidden };
+    Phase sample(POINT p, bool text, std::optional<uint32_t> keys, uint32_t held, uint32_t pressed = 0, bool scrolled = false) {
+        const bool moved = p.x != last.x || p.y != last.y || held || pressed || scrolled;
+        const bool typed = count && keys && *count != *keys;
+        last = p;
+        count = keys;
+        // Selection follows a held button across the boundary of a field, even across a monitor.
+        selecting = (held & SCPrimary) && (selecting || text);
+        hidden = !moved && keys && text && (typed || hidden);
+        return selecting ? Phase::Selecting : !text ? Phase::Plain : hidden ? Phase::Hidden : Phase::Hover;
+    }
+};
+
 struct DotStyle {
     using Dye = std::optional<uint32_t>;
     static constexpr uint32_t cream = 0xfff7e6, ink = 0x1a141f, gold = 0xffba40;
@@ -13,6 +43,10 @@ struct DotStyle {
     Dye outer, outline, inner;
     double diameter = 9, innerPercent = 80; // at 96 dots to the inch
 
+    TextPointer text;
+    double textScale(bool selecting) const {
+        return std::clamp(1.44 * radius(), 6., 9.) * (selecting ? .68 : 1.) / (2 * radius());
+    }
     bool operator==(const DotStyle &) const = default;
     double radius() const { return std::clamp(diameter, least, most) / 2; }
     double innerRadius() const { return radius() * std::clamp(innerPercent, leastInner, mostInner) / 100; }

@@ -4,7 +4,12 @@
 //   help programs paused switched excused                                          what is on the page
 //   dot outer=459fff outline= inner=ff557f dotsize=14 ratio=65                      the page for the dot, and how it looks
 //   customize features christmas outfit hats clothes glasses back personality      where he gets his looks, and which sheet
-//   create                                                                         the same for a cat that isn't there yet
+//   create looks design=shiba                                                      choose a coat in the new pet creator
+//   memes meme=geeble own=1 regular=1                                              costume, own colors, regular greeting
+//   details glint=2 tip=1 glintdye=ff557f tipdye=459fff favorite=3                   painted tail, eyes and greeting
+//   text=0..4 pen=32,3                                                             dot, beam, slim beam, split, ring and beam height, weight
+//   edges=0|1 noedges reduce ending=3                                               edge settings and reduced motion
+//   sight=0..2 marked shape=0..4 aim=.25,.75 right                                 game crosshair, position and list
 //   made=Juniper                                                                   he is one that somebody has made from this one, and so are
 //   others=3                                                                       so many more
 //   name=Momo coat=8c533e eyes= other= beans= page= wear=1 pattern=2 tag=1 fabric=  how he looks, as numbers from Racks.hpp
@@ -36,7 +41,8 @@ void *operator new(size_t n) {
     held += int64_t(_msize(p)), pieces++;
     return p;
 }
-void operator delete(void *p) noexcept {
+// Keep the custom allocator boundary visible to GCC when this test is built with optimization.
+[[gnu::noinline]] void operator delete(void *p) noexcept {
     if (p)
         held -= int64_t(_msize(p)), pieces--;
     std::free(p);
@@ -106,6 +112,17 @@ int wmain(int argc, wchar_t **argv) {
             } else if (what == L"paused") prefs.enabled = false;
             else if (what == L"switched") pages.switched = true;
             else if (what == L"dot") pages.editing = true;
+            else if (what == L"edges") pages.edging = true, pages.zooming = x > 0;
+            else if (what == L"noedges") prefs.edges.enabled = false;
+            else if (what == L"reduce") pages.ui.reduced = true;
+            else if (what == L"ending") prefs.edges.zoom.end = Landing(int(x));
+            else if (what == L"sight") pages.aiming = true, pages.sightPage = int(x);
+            else if (what == L"shape") prefs.sight.shape = GameSight::Kind(int(x));
+            else if (what == L"aim") prefs.sight.place(x, y);
+            else if (what == L"right") prefs.sight.right = true;
+            else if (what == L"marked") prefs.sight.games = {{L"game.exe", L"Mountain flight"}}, prefs.sight.enabled = true;
+            else if (what == L"text") prefs.dot.text.kind = TextPointer::Kind(int(x)), pages.textTab();
+            else if (what == L"pen") prefs.dot.text.height = x, prefs.dot.text.weight = y;
             else if (what == L"outer") prefs.dot.outer = dye;
             else if (what == L"outline") prefs.dot.outline = dye;
             else if (what == L"inner") prefs.dot.inner = dye;
@@ -114,7 +131,29 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"excused") excused = true;
             else if (what == L"customize") sheet = std::max(int(Pages::Sheet::Colours), sheet);
             else if (what == L"features") sheet = int(Pages::Sheet::Features);
-            else if (what == L"create") fresh = true, sheet = int(Pages::Sheet::Features);
+            else if (what == L"create") fresh = true, sheet = int(Pages::Sheet::Looks);
+            else if (what == L"looks") sheet = int(Pages::Sheet::Looks);
+            else if (what == L"design") {
+                const auto *look = PetDesign::find(rest);
+                if (!look || look->base != prefs.cat)
+                    return 2;
+                looks.finish.selectLook(look);
+            }
+            else if (what == L"memes") sheet = int(Pages::Sheet::Memes);
+            else if (what == L"meme") {
+                const auto *style = costume(rest);
+                if (!style || style->dog != prefs.isDog())
+                    return 2;
+                looks.finish.wearMeme(style);
+            }
+            else if (what == L"own") looks.finish.ownMemeCoat = x != 0;
+            else if (what == L"regular") looks.finish.regularReaction = x != 0;
+            else if (what == L"details") sheet = int(Pages::Sheet::Details);
+            else if (what == L"glint") looks.finish.glint = Finish::Glint(int(x));
+            else if (what == L"tip") looks.finish.tip = Finish::TailInk(int(x));
+            else if (what == L"tipdye") looks.finish.tipColor = dye;
+            else if (what == L"glintdye") looks.finish.glintColor = dye;
+            else if (what == L"favorite") looks.favorite = Greeting(int(x));
             else if (what == L"outfit") sheet = int(Pages::Sheet::Outfit);
             else if (what == L"christmas") sheet = int(Pages::Sheet::Outfit), rack = Pages::Rack::Christmas;
             else if (what == L"hats") sheet = int(Pages::Sheet::Outfit), rack = Pages::Rack::Hats;
@@ -184,7 +223,7 @@ int wmain(int argc, wchar_t **argv) {
         const auto canvas = studio->canvas(size);
         for (int i = 0; i < others; i++) {
             Profile one;
-            one.base = CatFile::kind(false)[size_t(i + 3) % CatFile::kind(false).size()]->name, one.made = uint64_t(i + 1), one.nickname = L"Another " + std::to_wstring(i + 1);
+            one.base = CatFile::kind(prefs.isDog())[size_t(i + 3) % CatFile::kind(prefs.isDog()).size()]->name, one.made = uint64_t(i + 1), one.nickname = L"Another " + std::to_wstring(i + 1);
             prefs.keep(L"custom-" + std::to_wstring(i), one);
         }
         if (made) {
@@ -295,7 +334,19 @@ int wmain(int argc, wchar_t **argv) {
         std::printf("    page %d, %s, %s, size %g speed %g sense %g sit %g sleep %g, pointer %d, sounds %d games %d tricks %d typing %d music %d battery %d gestures %d\n",
                     int(pages.page), narrow(prefs.label(prefs.cat)).c_str(), prefs.enabled ? "on" : "paused", prefs.size, m.speed, m.sensitivity, m.sit, m.sleep, prefs.mode(),
                     prefs.sound, prefs.games, prefs.tricks, prefs.typing, prefs.music, prefs.power, prefs.gestures);
+        if (pages.edging || prefs.edges != EdgeHabits{})
+            std::printf("    edges %d, game %d, bottom %d, greeting %d, delay %g, zoom %d, length %d, ending %d, spare %d\n",
+                prefs.edges.enabled, int(prefs.edges.game), prefs.edges.bottom, int(prefs.edges.greeting), prefs.edges.delay,
+                int(prefs.edges.zoom.frequency), int(prefs.edges.zoom.length), int(prefs.edges.zoom.end), prefs.edges.zoom.spare);
+        if (pages.aiming || prefs.sight.enabled)
+            std::printf("    crosshair %d enabled %d at %.5f %.5f size %g opacity %g right %d\n", int(prefs.sight.shape), prefs.sight.enabled, prefs.sight.x, prefs.sight.y, prefs.sight.size, prefs.sight.opacity, prefs.sight.right);
         const Profile &own = prefs.profile();
+        if (const auto *style = costume(own.finish.meme))
+            std::printf("    costume %s, own colors %d, regular greeting %d\n", narrow(style->key).c_str(),
+                        int(own.finish.ownMemeCoat), int(own.finish.regularReaction));
+        if (own.isMade() || own.favorite != Greeting::Surprise)
+            std::printf("    design %s, highlight %d, tail paint %d, greeting %d\n",
+                        narrow(own.finish.lookKey).c_str(), int(own.finish.glint), int(own.finish.tip), int(own.favorite));
         for (const auto &id : prefs.made())
             std::printf("    made here: %s, from %s%s\n", narrow(prefs.called(id)).c_str(), narrow(prefs.base(id)).c_str(), id == prefs.cat ? ", and it is this one" : "");
         const auto say = [](const Finish::Dye &d) {

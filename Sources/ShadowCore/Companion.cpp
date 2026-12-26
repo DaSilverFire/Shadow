@@ -1,8 +1,10 @@
 #include "Acting.hpp"
 #include "Balloon.hpp"
+#include "Expressions.hpp"
 #include "Follow.hpp"
 #include "Flourishes.hpp"
 #include "Model.hpp"
+#include "Purr.hpp"
 #include "Sprint.hpp"
 #include "Transitions.hpp"
 #include "WindowClosures.hpp"
@@ -104,6 +106,7 @@ struct SCCompanion {
     uint64_t curiosity = random ^ 0x38bf1a85e702cd29ULL;
     SCPoint purrAt{};
     double purrSpan = 0, purrAway = 0;
+    double purrReturn = 0;
     double lastStroke = -10, cheek = 0, chin = 0, wobbleAt = -10;
     unsigned petting = 0; // breaths after the initial turn
     int aside = SCListen;
@@ -182,6 +185,9 @@ struct SCCompanion {
         double side = 1, target = 1, phase = 0;
         SCPoint from{};
     } greeting;
+    Expression expression;
+    EarFollow earFollow;
+    unsigned littleTricks = 0;
     struct EdgeVisit {
         bool away = false;
         int pose = 0;
@@ -269,6 +275,16 @@ struct SCCompanion {
         if (mode != Mode::Stand && !dreaming) {
             body.face(body.yaw + easing.takeTurn());
             body.turning = 0;
+        }
+        if (mode == Mode::Purr && (next == Mode::Stand || next == Mode::Roll) && !dog() && !posing) {
+            // Only the dot followed the pointer during the rub. Rejoin it
+            // with a real stride, including in the normally pinned mode.
+            hand = floorOf(pointer);
+            if (length(body.paws(size) - hand) > 2. * unit) {
+                purrReturn = 1;
+                if (length(hand - body.root) > body.reach(size) + 22. * unit)
+                    body.startDash(hand, size);
+            }
         }
         mode = next;
         greeting.active = 0;
@@ -450,8 +466,10 @@ struct SCCompanion {
             strokes.clear();
             track.clear();
             // It did not travel there, so there is no path to follow.
-            hand = floorOf(pointer);
-            body.startDash(hand, size);
+            if (mode != Mode::Purr || dog()) {
+                hand = floorOf(pointer);
+                body.startDash(hand, size);
+            }
         }
         track.add(at, pointer);
         if (!elsewhere && strokes.add(at, {pointer.x / scale, pointer.y / scale}))
@@ -1237,32 +1255,34 @@ struct SCCompanion {
         case Mode::Purr:
             advance(dt, opt, SCPurr);
             still();
-            if (stroke.active) {
-                // The picture stays on its mark. Only a rub in Play
-                // involves circling the pointer.
+            if (!dog()) {
+                // A distant pointer stops asking for another breath. It
+                // cannot cut the current performance (or its audio) short.
+                if (phase >= 1.) {
+                    const bool near = stroke.active || distance(pointer, purrAt) / scale < std::max(93., 1.2 * purrSpan);
+                    if (near && now - lastStroke < .34) {
+                        phase -= 1.;
+                        ++petting;
+                        cue = SCVoicePurr;
+                    } else {
+                        play(Mode::Stand, .16);
+                        purrFrom = now + 1.2;
+                    }
+                }
+            } else if (stroke.active) {
                 if (!posing || (now - lastStroke > .51 && now - stroke.began > .86)) {
                     play(Mode::Stand, .29);
                 } else if (phase >= 1.) {
                     phase -= 1.;
                     ++petting;
-                    if (!dog() && now - lastStroke < .23)
-                        cue = SCVoicePurr;
                 }
-                break;
-            }
-            // As the floor goes: downward is further than it looks.
-            purrAway = length(floorOf(pointer) - floorOf(purrAt)) / scale > std::max(93., purrSpan * 1.2)
-                           ? purrAway + dt
-                           : 0;
-            if (!dog() && phase >= 1. && now - lastStroke < .39 && purrAway == 0) {
-                // A continued stroke draws another nuzzle. He keeps his feet
-                // planted instead of spinning again for every breath.
-                play(Mode::Purr, .17);
-                ++petting;
-                cue = SCVoicePurr;
-            } else if (phase >= 1. || purrAway > .14 || (petting && now - lastStroke > .49)) {
-                play(Mode::Stand, purrAway > .14 ? .14 : petting ? .28 : .10);
-                purrFrom = now + 1.2;
+            } else {
+                purrAway = length(floorOf(pointer) - floorOf(purrAt)) / scale > std::max(93., purrSpan * 1.2)
+                               ? purrAway + dt : 0;
+                if (phase >= 1. || purrAway > .14) {
+                    play(Mode::Stand, .14);
+                    purrFrom = now + 1.2;
+                }
             }
             break;
         case Mode::Wake: {
@@ -1557,6 +1577,13 @@ struct SCCompanion {
             speed = speed * (1 - held);
         }
         if (mode == Mode::Purr) {
+            if (!dog()) {
+                body.rest(dt);
+                body.orbit = {};
+                body.dash = {};
+                hand = aim = body.paws(size);
+                return;
+            }
             goal = floorOf(purrAt);
             speed = {};
         }
@@ -1585,7 +1612,11 @@ struct SCCompanion {
         }
         if (body.orbit.active && (std::abs(wrap(body.orbit.to - body.yaw)) < .03 || strike.on))
             body.orbit.active = false;
-        body.slack = pointerMode == 1 && !roaming && !writing.returning ? 0. : 1.;
+        if (purrReturn > 0 && !body.dash.active) {
+            purrReturn *= std::exp(-dt / .047);
+            if (purrReturn < .008) purrReturn = 0;
+        }
+        body.slack = pointerMode == 1 && !roaming && !writing.returning ? purrReturn : 1.;
         body.extra = pointerMode == 0 && errand.kind == SCErrandNone ? .20 : 0.;
         body.grip = std::sqrt(opt.sensitivity);
         if (mode == Mode::Fall) {
@@ -1894,6 +1925,14 @@ struct SCCompanion {
                     begin(SCListen, Mode::Stand);
                 else if (r < .70)
                     say(scheduled());
+                else if (scheduled() && model && !greeting.request && !writing.away &&
+                         opt.idleDelay - quiet > 2.32 / opt.speed + .4) {
+                    // Use the quiet window already reserved for a little trick.
+                    // Keep the owner's sit and bedtime, even at half speed.
+                    greeting.request = deal({SCFlourishSneeze, SCFlourishCatch, SCFlourishKiss,
+                                             SCFlourishShow}, littleTricks);
+                    greeting.target = roll(whims) < .5 ? -1. : 1.;
+                }
             }
         }
     }
@@ -2030,74 +2069,18 @@ struct SCCompanion {
             lean(p.ears[i], m.ears[i], start.ears[i], f);
     }
     void nuzzle(Pose &p, double dt) {
-        const double t = phase;
-        double warmth = ramp(.018, .141, t) * (1 - ramp(.826, .980, t));
-        if (petting) {
-            // Reuse the two different cheek rubs from this cat's Action.
-            // Leave the turning steps and the whole-body turn out of them.
-            const bool first = t < .50;
-            const double at = first ? .086 + .183 * ramp(.018, .30, t) : .714 + .170 * ramp(.59, .91, t);
-            const auto rub = model->at(SCPurr, at);
-            const double press = first ? ramp(.0, .127, t) * (1 - ramp(.265, .50, t))
-                                       : ramp(.50, .75, t) * (1 - ramp(.84, 1., t));
-            auto still = model->at(SCPurr, 0);
-            still.shiftHip((rub.hip - still.hip) * press);
-            still.shiftChest((rub.chest - still.chest) * press);
-            lean(still.head, rub.head, still.head, press);
-            lean(still.face, rub.face, still.face, press);
-            lean(still.back, rub.back, still.back, press);
-            still.squeeze = mix(still.squeeze, rub.squeeze, press);
-            // One soft pad lifts as he presses his cheek into the stroke.
-            // The other three stay planted, with weight on the supporting side.
-            // On a longer stroke he starts another breath on the paw that
-            // just came down, then rests on it a little longer.
-            const bool left = first == (petting % 2 != 0);
-            const int paw = left ? ForeLeft : ForeRight;
-            const double side = left ? 1. : -1.;
-            const double ease = .5 + .5 * std::cos(2.4 * petting + (first ? 0 : 1.1));
-            const double step = t - (first ? .044 : .577) - .024 * ease;
-            const double lift = ramp(.012, .120, step) * (1 - ramp(.13, .241, step));
-            const double curl = ramp(.053, .155, step) * (1 - ramp(.155, .24, step));
-            const double weight = ramp(-.033, .082, step) * (1 - ramp(.165, .294, step));
-            const double down = ramp(.191, .245, step) * (1 - ramp(.25, .34, step));
-            still.shiftPaw(paw, {side * .045 * lift, -.143 * curl, (.276 - .078 * ease) * lift});
-            still.legs[paw].toe.x -= 33 * curl;
-            still.shiftChest({-.077 * side * weight, 0, .021 * lift - .038 * down});
-            still.head.z += .036 * lift - .043 * down;
-            still.bodyTwist -= 5 * side * weight;
-            const double peek = ramp(.30, .447, t) * (1 - ramp(.513, .666, t));
-            for (int i = 0; i < 2; ++i) {
-                lean(still.ears[i], rub.ears[i], still.ears[i], press);
-                still.blink[i] = std::min(1., .87 + .13 * press - (petting % 3 == 2 ? .14 : .45) * peek);
-            }
-            still.ears[paw].y += side * 8 * down;
-            still.gaze = still.gaze + V3{.96 * cheek, .76 * chin, .3} * peek;
-            for (int i = 0; i < tailJoints; ++i)
-                still.tail[i] = p.tail[i];
-            p = still;
-            warmth = 1;
-        } else if (t > .83) {
-            // Keep the soft blink through the seam when the next rub is
-            // already coming. A single stroke still gets the full opening.
-            const double sustained = .87 * ramp(.83, .88, t) * (1 - ramp(.22, .42, now - lastStroke));
-            for (auto &lid : p.blink)
-                lid = std::max(lid, sustained);
-        }
-        const Facing f(body.yaw + p.turn.z / degrees, spanFor(size));
-        const double hand = stroke.active ? stroke.pressure.x : f.rig(floorOf(pointer) - floorOf(purrAt)).x;
-        cheek += (soften(hand, .75) - cheek) * closing(dt, .079);
-        // A stroke toward the ears brings his chin up. Let the neck follow
-        // even on a vertical stroke, when the cheek barely moves.
-        const double up = stroke.active ? stroke.pressure.y : (purrAt.y - pointer.y) / f.span;
-        chin += (soften(up, .65) - chin) * closing(dt, .112);
-        const double nod = chin * warmth;
-        const double tilt = cheek * warmth;
-        p.head.x += .175 * tilt;
-        p.head.z += .105 * nod;
-        p.face.x -= 9.5 * nod;
-        p.face.y -= 12 * tilt;
-        p.face.z += 6.5 * tilt;
-        p.shiftChest({.05 * tilt, 0, .038 * nod});
+        // A nearby hand can guide the cheek. Fade that pressure to neutral
+        // when it leaves, while the paws keep working at the same tempo.
+        const Facing f(body.yaw, spanFor(size));
+        const double near = 1 - ramp(32., 94., distance(pointer, purrAt) / scale);
+        const double across = f.rig(floorOf(pointer) - floorOf(purrAt)).x;
+        const double up = (purrAt.y - pointer.y) / f.span;
+        const double x = stroke.active ? stroke.pressure.x : near * soften(across, .75);
+        const double y = stroke.active ? stroke.pressure.y : near * soften(up, .65);
+        cheek += (x - cheek) * closing(dt, .079);
+        chin += (y - chin) * closing(dt, .112);
+        p = model->standing;
+        purrPose(p, *model, phase, cheek, chin, stroke.active ? stroke.pressure.z : 0., petting);
     }
     void scritch(Pose &p, double dt) {
         stroke.pressure = stroke.pressure + (stroke.point - stroke.pressure) * closing(dt, .082);
@@ -2120,9 +2103,7 @@ struct SCCompanion {
             }
         } else {
             nuzzle(p, dt);
-            // The first blink meets the finger before the paw starts to lift.
-            p.face.y -= side * 6;
-            p.head.z += .047 * std::sin(tau * phase * 2);
+            return;
         }
         p.back.z += .088 * back;
         p.shiftHip({.048 * back * side, 0, .066 * back});
@@ -2135,7 +2116,9 @@ struct SCCompanion {
                           !holding && grasp <= .01 && !queued && !body.dash.active && !balloon.busy() &&
                           !roaming && !writing.away && !writing.returning && !after && meow < 0 &&
                           errand.kind == SCErrandNone && gait == Still;
-        if (ask && free) {
+        if (ask && free && fitsSpecies(model, ask)) {
+            if (memeSeconds(ask) && !posing && asleepOrSettling(mode))
+                rouse(true);
             if (posing && (stroke.active || mode == Mode::Aside || mode == Mode::Sit))
                 play(Mode::Stand, .16);
             if (mode == Mode::Stand) {
@@ -2247,8 +2230,19 @@ struct SCCompanion {
             b = std::max(b, .44 * droop);
         if (greeting.active)
             flourish(p, *model, greeting.active, greeting.phase, greeting.side);
+        const auto thought = Expression::take(p, dog(), clip, at, greeting.active, greeting.phase,
+                                              greeting.side, stroke.active, after);
+        // The cached sleep and music loops are sampled out of order. Their
+        // expression must be a function of phase alone, including act(0).
+        if (clip == SCGroove || clip == SCSleep)
+            expression = thought;
+        else
+            expression.follow(thought, closing(dt, .034));
+        expression.perform(p, *model);
         easing.apply(p, dt);
         weight.apply(p, body.yaw);
+        earFollow.apply(p, *model, dt, body.turning, p.gaze.x,
+                        sleeping(mode) || clip == SCGroove || mode == Mode::Lie || mode == Mode::Fall);
         p.offset.z += hop / 34.94;
 
         auto s = stance();
@@ -2257,6 +2251,8 @@ struct SCCompanion {
         s.lifted = mode == Mode::Stand ? striking() | (grasp > .02 ? 3u : 0u) : 0u;
         if (greeting.active)
             s.lifted |= flourishLifted(greeting.active, greeting.phase, greeting.side);
+        if (mode == Mode::Purr && !dog())
+            s.lifted |= purrLifted(phase, cheek, petting);
         feet.place(p, dt, s);
         Vec along{};
         if (mode == Mode::Stand && grasp > .02) {
@@ -2280,6 +2276,7 @@ struct SCCompanion {
             balloon.pose(p, model->standing);
         drawn = p;
         solve(model->rig, drawn, bones);
+        expression.finish(model->rig, drawn, bones);
     }
     /// Both paws where the keys have them.
     Pose typing() const {
@@ -2626,7 +2623,11 @@ struct SCCompanion {
                 drawn = model->at(SCIdle, idling);
                 flourish(drawn, *model, e.pose, e.phase, e.side);
             }
+            expression = e.sprint ? Expression::sprint(drawn, dog(), e.finish, e.endingPhase)
+                                  : Expression::take(drawn, dog(), SCIdle, idling, e.pose, e.phase, e.side);
+            expression.perform(drawn, *model);
             solve(model->rig, drawn, bones);
+            expression.finish(model->rig, drawn, bones);
             feet.reset();
             weight.reset();
             easing.reset();
@@ -2707,9 +2708,12 @@ struct SCCompanion {
         shownAt = anchor;
         if (model) {
             Pose p = model->at(clip, at);
+            expression = Expression::take(p, dog(), clip, at);
+            expression.perform(p, *model);
             easing.apply(p, dt);
             drawn = p;
             solve(model->rig, drawn, bones);
+            expression.finish(model->rig, drawn, bones);
         }
         SCOutput out{};
         out.anchor = anchor;
@@ -2751,6 +2755,7 @@ struct SCCompanion {
             portraitOfPop(out);
         else {
             paint(*model, drawn, bones, body.yaw, size, out);
+            out.face = expression.material(drawn);
             if (edgeVisit.sprint) {
                 sprintDetails(*model, bones, edgeVisit.speed, edgeVisit.finish, edgeVisit.endingPhase, out);
             } else {
@@ -2764,13 +2769,18 @@ struct SCCompanion {
         if (!model || !(breath > 0) || !std::isfinite(ahead))
             return false;
         const double at = phase + ahead / breath;
-        Pose p = model->at(showing().first, at - std::floor(at));
+        const int clip = showing().first;
+        Pose p = model->at(clip, at - std::floor(at));
         for (double &b : p.blink)
             b = std::max(b, .44 * droop);
+        const auto here = Expression::take(p, dog(), clip, at - std::floor(at));
+        here.perform(p, *model);
         Bones there{};
         solve(model->rig, p, there);
+        here.finish(model->rig,p,there);
         std::memset(&out, 0, sizeof out);
         paint(*model, p, there, body.yaw, size, out);
+        out.face = here.material(p);
         out.anchor = shownAt;
         dream(out, there, snooze + ahead / snoreSeconds);
         return true;
@@ -2803,6 +2813,104 @@ void add(SCPortrait &out, int kind, SCPoint at, double size, double alpha, doubl
         return;
     out.marks[out.markCount++] = {at, size, squash, angle, std::min(1., alpha), kind, behind};
 }
+// The signs travel with the solved jaw and wrists in both the live companion
+// and the turntable. They own no timers, so an interrupt clears them at once.
+void reactionMarks(SCPortrait &out, const SCModel &m, const Bones &bones, int action, double t, double side) {
+    if (action < SCFlourishSneeze || !(t > 0 && t < 1))
+        return;
+    if (memeSeconds(action)) {
+        out.reaction = action;
+        out.reactionPhase = float(t);
+    }
+    const double u = out.span, sign = side < 0 ? -1. : 1.;
+    const auto point = [&](int bone) { return seen(bones[bone < 0 ? m.rig.head : bone].at, out.yaw, u); };
+    const SCPoint nose = point(m.rig.jaw), head = point(m.rig.head);
+    const auto drift = [&](SCPoint start, int symbol, double at, double length,
+                           double x, double y, double radius, double tilt) {
+        const double a = (t - at) / length;
+        if (!(a > 0 && a < 1)) return;
+        const double b = 1 - (1-a)*(1-a);
+        const double k = ramp(0,.21,a) * (1 - ramp(.69,1.,a));
+        const SCPoint center{start.x + u*x*b, start.y + u*(y*b - .094*std::sin(pi*a))};
+        add(out, symbol, center, u*radius*(.59+.41*k), k, tilt*(a-.32));
+    };
+    switch(action) {
+    case SCFlourishGnarp:
+        drift(head, SCMarkRipple, .34, .23, -.92, -.28, .34, -.38);
+        drift(head, SCMarkRipple, .54, .24, .92, -.27, .35, .38);
+        break;
+    case SCFlourishGeeble:
+        drift(head, SCMarkQuestion, .17, .33, .92, -.66, .35, .53);
+        drift(head, SCMarkStar, .426, .258, -1.02, -.44, .30, -.81);
+        break;
+    case SCFlourishKeys:
+        for (int i = 0; i < 5; ++i) {
+            const double s = i % 2 ? -1. : 1.;
+            drift({head.x+s*.73*u, head.y+.13*u}, SCMarkNote, .18+.164*i, .226,
+                  .41*s, -.79, .289+(i==4?.082:0.), s*.79);
+        }
+        break;
+    case SCFlourishToast:
+        for (double s : {-1., 1.})
+            drift({head.x+s*.641*u,head.y},SCMarkStar,.426,.32,.52*s,-.55,.27,s*3.7);
+        break;
+    case SCFlourishBanana:
+        drift(head,SCMarkHeart,.72,.253,-.878,-.684,.293,.27);
+        break;
+    case SCFlourishSnoop:
+        for (double when : {.16, .522, .632})
+            drift(nose,SCMarkPuff,when,.122,(nose.x<head.x?-1:1)*.696,.13,.17,.22);
+        break;
+    case SCFlourishFetch:
+        drift(head,SCMarkBolt,.54,.212,-.885,-.44,.343,-.57);
+        break;
+    case SCFlourishWow:
+        drift(head,SCMarkStar,.642,.263,-.915,-.218,.268,2.7);
+        break;
+    case SCFlourishSneeze:
+        for (int n = 0; n < (m.dog ? 2:1); ++n) {
+            const double when = n ? .674 : .452;
+            const double away = nose.x < head.x ? -1. : 1.;
+            for (int i = 0; i < 3; ++i)
+                drift(nose, SCMarkPuff, when + i*.017, .149,
+                      away*(.30 + .23*i), .49-.133*i, .185-.036*i, -.34);
+        }
+        break;
+    case SCFlourishCatch: {
+        const auto left = point(m.rig.hand[0]), right = point(m.rig.hand[1]);
+        const SCPoint target = m.dog ? nose : SCPoint{(left.x+right.x)*.5, (left.y+right.y)*.5};
+        if (t < .448) {
+            const double fly = ramp(.22,.431,t);
+            const double k = ramp(.02,.092,t)*(1-ramp(.398,.446,t));
+            const double dx = sign*std::cos(14.*t-1.46)*.787;
+            const double dy = -.443 - .298*std::sin(17.*t+.29);
+            const SCPoint spot{mix(head.x+u*dx,target.x,fly), mix(head.y+u*dy,target.y,fly)};
+            add(out,SCMarkStar,spot,u*(.201+.031*std::cos(49*t)),k,6*t);
+        }
+        if (m.dog)
+            drift(nose,SCMarkStar,.615,.24,-sign*.813,-.783,.225,1.14);
+        else
+            drift(target,SCMarkStar,.694,.26,-sign*1.12,-1.36,.23,2.49);
+        break;
+    }
+    case SCFlourishKiss:
+        drift(m.dog ? nose : point(m.rig.hand[side < 0 ? 1 : 0]),SCMarkHeart,
+              m.dog ? .449:.516,.317,sign*.747,-.947,.391,-.67*sign);
+        if (m.dog)
+            drift(nose,SCMarkHeart,.69,.267,-sign*.664,-.83,.293,.52*sign);
+        break;
+    case SCFlourishShow:
+        if (m.dog) {
+            drift(nose,SCMarkNote,.368,.348,sign*.76,-.96,.341,.75*sign);
+            drift(nose,SCMarkNote,.55,.314,-sign*.63,-.90,.292,-.66*sign);
+        } else {
+            drift({head.x+sign*u*.43,head.y-u*.443},SCMarkQuestion,.174,.288,
+                  sign*.37,-.412,.359,-.464*sign);
+        }
+        break;
+    default: break;
+    }
+}
 void waitAbove(SCPortrait &out, SCPoint head, double tile, double seconds, double alpha) {
     // Above the ears for every pitch of the head. Keep the whole symbol
     // inside the drawing area when he rears up to get a better look.
@@ -2810,42 +2918,29 @@ void waitAbove(SCPortrait &out, SCPoint head, double tile, double seconds, doubl
     add(out, SCMarkWheel, {head.x, high}, tile * .10, alpha, tau * std::floor(seconds * 9) / 9);
 }
 void balloonMarks(SCPortrait &out, const Balloon &b, double size) {
-    // The shadow contracts with him. The pointer and the marks keep their size.
     const double k = b.scale();
     for (int i = 0; i < out.poolCount; ++i) {
         out.pools[i][3] *= float(std::max(.05, k));
         out.pools[i][4] *= float(k);
     }
-    const double quiver = b.beat(.25, .34, .39);
-    for (int side : {-1, 1}) {
-        add(out, SCMarkRipple, {side * .41 * size, -.41 * size}, .24 * size, quiver, 0, true, side);
-    }
-    // A bright core, scalloped puffs then a few fast stars that arc under gravity.
     const double t = b.time - Balloon::burst;
-    if (t > 0 && t < .49) {
-        const double flash = b.beat(.38, .41, .515);
-        for (int i = 0; i < 8; ++i) {
-            const double age = std::clamp(t / (.294 + .032 * (i % 3)), 0., 1.);
-            const double a = tau * i / 8 + .15, away = 1 - std::pow(1 - age, 3);
-            const double r = (.074 + (.295 + .037 * (i % 2)) * away) * size;
-            const double puff = (.33 - .047 * (i % 3)) * (1 - ramp(.18, 1., age));
-            add(out, SCMarkPuff, {r * std::cos(a), -.373 * size + r * .83 * std::sin(a)},
-                size * puff, b.strength() * (1 - ramp(.46, 1., age)), 0, i % 2);
-        }
-        add(out, SCMarkStar, {0, -.373 * size}, .56 * size * flash, flash, -.23 + 4 * t);
-        for (int i = 0; i < 6; ++i) {
-            const double age = std::clamp(t / (.49 - .043 * (i % 3)), 0., 1.);
-            const double a = tau * i / 6 - .27, r = (.115 + .458 * (2 - age) * age) * size;
-            const double light = ramp(0, .105, age) * (1 - ramp(.53, 1., age));
-            add(out, SCMarkStar, {r * std::cos(a), size * (-.38 - .39 * age + .48 * age * age) +
-                                     .81 * r * std::sin(a)},
-                size * (i % 2 ? .093 : .127) * light, light * b.strength(), i + 4.4 * age);
+    if (t >= 0 && t < .435) {
+        out.impactAge = float(t);
+        out.impactAlpha = float(b.strength() * (1 - ramp(.348, .435, t)));
+        // Keep a floor-level burst in clients that only draw the sign atlas.
+        const double fly = 1 - std::pow(1-ramp(0., .119, t), 2);
+        for (int i = 0; i < 7; ++i) {
+            const double across = (i - 3.) / 3.;
+            const double lift = std::abs(across) * ramp(0., .061, t) * (1-ramp(.061, .205, t));
+            add(out, SCMarkPuff, {across * (.237 + .324*fly) * size, (-.047 - .117*lift)*size},
+                (.228 + .123 * (1 - std::abs(across)) - .121*fly) * size,
+                out.impactAlpha, .50*across, true, 1.28);
         }
     }
-    const double landing = b.beat(.792, .868, 1.047);
+    const double landing = b.beat(1.014, 1.096, 1.238);
     for (int side : {-1, 1})
-        add(out, SCMarkPuff, {side * size * (.28 + .18 * ramp(.79, 1.05, b.time)), .018 * size},
-            .115 * size * landing, .83 * landing, 0, true);
+        add(out, SCMarkPuff, {side * size * (.25 + .16 * ramp(1.014, 1.238, b.time)), .006 * size},
+            .107 * size * landing, .75 * landing, 0, true);
 }
 /// The little z's that rise from his head. They repeat after two turns of `clock`.
 void snores(SCPortrait &out, double turns, SCPoint head, double tile, double plain) {
@@ -2938,10 +3033,9 @@ void performanceMarks(SCPortrait &out, int clip, double t, SCPoint head, double 
                         .073 * tile * std::sin(pi * age), .88, side * .28);
         }
     } else if (clip == SCPurr) {
-        // A warm outward pulse on each cheek rub, a quiet space as he
-        // steps round, then the answer on the other side.
+        // The two pulses follow the cheek lifts. Leave the peek clear.
         for (int beat = 0; beat < 2; ++beat) {
-            const double start = beat == 0 ? .061 : .679;
+            const double start = beat == 0 ? .117 : .614;
             const double breath = t - start;
             for (int k = 0; k < 2; ++k) {
                 const double age = (breath - k * .044) / .215;
@@ -3098,6 +3192,16 @@ void SCCompanion::portraitOfPop(SCPortrait &out) const {
     Bones there = bones;
     balloon.shape(model->rig, there);
     paint(*model, drawn, there, body.yaw, size, out);
+    out.face = expression.material(drawn);
+    // A fresh click takes over the gaze immediately. Only the round mouth
+    // and the shape ease out during the short interrupt window.
+    const double caught = balloon.release > 0 ? 0. : balloon.shock();
+    const double joy = balloon.release > 0 ? 0. : balloon.smile();
+    out.face.joy = float(mix(mix(out.face.joy, 1., joy), 0., caught));
+    out.face.pupil = float(mix(out.face.pupil, -.92, caught));
+    out.face.glint = float(mix(out.face.glint, .73, caught));
+    const double round = ramp(.167, .221, balloon.time) * (1 - ramp(.91, 1.055, balloon.time));
+    out.face.articulation = float(mix(out.face.articulation, 1., round * balloon.strength()));
     out.head = seen(there[model->rig.head].at, body.yaw, spanFor(size));
     balloonMarks(out, balloon, size);
 }
@@ -3107,7 +3211,9 @@ void SCCompanion::marks(SCPortrait &out) const {
     const auto headBone = bones[model->rig.head];
     const SCPoint head = out.head = seen(headBone.at, body.yaw, span);
     const auto [clip, at] = showing();
-    if (stroke.active) {
+    if (greeting.active) {
+        reactionMarks(out, *model, bones, greeting.active, greeting.phase, greeting.side);
+    } else if (stroke.active) {
         // Leave the eyes and the hand clear. A little heart lifts off
         // each side of the head in alternation.
         const double seconds = now - stroke.began;
@@ -3179,6 +3285,8 @@ void sc_use_model(SCCompanion *c, const SCModel *model) {
     if (!c || c->model == model)
         return;
     c->greeting = {};
+    c->expression = {};
+    c->earFollow = {};
     const bool newSpecies = c->model && model && c->dog() != model->dog;
     if (newSpecies) {
         // Keep the route and the clock while dropping gestures, sound and
@@ -3295,7 +3403,7 @@ int sc_edge_depart(SCCompanion *c, SCPoint destination) {
 }
 void sc_edge_pose(SCCompanion *c, int32_t kind, double phase, double side, double idlePhase,
                   SCPoint anchor, double yaw) {
-    if (c && c->edgeVisit.away && flourishSeconds(kind) > 0 &&
+    if (c && c->edgeVisit.away && flourishSeconds(kind) > 0 && fitsSpecies(c->model, kind) &&
         std::isfinite(phase + side + idlePhase + anchor.x + anchor.y + yaw)) {
         c->edgeVisit = {true, kind, std::clamp(phase, 0., 1.), std::clamp(side, -1., 1.),
                         idlePhase - std::floor(idlePhase), yaw, anchor};
@@ -3326,7 +3434,7 @@ void sc_edge_return(SCCompanion *c) {
     c->errand = {};
 }
 void sc_flourish(SCCompanion *c, int32_t kind, double side) {
-    if (c && flourishSeconds(kind) > 0 && std::isfinite(side)) {
+    if (c && flourishSeconds(kind) > 0 && fitsSpecies(c->model, kind) && std::isfinite(side)) {
         c->greeting.request = kind;
         c->greeting.target = std::clamp(side, -1., 1.);
     }
@@ -3410,9 +3518,13 @@ void sc_model_sprint(const SCModel *m, double phase, double speed, double yaw, d
     speed = std::clamp(speed, 0., 1.);
     endingPhase = std::clamp(endingPhase, 0., 1.);
     Pose p = finish ? sprintFinish(*m, finish, endingPhase, phase) : sprintPose(*m, phase, speed);
+    const auto expression = Expression::sprint(p, m->dog, finish, endingPhase);
+    expression.perform(p, *m);
     Bones bones{};
     solve(m->rig, p, bones);
+    expression.finish(m->rig, p, bones);
     SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    out->face = expression.material(p);
     SCCompanion::sprintDetails(*m, bones, speed, finish, endingPhase, *out);
 }
 void sc_model_flourish(const SCModel *m, int32_t kind, double phase, double side, double idlePhase,
@@ -3420,23 +3532,32 @@ void sc_model_flourish(const SCModel *m, int32_t kind, double phase, double side
     if (!out)
         return;
     std::memset(out, 0, sizeof *out);
-    if (!m || !std::isfinite(phase + side + idlePhase + yaw + size) || size <= 0)
+    if (!m || !fitsSpecies(m, kind) || !std::isfinite(phase + side + idlePhase + yaw + size) || size <= 0)
         return;
     Pose p = m->at(SCIdle, idlePhase - std::floor(idlePhase));
     flourish(p, *m, kind, phase, side);
+    const auto expression = Expression::take(p, m->dog, SCIdle, idlePhase - std::floor(idlePhase), kind, phase, side);
+    expression.perform(p, *m);
     Bones bones{};
     solve(m->rig, p, bones);
+    expression.finish(m->rig, p, bones);
     SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    out->face = expression.material(p);
     out->head = seen(bones[m->rig.head].at, yaw, out->span);
+    reactionMarks(*out, *m, bones, kind, phase, side);
 }
 void sc_model_portrait(const SCModel *m, int32_t clip, double phase, double yaw, double size, SCPortrait *out) {
     if (!m || !out)
         return;
     std::memset(out, 0, sizeof *out);
-    const Pose p = m->at(clip, phase);
+    Pose p = m->at(clip, phase);
+    const auto expression = Expression::take(p, m->dog, clip, phase);
+    expression.perform(p, *m);
     Bones bones{};
     solve(m->rig, p, bones);
+    expression.finish(m->rig, p, bones);
     SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    out->face = expression.material(p);
     const double span = spanFor(size), tile = sc_tile_for_size(size);
     const SCPoint head = out->head = seen(bones[m->rig.head].at, yaw, span);
     performanceMarks(*out, clip, phase, head, tile, m->dog);

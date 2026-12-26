@@ -67,12 +67,22 @@ bool Glass::fetch(Size need, POINT corner) {
     return true;
 }
 bool Glass::put(double opacity) {
+    return part(*this, {at.x, at.y, at.x + used.wide, at.y + used.high}, 0, opacity);
+}
+bool Glass::part(const Glass &source, const RECT &viewport, LONG shift, double opacity) {
+    const POINT start{source.at.x, source.at.y + shift};
+    const RECT full{start.x, start.y, start.x + source.used.wide, start.y + source.used.high};
+    RECT area{};
+    if (!IntersectRect(&area, &full, &viewport)) {
+        hide();
+        return true;
+    }
     if (Stage::offstage)
         return shown = true;
-    POINT to = at, from{};
-    SIZE extent{used.wide, used.high};
+    POINT to{area.left, area.top}, from{area.left - start.x, area.top - start.y};
+    SIZE extent{area.right - area.left, area.bottom - area.top};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, BYTE(std::lround(255 * std::clamp(opacity, 0., 1.))), AC_SRC_ALPHA};
-    if (!UpdateLayeredWindow(window, nullptr, &to, &extent, memory, &from, 0, &blend, ULW_ALPHA)) {
+    if (!UpdateLayeredWindow(window, nullptr, &to, &extent, source.memory, &from, 0, &blend, ULW_ALPHA)) {
         note("can't be shown: %lu", GetLastError());
         return false;
     }
@@ -91,7 +101,41 @@ void Glass::hide() {
 
 // ---- Him ----------------------------------------------------------------------------------------------
 Stage::Stage(Studio &s) : studio(s), marks(s), him(s, L"ShadowOnDesktop") {}
-bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display, bool aside) {
+void Stage::unmark() {
+    if (markerGlass)
+        markerGlass->hide();
+}
+void Stage::marker(const Cat &cat, const GameSight &style, HWND game, const vector<Display> &displays) {
+    RECT client{};
+    if (!game || game != GetForegroundWindow() || !IsWindowVisible(game) || IsIconic(game) || !GetClientRect(game, &client))
+        return unmark();
+    MapWindowPoints(game, nullptr, reinterpret_cast<POINT *>(&client), 2);
+    const auto aim = style.target(client, displays);
+    if (!aim)
+        return unmark();
+    if (!markerGlass)
+        markerGlass = std::make_unique<Glass>(studio, L"ShadowGameSight");
+    auto &g = *markerGlass;
+    const auto picture = artwork.picture(studio, cat, style, aim->scale);
+    if (!picture || !g.window)
+        return unmark();
+    const bool fresh = picture.get() != lastStill;
+    if (!fresh && g.shown && EqualRect(&lastGame, &aim->viewport) && lastAim.x == aim->point.x && lastAim.y == aim->point.y && lastOpacity == style.opacity)
+        return;
+    if (fresh) {
+        if (!g.prepare(picture->size))
+            return unmark();
+        g.canvas = picture;
+        if (!g.fetch(picture->size, {}))
+            return unmark();
+        lastStill = picture.get();
+    }
+    lastGame = aim->viewport, lastAim = aim->point, lastOpacity = style.opacity;
+    g.at = {lastAim.x - g.used.wide / 2, lastAim.y - g.used.high / 2};
+    if (game != GetForegroundWindow() || !g.part(g, lastGame, 0, lastOpacity / 100))
+        unmark();
+}
+bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display, bool aside, bool confined, double repeatY) {
     drawn = false;
     if (!him.window || p.boneCount <= 0 || (refuse > 0 && refuse--))
         return false;
@@ -122,6 +166,11 @@ bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double 
         left = std::min(left, double(words.left) - 6 * scale), right = std::max(right, double(words.right) + 6 * scale);
         top = std::min(top, double(words.top) - 6 * scale), bottom = std::max(bottom, double(words.bottom) + 6 * scale);
     }
+    if (dreams.active()) {
+        const auto b = dreams.bounds();
+        left = std::min(left, b.left), right = std::max(right, b.left + b.width);
+        top = std::min(top, b.top), bottom = std::max(bottom, b.top + b.height);
+    }
     const POINT corner{LONG(std::floor(left)), LONG(std::floor(top))};
     const Size need{int(std::ceil(right)) - int(corner.x) + 1, int(std::ceil(bottom)) - int(corner.y) + 1};
     if (need.wide > 4000 || need.high > 4000 || !him.prepare(need))
@@ -141,17 +190,32 @@ bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double 
     }
     if (!studio.draw(cat, p, *him.canvas, root.x, root.y))
         return false;
-    if (aloud) {
+    if (aloud || dreams.active()) {
         pen->SetTarget(him.canvas->page.get());
         pen->BeginDraw();
-        marks.bubble(f, {words.left - float(corner.x), words.top - float(corner.y), words.right - float(corner.x), words.bottom - float(corner.y)}, cat.dog);
+        dreams.draw(studio, place);
+        if (aloud)
+            marks.bubble(f, {words.left - float(corner.x), words.top - float(corner.y), words.right - float(corner.x), words.bottom - float(corner.y)}, cat.dog);
         pen->EndDraw();
         pen->SetTarget(nullptr);
     }
     if (!him.fetch(need, corner))
         return false;
     drawn = true;
-    return aside || him.put(f.opacity);
+    // A vertical wrap must never spill onto a screen above or below this one. Both windows read
+    // the same bitmap, so there is no second pose, draw, or GPU readback.
+    if (wrap && (!confined || !repeatY || aside))
+        wrap->hide();
+    if (aside || !confined)
+        return aside || him.put(f.opacity);
+    const RECT viewport{LONG(display.left), LONG(display.top), LONG(display.left + display.width), LONG(display.top + display.height)};
+    if (repeatY) {
+        if (!wrap)
+            wrap = std::make_unique<Glass>(studio, L"ShadowWrap");
+        if (!wrap->part(him, viewport, std::lround(repeatY), f.opacity))
+            return false;
+    }
+    return him.part(him, viewport, 0, f.opacity);
 }
 /// Rings that go on spreading where he was. Each has a small window for that half second.
 void Stage::leaveBehind(const SCOutput &f, double scale, double unit, uint32_t which) {
@@ -209,7 +273,10 @@ void Stage::raise() {
     SetWindowPos(him.window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);
 }
 void Stage::hide() {
+    dreams.stop();
     him.hide();
+    if (wrap)
+        wrap->hide();
     for (auto &g : rings)
         if (g)
             g->hide();

@@ -26,5 +26,6 @@ printf 'module ShadowCore { header "%s" export * }\n' "$PWD/Sources/ShadowCore/i
 xcrun swiftc -Onone -enable-testing -parse-as-library -target "$(uname -m)-apple-macos14.0" \
   -I "$area/ShadowCore" -I "$products" -o "$app/Contents/MacOS/check" \
   Art/Checks/PetMac.swift Art/Checks/EdgeChecks.swift Art/Checks/ZoomChecks.swift Art/Checks/DreamChecks.swift \
+  Art/Checks/LookChecks.swift Art/Checks/MouthChecks.swift \
   "$products"/ExecutableModules/ShadowMac-*-testable.o "$products/ShadowCore.o" -lc++
 "$app/Contents/MacOS/check"

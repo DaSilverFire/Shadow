@@ -1,0 +1,66 @@
+# Shadow Studio 3.6
+
+[Watch the costume performances](../../Preview/Memes.mp4) · [Check the ears](../../Preview/Ears.mp4) · [Watch the purr](../../Preview/Purr.mp4) · [Inspect a muzzle turn](../../Preview/Mouths.mp4)
+
+## Edit a performance
+
+Open a pet from **Shadow Studio 3.6** beside the Mac app. The 17 original pets and [16 creator looks](../../Preview/CreatorLooks.png) have independent Blender scenes with packed colour maps, a painted `Coat` layer and the same 48-bone rig. The 59 original Actions remain available. In the Action Editor, search for **Bright Eyes** for the 13 takes sampled from the current live engine. Set the timeline to the range of your chosen take. Both endpoints are included at 60 fps.
+
+| Cats | Dogs | Cat frames | Dog frames |
+| --- | --- | ---: | ---: |
+| Wind-up sneeze | Double sneeze | 1–113 | 1–113 |
+| Flycatcher | Air catch | 1–128 | 1–128 |
+| Blow a kiss | Puppy kisses | 1–123 | 1–123 |
+| Spooky arch | Howl | 1–140 | 1–140 |
+| Purr and knead | Play bow | 1–157 | 1–157 |
+| At rest | At rest | 1–241 | 1–241 |
+| Listen | Listen | 1–96 | 1–96 |
+| Ears in flight | Ears in flight | 1–27 | 1–27 |
+| Dream flick | Dream flick | 1–217 | 1–217 |
+| Alien chirp | Space paddle | 1–132 | 1–137 |
+| Piano solo | Much wow | 1–138 | 1–135 |
+| Big tears | Keep away | 1–149 | 1–141 |
+| Toaster pop | Let me do it | 1–110 | 1–146 |
+
+Cats open on the catch. Dogs open on **Puppy kisses**. In Pose Mode, select **Jaw**. Its Y scale opens the mouth. Set its **Articulation** property to 0 for panting, +1 for a bark or −1 for a lick. The **Live muzzle and crown** mesh holds eight sculpts per expression. The previous insert and crown are hidden in each dog file. The new shapes use arithmetic drivers that work with automatic script execution off.
+
+## Edit the costumes
+
+The last four rows above are the body takes. For a complete shot, open **Costumes**. Each file has a marked timeline and one performance. Select a named prop in the Outliner to retime it separately from the body. For example, **Butter** is attached to the head and pops off **Toast**. In the Long Nose scene the **Follow the scent** shape key moves the muzzle and nose together.
+
+| File | Cast | What moves |
+| --- | --- | --- |
+| Gnarp Gnarp | Pebble | The antennae lean apart in time with the chirps |
+| Keyboard Cat | Mango | Two groups of keys respond to the paws |
+| Banana Cat | Mochi | Two peel flaps swing and the tears fall in sequence |
+| Bread Cat | Dumpling | Butter bounces twice on the toast frame |
+| Geeble | Sunny | Ringed antennae bob above a flying saucer |
+| Doge | Shiba Inu | A hand-lettered WOW badge springs up |
+| No Take Only Throw | Biscuit | The ball comes forward, then pulls away |
+| Long Nose | Koda | The nose stretches, sniffs and returns with a chip |
+
+These are editable studies with a chosen cast. In the app, the gear fits every eligible original and custom pet. The costume scenes paint the fabrics onto the rest mesh. The desktop draws fine stitches, expression marks, highlights, a second layer of ear motion that responds to pointer input and the optional sound cues. The [balloon shot](../../Preview/Pop.blend) has its own [recipe](../../README.md#balloon-pop).
+
+## Rebuild
+
+Use a Mac with a C++17 compiler, Blender 5.2.2 and NumPy in Blender. For the gallery use full Xcode, Metal and optionally FFmpeg. Run from the project root. Choose fresh destinations and allow about 2 GB of working space for the full export.
+
+```sh
+Art/Pipeline/Looks/export.sh scenes staging/featured Shadow Pebble shiba
+Art/Pipeline/Looks/export.sh scenes staging/all
+Art/Pipeline/Looks/export.sh gallery staging/illustrations
+```
+
+Set `BLENDER` to the executable if Blender lives outside Applications. The first command makes three pet files plus the Gnarp Gnarp and Doge shots. The full export writes 33 puppets to **Blender** and eight shots to **Costumes**. It reopens the results. Inspect all 141 views under **Proof** and the 32 views under **CostumeProof**. Review embedded paths in any new files before sharing them.
+
+The gallery uses the actual Mac renderer for the creator atlas, thumbnails and film frames. With FFmpeg it also writes the reels at 60 fps, including audio on the purr and meme reels. Review the atlas before replacing `Looks.png` in [Assets/Cats](../../../Assets/Cats).
+
+For only the intermediate data, run `Art/Pipeline/Looks/export.sh tracks staging/tracks`. [Export.cpp](Export.cpp) writes one directory per recipe. Each take includes a little-endian array of 48 row-major 3×4 float32 skinning matrices per sample. The export also stores fur positions and colours for creator looks, muzzle surfaces and articulation for dogs, fitted prop triangles and vertices for the four relevant costume takes, and the dog’s nose extension.
+
+## Change a design
+
+1. [Looks.cpp](../../../Sources/ShadowCore/Looks.cpp) defines the persistent design keys, source rig and coat recipes. [MemeKit.cpp](../../../Sources/ShadowCore/MemeKit.cpp) fits the accessories and gives the moving pieces their own transforms.
+2. [Flourishes.hpp](../../../Sources/ShadowCore/Flourishes.hpp), [MemeActs.hpp](../../../Sources/ShadowCore/MemeActs.hpp), [Purr.hpp](../../../Sources/ShadowCore/Purr.hpp) and [Ears.hpp](../../../Sources/ShadowCore/Ears.hpp) define the performances. [Companion.cpp](../../../Sources/ShadowCore/Companion.cpp) manages interruption and blending.
+3. [bake.py](bake.py) checks vertex order, maps the exported matrices into continuous local quaternion keys and compares 43 anatomical joints at nine times per new Action. [canine.py](canine.py) fits the mouth, checks all 24 keys and verifies their response after reloading. [proof.py](proof.py) renders three headings for each cat and six views for each dog.
+4. [costumes.py](costumes.py) builds detachable meshes, resolves their motion relative to the parent bone, then checks their world transforms on every saved frame. [textiles.py](textiles.py) paints the clothes using the unposed coordinates. Keep the palette in sync with [PetMeme.swift](../../../Sources/ShadowMac/PetMeme.swift).
+5. Changes made directly in a Blender copy stay in that file. To ship a change, update the corresponding source recipe and rerun the [checks](../../README.md#checks-and-handoff). The app loads only its local runtime assets.

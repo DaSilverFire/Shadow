@@ -1,10 +1,9 @@
-SHADOW FOR WINDOWS
-==================
+SHADOW FOR WINDOWS 3.6.1 (BUILD 29)
+=================================
 
 START HIM
   Copy this folder to your PC and double-click Shadow.exe. There is nothing to install.
-  Windows may say that it protected your PC. That is because Shadow isn't signed. Click
-  "More info" and then "Run anyway".
+  Your pets and preferences carry over when you update. Quit an older copy first.
 
 WHAT YOU SHOULD SEE
   The app opens as a window: choose a cat or a dog, play in his room, and set everything as you
@@ -13,9 +12,26 @@ WHAT YOU SHOULD SEE
   Stroke him on the Pets page, or give him a pat with a click. Cats lean in and purr, dogs wag.
   Customize gives him a name, other ears, another tail and markings, other colours, and a pace of
   his own. Under Outfit there are hats, clothes, glasses, scarves and bows, things to carry on his
-  back, and whole Christmas sets that he puts on with one click. The + behind the cats makes a cat
-  of your own. In Settings, Cursor dot changes the colours and the size of the dot. There you can
-  turn on Sounds as well, which are off at first.
+  back, and whole Christmas sets that he puts on with one click. The + behind the cats or dogs
+  makes a pet of your own. In Looks, try eight more coats for cats and eight for dogs. You
+  can always go back to an original. Only Create adds a pet to the row.
+  Customize > Details changes eye highlights, tail paint and the greeting for a double-click.
+  Choose Try it to watch a preview. Cats catch flies and arch their backs. Dogs catch things
+  in the air and howl. Both can sneeze and give kisses. Choose Surprise to rotate all eight.
+  In Customize > Memes, pick one of four costumes for your cat or dog. Pick My colors to
+  keep his own coat and eyes. Replay shows the trick again. Select Done or Create to save it.
+  Double-click him in Pets or right-click his icon by the clock and choose the Play action.
+  In Details, turn off the costume reaction to keep his regular double-click greeting.
+  Take off in Memes brings back the previous outfit. Cancel leaves the saved pet as he was.
+  Watch the ears on a turn and the tongue as a dog pants, barks or brings back the ball.
+  A cat finishes kneading in place while the dot follows you, then catches up. The balloon
+  trick leaves a splash of his own colour before he springs back up.
+  Tap the nose for a sneeze, a front paw for a high five or the tail for play. Holding the
+  mouse button or dragging across the nose still counts as petting.
+  In Settings, Cursor dot changes the colours and size of the dot. Open its Text cursor tab
+  to try five different marks. My dot gets smaller when you select text. With Typing on, the
+  mark disappears when you type and comes back when you use the mouse.
+  Sounds are off until you turn them on in Settings.
   Close the window and he stays. His head is next to the clock then, maybe behind the little ^.
   Click it, and the whole app opens right there. A right click has a small menu with everything
   in it, and Quit.
@@ -29,8 +45,18 @@ WHAT TO TRY
   - Go slowly, fast, in circles and back and forth.
   - Shake the mouse hard. He falls over in six different ways.
   - Click, scroll, type, play some music, right-click for a menu, and leave him alone for a while.
-  - Start a game. He runs off and gives you the normal pointer. With a second monitor he sits
-    down over there and watches you play.
+  - Start a game or use an app with its own cursor. Your pet gives the pointer back and
+    watches from the nearest spare monitor. He stays there as you move the mouse.
+    With just one screen, he runs off until you're done.
+  - For a fixed mark instead, turn on Settings > Crosshair > In games. Drag the mark on the
+    preview or use the arrow keys. Design changes its shape, size, colour and opacity. Position
+    chooses a side for your pet. Add a missed game under Games. Excluded apps stay clear.
+    Shadow uses a click-through window. Some exclusive full-screen games cover overlays.
+  - Rest the mouse near an outside edge, then slide along it. Settings > Edges controls how
+    long your pet waits, how he greets you, and the chance, length and landing of his zoomies.
+    A click interrupts the trip. He can still cross from one monitor to the next normally.
+  - Let him sleep with Little tricks on. Seven different dreams appear across cats and dogs.
+    Windows' reduced motion setting turns off dream bubbles and edge trips.
   - On a laptop: pinch, spread or turn two fingers, or swipe with three or four.
   - Write something in a box he is standing on. He walks out of it and waits beside it until you
     use the mouse again.

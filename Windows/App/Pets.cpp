@@ -42,6 +42,17 @@ CatRef make(const CatFile &f) {
     cat->eye = f.eye;
     cat->dog = sc_model_is_dog(m);
     const SCMesh mesh = sc_model_mesh(m);
+    if (cat->dog) {
+        cat->nose = {};
+        if (mesh.partCount > 3) {
+            const auto &part = mesh.parts[3];
+            for (uint32_t i = 0; i < part.count; i++) {
+                const auto &v = mesh.vertices[mesh.indices[part.first + i]];
+                if (!cat->nose[3] || v.position[1] < cat->nose[1])
+                    cat->nose = {0, v.position[1], v.position[2], 1};
+            }
+        }
+    }
     for (int i = 0; i < mesh.paintCount; i++)
         cat->painted &= mesh.paints[i].kind != SCPaintOutline;
     cat->paleLine = cat->painted;
@@ -50,15 +61,52 @@ CatRef make(const CatFile &f) {
 }
 } // namespace
 
+std::array<double, 4> mouthRest(const Cat &cat) {
+    const auto mesh = sc_model_mesh(cat.model);
+    if (cat.dog && mesh.partCount > 3 && mesh.parts[3].count) {
+        const auto &nose = mesh.parts[3];
+        double tip = 0;
+        for (uint32_t i = 0; i < nose.count; ++i)
+            tip = std::min(tip, double(mesh.vertices[mesh.indices[nose.first + i]].position[1]));
+        return {0, tip + .068, 1.183, 1};
+    }
+    std::array<double, 4> jaw{};
+    int n = 0;
+    for (int i = 0; i < mesh.vertexCount; ++i) {
+        const auto &v = mesh.vertices[i];
+        if (v.bones[0] != 6)
+            continue;
+        for (int j = 0; j < 3; ++j)
+            jaw[j] += v.position[j];
+        ++n;
+    }
+    if (n)
+        jaw = {jaw[0] / n, jaw[1] / n - .061, jaw[2] / n + (cat.dog ? .031 : .017), 1};
+    return jaw;
+}
+
+std::optional<SCPoint> projectFace(const SCPortrait &p, SCPoint root, const std::array<double, 4> &rest, double minimumFacing) {
+    if (p.boneCount <= 6 || p.span <= 0 || !rest[3])
+        return {};
+    const auto *m = p.skin[5];
+    const double s = std::sin(p.yaw), c = std::cos(p.yaw), se = std::sin(p.elevation), ce = std::cos(p.elevation);
+    if ((m[1] * s + m[5] * c) * ce - m[9] * se <= minimumFacing)
+        return {};
+    const auto row = [&](int n) { return m[n] * rest[0] + m[n + 1] * rest[1] + m[n + 2] * rest[2] + m[n + 3]; };
+    const double x = row(0), y = row(4), z = row(8);
+    return SCPoint{root.x + (x * c - y * s) * p.span, root.y - ((x * s + y * c) * se + z * ce) * p.span};
+}
+
 CatRef dressed(const CatRef &c, const Finish &f) {
     if (!c || c->finish == f)
         return c;
     auto n = std::make_shared<Cat>(*c);
     n->serial = Cat::another();
     n->finish = f;
-    n->paleLine = n->painted && !f.coat;
-    if (!Trim::same(f, c->finish))
-        n->trim = Trim::make(f, sc_model_mesh(n->model), n->name);
+    const auto seen = f.appearance(n->dog);
+    n->paleLine = n->painted && !seen.coat && !seen.design(n->name);
+    if (!Trim::same(seen, c->finish.appearance(c->dog)))
+        n->trim = Trim::make(seen, sc_model_mesh(n->model), n->name);
     return n;
 }
 

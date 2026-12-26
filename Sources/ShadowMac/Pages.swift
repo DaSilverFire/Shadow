@@ -244,14 +244,15 @@ struct CatsPage: View {
             left = 22
             words = size.width - 2 * left
         }
-        func framing(_ id: String, outfit: PetFinish.Wardrobe) -> Self {
+        func framing(_ id: String, outfit: PetFinish.Wardrobe, meme: PetMeme? = nil) -> Self {
             // Some tails wag out behind the pet. Leave space for the whole arc.
             var plan = self
             var room: Double
             switch id {
             case "Frankie": room = 0.82
-            case "Sunny", "Pepper": room = 0.87
-            case "Miso", "Atlas": room = 0.91
+            case "Sunny": room = 0.825
+            case "Pepper", "Miso", "Dumpling", "Pebble": room = 0.87
+            case "Mochi", "Bruno", "Chai", "Mango", "Poppy", "Atlas": room = 0.91
             default: room = 1
             }
             if outfit.tail == .plume || outfit.tail == .brush {
@@ -261,9 +262,23 @@ struct CatsPage: View {
                 if moon.maxX > size.width { plan.paws.x -= cat * 0.064 }
             }
             if outfit.hat != .none || outfit.ears == .tall { room = min(room, 0.96) }
+            if let meme { room = min(room, meme == .gnarp || meme == .geeble ? 0.79 : 0.87) }
             plan.cat *= room
             plan.paws.y -= (cat - plan.cat) * 0.47
             plan.paws.x += (cat - plan.cat) * 0.145
+            // Bounds from the complete wag and reaction cycle, measured from
+            // the forepaws. Fit once, so the page stays still through a wag.
+            let reach: Double
+            switch id {
+            case "Sunny": reach = 1.04
+            case "Miso", "Pepper", "Dumpling", "Pebble": reach = 0.988
+            case "Bruno", "Atlas", "Mango", "Chai", "Poppy", "Mochi": reach = 0.956
+            case "Frankie": reach = 0.935
+            case "Biscuit": reach = 0.78
+            default: reach = 0.88
+            }
+            let extra = outfit.tail == .plume || outfit.tail == .brush ? 0.041 : 0
+            plan.paws.x = min(plan.paws.x, size.width - 10 * grown - (reach + extra) * plan.cat)
             return plan
         }
     }
@@ -271,7 +286,8 @@ struct CatsPage: View {
         GeometryReader { g in
             let size = CGSize(width: max(1, g.size.width), height: max(1, g.size.height))
             let plan = (place == .window ? Plan(window: size) : Plan(panel: size, twoRows: twoRows))
-                .framing(prefs.base, outfit: prefs.profile.finish.wardrobe)
+                .framing(prefs.base, outfit: prefs.profile.finish.wardrobe,
+                         meme: prefs.profile.finish.meme(dog:prefs.isDog))
             ZStack(alignment: .topLeading) {
                 look.page
                 Circle().fill(look.moon).frame(width: plan.moon.width, height: plan.moon.height)
@@ -327,6 +343,7 @@ struct CatsPage: View {
     }
     private var status: String {
         if beingPetted && prefs.enabled { return prefs.isDog ? "Wagging happily" : "Purring" }
+        if let design = prefs.profile.finish.look { return design.title + "  ·  " + prefs.status }
         if prefs.profile.template != nil { return (prefs.isDog ? "Custom dog  ·  ":"Custom cat  ·  ") + prefs.status }
         if let breed = CatModel.breeds[prefs.cat] { return breed + "  ·  " + prefs.status }
         return prefs.status

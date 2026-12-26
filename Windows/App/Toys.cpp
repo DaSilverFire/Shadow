@@ -192,10 +192,12 @@ void Ball::resize(double wide, double high, bool reset) {
     yarn.resize({0, 0, w, h - head}, reset);
     ready = true;
 }
-void Ball::suit(bool dogs) {
-    if (dog == dogs)
+void Ball::suit(const Cat &pet) {
+    lip = pet.dog ? mouthRest(pet) : std::array<double, 4>{};
+    if (dog == pet.dog)
         return;
-    dog = dogs;
+    stop();
+    dog = pet.dog;
     resize(w, h, true);
 }
 void Ball::stop() {
@@ -203,7 +205,16 @@ void Ball::stop() {
     held = SCHoldNothing;
     yarn.release(true);
     chaseUntil = leaveAloneUntil = 0;
-    carriedSince = -1;
+    carriedSince = releasedAt = -1;
+}
+void Ball::grip(SCPortrait &p, double now) {
+    if (!dog || (!carrying() && releasedAt < 0))
+        return;
+    const double t = carrying() ? ramp(0, .11, now - carriedSince) : 1 - ramp(0, .16, now - releasedAt);
+    if (!carrying() && t <= 0)
+        releasedAt = -1;
+    p.face.jaw += (.82f - p.face.jaw) * float(t);
+    p.face.articulation += (1.f - p.face.articulation) * float(t);
 }
 void Ball::take() {
     if (held != SCHoldNothing || !pressing)
@@ -247,19 +258,24 @@ Ball::Response Ball::handle(const Input &in, Spot p, bool here, double now, bool
 void Ball::bringBack(const SCOutput &f, const SCPortrait &p, const Floor &room, double elapsed, double now, bool gently) {
     const double k = room.k, span = p.span / k;
     const Spot root = room.up(f.anchor), feet = room.up(f.paws);
-    const Spot at{root.x + p.head.x / k + std::sin(p.yaw) * .77 * span, root.y - p.head.y / k - (.34 + .25 * std::cos(p.yaw)) * span};
+    auto bite = lip[3] ? lip : std::array<double, 4>{0, -1.44, 1.183, 1};
+    bite[1] -= .106;
+    bite[2] -= .13;
+    const auto offset = projectFace(p, {}, bite, -2).value_or(p.head);
+    const Spot at{root.x + offset.x / k, root.y - offset.y / k};
     const double t = ramp(0, .18, elapsed);
     const double away = std::hypot(f.paws.x - f.hotspot.x, f.paws.y - f.hotspot.y) / k;
     const bool there = elapsed > .38 && away < 22 && f.clip != SCPounce;
     if (there || elapsed > 3.2 || f.clip == SCSpin) {
         carriedSince = -1;
+        releasedAt = now;
         yarn.drop(at, feet, gently);
         leaveAloneUntil = now + .8;
         said = L"Another throw?";
         return;
     }
     mouth.at = {mix(caughtAt.x, at.x, t), mix(caughtAt.y, at.y, t)};
-    mouth.scale = mix(Yarn::radius, .34 * span, t) / 19;
+    mouth.scale = mix(Yarn::radius, .225 * span, t) / 19;
     mouth.seen = std::clamp(1 + std::cos(p.yaw) * 1.85 * t, 0., 1.);
 }
 bool Ball::animate(const SCOutput &f, const SCPortrait &p, const Floor &room, double now, double dt, bool gently, SCLure &lure) {
@@ -283,6 +299,7 @@ bool Ball::animate(const SCOutput &f, const SCPortrait &p, const Floor &room, do
         if (dog) {
             caughtAt = yarn.middle();
             carriedSince = now;
+            releasedAt = -1;
             bringBack(f, p, room, 0, now, gently);
             return true;
         }

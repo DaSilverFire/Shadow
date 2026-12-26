@@ -170,6 +170,7 @@ class Ui {
     bool caught() const { return active != 0 || took; }
     /// Keyboard on it, and shown.
     bool focus(Id) const;
+    bool selected(Id key) const { return enabled && focused == key; }
     void focusRing(const Box &, double corner, double gap = 3);
     void help(Id, const Box &, const wstring &);
     bool take(UINT key, bool control = false); // a key nobody else has wanted yet
@@ -259,6 +260,7 @@ class Ui {
     };
     vector<Cover> covered, coveredBefore;
     Id tipFor = 0, tipNow = 0;
+    bool pointerHints = true; // A parked pointer cannot explain a different keyboard selection.
     double tipSince = 0;
     wstring tip;
     Spot tipAt;

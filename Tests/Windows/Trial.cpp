@@ -1,5 +1,5 @@
 // Tries the real Shadow.exe on a real desktop, with a hand of its own, while nobody is there:
-//   Trial.exe <Shadow.exe> <folder for the results> [rest:60] [within:420] [most:300] [glass:<exe>] [alone] [chapter ...]
+//   Trial.exe <Shadow.exe> <folder for the results> [rest:60] [within:420] [most:300] [no-pictures] [glass:<exe>] [alone] [chapter ...]
 // It begins when nobody has touched the mouse or the keyboard for `rest` seconds, and gives up if
 // that doesn't happen `within` so many. As soon as somebody does, it stops. Then everything is as
 // it was before: the pointer, the window in front and Shadow's settings. With `alone` it doesn't
@@ -671,6 +671,8 @@ class HisMenu {
         const HMENU m = reinterpret_cast<HMENU>(SendMessageW(part, 0x01e1 /* MN_GETHMENU */, 0, 0));
         const int rows = GetMenuItemCount(m);
         if (rows <= 0) {
+            if (!key_)
+                return false;
             press(key_, times);
             return mine();
         }
@@ -880,7 +882,7 @@ static void clothed() {
     begin();
     HWND w = opened();
     press(w, 252, 297); // Customize
-    press(w, 672, 160); // Outfit
+    press(w, 656, 160); // Outfit
     press(w, 480, 213); // Christmas
     rest(.4);
     press(w, 626, 290); // Reindeer
@@ -908,7 +910,7 @@ static void clothed() {
     parade(L"clothed");
     w = opened();
     press(w, 252, 297);
-    press(w, 672, 160);
+    press(w, 656, 160);
     press(w, 480, 213);
     press(w, 776, 475); // Take off
     press(w, 669, 30);
@@ -921,7 +923,7 @@ static void clothed() {
 static void created() {
     begin();
     HWND w = opened();
-    press(w, 501, 476); // the plus behind the cats
+    press(w, 446, 476); // the plus behind the cats
     rest(.4);
     press(w, 652, 105); // his name
     if (GetForegroundWindow() == w) {
@@ -929,12 +931,13 @@ static void created() {
         for (const WORD c : {'J', 'U', 'N', 'I'})
             tap(c), rest(.04);
     }
-    press(w, 571, 211); // from Chai
+    press(w, 521, 472); // Chai on the originals row
     rest(.4);
-    press(w, 652, 254); // a round face
-    press(w, 772, 298); // tilted ears
-    press(w, 693, 342); // a plume
-    press(w, 614, 385); // white paws
+    press(w, 520, 160); // Shape
+    press(w, 652, 213); // a round face
+    press(w, 772, 257); // tilted ears
+    press(w, 693, 301); // a plume
+    press(w, 614, 345); // white paws
     rest(.3);
     look(L"created-1", box(w));
     press(w, 664, 30); // Create
@@ -994,7 +997,7 @@ static void looks() {
         for (const WORD c : {'M', 'O', 'M', 'O'})
             tap(c), rest(.04);
     press(w, 645, 226); // a brown coat
-    press(w, 672, 160); // Outfit
+    press(w, 656, 160); // Outfit
     press(w, 542, 213); // Neck
     press(w, 626, 265); // Bandana
     press(w, 626, 377); // Dots
@@ -1045,6 +1048,278 @@ static int inArrow(uint32_t rgb) {
         n += px[k + 3] > 200 && close(px[k], int(rgb & 255)) && close(px[k + 1], int(rgb >> 8 & 255)) && close(px[k + 2], int(rgb >> 16 & 255));
     return n;
 }
+static DWORD setting(const wchar_t *name) {
+    DWORD v = 0xffffffff, size = sizeof v;
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\ShadowCat\\Companion", name, RRF_RT_REG_DWORD, nullptr, &v, &size);
+    return v;
+}
+static void tab(HWND w, WORD number) {
+    if (GetForegroundWindow() != w)
+        throw Stopped{"the test window lost focus"};
+    tap(number, VK_CONTROL);
+    rest(.4);
+}
+
+/// Add a dog from a standard pet and edit both details without changing the original.
+static void puppy() {
+    begin();
+    HWND w = opened();
+    tab(w, '1');
+    press(w, 188, 408);
+    if (!expect(until(2, [] { return chosen() == L"Biscuit"; }), "Dogs opens on Biscuit"))
+        throw Stopped{"no dog to test"};
+    press(w, 432, 476);
+    press(w, 544, 107);
+    if (GetForegroundWindow() != w)
+        throw Stopped{"the editor lost focus"};
+    tap('A', VK_CONTROL);
+    for (const WORD c : {'J', 'U', 'N', 'O'})
+        tap(c), rest(.04);
+    press(w, 480, 239); // Shiba Inu
+    rest(.4);
+    press(w, 626, 160); // Details
+    press(w, 783, 210); // Heart
+    press(w, 693, 278); // Rings
+    press(w, 495, 409); // Tilt
+    press(w, 664, 30);
+    rest(.7);
+    const auto who = chosen();
+    if (!expect(who.starts_with(L"custom-") && wordOf(who, L"Base") == L"Koda" && wordOf(who, L"Design") == L"shiba" && wordOf(who, L"Name") == L"juno",
+                "the new dog is a separate design"))
+        throw Stopped{"the custom dog was not made"};
+    expect(numberOf(who, L"Glint") == 3 && numberOf(who, L"TailInk") == 2 && numberOf(who, L"DoubleClick") == 3,
+           "heart highlights, tail rings and a head tilt persist");
+    press(w, 78, 408);
+    press(w, 188, 408);
+    expect(chosen() == who, "the last custom dog comes back");
+    rest(1.5);
+    notes();
+    const auto at = inside(w, 626, 247);
+    glide(at.x, at.y, .25);
+    if (GetForegroundWindow() != w)
+        throw Stopped{"the pet window lost focus"};
+    click();
+    rest(.06);
+    click();
+    rest(.9);
+    expect(notes().find("pet reaction 5") != std::string::npos, "a double click asks for the selected tilt");
+    press(w, 252, 297);
+    press(w, 425, 30);
+    press(w, 557, 330);
+    expect(until(2, [&] { return chosen() == L"Koda" && !isKept(who); }), "removing the design selects the original");
+    press(w, 78, 408);
+    expect(chosen() == L"Shadow", "back on the original cat");
+    shut(w);
+}
+/// Use a temporary Shadow profile to try an outfit, the matching window
+/// gesture and the named tray action. Only the app's own menu may receive keys.
+static void costume() {
+    begin();
+    auto w = opened();
+    tab(w, '1');
+    if (!expect(chosen() == L"Shadow", "costume trial starts on the original cat"))
+        throw Stopped{"unexpected starting pet"};
+    press(w, 252, 297);
+    press(w, 720, 160);
+    notes();
+    press(w, 724, 252); // Keyboard Cat
+    expect(notes().find("costume preview 15") != std::string::npos, "Keyboard Cat previews its piano solo");
+    press(w, 468, 475); // My colors
+    press(w, 776, 475); // Replay
+    expect(notes().find("costume preview 15") != std::string::npos, "the preview repeats");
+    press(w, 665, 30);
+    if (!expect(wordOf(L"Shadow", L"Meme") == L"keyboard" && numberOf(L"Shadow", L"MyColors") == 1,
+                "Done saves the stable outfit key and personal colours"))
+        throw Stopped{"costume missing"};
+    rest(1.);
+    const auto at = inside(w, 626, 247);
+    glide(at.x, at.y, .25);
+    if (GetForegroundWindow() != w || !isOurs(around(at, 8, 8)))
+        throw Stopped{"the pet window lost focus"};
+    notes();
+    click();
+    rest(.06);
+    if (GetForegroundWindow() != w || !isOurs(around(at, 8, 8)))
+        throw Stopped{"the pet window lost focus"};
+    click();
+    rest(.65);
+    expect(notes().find("pet reaction 15") != std::string::npos, "double-click asks for a piano solo");
+    shut(w);
+    const auto mid = on(screens[0], .46, .52);
+    glide(mid.x, mid.y, .36);
+    rest(.85);
+    notes();
+    HisMenu menu;
+    const auto parts = menu.parts();
+    if (!menu.open || parts.size() != 1 || !menu.mine() ||
+        !expect(menu.go(parts.front(), L"Play Piano solo", 0, 0), "tray lists the named costume action")) {
+        if (menu.mine())
+            menu.press(VK_ESCAPE);
+        throw Stopped{"the expected Shadow menu item could not be selected"};
+    }
+    menu.press(VK_RETURN);
+    if (!expect(menu.closed(), "the tray menu closes after Play"))
+        throw Stopped{"the tray did not close"};
+    expect(until(3.5, [] { return notes().find("costume reaction 15") != std::string::npos; }),
+           "tray action starts the gesture in the desktop engine");
+    w = opened();
+    tab(w, '1');
+    press(w, 252, 297);
+    press(w, 720, 160);
+    press(w, 675, 475); // Take off
+    press(w, 665, 30);
+    expect(wordOf(L"Shadow", L"Meme").empty() && !isKept(L"Shadow"), "Take off restores the original");
+    shut(w);
+    dressed();
+}
+
+/// Count the native cursor's pixels. This never reads a frame from the display.
+static void precision() {
+    begin();
+    HWND w = opened();
+    tab(w, '3');
+    press(w, 390, 466);
+    press(w, 540, 154);
+    const auto hover = inside(w, 310, 370);
+    glide(hover.x, hover.y, .5);
+    rest(.4);
+    const auto mark = [] { return lookOf(LoadCursorW(nullptr, IDC_IBEAM)); };
+    const auto size = mark();
+    expect(size.seen > 0 && size.isDot() && size.seen < arrow().seen, "over text a smaller gold mark, %d pixels", size.seen);
+    button(SCPrimary, true);
+    glide(hover.x + 86, hover.y, .3);
+    const bool reduced = until(1, [&] { return mark().seen > 0 && mark().seen < size.seen; });
+    const auto selected = mark();
+    button(SCPrimary, false);
+    rest(.25);
+    expect(reduced && selected.hotX == size.hotX && selected.hotY == size.hotY, "selecting uses fewer pixels at the same hotspot: %d", selected.seen);
+    if (GetForegroundWindow() != w)
+        throw Stopped{"the practice field lost focus"};
+    tap('A');
+    expect(until(1.5, [&] { return mark().seen == 0; }), "the mark hides while typing");
+    point(hover.x + 87, hover.y);
+    expect(until(1, [&] { return mark().seen == size.seen; }), "one pixel of movement brings it back");
+    for (int n = 1; n <= 4; n++) {
+        press(w, 241 + 95 * n, 285);
+        expect(setting(L"TextCursor") == DWORD(n), "text style %d is saved", n);
+        if (n == 1) {
+            press(w, 583, 376);
+            press(w, 583, 422);
+            expect(setting(L"TextHeight") == 32 && setting(L"TextWeight") == 6, "maximum beam height and weight are saved");
+        }
+        if (n <= 3) {
+            const auto beam = mark();
+            expect(beam.seen > 0 && beam.top > 0 && beam.bottom < beam.high - 1 &&
+                   std::abs(beam.top + beam.bottom - 2 * beam.hotY) <= 1,
+                   "beam %d has both tips around the hotspot, rows %d to %d in %d", n, beam.top, beam.bottom, beam.high);
+        }
+    }
+    press(w, 549, 112);
+    expect(setting(L"TextCursor") == 0 && setting(L"DotSize") == 9, "reset text appearance independently");
+    press(w, 630, 112);
+    tab(w, '1');
+    shut(w);
+}
+// Clipping to a whole single-monitor desktop equals releasing the pointer. Constrain the
+// mouse just inside its frame so Windows reports a genuinely confined pointer there too.
+static void confineToGame(const Screen &s) {
+    RECT bounds = s.r;
+    if (screens.size() == 1)
+        InflateRect(&bounds, -8, -8);
+    ClipCursor(&bounds);
+}
+/// A real full-screen test window keeps the cursor while a fixed mark follows its client area.
+static void sight() {
+    begin();
+    const HWND w = opened();
+    tab(w, '3');
+    press(w, 533, 162);
+    press(w, 737, 100);
+    press(w, 646, 191);
+    haul(inside(w, 247, 236), inside(w, 137, 288), .5);
+    const double x = setting(L"SightX") / 1e6, y = setting(L"SightY") / 1e6;
+    if (!expect(setting(L"SightEnabled") == 1 && setting(L"SightShape") == 2 && std::abs(x - .25) < .01 && std::abs(y - .75) < .01,
+                "crosshair saved at %.3f %.3f", x, y))
+        throw Stopped{"unable to place the crosshair"};
+    press(w, 800, 100);
+    tab(w, '1');
+    shut(w);
+    const auto &s = screens.front();
+    onStage(on(s, .3, .5));
+    HWND game = nullptr;
+    there([&] {
+        game = make(WS_EX_TOPMOST, WS_POPUP | WS_VISIBLE, s.r, L"Trial game");
+        SetForegroundWindow(game);
+        confineToGame(s);
+    });
+    const auto target = [] { return FindWindowW(L"ShadowGameSight", nullptr); };
+    const bool shown = until(4, [&] { return isSeen(target()); });
+    const auto pos = box(target());
+    const auto aim = on(s, x, y);
+    const auto style = GetWindowLongPtrW(target(), GWL_EXSTYLE);
+    const DWORD flags = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_LAYERED;
+    const bool placed = std::abs((pos.left + pos.right) / 2 - aim.x) <= 1 && std::abs((pos.top + pos.bottom) / 2 - aim.y) <= 1;
+    expect(shown && placed, "the chosen position is accurate to one pixel: %s", where(pos).c_str());
+    expect(shown && (style & flags) == flags && GetForegroundWindow() == game && !isSeen(cat()), "inactive and click-through with no running pet");
+    undressed("the game owns its cursor");
+    glide(aim.x, aim.y, .3);
+    rest(.4);
+    expect(WindowFromPoint(aim) == game && GetForegroundWindow() == game, "the mouse reaches the test game");
+    there([&] { ClipCursor(nullptr); });
+    strike(game);
+    expect(until(4, [&] { return !isSeen(target()); }), "game closed and sight gone");
+    expect(until(4, [&] { return arrow().isDot(); }), "the dot is back after the game");
+    HWND page = opened();
+    tab(page, '3');
+    press(page, 533, 162);
+    press(page, 737, 100);
+    press(page, 565, 405);
+    press(page, 800, 100);
+    tab(page, '1');
+    shut(page);
+}
+/// Trigger a genuine dwell on the outside of a monitor, without a shortcut.
+static void borders() {
+    begin();
+    const HWND w = opened();
+    tab(w, '3');
+    // Wine reports the test cloth as an app with a foreign pointer. Exercise the edge visit
+    // there with game detection disabled. Real Windows always tests the default settings.
+    if (externalWatch) {
+        press(w, 604, 404);
+        expect(setting(L"Games") == 0, "disable the Wine cloth's foreign cursor for this chapter");
+    }
+    press(w, 730, 162);
+    press(w, 788, 225); // both
+    press(w, 534, 155); // zoomies
+    press(w, 560, 225); // off, for a reproducible visit
+    press(w, 717, 294); // short
+    press(w, 788, 360); // bounce
+    expect(setting(L"EdgeGame") == 3 && setting(L"ZoomChance") == 0 && setting(L"ZoomLength") == 1 && setting(L"ZoomLanding") == 3,
+           "both edge tricks and the zoom settings were kept");
+    press(w, 794, 107);
+    tab(w, '1');
+    shut(w);
+    const auto &left = *std::min_element(screens.begin(), screens.end(), [](const Screen &a, const Screen &b) { return a.r.left < b.r.left; });
+    onStage(left.middle());
+    notes();
+    glide(left.r.left + 3, left.middle().y, .4);
+    rest(5.8);
+    const auto text = notes();
+    expect(text.find("edge step 4") != std::string::npos && text.find("edge step 5") != std::string::npos, "peek and reach at the outer edge");
+    const auto p = on(left, .35, .55);
+    glide(p.x, p.y, .5);
+    expect(until(3, [&] { return isNear(p, 155); }), "the pet returns to the real cursor");
+    dressed();
+    if (externalWatch) {
+        const auto page = opened();
+        tab(page, '3');
+        press(page, 604, 404);
+        expect(setting(L"Games") == 1, "restore game detection after the Wine check");
+        tab(page, '1');
+        shut(page);
+    }
+}
 /// The dot in other colours, and larger. It is the real pointer, so that is where it has to show.
 static void dotted() {
     begin();
@@ -1060,9 +1335,9 @@ static void dotted() {
     rest(.5);
     press(w, 390, 466); // Cursor dot
     const int usual = arrow().seen;
-    press(w, 591, 269); // the outer circle in Sky
-    press(w, 531, 348); // the inner one in Rose
-    haul(inside(w, 400, 399), inside(w, 520, 399), .5);
+    press(w, 591, 286); // the outer circle in Sky
+    press(w, 531, 362); // the inner one in Rose
+    haul(inside(w, 400, 408), inside(w, 520, 408), .5);
     rest(.4);
     look(L"dot-1", box(w));
     const int sky = inArrow(0x459fff), rose = inArrow(0xff557f), larger = arrow().seen;
@@ -1198,21 +1473,23 @@ static void writing() {
     rest(.2);
     click();
     rest(1.4);
-    const int first = covered(q);
-    expect(first > 250, "he stands on the box that is about to be written in: %d of him", first);
+    const int first = noPictures ? 0 : covered(q);
+    if (!noPictures)
+        expect(first > 250, "he stands on the box that is about to be written in: %d of him", first);
     notes();
     {
         Film film(L"write", .1);
         type(16);
         rest(.4);
     }
-    expect(covered(q) < 40, "while somebody writes he has walked out of it: %d of him", covered(q));
+    if (!noPictures)
+        expect(covered(q) < 40, "while somebody writes he has walked out of it: %d of him", covered(q));
     look(L"write-1", box(page));
     auto said = notes();
     expect(said.find("In a box") != said.npos && said.find("he does: type") != said.npos, "Windows says where the box is, and he taps along beside it");
     const double t = now();
     along(.5, [&](double u) { return SCPoint{in.x - 60 * u, double(in.y)}; });
-    expect(until(2, [&] { return isNear({in.x - 60, in.y}, 160) && covered(q) > 250; }), "the mouse is used again, and he is back after %.1f s", now() - t);
+    expect(until(2, [&] { return isNear({in.x - 60, in.y}, 160) && (noPictures || covered(q) > 250); }), "the mouse is used again, and he is back after %.1f s", now() - t);
     rest(.5);
     glide(z.right - 90, (z.top + z.bottom) / 2 + 10, .4);
     click();
@@ -1226,11 +1503,47 @@ static void writing() {
     DeleteObject(font);
     notes();
 }
-static void games() {
-    begin();
-    PostMessageW(window(), WM_CLOSE, 0, 0);
+// Use only the trial's monitor geometry and Shadow's own window. The pet may
+// be off the game display long before it actually sits down on a spare one.
+static void checkWatch(POINT from, const char *why) {
+    if (screens.size() < 2)
+        return;
+    const auto distance = [&](const RECT &r) {
+        return std::hypot(from.x - std::clamp(from.x, r.left, r.right), from.y - std::clamp(from.y, r.top, r.bottom));
+    };
+    double best = 1e20;
+    for (size_t i = 1; i < screens.size(); i++)
+        best = std::min(best, distance(screens[i].r));
+    const auto watching = [] {
+        if (!isSeen(cat()))
+            return -1;
+        const RECT r = box(cat());
+        const POINT p{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+        for (size_t i = 1; i < screens.size(); i++)
+            if (PtInRect(&screens[i].r, p))
+                return int(i);
+        return -1;
+    };
+    const bool arrived = until(5, [&] { return watching() >= 0; });
+    rest(1.2);
+    const int at = watching();
+    // Allow for the small circle the pointer makes while detection settles.
+    expect(arrived && at >= 0 && distance(screens[size_t(at)].r) <= best + 180,
+           "%s from %ld,%ld chose a nearby display: %s", why, from.x, from.y, at < 0 ? "none" : where(screens[size_t(at)].r).c_str());
+    if (at >= 0) {
+        if (screens[0].r.right - screens[0].r.left > 1500) {
+            const POINT opposite = on(screens[0], from.x < screens[0].middle().x ? .8 : .2, .5);
+            glide(opposite.x, opposite.y, .22);
+        }
+        rest(1.2);
+        expect(watching() == at, "%s stays on the chosen display across foreground checks", why);
+    }
+}
+static void gameAt(double fraction) {
     const Screen &s = screens[0];
-    onStage(on(s, .3, .5));
+    const POINT m = on(s, fraction, .45);
+    onStage(m);
+    expect(until(4, [&] { return isNear(m, 150); }), "pet ready at %ld,%ld", m.x, m.y);
     rest(.6);
     // A program that has the display to itself, doesn't let the pointer off it, and hides it
     HWND game = nullptr;
@@ -1251,11 +1564,10 @@ static void games() {
             return true;
         });
         SetForegroundWindow(game);
-        ClipCursor(&s.r);
+        confineToGame(s);
     });
-    const POINT m = s.middle();
-    glide(m.x, m.y, .3);
-    click();
+    if (!until(2, [&] { return GetForegroundWindow() == game; }))
+        throw Stopped{"the practice game lost focus"};
     const double t = now();
     const bool off = until(9, [&] {
         const RECT r = box(cat());
@@ -1266,8 +1578,8 @@ static void games() {
     });
     expect(off, "a game comes up, and after %.1f s he is off its display", now() - t);
     undressed("in a game");
-    rest(2.5);
-    if (screens.size() > 1) {
+    checkWatch(m, "game");
+    if (screens.size() > 1 && !noPictures) {
         const RECT r = box(cat());
         expect(isSeen(cat()), "he watches from %s", where(r).c_str());
         look(L"watching", around({(r.left + r.right) / 2, (r.top + r.bottom) / 2}, 420, 320));
@@ -1276,9 +1588,9 @@ static void games() {
     }
     there([&] { ClipCursor(nullptr); });
     strike(game);
-    onStage(on(s, .3, .5));
+    onStage(m);
     const double u = now();
-    const bool back = until(8, [&] { return isNear(on(s, .3, .5), 160); });
+    const bool back = until(8, [&] { return isNear(m, 160); });
     expect(back, "the game is over, and he is back after %.1f s", now() - u);
     rest(.4);
     dressed();
@@ -1286,7 +1598,8 @@ static void games() {
     // And one with a cursor of its own
     HWND own = nullptr;
     HCURSOR cross = nullptr;
-    const POINT a = on(s, .2, .3);
+    const POINT c{std::clamp(m.x, s.r.left + 450, std::max(s.r.left + 450, s.r.right - 450)), m.y};
+    const POINT a{c.x - 450, c.y - 300};
     there([&] {
         vector<BYTE> mask(32 * 4, 0xff), colour(32 * 4, 0);
         for (int i = 4; i < 28; i++)
@@ -1307,18 +1620,19 @@ static void games() {
         });
         SetForegroundWindow(own);
     });
-    const POINT c{a.x + 450, a.y + 300};
+    if (!until(2, [&] { return GetForegroundWindow() == own; }))
+        throw Stopped{"the practice cursor window lost focus"};
     glide(c.x, c.y, .3);
-    click();
     const double v = now();
     const bool gone = until(8, [&] {
         const double z = now() - v;
-        point(c.x + 160 * std::sin(z * 3), c.y + 100 * std::cos(z * 2));
+        point(c.x + 70 * std::sin(z * 3), c.y + 45 * std::cos(z * 2));
         const RECT r = box(cat());
         return !isSeen(cat()) || !PtInRect(&s.r, POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2});
     });
     expect(gone, "a program with a cursor of its own comes up, and after %.1f s he has made way", now() - v);
     say("the pointer there is %s", words(pointer()).c_str());
+    checkWatch(c, "custom cursor");
     strike(own);
     there([&] { DestroyCursor(cross); });
     onStage(on(s, .3, .5));
@@ -1333,6 +1647,13 @@ static void games() {
     rest(.4);
     dressed();
     notes();
+}
+static void games() {
+    begin();
+    PostMessageW(window(), WM_CLOSE, 0, 0);
+    gameAt(.23);
+    if (screens.size() >= 3)
+        gameAt(.77);
 }
 static void startMenu() {
     begin();
@@ -1635,10 +1956,7 @@ static void endings() {
         rest(.5);
         return expect(arrow().isDot(), "started again without a window");
     };
-    const auto end = [](DWORD p) {
-        if (const HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, p))
-            TerminateProcess(h, 9), CloseHandle(h);
-    };
+    const auto end = [](DWORD p) { endTrialCopy(p); };
     notes();
     end(main());
     undressed("he is ended the hard way:");
@@ -1682,8 +2000,7 @@ static DWORD WINAPI watchdog(void *) {
         letGo();
         ClipCursor(nullptr);
         for (const DWORD p : shadows())
-            if (const HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, p))
-                TerminateProcess(h, 9), CloseHandle(h);
+            endTrialCopy(p);
         SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0);
         Kept::restore();
         say("STUCK, and ended the hard way");
@@ -1694,11 +2011,15 @@ int wmain(int argc, wchar_t **argv) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (argc < 3)
         return 2;
-    program = argv[1], folder = wstring(argv[2]) + L"\\";
+    wchar_t absolute[32768];
+    const DWORD length = GetFullPathNameW(argv[1], DWORD(std::size(absolute)), absolute, nullptr);
+    if (!length || length >= std::size(absolute))
+        return 2;
+    program = absolute, folder = wstring(argv[2]) + L"\\";
     CreateDirectoryW(argv[2], nullptr);
     report = _wfopen((folder + L"trial.txt").c_str(), L"w");
     const std::pair<const wchar_t *, void (*)()> chapters[] = {{L"window", windowed}, {L"panel", byTheClock}, {L"run", running},   {L"play", playing},
-                                                               {L"drag", dragging},   {L"menu", menus},       {L"pop", balloon}, {L"cats", allCats}, {L"dogs", allDogs}, {L"few", aFew}, {L"all", everyone}, {L"looks", looks}, {L"petted", petted}, {L"clothed", clothed}, {L"created", created}, {L"dot", dotted}, {L"fetch", fetching}, {L"pages", leafing}, {L"write", writing},
+                                                               {L"drag", dragging},   {L"menu", menus},       {L"pop", balloon}, {L"cats", allCats}, {L"dogs", allDogs}, {L"few", aFew}, {L"all", everyone}, {L"looks", looks}, {L"petted", petted}, {L"clothed", clothed}, {L"created", created}, {L"puppy", puppy}, {L"costume", costume}, {L"precision", precision}, {L"borders", borders}, {L"sight", sight}, {L"dot", dotted}, {L"fetch", fetching}, {L"pages", leafing}, {L"write", writing},
                                                                {L"game", games},      {L"start", startMenu},  {L"above", above}, {L"ride", riding},
                                                                {L"load", loads},      {L"end", endings}, {L"last", lasting}, {L"turn", turning}};
     double wanted = 60, within = 420, most = 300;
@@ -1710,11 +2031,16 @@ int wmain(int argc, wchar_t **argv) {
         else if (what == L"within") within = _wtof(rest_.c_str());
         else if (what == L"most") most = _wtof(rest_.c_str());
         else if (what == L"glass") glass.push_back(narrow(rest_));
-        else if (what == L"alone") alone = true;
+        else if (what == L"alone") alone = externalWatch = true;
+        else if (what == L"no-pictures") noPictures = true;
         else
             for (const auto &c : chapters)
                 if (what == c.first)
                     todo.push_back(c.second);
+    }
+    if (noPictures && todo.empty()) {
+        say("name a chapter that does not require screen pixels");
+        return 2;
     }
     if (todo.empty())
         for (const auto &c : chapters)
@@ -1726,30 +2052,44 @@ int wmain(int argc, wchar_t **argv) {
     // Not while somebody works, plays or watches something.
     const auto full = [] {
         QUERY_USER_NOTIFICATION_STATE q = QUNS_ACCEPTS_NOTIFICATIONS;
-        SHQueryUserNotificationState(&q);
-        return q == QUNS_RUNNING_D3D_FULL_SCREEN || q == QUNS_BUSY || q == QUNS_PRESENTATION_MODE || q == QUNS_NOT_PRESENT;
+        return FAILED(SHQueryUserNotificationState(&q)) || q == QUNS_RUNNING_D3D_FULL_SCREEN || q == QUNS_BUSY ||
+               q == QUNS_PRESENTATION_MODE || q == QUNS_NOT_PRESENT;
     };
     for (const double t = now(); !alone && (idle() < wanted || full()); Sleep(500))
         if (now() - t > within) {
             say("not tried: %s", full() ? "something fills the whole display" : "somebody is using this PC");
             return 3;
         }
-    if (!shadows().empty()) {
+    if (!shadows(true).empty() || app()) {
         say("not tried: Shadow is running already");
         return 4;
     }
     const HANDLE ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!alone)
-        CreateThread(nullptr, 0, watch, ready, 0, nullptr), WaitForSingleObject(ready, 3000);
-    CreateThread(nullptr, 0, backstage, ready, 0, nullptr);
-    WaitForSingleObject(ready, 3000);
+    const auto startWorker = [&](LPTHREAD_START_ROUTINE routine, bool wait) {
+        const HANDLE h = CreateThread(nullptr, 0, routine, ready, 0, nullptr);
+        if (!h)
+            return false;
+        CloseHandle(h);
+        return !wait || WaitForSingleObject(ready, 3000) == WAIT_OBJECT_0;
+    };
+    if (!ready || (!alone && (!startWorker(watch, true) || !watchingInput)) ||
+        !startWorker(backstage, true) || !stagehand || (!alone && (somebody || idle() < wanted || full()))) {
+        say("not tried: the desktop or input monitor is not ready");
+        return 3;
+    }
     limit = now() + most;
-    CreateThread(nullptr, 0, watchdog, nullptr, 0, nullptr);
+    if (!startWorker(watchdog, false))
+        return 3;
+    CloseHandle(ready);
+    if (externalWatch && GetFileAttributesW((folder + L"stop.now").c_str()) != INVALID_FILE_ATTRIBUTES)
+        return 3;
     before = arrow();
     const HWND front = GetForegroundWindow();
     POINT place{};
     GetCursorPos(&place);
     findScreens();
+    if (screens.empty() || somebody)
+        return 3;
     for (const auto &s : screens)
         say("display %s, %d Hz%s", where(s.r).c_str(), s.hertz, s.first ? ", the main one" : "");
     say("the arrow of this PC: %s", words(before).c_str());
@@ -1766,8 +2106,10 @@ int wmain(int argc, wchar_t **argv) {
                 say("STOPPED: %s", s.why);
                 code = somebody ? 3 : 5;
             }
-        } else
+        } else {
             say("not tried: his settings can't be put aside");
+            code = 6;
+        }
         // Everything as it was, and the way free first
         letGo();
         ClipCursor(nullptr);
@@ -1778,8 +2120,8 @@ int wmain(int argc, wchar_t **argv) {
             for (int i = 0; i < 300 && !shadows().empty(); i++)
                 Sleep(10);
             for (const DWORD p : shadows())
-                if (const HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, p))
-                    say("he had to be stopped"), TerminateProcess(h, 9), CloseHandle(h), Sleep(400);
+                if (endTrialCopy(p))
+                    say("he had to be stopped"), Sleep(400);
         }
         if (arrow().print != before.print) {
             expect(false, "the arrow isn't back at the end");

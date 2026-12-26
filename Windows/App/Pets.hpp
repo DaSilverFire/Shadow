@@ -17,6 +17,7 @@ struct Cat {
     /// The line around him is the pale one, which he only needs where it is dark.
     bool paleLine = true, painted = true; // as he is dressed, and as he was painted
     bool dog = false;
+    std::array<double, 4> nose{0, -1.244, 1.322, 1};
     Finish finish;
     Trim trim;
     static uint64_t another() {
@@ -25,6 +26,10 @@ struct Cat {
     }
 };
 using CatRef = std::shared_ptr<const Cat>;
+/// Project a facial anchor through the current head pose and camera. A turned-away face is hidden.
+std::optional<SCPoint> projectFace(const SCPortrait &, SCPoint root, const std::array<double, 4> &rest, double minimumFacing = .32);
+/// In the head's rest space. The tennis ball and a dream droplet follow the same lip.
+std::array<double, 4> mouthRest(const Cat &);
 /// The same one in other colours, or with something else on.
 CatRef dressed(const CatRef &, const Finish &);
 

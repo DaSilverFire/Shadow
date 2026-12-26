@@ -16,11 +16,20 @@ core = $(patsubst ../Sources/ShadowCore/%.cpp,$(OUT)/o/core-%.o,$(wildcard ../So
 parts = $(patsubst App/%.cpp,$(OUT)/o/%.o,$(filter-out App/Main.cpp,$(wildcard App/*.cpp)))
 
 app: $(OUT)/Shadow.exe
-tools: $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe
+tools: $(OUT)/Reactions.exe $(OUT)/Mouths.exe $(OUT)/Creator.exe $(OUT)/Features.exe $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe
 
 $(OUT)/Shadow.exe: $(core) $(parts) $(OUT)/o/Main.o $(OUT)/o/Shadow.res
 	$(CXX) -mwindows -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Draw.exe: $(core) $(OUT)/o/Base.o $(OUT)/o/Finish.o $(OUT)/o/Gear.o $(OUT)/o/Pets.o $(OUT)/o/Studio.o $(OUT)/o/test-Draw.o $(OUT)/o/Signs.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+# The creator test observes gesture diagnostics in memory and needs no file logger.
+$(OUT)/Creator.exe: $(core) $(filter-out $(OUT)/o/Base.o,$(parts)) $(OUT)/o/test-Creator.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Features.exe: $(core) $(parts) $(OUT)/o/test-Features.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Reactions.exe: $(core) $(OUT)/o/Base.o $(OUT)/o/Finish.o $(OUT)/o/Gear.o $(OUT)/o/Pets.o $(OUT)/o/Studio.o $(OUT)/o/test-Reactions.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Mouths.exe: $(core) $(OUT)/o/Base.o $(OUT)/o/Finish.o $(OUT)/o/Gear.o $(OUT)/o/Pets.o $(OUT)/o/Studio.o $(OUT)/o/test-Mouths.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Rehearse.exe: $(core) $(parts) $(OUT)/o/test-Rehearse.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
@@ -47,8 +56,10 @@ $(OUT)/o/test-%.o: ../Tests/Windows/%.cpp | $(OUT)/o
 	$(CXX) $(FLAGS) -c $< -o $@
 $(OUT)/o/Behavior.o: ../Tests/Core/Behavior.cpp | $(OUT)/o
 	$(CXX) $(FLAGS) -std=c++17 -c $< -o $@
-$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest $(OUT)/pets/Cats.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
-	$(RC) -I $(OUT)/pets -O coff $< -o $@
+$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest $(OUT)/pets/Cats.rc $(OUT)/dreams/Dreams.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
+	$(RC) -I $(OUT)/pets -I $(OUT)/dreams -O coff $< -o $@
+$(OUT)/dreams/Dreams.rc: ../Sources/ShadowMac/DreamTiles.swift $(wildcard Art/Dream-*.png) ../script/windows_dreams.py | $(OUT)/o
+	$(PYTHON) -B ../script/windows_dreams.py $(OUT)/dreams
 # Everybody in Assets/Cats, packed, and a list of them. That is less than a third of the size.
 $(OUT)/pets/Cats.rc: $(wildcard $(PETS)/*) ../script/pack.py
 	$(PYTHON) -B ../script/pack.py windows $(PETS) $(OUT)/pets

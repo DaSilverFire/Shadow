@@ -26,7 +26,7 @@ struct CloseChance {
 // A live performance on top of the current stride. Nothing is fed back into the
 // foot solver. Even when he is a puff of air the cat keeps following the pointer.
 struct Balloon {
-    static constexpr double burst = .38, back = .55, duration = 1.18;
+    static constexpr double burst = .47, back = .76, duration = 1.43;
     double time = -1, waitUntil = -1, release = 0;
 
     bool playing() const { return time >= 0; }
@@ -55,122 +55,107 @@ struct Balloon {
     double beat(double from, double top, double to) const {
         return ramp(from, top, time) * (1 - ramp(top, to, time)) * strength();
     }
+    // A happy little pause. The eyes catch on before the cheeks start to swell.
+    double smile() const { return ramp(0, .074, time) * (1 - ramp(.168, .217, time)) * strength(); }
+    double shock() const { return ramp(.167, .221, time) * (1 - ramp(burst, burst+.03, time)) * strength(); }
     double pressure() const {
-        return ramp(.092, .343, time) * (1 - ramp(burst, burst + .042, time)) * strength();
+        const double puff = .28 * ramp(.211, .329, time) + .72 * ramp(.302, .438, time);
+        return puff * (1 - ramp(burst, burst+.024, time)) * strength();
     }
+    double rebound() const { return beat(back, .91, 1.055); }
     double scale() const {
-        // Two frames to pop. Keep the transforms invertible even at the vanishing point.
-        const double snap = ramp(burst, burst + .028, time);
-        const double air = snap * (1 - ramp(back, .73, time));
-        const double bloom = ramp(.213, .35, time) * (1 - snap);
-        return 1 + (.105 * bloom - .99999 * air) * strength() + .045 * beat(.65, .725, .822);
+        // Keep the skin invertible even for the instant it is hidden.
+        return 1 - .99999 * ramp(burst, burst+.012, time) * (1 - ramp(back, .892, time)) * strength();
     }
 
     void pose(Pose &p, const Pose &standing) const {
-        // Gather a long running stride into the jump. The underlying gait clock
-        // keeps going, ready for a soft handoff as soon as he comes down.
-        const double gather = ramp(.185, .326, time) * (1 - ramp(.727, .994, time)) * strength();
+        // Gather the stride into a little crouch. The real feet keep their
+        // place in the solver, ready for a soft handoff after the landing.
+        const double gather = ramp(.08, .293, time) * (1 - ramp(.913, 1.222, time)) * strength();
         for (int i = 0; i < Pose::channels; ++i)
             p.values()[i] = mix(p.values()[i], standing.values()[i], gather);
 
-        const double brace = beat(0, .092, .19);
-        const double full = pressure(), lift = beat(.212, .37, .45);
-        const double spring = beat(.535, .705, .842);
-        const double land = beat(.749, .847, .948), bounce = beat(.862, .943, 1.055);
-        const double press = brace + land, air = lift + spring;
-        const double wobble = std::sin(2 * tau * (time - .296) / .155) * beat(.235, .346, .416);
-
-        p.shiftHip({.018 * wobble, -.093 * full, .19 * full - .16 * press + .065 * bounce});
-        p.shiftChest({.018 * wobble, .10 * full, .225 * full - .24 * press + .09 * bounce});
-        p.back.z += .048 * full;
-        p.head = p.head + V3{.046 * wobble, .17 * full, .19 * full - .258 * press + .13 * bounce};
-        p.face = p.face + V3{10 * press - 14 * full - 9 * spring, 4 * wobble - 9 * bounce, 6 * full};
-        p.squeeze += .14 * press + .064 * full - .082 * spring;
-        p.gaze.z += 1.35 * full + .94 * spring;
-        p.jaw = std::max(p.jaw, .69 * full + .67 * spring);
-        p.offset.z += .25 * lift + .345 * spring;
+        const double content = smile(), caught = shock(), full = pressure();
+        const double spring = rebound(), jump = beat(.785, .936, 1.073);
+        const double land = beat(.974, 1.063, 1.159), settle = beat(1.074, 1.162, 1.322);
+        const double jolt = beat(.167, .247, .331);
+        const double quiver = std::sin(62 * (time - .305)) * beat(.291, .425, burst+.009);
+        p.shiftHip({0, .051 * full, -.046 * content - .134 * full - .149 * land + .05 * settle});
+        p.shiftChest({.013 * quiver, .095 * full, -.086 * content - .153 * full - .232 * land + .1 * settle});
+        p.head = p.head + V3{.026 * quiver, .175 * full, -.084 * content + .114 * jolt
+                              - .075 * full - .234 * land + .091 * settle};
+        p.face = p.face + V3{5 * content - 13 * caught - 7 * spring + 9 * land,
+                              6 * content + 2.9 * quiver - 9 * settle, 4 * content - 3 * jolt};
+        p.squeeze += .06 * content - .07 * jolt + .028 * full + .154 * land - .077 * spring;
+        p.gaze.z += 1.3 * caught + .77 * spring;
+        p.jaw = mix(p.jaw, .38, caught);
+        p.jaw = std::max(p.jaw, .59 * spring);
+        p.offset.z += .295 * jump;
 
         for (int i = 0; i < 2; ++i) {
             const double side = i ? -1 : 1;
-            const double flick = beat(.92 + .07 * i, 1.007 + .064 * i, duration);
-            p.ears[i] = p.ears[i] + V3{-27 * full - 18 * press + 11 * spring,
-                                       side * (34 * full + 20 * press - 8 * spring + 17 * flick),
-                                       side * 9 * flick};
-            const double blink = beat(.02, .094, .167) + beat(.781, .846, .934);
-            p.blink[i] = std::max(blink, p.blink[i] * (1 - std::max(full, spring)));
-            p.shiftPaw(i,
-                       {side * (.363 * lift + .528 * spring), -.205 * air, .45 * lift + .626 * spring});
-            p.shiftPaw(i + 2, {side * (.229 * lift + .214 * spring), .035 * air, .25 * air});
-            p.legs[i].root.x += side * (.125 * full + .088 * spring);
-            p.legs[i].bend.x += side * (.111 * full + .116 * spring);
-            p.legs[i].bend.z -= .105 * spring;
-            p.legs[i + 2].root.x += side * .16 * full;
-            p.legs[i + 2].bend.x += side * .147 * full;
-            p.legs[i].toe = p.legs[i].toe + V3{-84 * air, -6 * side * air, 10 * side * air};
-            p.legs[i + 2].toe.x += 32 * air;
+            const double flick = beat(1.12+.073*i, 1.184+.078*i, duration-.025);
+            const double lag = beat(.842+.018*i, .996+.017*i, 1.129);
+            p.ears[i] = p.ears[i] + V3{12 * jolt - 26 * full - 16 * land + 9 * lag,
+                                       side * (8 * content + 33 * full + 15 * land - 10 * lag + 16 * flick),
+                                       side * (11 * flick - 7 * jolt)};
+            const double blink = content + beat(1.001, 1.064, 1.138);
+            p.blink[i] = std::max(blink, p.blink[i] * (1 - std::max(caught, spring)));
+            p.shiftPaw(i, {side * (.096 * full + .45 * spring), -.153 * jump, .539 * spring});
+            p.shiftPaw(i + 2, {side * .205 * jump, .03 * jump, .177 * jump});
+            p.legs[i].bend.x += side * (.089 * full + .107 * spring);
+            p.legs[i].bend.z -= .083 * spring;
+            p.legs[i].toe = p.legs[i].toe + V3{-75 * spring, -7 * side * jump, 13 * side * jump};
+            p.legs[i + 2].toe.x += 29 * jump;
         }
-        // Drag at the root, then a wave that catches up at the tip after landing.
-        const double curl = beat(.533, .711, .94);
-        const double tuck = ramp(.025, .224, time) * (1 - ramp(.882, 1.154, time)) * strength();
+        // The tail stays behind as the pet springs up, then catches up tip last.
         for (int i = 0; i < tailJoints; ++i) {
             const double u = (i + 1.) / tailJoints;
-            const double lag = beat(.66 + .14 * u, .796 + .14 * u, 1.036 + .14 * u);
-            // Curl over at the top of the hop, then unfurl after the paws have landed.
-            p.tail[i] = p.tail[i] + (standing.tail[i] - p.tail[i]) * tuck;
-            p.tail[i] = p.tail[i] + V3{u * u * (.39 * full - .67 * curl + .47 * lag),
-                                       u * (.11 * press - .23 * full) + .113 * curl * u * u,
-                                       -u * u * (.57 * full + .61 * curl + .49 * lag)};
+            const double lag = beat(.903 + .147*u, 1.037 + .147*u, 1.254 + .147*u);
+            p.tail[i] = p.tail[i] + V3{u*u*(.49*full - .65*jump + .47*lag),
+                                        u*(.13*land - .22*full) + .12*jump*u*u,
+                                        -u*u*(.901*full + .61*jump + .46*lag)};
         }
     }
 
     void shape(const Skeleton &rig, Bones &bones) const {
-        // Expand around the ribs and around the face separately. Eyes, lids and
-        // jaw must travel with the skull throughout the stretch.
-        const double full = pressure();
-        if (full > 0 && rig.pelvis >= 0) {
-            const V3 body = (bones[rig.pelvis].at + bones[rig.chest].at) * .5;
-            const auto face = bones[rig.head].at;
-            const auto round = [full](V3 v) {
-                return V3{v.x * (1 + .768 * full), v.y * (1 + .065 * full), v.z * (1 + .54 * full)};
+        // Transform the entire face in one space after solving the skeleton.
+        // The ears, gaze, lids, canine jaw and fitted accessories stay attached.
+        const double full = pressure(), caught = shock();
+        const auto transform = [](Placement &bone, V3 pivot, V3 factors) {
+            const auto stretch = [=](V3 v) { return V3{v.x*factors.x, v.y*factors.y, v.z*factors.z}; };
+            bone.at = pivot + stretch(bone.at - pivot);
+            for (auto *axis : {&bone.axes.x, &bone.axes.y, &bone.axes.z})
+                *axis = stretch(*axis);
+        };
+        if (caught > 0 || full > 0) {
+            const V3 center = bones[rig.head].at;
+            const V3 size{1 + .953*full, 1 + .398*full, 1 + .635*full};
+            const auto inflate = [&](int i) {
+                if (i >= 0) transform(bones[i], center, size);
             };
-            for (int i : {rig.pelvis, rig.spine, rig.chest, rig.neck}) {
-                if (i < 0)
-                    continue;
-                auto &b = bones[i];
-                // Scale in common rib space. Aim down each bone afterwards so
-                // the neck still reaches the skull and no key needs a shear.
-                b.at = body + round(b.at - body);
-                const V3 x = round(b.axes.x), z = round(b.axes.z);
-                const V3 y =
-                    i == rig.neck ? (face - b.at) * (1 / rig.length[i]) : round(b.axes.y) * b.stretch.y;
-                const V3 up = cross(x, y);
-                if (length(up) < 1e-7)
-                    continue;
-                b.axes.y = y * (1 / length(y));
-                b.axes.z = up * (1 / length(up));
-                b.axes.x = cross(b.axes.y, b.axes.z);
-                b.stretch = {length(x) * b.stretch.x, length(y), length(z) * b.stretch.z};
-            }
-            const auto swell = [&](int i) {
-                if (i < 0)
-                    return;
-                auto &b = bones[i];
-                b.at = b.at + (b.at - face) * (.34 * full);
-                b.stretch = b.stretch * (1 + .34 * full);
-            };
-            swell(rig.head);
-            swell(rig.jaw);
-            for (int i = 0; i < 2; ++i)
+            inflate(rig.head);
+            inflate(rig.jaw);
+            for (int i = 0; i < 2; ++i) {
                 for (int bone : {rig.eye[i], rig.lid[i], rig.gaze[i], rig.swirl[i], rig.ear[i]})
-                    swell(bone);
-        }
-        const double k = scale();
-        if (k != 1) {
-            const V3 middle{0, 0, 1.28 - 1.05 * ramp(.425, back, time)};
-            for (int i = 0; i < rig.count; ++i) {
-                bones[i].at = middle + (bones[i].at - middle) * k;
-                bones[i].stretch = bones[i].stretch * k;
+                    inflate(bone);
+                for (int bone : {rig.eye[i], rig.gaze[i]})
+                    if (bone >= 0) {
+                        bones[bone].stretch.x *= 1 + .093*caught;
+                        bones[bone].stretch.y *= 1 + .112*caught;
+                    }
             }
+        }
+        // A single sharp downstroke to the floor, then a tall elastic return.
+        const double squash = beat(burst-.018, burst+.016, burst+.038);
+        const double launch = beat(back+.045, back+.124, .967);
+        const double k = scale();
+        if (k != 1 || squash > 0 || launch > 0) {
+            const double wide = std::max(k, ramp(back, back+.05, time));
+            const double away = std::max(k, ramp(back, back+.112, time));
+            const V3 stretch{wide*(1-.137*launch), away*(1-.08*launch), k*(1-.86*squash+.102*launch)};
+            for (int i = 0; i < rig.count; ++i)
+                transform(bones[i], {}, stretch);
         }
     }
 };

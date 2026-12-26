@@ -57,7 +57,8 @@ class Ball {
     /// The names of the pages lie over the top of the room. Nothing can be picked up there.
     static constexpr double head = 52;
     void resize(double w, double h, bool reset = false);
-    void suit(bool dogs); // another kind of pet, another ball
+    void suit(const Cat &);
+    void grip(SCPortrait &, double now);
     enum Response { Ignored, Taken, Tapped }; // tapped: answered with a paw
     /// Pressing on it is not a click on the floor. Moving it, or just keeping hold for a moment,
     /// puts it in his paws. Let go with a flick it is thrown.
@@ -69,7 +70,7 @@ class Ball {
     void stop();
     SCHold held = SCHoldNothing;
     bool carrying() const { return carriedSince >= 0; }
-    bool needsFrame() const { return yarn.moving() || pressing || carrying() || chaseUntil > 0; }
+    bool needsFrame() const { return yarn.moving() || pressing || carrying() || releasedAt >= 0 || chaseUntil > 0; }
     bool isBusy() const { return pressing; }
     Spot middle() const { return yarn.middle(); }
     /// What happened since it was asked the last time.
@@ -82,6 +83,8 @@ class Ball {
     Spot press, pointer, caughtAt;
     bool ready = false, known = false, pressing = false, dog = false;
     double pressedAt = 0, w = 0, h = 0, chaseUntil = 0, carriedSince = -1, leaveAloneUntil = 0;
+    double releasedAt = -1;
+    std::array<double, 4> lip{};
     SCPoint lastRoot{};
     struct {
         Spot at;

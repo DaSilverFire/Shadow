@@ -72,6 +72,27 @@ std::optional<Petting::Contact> Petting::contact(Spot p, Spot root, const SCPort
         return Contact{std::clamp(x * .58, -.7, .7), .56, 1};
     return std::nullopt;
 }
+std::optional<Petting::Target> Petting::target(Spot p, Spot root, const SCPortrait &pose) {
+    if (pose.span <= 0 || pose.poolCount < 7)
+        return {};
+    const double x = (p.x - root.x) / pose.span, y = (root.y - p.y) / pose.span;
+    const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
+    const auto distance = [&](int i) {
+        const auto *pool = pose.pools[i];
+        const double a = pool[0], b = pool[1], z = pool[2];
+        const double h = (a * s + b * c) * std::sin(pose.elevation) + z * std::cos(pose.elevation);
+        return std::hypot(x - a * c + b * s, y - h);
+    };
+    const double left = distance(3), right = distance(5);
+    if (std::min(left, right) < .245)
+        return Target{false, left < right ? 1. : -1.};
+    if (distance(2) < .68 || distance(1) < .49 || distance(0) < .48)
+        return {};
+    for (int i = 7; i < std::min(16, int(pose.poolCount)); i++)
+        if (distance(i) < .165)
+            return Target{true, x < 0 ? -1. : 1.};
+    return {};
+}
 bool Petting::touch(Hand what, Spot p, Spot root, const SCPortrait &pose, double now) {
     if (what == LetsGo) {
         point.reset();
@@ -128,6 +149,8 @@ void Performer::takeTheStage(const CatRef &old, const Box &a, const Style &s, co
     const bool awake = !dozing && seen && !ui.reduced;
     const double k = ui.k, floor = s.paws.y * k;
     petting = {};
+    nosePress.reset();
+    asked.reset();
     leaver.reset();
     if (awake) {
         leaver = std::make_unique<Leaver>();
@@ -181,19 +204,51 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
     const bool feels = s.pettable && !s.asleep && seen && ui.over(a);
     if (!s.pettable || s.asleep || !ui.in.inside)
         petting = {};
+    if (!feels || ui.reduced || ui.in.pressed)
+        nosePress.reset();
     if (std::exchange(patted, false))
         petting.pat();
-    if (const auto click = std::exchange(asked, std::nullopt); click && !ui.caught())
-        if (!(feels && click->first == SCPrimary && petting.touch(Petting::Presses, click->second, root, portrait, ui.now)))
+    if (const auto click = std::exchange(asked, std::nullopt); click && !ui.caught()) {
+        const bool primary = feels && click->button == SCPrimary;
+        const auto &part = click->part;
+        if (primary && !ui.reduced && click->count < 2 && click->nose) {
+            petting = {};
+            nosePress = Petting::NosePress{click->at, click->time};
+        } else if (primary && !ui.reduced && (click->count >= 2 || part)) {
+            petting = {};
+            const auto *style = costume(cat->finish.meme, cat->dog);
+            const bool special = style && !cat->finish.regularReaction;
+            const int kind = click->count < 2 ? (part->tail ? SCFlourishPlay : SCFlourishWave)
+                : special ? style->kind : reaction(c.prefs.profile().favorite, turn);
+            if (click->count >= 2)
+                turn = (turn + 1) % int(std::size(surprises));
+            sc_flourish(engine, kind, part ? part->side : click->at.x < root.x ? -1 : 1);
+            note("pet reaction %d", kind);
+        } else if (!(primary && petting.touch(Petting::Presses, click->at, root, portrait, ui.now)))
             tap = true;
+    }
+    if (nosePress) {
+        const auto next = nosePress->decide(at, ui.now, portrait.span, ui.in.released & SCPrimary);
+        if (next == Petting::NosePress::Sneeze) {
+            sc_flourish(engine, SCFlourishSneeze, at.x < root.x ? -1 : 1);
+            note("pet reaction %d", int(SCFlourishSneeze));
+        } else if (next == Petting::NosePress::Stroke)
+            petting.touch(Petting::Presses, nosePress->start, root, portrait, ui.now);
+        if (next != Petting::NosePress::Wait)
+            nosePress.reset();
+    }
     if (ui.in.released & SCPrimary)
         petting.touch(Petting::LetsGo, at, root, portrait, ui.now);
-    else if (feels && !ui.in.pressed && (at.x != hand.x || at.y != hand.y) && !(ui.in.held && ui.caught()))
+    else if (feels && !nosePress && !ui.in.pressed && (at.x != hand.x || at.y != hand.y) && !(ui.in.held && ui.caught()))
         petting.touch(ui.in.held & SCPrimary ? Petting::Drags : Petting::Moves, at, root, portrait, ui.now);
     hand = at;
     const Box him{s.paws.x - .30 * s.size, s.paws.y - .85 * s.size, .95 * s.size, .95 * s.size};
-    if ((ui.in.pressed & (SCPrimary | SCSecondary)) && (ui.over(him.shared(a)) || (feels && Petting::contact(at, root, portrait))))
-        asked = {ui.in.pressed, at};
+    if (ui.in.pressed & (SCPrimary | SCSecondary)) {
+        const auto part = Petting::target(at, root, portrait);
+        const bool nose = feels && Petting::nose(*cat, at, root, portrait);
+        if (ui.over(him.shared(a)) || (feels && (nose || part || Petting::contact(at, root, portrait))))
+            asked = Click{ui.in.pressed, at, ui.in.clicks, ui.now, nose, part};
+    }
     sc_show(engine, s.asleep ? 0 : 1, {mouse.x * k, mouse.y * k});
     if (s.asleep != dozing) {
         dozing = s.asleep;
@@ -225,7 +280,7 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
     paint(ui, marks, *cat, portrait, f, a, s.outline, spare);
     seen = true;
     // While the mouse moves he follows it with his eyes.
-    const bool watchful = (ui.now - lastMoved < .4 && !dozing) || leaver || asked;
+    const bool watchful = (ui.now - lastMoved < .4 && !dozing) || leaver || asked || nosePress;
     ui.again(watchful ? 0 : std::min(f.nextTick, 1 / 20.));
 }
 
@@ -250,6 +305,8 @@ void Room::resetToys() {
     toys.reset();
 }
 void Room::stop() {
+    dreams.stop();
+    edges.stop(engine);
     ball.stop();
     toys.letGo();
     inside = false;
@@ -272,6 +329,7 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     ball.resize(a.w, a.h);
     toys.resize(a.w, a.h);
     if (cat != c.cat) {
+        edges.stop(engine);
         sc_use_model(engine, c.cat->model);
         if (cat && cat->body != c.cat->body)
             sc_request(engine, SCPerk);
@@ -281,7 +339,7 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
             onFloor = false;
         }
         cat = c.cat;
-        ball.suit(cat->dog);
+        ball.suit(*cat);
         toys.dog = cat->dog;
     }
     if (!live) {
@@ -326,8 +384,13 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     }
     sc_gesture(engine, over ? c.touch : SCGesture{});
     sc_nap_after(engine, c.prefs.motion().sleep);
-    const SCOutput f = sc_step(engine, options, in);
+    const bool allowed = over && !ui.reduced && !ball.needsFrame() && !toys.needsFrame() && response == Ball::Ignored && !c.touch.live;
+    edges.prepare(engine, in, options, in.screen, {}, c.prefs.edges, allowed);
+    SCOutput f = sc_step(engine, options, in);
+    edges.finish(engine, f, now, options.size * k);
     sc_portrait(engine, &portrait);
+    ball.grip(portrait, now);
+    dreams.update(*cat, portrait, f, in.screen, k, now, c.prefs.tricks && c.prefs.enabled && !ui.reduced);
     // What he would like best: the ball that was thrown, or one of the toys.
     SCLure lure{};
     const SCLure toy = toys.animate(f, floor, dt);
@@ -347,8 +410,16 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
         ball.above(ui, floor, toys.tennis());
         toys.above(ui, floor);
     });
+    if (dreams.active())
+        ui.raw([&] { dreams.draw(ui.studio, {}); });
+    if (const double repeat = edges.repeatY()) {
+        const RECT clip = pixels(a, ui.k);
+        ui.lift();
+        ui.studio.draw(*cat, portrait, *ui.page, f.anchor.x, f.anchor.y + repeat, outline || !cat->paleLine, true, &clip);
+        ui.lower();
+    }
     ui.unclip();
-    const bool busy = ball.needsFrame() || toys.needsFrame() || now - lastMoved < .35 || f.velocity > 8;
+    const bool busy = edges.traveling() || ball.needsFrame() || toys.needsFrame() || now - lastMoved < .35 || f.velocity > 8;
     ui.again(busy ? 0 : f.nextTick);
 }
 } // namespace win

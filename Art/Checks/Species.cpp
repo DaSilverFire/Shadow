@@ -38,7 +38,7 @@ struct Take {
 void reaction(const SCModel *m) {
     const bool dog = sc_model_is_dog(m);
     const auto name = [&](int id) { return std::string(sc_model_clip(m, id).title); };
-    assert(name(SCPurr) == (dog ? "Play bow" : "Purr and turn"));
+    assert(name(SCPurr) == (dog ? "Play bow" : "Purr and knead"));
     assert(name(SCMeow) == (dog ? "Bark" : "Meow"));
     assert(name(SCKnead) == (dog ? "Dig" : "Make biscuits"));
     assert(name(SCGroom) == (dog ? "Shake off" : "Wash a paw"));
@@ -77,7 +77,7 @@ void reaction(const SCModel *m) {
         assert(turn < 30 && bow > .35);
     } else {
         assert(hearts > 0 && ripples > 0 && sparks == 0);
-        assert(turn > 300);
+        assert(turn < 10);
     }
     for (bool ready : {false, true}) {
         Take voice(m, ready);
@@ -118,8 +118,7 @@ void purr(const SCModel *m) {
         if (speed == 1)
             assert(!std::memcmp(audio.data(), m->purr, frames * sizeof(int16_t)));
     }
-    // Keep stroking past the first turn. Second time through he stays put
-    // and alternates his paws. A tap must interrupt even a sustained rub.
+    // Keep stroking past the first breath. A tap must interrupt even a sustained rub.
     Take take(m);
     int calls = 0;
     double most = 0;
@@ -153,7 +152,7 @@ void purr(const SCModel *m) {
 }
 
 // Follow a real stroke into the next breaths, through the skin transform
-// used by the renderer. A cat should only turn once. One front paw must
+// used by the renderer. A cat keeps his spot. One front paw must
 // stay planted as the other rises. A dog should bow once and move on.
 void sustained(const SCModel *m, int rate, double speed, double angle) {
     Take take(m, true, rate);
@@ -224,7 +223,8 @@ void stroke(const SCModel *m, int rate) {
             hearts += portrait.marks[j].kind == SCMarkHeart;
     }
     assert(hearts > rate);
-    for (int i = 0; i < rate; ++i)
+    // A cat finishes its second breath even when the finger has moved on.
+    for (int i = 0; i < rate + (m->dog ? 0 : rate / 2); ++i)
         t.tick();
     assert(t.tick().clip == SCIdle);
     SCPortrait rest{};

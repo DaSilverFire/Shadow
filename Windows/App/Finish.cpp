@@ -1,6 +1,36 @@
 #include "Finish.hpp"
 
 namespace win {
+const vector<PetDesign> &PetDesign::all() {
+    static const auto catalogue = [] {
+        vector<PetDesign> v;
+        for (int i = 1; i <= sc_look_count(); i++) {
+            const auto info = sc_look_info(i);
+            if (info.key && info.title && info.base)
+                v.push_back({i, wide(info.key), wide(info.title), wide(info.base), info});
+        }
+        return v;
+    }();
+    return catalogue;
+}
+const PetDesign *PetDesign::find(const wstring &key) {
+    if (!key.empty())
+        for (const auto &d : all())
+            if (d.key == key)
+                return &d;
+    return nullptr;
+}
+void Finish::selectLook(const PetDesign *next) {
+    if (const auto *old = PetDesign::find(lookKey)) {
+        if (coat == old->info.coat)
+            coat.reset();
+        if (old->info.iris != old->info.otherIris && otherEye == old->info.otherIris)
+            otherEye.reset();
+    }
+    lookKey = next ? next->key : wstring{};
+    if (next && next->info.iris != next->info.otherIris && !eyes && !otherEye)
+        otherEye = next->info.otherIris;
+}
 Trim::Point Trim::Mount::point(Point p) const {
     const float c = std::cos(tilt), s = std::sin(tilt), u = std::cos(pitch), v = std::sin(pitch), h = c * p.z - s * p.x;
     return at + scale * Point(c * p.x + s * p.z, u * p.y - v * h, u * h + v * p.y);

@@ -5,6 +5,7 @@ import ShadowCore
 /// Make each sound once on its first cue, then keep the small PCM buffer.
 enum PetEffect: CaseIterable {
     case paw, paws, roll, spin, land, pop, nibble, boop, leap, stretch
+    case highPing, lowPing, tonic, third, fifth, sixth, chord, sniff
 
     private var duration: Double {
         switch self {
@@ -18,6 +19,10 @@ enum PetEffect: CaseIterable {
         case .boop: return 0.17
         case .leap: return 0.27
         case .stretch: return 0.53
+        case .highPing, .lowPing: return 0.178
+        case .tonic, .third, .fifth, .sixth: return 0.158
+        case .chord: return 0.33
+        case .sniff: return 0.142
         }
     }
 
@@ -28,6 +33,13 @@ enum PetEffect: CaseIterable {
         var phase = 0.0
         var samples = [Int16]()
         let count = Int(duration * rate)
+        let pitch: Double
+        switch self {
+        case .third: pitch = 329.628
+        case .fifth: pitch = 391.995
+        case .sixth: pitch = 440
+        default: pitch = 261.626
+        }
         samples.reserveCapacity(count)
         for i in 0..<count {
             let t = Double(i) / rate, f = t / duration
@@ -73,6 +85,19 @@ enum PetEffect: CaseIterable {
                 raw = 1130 * (low + 0.14 * wave(149 + 314 * f)) * sin(.pi*f)
             case .stretch:
                 raw = 1090 * (0.47 * low + velvet + 0.065 * wave(189 + 93 * sin(.pi*f))) * pow(sin(.pi*f), 2)
+            case .lowPing, .highPing:
+                let shift = self == .lowPing ? 0.77 : 1.0
+                let ping = wave(shift * (525 + 371 * sin(4.6*f) + 51 * sin(33*f)))
+                raw = 1260 * ping * sin(.pi*f) * exp(-7*t)
+            case .tonic, .third, .fifth, .sixth, .chord:
+                // Short felt attack, a warm tine and a softer overtone.
+                let a = 2 * Double.pi * pitch * t
+                let note = sin(a) + 0.41 * sin(2.008*a) + 0.17 * sin(3.012*a)
+                let harmony = self == .chord ? 0.66*sin(1.5*a) + 0.47*sin(2.5*a) : 0
+                let damper = exp((self == .chord ? -13.0 : -23.0) * t)
+                raw = (note + harmony) * 1220 * damper + 235*touch(0,174)
+            case .sniff:
+                raw = 1760 * (0.64 * low + 0.43 * velvet + 0.09 * wave(194 + 245*f)) * pow(sin(.pi*f), 2)
             }
             let fade = min(1, Double(i)/34, Double(count-1-i)/142)
             samples.append(Int16((raw * fade).rounded()))
@@ -103,6 +128,31 @@ struct EffectTiming {
             if crossed(0.20) { return .leap }
             return crossed(0.50) ? .paw:nil
         case Int32(SCFlourishPlay.rawValue): return crossed(0.58) ? .paws:nil
+        case Int32(SCFlourishSneeze.rawValue): return crossed(0.444) ? .leap : nil
+        case Int32(SCFlourishCatch.rawValue):
+            if crossed(0.432) { return .paws }
+            return crossed(0.558) ? .land : nil
+        case Int32(SCFlourishKiss.rawValue): return crossed(0.51) ? .boop : nil
+        case Int32(SCFlourishGnarp.rawValue):
+            if crossed(0.39) { return .highPing }
+            return crossed(0.59) ? .lowPing:nil
+        case Int32(SCFlourishGeeble.rawValue):
+            if crossed(0.26) { return .lowPing }
+            if crossed(0.46) { return .highPing }
+            return crossed(0.724) ? .land:nil
+        case Int32(SCFlourishKeys.rawValue):
+            if crossed(0.188) || crossed(0.680) { return .fifth }
+            if crossed(0.270) || crossed(0.598) { return .tonic }
+            if crossed(0.352) || crossed(0.516) { return .sixth }
+            if crossed(0.434) || crossed(0.762) { return .third }
+            return crossed(0.846) ? .chord:nil
+        case Int32(SCFlourishBanana.rawValue): return crossed(0.687) ? .sniff:nil
+        case Int32(SCFlourishToast.rawValue):
+            if crossed(0.409) { return .pop }
+            return crossed(0.669) ? .land:nil
+        case Int32(SCFlourishWow.rawValue): return crossed(0.48) ? .boop:nil
+        case Int32(SCFlourishFetch.rawValue): return crossed(0.62) ? .paws:nil
+        case Int32(SCFlourishSnoop.rawValue): return crossed(0.522) || crossed(0.632) ? .sniff:nil
         case Int32(SCBrakeFinish): return crossed(0.27) ? .paws:nil
         case Int32(SCSlideFinish): return crossed(0.30) ? .roll:nil
         case Int32(SCBounceFinish): return crossed(0.55) ? .land:nil
@@ -157,7 +207,8 @@ final class AnimationSounds {
         guard let cue = timeline[engine, default: EffectTiming()].next(frame, popped: sc_pop_visible(engine) != 0) ?? accent
         else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - last >= 0.11, volume > 0 else { return }
+        let spacing = kind == Int32(SCFlourishKeys.rawValue) ? 0.052 : 0.11
+        guard now - last >= spacing, volume > 0 else { return }
         if players[cue] == nil {
             players[cue] = NSSound(data: PetAudio.wav(cue.pcm(), rate: 24_000))
         }

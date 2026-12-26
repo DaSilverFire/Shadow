@@ -2,6 +2,41 @@
 #include <mmsystem.h>
 
 namespace win {
+// A short sound when the paws actually make contact. Running itself stays quiet.
+Noise Hearing::accent(int kind, double progress) {
+    const double previous = kind == gesture && progress >= at ? at : 0;
+    gesture = kind;
+    at = progress;
+    const auto crossed = [&](double t) { return previous < t && progress >= t; };
+    switch (kind) {
+    case SCFlourishHook: return crossed(.38) ? Noise::Paw : Noise::None;
+    case SCFlourishWave: return crossed(.40) ? Noise::Boop : Noise::None;
+    case SCFlourishHop: return crossed(.20) ? Noise::Leap : crossed(.50) ? Noise::Paw : Noise::None;
+    case SCFlourishPlay: return crossed(.58) ? Noise::Paws : Noise::None;
+    case SCFlourishSneeze: return crossed(.444) ? Noise::Leap : Noise::None;
+    case SCFlourishCatch: return crossed(.432) ? Noise::Paws : crossed(.558) ? Noise::Land : Noise::None;
+    case SCFlourishKiss: return crossed(.51) ? Noise::Boop : Noise::None;
+    case SCFlourishGnarp: return crossed(.39) ? Noise::HighPing : crossed(.59) ? Noise::LowPing : Noise::None;
+    case SCFlourishGeeble:
+        if (crossed(.26)) return Noise::LowPing;
+        return crossed(.46) ? Noise::HighPing : crossed(.724) ? Noise::Land : Noise::None;
+    case SCFlourishKeys:
+        if (crossed(.188) || crossed(.680)) return Noise::Fifth;
+        if (crossed(.270) || crossed(.598)) return Noise::Tonic;
+        if (crossed(.352) || crossed(.516)) return Noise::Sixth;
+        if (crossed(.434) || crossed(.762)) return Noise::Third;
+        return crossed(.846) ? Noise::Chord : Noise::None;
+    case SCFlourishBanana: return crossed(.687) ? Noise::Sniff : Noise::None;
+    case SCFlourishToast: return crossed(.409) ? Noise::Pop : crossed(.669) ? Noise::Land : Noise::None;
+    case SCFlourishWow: return crossed(.48) ? Noise::Boop : Noise::None;
+    case SCFlourishFetch: return crossed(.62) ? Noise::Paws : Noise::None;
+    case SCFlourishSnoop: return crossed(.522) || crossed(.632) ? Noise::Sniff : Noise::None;
+    case SCBrakeFinish: return crossed(.27) ? Noise::Paws : Noise::None;
+    case SCSlideFinish: return crossed(.30) ? Noise::Roll : Noise::None;
+    case SCBounceFinish: return crossed(.55) ? Noise::Land : Noise::None;
+    default: return Noise::None;
+    }
+}
 Noise Hearing::next(const SCOutput &f, bool popped) {
     const int was = std::exchange(last, f.clip), clip = f.clip;
     const double before = std::exchange(phase, f.phase);
@@ -34,7 +69,12 @@ Noise Hearing::next(const SCOutput &f, bool popped) {
 }
 
 vector<int16_t> Foley::made(Noise what) {
-    static constexpr double lengths[] = {0, .085, .151, .31, .64, .25, .24, .19, .17, .27, .53};
+    static constexpr double lengths[] = {0, .085, .151, .31, .64, .25, .24, .19, .17, .27, .53,
+                                         .178, .178, .158, .158, .158, .158, .33, .142};
+    static_assert(std::size(lengths) == size_t(Noise::Count));
+    if (what <= Noise::None || what >= Noise::Count)
+        return {};
+    const double pitch = what == Noise::Third ? 329.628 : what == Noise::Fifth ? 391.995 : what == Noise::Sixth ? 440. : 261.626;
     const double duration = lengths[int(what)];
     uint32_t noise = 128397;
     double low = 0, velvet = 0, phase = 0;
@@ -62,7 +102,27 @@ vector<int16_t> Foley::made(Noise what) {
         const double arch = std::sin(pi * f);
         double raw = 0;
         switch (what) {
+        case Noise::Count:
         case Noise::None: break;
+        case Noise::LowPing:
+        case Noise::HighPing: {
+            const double shift = what == Noise::LowPing ? .77 : 1.;
+            const double ping = wave(shift * (525 + 371 * std::sin(4.6 * f) + 51 * std::sin(33 * f)));
+            raw = 1260 * ping * arch * std::exp(-7 * t);
+            break;
+        }
+        case Noise::Tonic:
+        case Noise::Third:
+        case Noise::Fifth:
+        case Noise::Sixth:
+        case Noise::Chord: {
+            const double a = 2 * pi * pitch * t;
+            const double note = std::sin(a) + .41 * std::sin(2.008 * a) + .17 * std::sin(3.012 * a);
+            const double harmony = what == Noise::Chord ? .66 * std::sin(1.5 * a) + .47 * std::sin(2.5 * a) : 0;
+            raw = (note + harmony) * 1220 * std::exp((what == Noise::Chord ? -13. : -23.) * t) + 235 * touch(0, 174);
+            break;
+        }
+        case Noise::Sniff: raw = 1760 * (.64 * low + .43 * velvet + .09 * wave(194 + 245 * f)) * std::pow(arch, 2); break;
         case Noise::Paw: raw = 1140 * touch(0, 162); break;
         case Noise::Paws: raw = 1250 * (touch(0, 153) + .84 * touch(.053, 128)); break;
         case Noise::Roll: raw = 1350 * (arch * (.77 + .23 * std::cos(f * 4 * pi))) * (.46 * low + velvet + .09 * wave(180 - 80 * f)); break;
@@ -172,10 +232,11 @@ class Mixer {
         static auto *one = new Mixer; // until the program ends
         return *one;
     }
-    void play(Noise what, double volume) {
+    void play(Noise what, double volume, int gesture) {
         const double t = now();
         const std::lock_guard<std::mutex> hold(lock);
-        if (what == Noise::None || volume <= 0 || t - last < .11 || std::any_of(going.begin(), going.end(), [&](const One &o) { return o.what == what; }))
+        const double spacing = gesture == SCFlourishKeys ? .052 : .11;
+        if (what <= Noise::None || what >= Noise::Count || volume <= 0 || t - last < spacing || std::any_of(going.begin(), going.end(), [&](const One &o) { return o.what == what; }))
             return;
         auto &sound = sounds[what];
         if (!sound)
@@ -193,6 +254,6 @@ class Mixer {
     }
 };
 } // namespace
-void Foley::play(Noise what, double volume) { Mixer::here().play(what, volume); }
+void Foley::play(Noise what, double volume, int gesture) { Mixer::here().play(what, volume, gesture); }
 void Foley::quiet() { Mixer::here().quiet(); }
 } // namespace win

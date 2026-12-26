@@ -1,0 +1,979 @@
+// Repeatable checks of the desktop and page behaviors. No input injected and no desktop capture.
+#include "Desktop.hpp"
+#include "Show.hpp"
+#include "Encode.hpp"
+#include <set>
+#include <stdexcept>
+
+using namespace win;
+static int checked = 0;
+static void check(bool ok, const char *what) {
+    if (!ok)
+        throw std::runtime_error(what);
+    checked++;
+}
+
+static void watchingDisplay() {
+    auto screen = [](double x, double y, double w, double h, double scale = 1.) {
+        return Display{{x, y, w, h}, {x, y, w, h - 40}, scale};
+    };
+    const auto center = screen(0, 0, 3840, 2160), tall = screen(3840, 0, 682, 2560), left = screen(-2560, 0, 2560, 1440);
+    const vector<Display> desk{center, tall, left};
+    const auto seat = [&](SCPoint start) { return Retreat::plan(start, 100, 0, desk).seat; };
+    check(seat({80, 700}) == 2, "watch from the near left screen despite the taller right edge");
+    check(seat({3760, 700}) == 1, "watch from the near right screen");
+    check(seat({1800, 700}) == 2 && seat({2040, 700}) == 1, "take the shorter route on either side of center");
+    check(seat({20, 2110}) == 2, "short diagonal wins even below the left screen");
+    check(seat({1880, 2110}) == 1, "vertical offset counts in the distance to the nearest screen");
+    check(Retreat::plan({80, 700}, 100, 1, {left, center, tall}).seat == 0, "negative origin with reordered displays");
+    check(Retreat::plan({-2400, 800}, 100, 2, desk).seat == 0, "game on the left");
+    check(Retreat::plan({4030, 1100}, 100, 1, desk).seat == 0, "game on the right");
+    const auto top = screen(400, -900, 1600, 900, 1.5);
+    const auto bottom = screen(-400, 2160, 3900, 1200, 2);
+    const auto up = Retreat::plan({1000, 30}, 100, 0, {center, bottom, top});
+    check(up.seat == 2 && up.at.y == -94 && up.look.x == 1920 && up.look.y == 1080, "near upper screen respects taskbar and scale");
+    check(Retreat::plan({1000, 2050}, 100, 0, {center, bottom, top}).seat == 1, "near lower screen");
+    check(Retreat::plan({3800, 50}, 100, 0, {center, left, screen(3860, 0, 1000, 800)}).seat == 2,
+          "a narrow gap does not force the far screen");
+    check(Retreat::plan({10, 730}, 100, 0, {center, center, tall}).seat == 2, "ignore mirrors of the game");
+    const auto leave = Retreat::plan({10, 730}, 100, 0, {center});
+    check(leave.seat < 0 && leave.at.x < 0 && leave.at.y == 730, "leave by the near side on a single monitor");
+    check(Retreat::plan({3700, 500}, 100, 0, {center, center}).at.x > 3840, "mirrored monitors leave together");
+    check(Retreat::plan({20, 500}, 100, 0, {center, {}, tall}).seat == 2, "skip an empty monitor");
+    check(Retreat::plan({4030, 700}, 100, 2, desk).seat == 0, "game moved to the other end of the desk");
+    const auto equal = screen(3840, 0, 2560, 1440);
+    const auto tie = Retreat::plan({1920, 700}, 100, 0, {center, left, equal});
+    const auto reordered = Retreat::plan({1920, 700}, 100, 0, {center, equal, left});
+    check(tie.at.x == reordered.at.x && tie.at.y == reordered.at.y, "enumeration order cannot change an equal-distance choice");
+    check(seat({1920, 700}) == 1, "prefer the longer common edge only at equal distance");
+}
+
+static void textCursors() {
+    TextMouse m;
+    POINT p{400, 300};
+    using Phase = TextMouse::Phase;
+    check(m.sample(p, true, 7, 0) == Phase::Hover, "initial hover");
+    check(m.sample(p, true, 8, 0) == Phase::Hidden, "type to hide");
+    check(m.sample(p, true, 8, 0) == Phase::Hidden, "stay hidden");
+    check(m.sample(p, true, 8, 0, 0, true) == Phase::Hover, "wheel to show");
+    check(m.sample(p, true, 9, SCPrimary) == Phase::Selecting, "selection takes priority");
+    check(m.sample({-20, 340}, false, 9, SCPrimary) == Phase::Selecting, "drag through field edge");
+    check(m.sample(p, false, 9, 0) == Phase::Plain, "release outside");
+    check(m.sample(p, true, {}, 0) == Phase::Hover, "typing disabled");
+    check(m.sample(p, true, 25, 0) == Phase::Hover, "typing enabled again");
+    check(m.sample(p, true, 26, 0, SCPrimary) == Phase::Hover, "quick click wakes");
+    check(m.sample(p, true, 27, 0) == Phase::Hidden, "hide again");
+    check(m.sample({401, 300}, true, 27, 0) == Phase::Hover, "one pixel wakes");
+    for (int base : {32, 40, 48, 64, 96}) {
+        DotStyle dot;
+        dot.inner = 0x11bb66;
+        const auto area = [](const auto &b) {
+            int count = 0;
+            for (size_t i = 3; i < b.size(); i += 4)
+                count += b[i];
+            return count;
+        };
+        for (int kind = 0; kind < 5; kind++) {
+            dot.text.kind = TextPointer::Kind(kind);
+            const int side = Pointer::textSide(base, dot);
+            auto hover = Pointer::picture(side, dot, false, Phase::Hover);
+            auto drag = Pointer::picture(side, dot, false, Phase::Selecting);
+            const size_t hot = size_t(side / 2 * (side + 1)) * 4;
+            check(area(hover) > 0 && area(drag) > 0, "visible pointer");
+            if (!kind) {
+                check(hover[hot + 1] == 0xbb && drag[hot + 1] == 0xbb, "text uses dot color at hotspot");
+                check(area(drag) < area(hover) && area(hover) < area(Pointer::picture(side, dot)), "precise selection");
+            } else if (kind >= 3)
+                check(hover[hot + 3] == 0, "split and ring have open centers");
+            else
+                check(hover[hot + 3] > 230, "beam over hotspot");
+            check(!area(Pointer::picture(side, dot, false, Phase::Hidden)), "no ink while typing");
+        }
+    }
+}
+// Include the maximum height, heavy ink, outline and curved tips in the actual cursor bitmap.
+static void tallTextCursors() {
+    for (const int plainSide : {32, 40, 48, 64, 96, 128, 192, 256}) {
+        for (const auto kind : {TextPointer::Beam, TextPointer::Slim, TextPointer::Split}) {
+            DotStyle style;
+            style.text.kind = kind;
+            style.text.height = 32;
+            style.text.weight = 3;
+            const int side = Pointer::textSide(plainSide, style);
+            const auto image = Pointer::picture(side, style, false, TextMouse::Phase::Hover);
+            int first = side, last = -1;
+            for (int y = 0; y < side; y++)
+                for (int x = 0; x < side; x++)
+                    if (image[size_t(y * side + x) * 4 + 3]) {
+                        first = std::min(first, y);
+                        last = std::max(last, y);
+                    }
+            check(first > 0 && last < side - 1, "the tallest text cursor clears the bitmap edges");
+            check(last - first + 1 >= std::min(plainSide, 204), "height and outline preserved at the selected scale");
+            check(first + last == 2 * (side / 2), "tips symmetric about the hotspot");
+        }
+    }
+}
+static void designs() {
+    Prefs prefs;
+    const auto cats = prefs.everyone(false), dogs = prefs.everyone(true);
+    check(!cats.empty() && !dogs.empty(), "both kinds of pets packed");
+    for (const auto &kind : {dogs, cats}) {
+        const bool dog = kind == dogs;
+        prefs.choose(kind[0]);
+        check(prefs.newName() == (dog ? L"My dog" : L"My cat"), "default name");
+        const wstring id = Prefs::newId();
+        Profile created;
+        created.base = kind[0];
+        created.nickname = prefs.newName();
+        created.finish.tip = Finish::Rings;
+        created.finish.glint = Finish::Heart;
+        created.finish.tipColor = 0xda6542;
+        created.finish.glintColor = 0xfeeef8;
+        created.favorite = Greeting::Play;
+        prefs.keep(id, created);
+        prefs.choose(id);
+        check(prefs.isDog() == dog && prefs.everyone(dog).back() == id, "custom design belongs to its species");
+        check(prefs.label(id).find(dog ? L"Custom dog" : L"Custom cat") != wstring::npos, "correct species label");
+        check(prefs.newName() == created.nickname + L" 2", "unique default name");
+        check(!created.finish.plain(), "features require a custom thumbnail");
+        prefs.chooseKind(!dog);
+        prefs.chooseKind(dog);
+        check(prefs.cat == id && prefs.profile() == created, "return to last custom pet");
+        prefs.remove(id);
+        check(prefs.cat == kind[0] && prefs.everyone(dog) == kind, "return to original when removed");
+    }
+    check(prefs.pets.empty(), "no orphaned pets");
+    SCPortrait pose{};
+    pose.span = 100;
+    pose.poolCount = 8;
+    pose.pools[3][0] = -1;
+    pose.pools[5][0] = 1;
+    pose.pools[7][2] = 1;
+    auto part = Petting::target({-100, 0}, {}, pose);
+    check(part && !part->tail && part->side == 1, "left front paw");
+    part = Petting::target({100, 0}, {}, pose);
+    check(part && !part->tail && part->side == -1, "right front paw");
+    part = Petting::target({0, -100}, {}, pose);
+    check(part && part->tail, "tail follows its joint");
+    check(!Petting::target({}, {}, pose) && !Petting::target({50, 150}, {}, pose), "face and empty space are not paws");
+    std::set<int> next;
+    for (int i = 0; i < int(std::size(surprises)); i++)
+        next.insert(reaction(Greeting::Surprise, i));
+    check(next.size() == 8 && reaction(Greeting::Surprise, 8) == SCFlourishWave, "all eight surprise reactions rotate");
+    check(int(Greeting::Run) == 5 && reaction(Greeting::Run, 0) == 0, "preserve the old run setting");
+    for (const auto item : welcome)
+        check(reaction(item, 1) && sc_flourish_seconds(reaction(item, 1)) > 0, "every greeting is a playable pose");
+}
+
+static void creatorDesigns() {
+    Prefs p;
+    const auto cats = p.everyone(false), dogs = p.everyone(true);
+    std::set<wstring> keys;
+    int kittens = 0, puppies = 0;
+    for (const auto &d : PetDesign::all()) {
+        check(!d.title.empty() && keys.insert(d.key).second && PetDesign::find(d.key) == &d, "unique design key");
+        const auto *file = CatFile::named(d.base);
+        if (!file || file->name != d.base)
+            continue; // a reduced fixture may ship just one rig
+        file->dog ? ++puppies : ++kittens;
+        const auto cat = file->open();
+        check(cat && cat->dog == bool(d.info.dog), "design matches the rig and species");
+        Profile q;
+        q.base = d.base;
+        q.made = 42;
+        q.nickname = L"Juno";
+        auto &f = q.finish;
+        f.selectLook(&d);
+        check(f.design(d.base) == &d && !f.design(L"an unrelated model") && !f.plain(), "the design only applies to its own model");
+        check(f.otherEye == (d.info.otherIris == d.info.iris ? Finish::Dye{} : Finish::Dye(d.info.otherIris)), "design's default second eye");
+        check(q.pageDye() == d.info.accent, "default page tint follows the design");
+        q.page = 0x123456;
+        check(q.pageDye() == q.page, "chosen page tint wins");
+        const auto id = Prefs::newId();
+        p.keep(id, q);
+        p.choose(id);
+        check(p.label(id) == L"Juno · " + d.title && p.isDog() == file->dog, "custom label and species");
+        p.remove(id);
+        check(p.everyone(false) == cats && p.everyone(true) == dogs, "styles do not expand the original pet lists");
+        f.selectLook(nullptr);
+        check(f.plain(), "choosing an original clears only the design and its default second eye");
+        f.coat = 0x123456;
+        f.otherEye = 0x063772;
+        f.hat = Hat::crown;
+        f.beans = 0xbc409a;
+        f.glint = Finish::Star;
+        f.tip = Finish::Rings;
+        const auto before = f;
+        f.selectLook(&d);
+        f.selectLook(nullptr);
+        check(f == before && q.nickname == L"Juno", "manual dyes and accessories survive switching designs");
+        const SCMesh m = sc_model_mesh(cat->model);
+        vector<SCVertex> styled(size_t(m.vertexCount));
+        check(!sc_model_look(cat->model, d.index, -1, styled.data(), m.vertexCount - 1) &&
+              sc_model_look(cat->model, d.index, -1, styled.data(), m.vertexCount), "design requires the complete rig");
+        bool stable = true;
+        for (int i = 0; i < m.vertexCount; i++) {
+            const auto &v = styled[size_t(i)], &original = m.vertices[i];
+            stable &= std::memcmp(v.bones, original.bones, sizeof v.bones) == 0 &&
+                      std::memcmp(v.weights, original.weights, sizeof v.weights) == 0;
+            for (float value : v.position)
+                stable &= std::isfinite(value);
+        }
+        check(stable, "the styled rest mesh keeps the original joints and weights");
+    }
+    check(kittens + puppies > 0 && !PetDesign::find(L"unavailable"), "known and missing creator keys");
+    std::printf("%d cat and %d dog designs checked\n", kittens, puppies);
+}
+static void noseTaps() {
+    using Press = Petting::NosePress;
+    Press touch{{250, 175}, 20};
+    check(touch.decide({251, 175}, 20.22, 100, false) == Press::Wait, "short press pending");
+    check(touch.decide({251, 175}, 20.22, 100, true) == Press::Sneeze, "nose tap");
+    check(touch.decide({250, 175}, 20.28, 100, false) == Press::Stroke, "holding is petting");
+    check(touch.decide({242, 175}, 20.18, 100, true) == Press::Stroke, "drag across the nose");
+    check(touch.decide({242, 175}, 20.18, 200, true) == Press::Sneeze, "tap tolerance scales with the pet");
+    for (const auto &file : CatFile::all()) {
+        const auto pet = file.open();
+        check(pet && pet->nose[3] == 1, "the pet has a nose anchor");
+        for (double a : {-.48, 0., .48}) {
+            SCPortrait p{};
+            sc_model_portrait(pet->model, SCIdle, .5, a, 220, &p);
+            const auto nose = projectFace(p, {312, 485}, pet->nose);
+            check(nose && Petting::nose(*pet, {nose->x, nose->y}, {312, 485}, p), "moving nose follows the head");
+            check(!Petting::nose(*pet, {nose->x + p.span * .18, nose->y}, {312, 485}, p), "a cheek is not the nose");
+            p.yaw += pi;
+            check(!projectFace(p, {312, 485}, pet->nose), "no sneeze through the back of the head");
+        }
+    }
+}
+static void cues() {
+    Hearing h;
+    for (auto [kind, time, noise] : std::initializer_list<std::tuple<int, double, Noise>>{
+            {SCFlourishHook, .38, Noise::Paw}, {SCFlourishWave, .40, Noise::Boop}, {SCFlourishHop, .20, Noise::Leap},
+            {SCFlourishHop, .50, Noise::Paw}, {SCFlourishPlay, .58, Noise::Paws}, {SCBrakeFinish, .27, Noise::Paws},
+            {SCFlourishSneeze, .444, Noise::Leap}, {SCFlourishCatch, .432, Noise::Paws},
+            {SCFlourishCatch, .558, Noise::Land}, {SCFlourishKiss, .51, Noise::Boop},
+            {SCFlourishGnarp, .39, Noise::HighPing}, {SCFlourishGnarp, .59, Noise::LowPing},
+            {SCFlourishGeeble, .26, Noise::LowPing}, {SCFlourishGeeble, .46, Noise::HighPing},
+            {SCFlourishGeeble, .724, Noise::Land}, {SCFlourishKeys, .188, Noise::Fifth},
+            {SCFlourishKeys, .270, Noise::Tonic}, {SCFlourishKeys, .352, Noise::Sixth},
+            {SCFlourishKeys, .434, Noise::Third}, {SCFlourishKeys, .516, Noise::Sixth},
+            {SCFlourishKeys, .598, Noise::Tonic}, {SCFlourishKeys, .680, Noise::Fifth},
+            {SCFlourishKeys, .762, Noise::Third}, {SCFlourishKeys, .846, Noise::Chord},
+            {SCFlourishBanana, .687, Noise::Sniff}, {SCFlourishToast, .409, Noise::Pop},
+            {SCFlourishToast, .669, Noise::Land}, {SCFlourishWow, .48, Noise::Boop},
+            {SCFlourishFetch, .62, Noise::Paws}, {SCFlourishSnoop, .522, Noise::Sniff},
+            {SCFlourishSnoop, .632, Noise::Sniff},
+            {SCSlideFinish, .30, Noise::Roll}, {SCBounceFinish, .55, Noise::Land}}) {
+        check(h.accent(kind, time - .001) == Noise::None, "no sound before contact");
+        check(h.accent(kind, time) == noise, "sound at contact");
+        check(h.accent(kind, time + .001) == Noise::None, "no repeated sound");
+    }
+    check(h.accent(SCFlourishNone, .99) == Noise::None, "quiet run");
+}
+
+static void costumesAndActions() {
+    std::set<int> kinds;
+    std::set<wstring> keys;
+    for (const auto &style : costumes) {
+        check(kinds.insert(style.kind).second && keys.insert(style.key).second, "unique costume ID and key");
+        check(costume(style.key) == &style && costume(style.kind, style.dog) == &style &&
+              !costume(style.kind, !style.dog), "stable species-specific key");
+        check(std::find(std::begin(surprises), std::end(surprises), style.kind) == std::end(surprises),
+              "costumes do not become random greetings");
+        Finish plain;
+        plain.hat = Hat::crown;
+        plain.coat = 0x19123d;
+        plain.eyes = 0x3194ca;
+        plain.otherEye = 0xfb9154;
+        plain.glint = Finish::Heart;
+        plain.tip = Finish::Rings;
+        Finish f = plain;
+        f.wearMeme(&style);
+        auto painted = f.appearance(style.dog);
+        check(painted.coat == style.coat && painted.hat == Hat::none && f.hat == Hat::crown &&
+              painted.tip == plain.tip, "costume applies without changing the underlying outfit");
+        check(f.appearance(!style.dog) == plain, "wrong species has no costume or dye");
+        if (style.high())
+            check(painted.eyes == painted.otherEye && painted.glint == Finish::Star, "alien eyes");
+        f.ownMemeCoat = true;
+        f.regularReaction = true;
+        painted = f.appearance(style.dog);
+        check(painted.coat == plain.coat && painted.eyes == plain.eyes && painted.otherEye == plain.otherEye &&
+              painted.glint == plain.glint, "both eye colours and coat restored with My colors");
+        f.wearMeme(nullptr);
+        check(f == plain, "taking off restores the entire underlying finish");
+
+        SCInput in{};
+        in.now = 5;
+        const CostumeRequest ask{L"pet", style.kind, 8};
+        auto pending = ask;
+        check(!pending.ready(L"pet", style.kind, in, false, 1) && !pending.ready(L"pet", style.kind, in, true, .16),
+              "do not play while the tray menu is open or pointer is moving");
+        in.held = SCPrimary;
+        check(!pending.ready(L"pet", style.kind, in, true, .4), "no gesture during a drag");
+        in.held = 0;
+        check(pending.ready(L"pet", style.kind, in, true, .4) == style.kind, "the selected pose may start");
+        for (int cause = 0; cause < 5; ++cause) {
+            pending = ask;
+            in.now = cause == 0 ? 8 : 5;
+            in.pressed = cause == 1 ? SCPrimary : 0;
+            in.scroll = cause == 2 ? -.5 : 0;
+            check(!pending.ready(cause == 3 ? L"another" : L"pet", cause == 4 ? 0 : style.kind, in, true, 1)
+                  && !pending.kind, "expiry, click, wheel, pet and costume change cancel a tray action");
+        }
+    }
+    check(keys.size() == 8 && !costume(L"future") && !costume(0), "eight costumes and a safe fallback");
+    std::puts("8 costumes, colours, species and tray cancellation checked");
+}
+
+static void crosshair() {
+    GameSight s;
+    check(!s.enabled && s.shape == GameSight::Pet && s.size == 28 && s.opacity == 95, "opt-in sight defaults");
+    vector<Display> displays{{{0, 0, 3840, 2160}, {}, 1}, {{-2560, 0, 2560, 1440}, {}, 1.5}, {{3840, 0, 682, 2560}, {}, 2}};
+    RECT game{-2000, 100, -1000, 900};
+    const auto a = s.target(game, displays);
+    check(a && a->point.x == -1500 && a->point.y == 500 && a->scale == 1.5, "center on negative monitor");
+    s.place(.25, .75);
+    auto b = s.target(game, displays);
+    check(b && b->point.x == -1750 && b->point.y == 700 && EqualRect(&game, &b->viewport), "windowed coordinates");
+    b = s.target({3700, 0, 4500, 2000}, displays);
+    check(b && b->point.x == 3900 && b->point.y == 1500 && b->scale == 2 && b->viewport.left == 3840, "follow and clip to portrait screen");
+    check(!s.target({-5000, 0, -3000, 1500}, displays) && !s.target({3, 0, 25, 89}, displays), "no offscreen or minimized sight");
+    s.place(2, -1);
+    b = s.target(game, displays);
+    check(b && b->point.x == -1001 && b->point.y == 100, "edge stays within client");
+    auto other = s;
+    other.size = NAN; other.opacity = 140; other.x = NAN; other.y = -1;
+    other.sanitize();
+    check(other.size == 28 && other.opacity == 100 && other.x == .5 && other.y == 0, "invalid settings are safe");
+    check(s.sameArt(other), "placement and transparency reuse a still");
+    other.right = true;
+    check(!s.sameArt(other), "opposite paw repaints");
+}
+static void visit(const Cat &pet, SCDisplay home, SCPoint edge, int hz, double speed, bool interrupt, double scale = 1) {
+    auto engine = std::unique_ptr<SCCompanion, decltype(&sc_destroy)>(sc_create(72), sc_destroy);
+    auto *c = engine.get();
+    sc_use_model(c, pet.model);
+    sc_cursor_mode(c, 2);
+    sc_nap_after(c, 60);
+    EdgePlay player(72);
+    auto o = sc_defaults();
+    o.speed = speed;
+    o.size = 108;
+    o.idleDelay = 15;
+    EdgeHabits h;
+    h.game = EdgeHabits::Both;
+    h.greeting = Greeting::Wave;
+    h.delay = .5;
+    h.zoom.frequency = ZoomSettings::Off;
+    SCInput in{};
+    in.screen = home;
+    in.scale = scale;
+    int click = -1, paw = -1, visits = 0;
+    bool peek = false, reach = false, wave = false, accurate = true, continuity = true;
+    SCPoint prev{};
+    for (int i = 0; i < hz * 13; i++) {
+        const auto was = player.step();
+        in.now = 15 + double(i) / hz;
+        in.pointer = i < hz / 2 ? SCPoint{home.left + home.width / 2, home.top + home.height / 2} : edge;
+        in.pressed = interrupt && was == EdgePlay::Reaching && click < 0 ? 1 : 0;
+        player.prepare(c, in, o, home, {home}, h, true);
+        auto f = sc_step(c, o, in);
+        player.finish(c, f, in.now, o.size * scale);
+        accurate &= f.hotspot.x == in.pointer.x && f.hotspot.y == in.pointer.y;
+        if (player.step() == EdgePlay::Leaving && was != EdgePlay::Leaving)
+            visits++;
+        peek |= player.step() == EdgePlay::Peeking;
+        reach |= player.step() == EdgePlay::Reaching;
+        wave |= sc_flourish_active(c) == SCFlourishWave;
+        if (in.pressed) {
+            click = i;
+            check(!sc_edge_away(c), "a click ends the edge visit on this frame");
+        }
+        if (click >= 0 && paw < 0 && f.clip == SCLeft)
+            paw = i;
+        if (i > hz * 2 && player.step() == EdgePlay::Reaching)
+            continuity &= std::hypot(prev.x - f.anchor.x, prev.y - f.anchor.y) < .42 * o.size * scale;
+        prev = f.anchor;
+    }
+    if (visits != 1 || !peek || !reach || !(interrupt ? click >= 0 : wave) || player.traveling())
+        std::fprintf(stderr, "%s %.1fx %d Hz, visits %d peek %d reach %d wave %d click %d step %d\n", narrow(pet.name).c_str(), scale, hz, visits, peek, reach, wave, click, int(player.step()));
+    check(visits == 1 && peek && reach && (interrupt ? click >= 0 : wave) && !player.traveling(), "one complete visit per dwell");
+    check(accurate && continuity, "no pointer offset or discontinuity");
+    if (interrupt)
+        check(paw >= click && double(paw - click) / hz < .23, "first click yields a paw");
+}
+
+static void edgeTrips() {
+    const SCDisplay home{-1540, -130, 1540, 940}, other{0, 40, 1680, 1152};
+    const SCPoint left{-1538, 345}, right{-1, 200}, bottom{-500, 809};
+    check(!ScreenEdge::find(right, 108, home, {home, other}, true, 8), "monitor seam is not an edge");
+    check(ScreenEdge::find(right, 108, home, {home}, true, 8)->side == ScreenEdge::Right, "exposed edge");
+    check(!ScreenEdge::find({-1539, -113}, 108, home, {}, true, 9), "no top corners");
+    check(!ScreenEdge::find(bottom, 92, home, {}, false, 9), "skip the bottom");
+    check(!ScreenEdge::find(bottom, 92, home, {{-560, 810, 500, 800}}, true, 9), "stacked monitors");
+    for (auto &file : CatFile::all()) {
+        auto pet = file.open();
+        check(bool(pet), "open a packed pet");
+        visit(*pet, home, left, 30, .5, false);
+        visit(*pet, home, right, 60, 1, false);
+        visit(*pet, home, bottom, 120, 2, false);
+        for (const auto p : {left, right, bottom})
+            visit(*pet, home, p, 60, 1, true);
+    }
+    std::printf("%zu edge visits completed\n", CatFile::all().size() * 6);
+    for (double dpi : {1.25, 1.5, 2.})
+        visit(*CatFile::all().front().open(), home, right, 144, 1, false, dpi);
+    std::mt19937 rng(111);
+    ZoomSettings zoom;
+    Landing previous = Landing::Mix;
+    int selected = 0;
+    for (int i = 0; i < 300; i++) {
+        zoom.spare = false;
+        check(!zoom.draw(rng, previous, true, false) && !zoom.draw(rng, previous, false, true), "never run over crosshair or disabled spare screen");
+        if (auto plan = zoom.draw(rng, previous, false, false)) {
+            check(plan->end != previous && plan->seconds >= 5.4 && plan->seconds <= 60, "varied duration and new landing");
+            previous = plan->end;
+            selected++;
+        }
+    }
+    check(selected > 35 && selected < 95, "frequency in range");
+    for (const auto end : {Landing::Skid, Landing::Flop, Landing::Bounce}) {
+        for (double duration : {5.4, 30., 60.}) {
+            const VerticalRun run{{duration, end}, home, -900, 108, 1};
+            const auto last = run.sample(duration);
+            bool continuous = true, top = false, bottom = false;
+            auto prior = run.sample(0);
+            for (double t = 1. / 240; t < duration; t += 1. / 240) {
+                const auto f = run.sample(t);
+                continuous &= f.phase >= 0 && f.phase < 1 && f.distance >= prior.distance && f.distance - prior.distance < home.height * .02;
+                if (std::abs(f.anchor.y - prior.anchor.y) > home.height / 2)
+                    continuous &= std::abs(f.anchor.y - (prior.anchor.y + prior.repeatY)) < home.height * .02;
+                top |= f.repeatY > 0;
+                bottom |= f.repeatY < 0;
+                prior = f;
+            }
+            check(continuous && top && bottom && last.end == int(end) && last.repeatY == 0 && last.endPhase > .999, "continuous sprint through both edges and landing");
+        }
+    }
+}
+static void naps() {
+    std::mt19937 rng(154);
+    DreamPicker picker;
+    for (bool dog : {false, true, false, true}) {
+        std::optional<Dream> prev;
+        for (int n = 0; n < 25; n++) {
+            std::set<Dream> bag;
+            for (int i = 0; i < 4; i++) {
+                const auto next = picker.next(dog, rng);
+                check(next != prev && (next == Dream::Butterfly || (next >= Dream::Bone) == dog), "no repeated or wrong-species dreams");
+                bag.insert(next);
+                prev = next;
+            }
+            check(bag.size() == 4, "all four subjects visited");
+        }
+    }
+    for (double size : {38., 62., 108., 132.}) {
+        const double tile = 1.54 * size;
+        for (double x : {.27 * tile, 190., 380 - .27 * tile})
+            for (double y : {tile * .18, 124., 260 - tile * .38}) {
+                const SCPoint root{x, 260 - y}, head{x - tile * .135, root.y - tile * .14};
+                auto l = DreamLayout::fit(head, root, tile, {0, 0, 380, 260}, 1);
+                check(l.has_value(), "room for a dream beside each edge");
+                const SCPoint m{head.x + l->center.x, head.y - l->center.y};
+                const double dx = l->unit * 60, dy = l->unit * 48;
+                check(m.x >= dx && m.x + dx <= 380 && m.y >= dy && m.y + dy <= 260 &&
+                      (std::abs(l->center.x) > dx || std::abs(l->center.y) > dy), "dream onscreen without covering face");
+            }
+    }
+    for (int i = 0; i < 7; i++) {
+        const Dream kind = Dream(i);
+        const int n = kind == Dream::Fish || kind == Dream::Butterfly ? 6 : 1;
+        std::set<int> frames;
+        for (int j = 0; j <= 600; j++)
+            frames.insert(Dreams::frame(kind, j / 600.));
+        check(int(frames.size()) == n && *frames.begin() == 0 && *frames.rbegin() == n - 1, "every frame within pack");
+    }
+    for (const auto &file : CatFile::all()) {
+        const auto pet = file.open();
+        Dreams sleep(104);
+        SCOutput f{};
+        f.anchor = {216, 170};
+        f.clip = SCSleep;
+        f.breath = 1;
+        const SCDisplay screen{0, 0, 432, 256};
+        SCPortrait p{};
+        const auto step = [&](double now, double phase, bool away, bool enabled) {
+            sc_model_portrait(pet->model, SCSleep, phase, away ? pi : -.785, 108, &p);
+            sleep.update(*pet, p, f, screen, 1, now, enabled);
+        };
+        step(0, 0, false, true);
+        check(!sleep.active() && sleep.due() >= 7 && sleep.due() <= 15, "first dream after settling");
+        const double first = sleep.due();
+        double at = first;
+        std::set<Dream> visited;
+        for (int i = 0; i < 4; i++) {
+            step(at, 0, false, true);
+            check(sleep.active(), "dream started");
+            const auto kind = *sleep.kind();
+            visited.insert(kind);
+            const auto end = sleep.until();
+            check(end - at >= 6.2 && end - at <= 8.6 && sleep.due() - end >= 20 && sleep.due() - end <= 42, "timed dream and snores");
+            for (int phase = 0; phase < 4; phase++) {
+                step(at + 2 + phase * .1, phase / 4., false, true);
+                const auto lip = sleep.droplet();
+                check(bool(lip) == food(kind), "droplet only for food");
+                if (lip) {
+                    const double x = lip->x - f.anchor.x - p.head.x, y = lip->y - f.anchor.y - p.head.y;
+                    check(y > 0 && std::hypot(x, y) < 1.1 * p.span, "droplet follows jaw");
+                }
+                for (int j = 0; j < p.markCount; j++)
+                    if (p.marks[j].kind == SCMarkSnooze)
+                        check(!p.marks[j].alpha, "Zs have faded out");
+            }
+            step(at + 3, .6, true, true);
+            check(!sleep.droplet(), "no droplet through back of head");
+            step(end + .1, .7, false, true);
+            check(!sleep.active(), "clean end of dream");
+            at = sleep.due();
+        }
+        check(visited.size() == 4, "each member of the species rotation");
+        step(at, .5, false, true);
+        step(at + .5, .5, false, false);
+        check(!sleep.active(), "little tricks or reduced motion cancels dream");
+        step(at + 1, .5, false, true);
+        step(sleep.due(), .5, false, true);
+        check(sleep.active(), "return to sleep");
+        f.clip = SCWalk;
+        step(at + 20, 0, false, true);
+        check(!sleep.active(), "waking clears the dream immediately");
+    }
+}
+
+// Advance the real engine with a stationary hand. Unlike the pose sampling above, settling,
+// snores, sleep and waking must all be produced by sc_step itself.
+static void settledNaps() {
+    for (const auto &file : CatFile::all()) {
+        const auto pet = file.open();
+        std::unique_ptr<SCCompanion, decltype(&sc_destroy)> owner(sc_create(74), sc_destroy);
+        auto *engine = owner.get();
+        sc_use_model(engine, pet->model);
+        sc_cursor_mode(engine, 2);
+        sc_nap_after(engine, 10);
+        sc_tell(engine, {}); // leave the body undisturbed so that three visits fit in one nap
+        SCInput in{};
+        in.screen = {-500, -80, 800, 520};
+        in.pointer = {-180, 230};
+        in.scale = 1;
+        SCOptions o = sc_defaults();
+        o.size = 108;
+        o.idleDelay = 1;
+        Dreams dream(74);
+        double asleep = -1, lastEnd = -1, start = -1;
+        std::optional<Dream> previous;
+        uint32_t visits = 0;
+        bool stable = true;
+        for (int i = 0; i < 2400 && visits < 3; i++) {
+            in.now = 100 + i * .1;
+            auto f = sc_step(engine, o, in);
+            SCPortrait p{};
+            sc_portrait(engine, &p);
+            const bool was = dream.active();
+            dream.update(*pet, p, f, in.screen, in.scale, in.now, true);
+            if (asleep < 0 && f.clip == SCSleep && f.breath > 0)
+                asleep = in.now;
+            stable &= f.hotspot.x == in.pointer.x && f.hotspot.y == in.pointer.y;
+            if (dream.active() && !was) {
+                if (visits == 0)
+                    check(asleep >= 0 && in.now - asleep >= 7 && in.now - asleep < 15.11, "natural sleep to first dream");
+                else
+                    check(in.now - lastEnd >= 19.89 && in.now - lastEnd < 42.11, "quiet time between dreams");
+                check(dream.kind() != previous, "successive dreams differ");
+                previous = dream.kind();
+                start = in.now;
+                visits++;
+            } else if (was && !dream.active()) {
+                check(in.now - start >= 6.19 && in.now - start < 8.71, "dream duration in a real nap");
+                lastEnd = in.now;
+            }
+        }
+        check(stable && visits == 3 && dream.active(), "three visits in a settled nap");
+        in.pointer.x += 100;
+        in.now += .03;
+        const auto f = sc_step(engine, o, in);
+        SCPortrait pose{};
+        sc_portrait(engine, &pose);
+        dream.update(*pet, pose, f, in.screen, 1, in.now, true);
+        check(!dream.active() && !dream.droplet(), "moving the real engine wakes the pet immediately");
+    }
+    std::printf("%zu pets slept, dreamed three times and woke on movement\n", CatFile::all().size());
+}
+
+// Isolate the process's registry under a new, unique key. Never touch the owner’s real profile.
+class ScratchSettings {
+    HKEY root = nullptr;
+    wstring name = L"Software\\ShadowTests-" + Prefs::newId();
+  public:
+    ScratchSettings() {
+        DWORD created = 0;
+        check(RegCreateKeyExW(HKEY_CURRENT_USER, name.c_str(), 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &root, &created) == ERROR_SUCCESS
+              && created == REG_CREATED_NEW_KEY, "create a fresh test registry");
+        check(RegOverridePredefKey(HKEY_CURRENT_USER, root) == ERROR_SUCCESS, "redirect test process registry");
+    }
+    ~ScratchSettings() {
+        if (RegOverridePredefKey(HKEY_CURRENT_USER, nullptr) == ERROR_SUCCESS) {
+            RegCloseKey(root);
+            RegDeleteTreeW(HKEY_CURRENT_USER, name.c_str());
+        }
+    }
+};
+static void settings() {
+    ScratchSettings isolated;
+    constexpr auto key = L"Software\\ShadowCat\\Companion";
+    const DWORD outer = 0x203b65, radius = 17;
+    RegSetKeyValueW(HKEY_CURRENT_USER, key, L"DotOuter", REG_DWORD, &outer, sizeof outer);
+    RegSetKeyValueW(HKEY_CURRENT_USER, key, L"DotSize", REG_DWORD, &radius, sizeof radius);
+    Prefs p = Prefs::load();
+    check(p.dot.outer == outer && p.dot.diameter == radius && p.dot.text.kind == TextPointer::Dot, "3.2 settings load with the default text dot");
+    check(p.edges.enabled && !p.sight.enabled && !p.sound && p.pets.empty(), "new controls have safe defaults");
+    std::mt19937 random(14);
+    const auto dye = [&]() -> Finish::Dye { return random() % 2 ? std::optional<uint32_t>(random() & 0xffffff) : std::nullopt; };
+    for (int trial = 0; trial < 40; trial++) {
+        p.pets.clear();
+        p.dot.text = {TextPointer::Kind(trial % 5), dye(), 14. + trial % 19, 1. + (trial % 5) * .5};
+        p.sight = {};
+        p.sight.enabled = trial % 2;
+        p.sight.right = trial % 3;
+        p.sight.color = dye();
+        p.sight.opacity = 25 + 5 * (trial % 16);
+        p.sight.size = 14 + trial;
+        p.sight.shape = GameSight::Kind(trial % 5);
+        p.sight.place((trial * 2013) / 1e6, 1. - trial / 100.);
+        if (trial % 2)
+            p.sight.games.emplace(L"trial.exe", L"Windowed game");
+        p.edges = {bool(trial % 3), bool(trial % 2), EdgeHabits::Game(trial % 4), Greeting(trial % 10),
+                   double(4 + trial % 22) / 10, {ZoomSettings::Frequency(trial % 4), ZoomSettings::Duration(trial % 3),
+                   Landing(trial % 4), bool(trial % 2)}};
+        for (int i = 0; i < 12; i++) {
+            Profile q;
+            q.base = CatFile::all()[(trial + i) % CatFile::all().size()].name;
+            q.made = i + 1;
+            q.nickname = L"New pet " + std::to_wstring(i);
+            q.favorite = welcome[size_t(i) % std::size(welcome)];
+            auto &f = q.finish;
+            f.hat = Hat(random() % std::size(racks::hats));
+            f.clothes = Clothes(random() % std::size(racks::clothes));
+            f.glasses = Eyewear(random() % std::size(racks::glasses));
+            f.back = Back(random() % std::size(racks::backs));
+            f.coat = dye(), f.eyes = dye(), f.otherEye = dye(), f.beans = dye(), f.hatDye = dye();
+            f.glint = Finish::Glint(random() % 4), f.tip = Finish::TailInk(random() % 4);
+            f.glintColor = dye(), f.tipColor = dye();
+            if ((trial + i) % 2 && !PetDesign::all().empty()) {
+                const auto &design = PetDesign::all()[size_t(trial * 12 + i) % PetDesign::all().size()];
+                const auto *file = CatFile::named(design.base);
+                if (file && file->name == design.base) {
+                    q.base = design.base;
+                    f.selectLook(&design);
+                }
+            }
+            if (const auto *file = CatFile::named(q.base); file && (i + trial) % 3) {
+                f.wearMeme(&costumes[(file->dog ? 4 : 0) + (i + trial) % 4]);
+                f.ownMemeCoat = bool(i % 2);
+                f.regularReaction = bool(trial % 2);
+            }
+            if (!f.plain())
+                q.face = {1, 3, 8, uint8_t(random())};
+            p.keep(Prefs::newId(), q);
+        }
+        p.choose(p.made().at(trial % 12));
+        p.save();
+        Prefs copy = Prefs::load();
+        check(copy.cat == p.cat && copy.dot == p.dot && copy.edges == p.edges, "text settings, edges and selected pet round trip");
+        check(std::abs(copy.sight.x - p.sight.x) < 1e-6 && std::abs(copy.sight.y - p.sight.y) < 1e-6, "crosshair placement precision");
+        copy.sight.x = p.sight.x, copy.sight.y = p.sight.y;
+        check(copy.sight == p.sight && copy.made() == p.made(), "crosshair style and pet order round trip");
+        for (const auto &[id, profile] : p.pets) {
+            const auto &saved = copy.profile(id);
+            check(profile == saved && saved.face == profile.face, "saved pet, reaction, paint, wardrobe and face");
+        }
+    }
+    std::puts("480 custom profiles saved and restored");
+
+    // 3.4 stored a base and a reaction without a design key. An unfamiliar key must
+    // fall back to that same base without showing the missing style's old thumbnail.
+    p.pets.clear();
+    Profile old;
+    old.nickname = L"Pocket";
+    old.base = L"Biscuit";
+    old.made = 147;
+    old.favorite = Greeting::Nuzzle;
+    old.finish.hat = Hat::crown;
+    old.finish.eyes = 0x77bcaa;
+    old.face = {1, 2, 3};
+    old.motion = curious;
+    const auto id = Prefs::newId();
+    p.keep(id, old);
+    p.choose(id);
+    p.edges.greeting = Greeting::Run;
+    p.save();
+    const auto restored = Prefs::load();
+    check(restored.cat == id && restored.profile() == old && restored.profile().face == old.face &&
+          restored.edges.greeting == Greeting::Run, "a saved 3.4 dog and the old Run setting are unchanged");
+    const auto path = wstring(key) + L"\\Pets\\" + id;
+    for (const auto *unknown : {L"unknown-design", L"tortie"}) {
+        const auto bytes = DWORD((std::wcslen(unknown) + 1) * sizeof(wchar_t));
+        check(RegSetKeyValueW(HKEY_CURRENT_USER, path.c_str(), L"Design", REG_SZ, unknown, bytes) == ERROR_SUCCESS,
+              "stage a missing or incompatible saved design");
+        auto loaded = Prefs::load();
+        check(loaded.cat == id && loaded.profile() == old && loaded.profile().face.empty(),
+              "fall back to original, preserve dyes and discard stale thumbnail");
+    }
+    std::puts("3.4 profile compatibility and unavailable designs passed");
+    for (const auto &style : costumes) {
+        Profile worn;
+        worn.base = style.dog ? L"Koda" : L"Latte";
+        worn.nickname = L"Comet";
+        worn.made = 5757;
+        worn.favorite = Greeting::Kiss;
+        worn.finish.selectLook(PetDesign::find(style.dog ? L"shiba" : L"snowshoe"));
+        worn.finish.coat = 0x4c81ca;
+        worn.finish.hat = Hat::crown;
+        worn.finish.eyes = 0x226789;
+        worn.finish.glint = Finish::Heart;
+        worn.face = {11, 23, 71};
+        p.pets.clear();
+        const auto regular = worn;
+        worn.finish.wearMeme(&style);
+        worn.finish.ownMemeCoat = true;
+        worn.finish.regularReaction = true;
+        p.keep(id, worn);
+        p.choose(id);
+        p.save();
+        auto saved = Prefs::load();
+        check(saved.profile() == worn && saved.profile().face == worn.face, "custom costume round trip");
+        wchar_t keyName[48]{};
+        DWORD length = sizeof keyName;
+        check(RegGetValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme", RRF_RT_REG_SZ, nullptr, keyName, &length) == ERROR_SUCCESS
+              && wstring(keyName) == style.key, "costume uses its stable key");
+        for (const auto *unknown : {L"unavailable", style.dog ? L"gnarp" : L"snoop"}) {
+            const DWORD bytes = DWORD((std::wcslen(unknown) + 1) * sizeof(wchar_t));
+            check(RegSetKeyValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme", REG_SZ, unknown, bytes) == ERROR_SUCCESS,
+                  "stage unavailable or wrong species costume");
+            const auto fallback = Prefs::load();
+            check(fallback.profile() == regular && fallback.profile().face.empty(), "unknown costume restores the regular look and drops old face");
+        }
+        saved.keep(id, worn);
+        saved.save();
+        auto removed = Prefs::load().profile();
+        removed.finish.wearMeme(nullptr);
+        removed.face = {};
+        p.keep(id, removed);
+        p.save();
+        check(Prefs::load().profile() == regular && RegGetValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme",
+              RRF_RT_REG_SZ, nullptr, nullptr, &length) == ERROR_FILE_NOT_FOUND, "taking off clears the key after relaunch");
+    }
+    std::puts("8 saved costumes, unavailable keys, species mismatch and removal passed");
+}
+
+// Compare 128 px thumbnails. Native D3D11 hardware can round a few colours differently
+// even across two draws of the very same vertex buffer. Keep coverage exact, bound each
+// outlier and the total, and require a substantial visible change when applying a dye.
+struct ThumbnailDifference {
+    int alpha = 0, peak = 0, total = 0, aboveOne = 0, distinct = 0;
+    ThumbnailDifference(const vector<uint8_t> &a, const vector<uint8_t> &b) {
+        if (a.size() != 128 * 128 * 4 || a.size() != b.size())
+            throw std::runtime_error("thumbnail dimensions");
+        for (size_t i = 0; i < a.size(); i += 4) {
+            const int d = std::max({std::abs(int(a[i]) - b[i]), std::abs(int(a[i + 1]) - b[i + 1]),
+                                    std::abs(int(a[i + 2]) - b[i + 2])});
+            alpha += a[i + 3] != b[i + 3];
+            peak = std::max(peak, d);
+            total += d;
+            aboveOne += d > 1;
+            distinct += d > 24;
+        }
+    }
+    bool matches() const { return !alpha && peak <= 20 && aboveOne <= 10 && total <= 128; }
+    bool recoloured() const { return distinct >= 164; } // at least 1% of the thumbnail
+};
+static void comparisonLimits() {
+    vector<uint8_t> original(128 * 128 * 4, 0);
+    auto changed = original;
+    changed[0] = 1;
+    check(ThumbnailDifference(original, changed).matches() && !ThumbnailDifference(original, changed).recoloured(),
+          "rounding alone never counts as applying a dye");
+    changed[3] = 1;
+    check(!ThumbnailDifference(original, changed).matches(), "reject any change in coverage");
+    changed[3] = 0;
+    changed[0] = 21;
+    check(!ThumbnailDifference(original, changed).matches(), "reject a single large error");
+    for (int i = 0; i < 11; i++)
+        changed[4 * i] = 2;
+    check(!ThumbnailDifference(original, changed).matches(), "reject too many outliers");
+    for (int i = 0; i < 129; i++)
+        changed[4 * i] = 1;
+    check(!ThumbnailDifference(original, changed).matches(), "reject a widespread shift by one");
+    for (int i = 0; i < 164; i++)
+        changed[4 * i] = 25;
+    check(!ThumbnailDifference(original, changed).matches() && ThumbnailDifference(original, changed).recoloured(),
+          "distinguish a real change of coat");
+}
+
+// Direct3D and Direct2D share the real render target. No screen is captured or touched.
+static void render(const wstring &out) {
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    auto studio = Studio::open();
+    check(bool(studio), "Direct3D and Direct2D");
+    constexpr int thumb = 128;
+    const int across = 4 * thumb, down = (sc_look_count() + 3) / 4 * thumb;
+    vector<uint8_t> faces(size_t(across) * down * 4);
+    for (const auto &d : PetDesign::all()) {
+        const auto *file = CatFile::named(d.base);
+        if (!file || file->name != d.base)
+            continue;
+        const auto base = file->open();
+        const auto read = [&](const Finish &f) {
+            const auto pet = dressed(base, f);
+            const auto bust = studio->bust(*pet, file->brow, thumb);
+            vector<uint8_t> pixels(thumb * thumb * 4);
+            check(bust && studio->read(*bust, bust->size, pixels.data(), thumb * 4), "read a design face");
+            return pixels;
+        };
+        Finish f;
+        const auto original = read(f);
+        f.selectLook(&d);
+        const auto exact = read(f);
+        check(ThumbnailDifference(original, exact).recoloured(), "the chosen design visibly replaces its base mesh");
+        const auto selected = f;
+        f.coat = 0x244ace;
+        check(ThumbnailDifference(read(f), exact).recoloured(), "recolour the designed coat");
+        const auto restored = [&](const vector<uint8_t> &reference, const char *message) {
+            const ThumbnailDifference diff(read(f), reference);
+            if (!diff.matches())
+                std::fprintf(stderr, "%s %s: alpha %d, peak %d, total %d, over one %d\n",
+                             narrow(d.key).c_str(), message, diff.alpha, diff.peak, diff.total, diff.aboveOne);
+            check(diff.matches(), message);
+        };
+        f.coat.reset();
+        check(f == selected, "restore the exact design and all saved dyes");
+        restored(exact, "restore the designed coat");
+        f.selectLook(nullptr);
+        check(f == Finish{}, "the original has no custom settings");
+        restored(original, "the original mesh returns intact");
+        const int x = (d.index - 1) % 4 * thumb, y = (d.index - 1) / 4 * thumb;
+        for (int j = 0; j < thumb; j++)
+            std::memcpy(faces.data() + ((y + j) * across + x) * 4, exact.data() + j * thumb * 4, thumb * 4);
+    }
+    const auto png = encode(faces.data(), across, down);
+    const auto name = out + L"\\Looks.png";
+    FILE *output = _wfopen(name.c_str(), L"wb");
+    check(output && !png.empty(), "open the design test sheet");
+    const auto written = std::fwrite(png.data(), 1, png.size(), output);
+    check(std::fclose(output) == 0 && written == png.size(), "save the test sheet of all designs");
+    SightArt art;
+    GameSight s;
+    int sights = 0;
+    for (const auto &file : CatFile::all()) {
+        auto pet = file.open();
+        for (int shape = 0; shape < 5; shape++)
+            for (bool right : {true, false}) {
+                s.shape = GameSight::Kind(shape);
+                s.right = right;
+                auto page = art.picture(*studio, *pet, s, 2);
+                check(page && page->size.wide == int(s.radius() * 4) && page->size.wide == page->size.high, "crosshair dimensions");
+                const int side = page->size.wide;
+                vector<uint8_t> px(size_t(side * side * 4));
+                check(studio->read(*page, page->size, px.data(), side * 4), "read crosshair");
+                const auto *center = px.data() + (side / 2 * side + side / 2) * 4;
+                check(center[1] > 230 && center[2] < 110 && center[3] > 240, "center dot at game target");
+                s.x = .23;
+                s.opacity = 40;
+                check(art.picture(*studio, *pet, s, 2) == page, "motion reuses the same texture");
+                sights++;
+            }
+    }
+    std::printf("%d crosshair renders read back\n", sights);
+    constexpr int side = 264, columns = 5, rows = 7;
+    auto page = studio->canvas({side, side});
+    check(bool(page), "dream canvas");
+    vector<uint8_t> sheet(side * side * rows * columns * 4, 0);
+    vector<uint8_t> px(side * side * 4);
+    std::set<Dream> all;
+    for (const auto *name : {L"Shadow", L"Biscuit"}) {
+        auto pet = CatFile::named(name)->open();
+        Dreams dream(88);
+        SCOutput f{};
+        f.anchor = {side * .56, side * .79};
+        f.clip = SCSleep;
+        f.breath = 1;
+        const SCDisplay screen{0, 0, side, side};
+        SCPortrait p{};
+        const auto step = [&](double now, double phase) {
+            sc_model_portrait(pet->model, SCSleep, phase, -.55, 132, &p);
+            dream.update(*pet, p, f, screen, 1, now, true);
+        };
+        step(0, 0);
+        for (int round = 0; round < 4; round++) {
+            const double start = dream.due();
+            step(start, 0);
+            check(dream.active(), "scheduled dream");
+            const auto kind = *dream.kind();
+            const int row = int(kind);
+            all.insert(kind);
+            for (int i = 0; i < columns; i++) {
+                const double phases[] = {.103, .25, .48, .63, .9};
+                step(mix(start, dream.until(), phases[i]), i / 5.);
+                studio->clear(*page, {.19f, .17f, .25f, 1});
+                check(studio->draw(*pet, p, *page, f.anchor.x, f.anchor.y), "draw sleeper");
+                auto *pen = studio->pen();
+                pen->SetTarget(page->page.get());
+                pen->BeginDraw();
+                dream.draw(*studio, {});
+                const HRESULT result = pen->EndDraw();
+                pen->SetTarget(nullptr);
+                check(SUCCEEDED(result), "draw dream");
+                check(studio->read(*page, page->size, px.data(), side * 4), "read back dream");
+                int white = 0;
+                for (int y = 0; y < side; y++) {
+                    auto *to = sheet.data() + ((row * side + y) * columns * side + i * side) * 4;
+                    std::memcpy(to, px.data() + y * side * 4, side * 4);
+                    for (int x = 0; x < side; x++)
+                        white += to[x * 4] > 230 && to[x * 4 + 1] > 230 && to[x * 4 + 2] > 230;
+                }
+                if (i > 0 && i < 4)
+                    check(white > 130, "cloud visible");
+            }
+            step(dream.until() + .05, 0);
+        }
+    }
+    check(all.size() == 7, "all dream subjects drawn");
+    check(encode(out + L"\\dreams.png", sheet.data(), columns * side, rows * side), "write render sheet");
+}
+int wmain(int argc, wchar_t **argv) {
+    try {
+        watchingDisplay();
+        textCursors();
+        comparisonLimits();
+        tallTextCursors();
+        designs();
+        creatorDesigns();
+        noseTaps();
+        cues();
+        costumesAndActions();
+        crosshair();
+        edgeTrips();
+        naps();
+        settledNaps();
+        if (argc > 1 && !std::wcscmp(argv[1], L"--settings"))
+            settings();
+        else if (argc > 1)
+            render(argv[1]);
+        std::printf("PASS %d feature checks\n", checked);
+        return 0;
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "FAILED after %d checks: %s\n", checked, e.what());
+        return 1;
+    }
+}

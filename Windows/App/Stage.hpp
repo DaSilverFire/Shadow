@@ -2,6 +2,8 @@
 // The see-through window he is in on the desktop. It is only as large as he needs, moves along
 // with him, and lets every click through. Picture and place reach the screen in one step.
 #include "Marks.hpp"
+#include "Dreams.hpp"
+#include "Sight.hpp"
 
 namespace win {
 /// One such window, with a picture of its own.
@@ -16,6 +18,8 @@ class Glass {
     bool fetch(Size, POINT corner);
     /// Onto the screen with it.
     bool put(double opacity);
+    /// Show a clipped part of the same bitmap, optionally shifted to the other edge.
+    bool part(const Glass &source, const RECT &viewport, LONG shift, double opacity);
     void hide();
 
     HWND window = nullptr;
@@ -34,8 +38,12 @@ class Glass {
 class Stage {
   public:
     explicit Stage(Studio &);
+    Dreams dreams;
+    void marker(const Cat &, const GameSight &, HWND game, const vector<Display> &);
+    void unmark();
     /// With `aside` he is only drawn, for the pointer to wear. The window stays as it is.
-    bool show(const Cat &, const SCPortrait &, const SCOutput &, double scale, const SCDisplay &display, bool aside = false);
+    bool show(const Cat &, const SCPortrait &, const SCOutput &, double scale, const SCDisplay &display, bool aside = false,
+              bool confined = false, double repeatY = 0);
     void hide();
     /// Only his window, as he can be seen elsewhere. A ring that is still spreading stays.
     void withdraw() { him.hide(); }
@@ -55,6 +63,13 @@ class Stage {
     Studio &studio;
     Marks marks;
     Glass him;
+    std::unique_ptr<Glass> wrap;
+    std::unique_ptr<Glass> markerGlass;
+    SightArt artwork;
+    const Studio::Canvas *lastStill = nullptr;
+    RECT lastGame{};
+    POINT lastAim{};
+    double lastOpacity = -1;
     std::array<std::unique_ptr<Glass>, SCRingCount> rings; // around clicks he has run away from
     bool drawn = false;
     HWND above = nullptr; // the one that covers him, and since when

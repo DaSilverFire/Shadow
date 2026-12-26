@@ -1,6 +1,23 @@
 # Shadow and friends
 
-[Meet all 17 pets](Preview/AllPets.png) · [Watch Shadow purr](Preview/Purr.mp4) · [See the same gestures with cats and dogs](Preview/Reactions.mp4) · [Create a cat](Preview/CreateCat.png) · [Christmas outfits](Preview/Christmas.png)
+## Mac 3.6
+
+Choose **Pets → Customize → Memes**. Selecting a look plays its own short action. **My colors** keeps your pet's coat and eyes. **Replay** runs the gesture again. Use **Done** to save and **Take off** to restore the previous outfit. Changing an outfit piece while wearing a costume returns to regular clothes. The sixteen creator designs and seventeen original pets keep their own places.
+
+| Cats | Dogs |
+| --- | --- |
+| [Gnarp Gnarp](Preview/Gnarp.png) floats and sends a two-note chirp | [Geeble](Preview/Geeble.png) paddles with a little flying saucer on the back |
+| Keyboard Cat taps eight piano notes and a chord | Doge gives a sideways glance as a comic badge bobs up |
+| Banana Cat sheds two tears and wipes an eye | No Take, Only Throw offers a ball and pulls it away |
+| Bread Cat tucks into a loaf and pops up | Long Nose follows a scent and comes up with a chip |
+
+[Watch the eight reactions](Preview/Memes.mp4). Once a costume is saved, double-click the pet in either Pets view. To keep the usual greeting instead, turn the named reaction off in **Details**. To run it on the desktop, right-click the pet icon in the menu bar, choose the named **Play** command and hold the pointer still. Games with an active crosshair keep a stationary pet. No surprise events select a costume.
+
+[The ears](Preview/Ears.mp4) move independently. Short ears rotate about their folds. Longer ears trail the head and rebound. [Dogs have a fitted hinged chin](Preview/Mouths.mp4) and a curved tongue that comes over the lip for a pant and tucks away to bark. A cat [finishes purring](Preview/Purr.mp4) on the spot for 2.6 seconds at normal speed, then catches up to the latest pointer position. Moving the pointer keeps the dot accurate. A new deliberate click, roll or tumble still takes priority.
+
+The [Windows 3.6.1 release](https://github.com/DaSilverFire/Shadow/tree/windows-3.6.1) includes these eight costume reactions.
+
+[Meet the original 17 pets](Preview/AllPets.png) · [Explore the 16 new looks](Preview/CreatorLooks.png) · [Watch the new reactions](Preview/Reactions35.mp4) · [Watch Shadow purr](Preview/Purr.mp4) · [Christmas outfits](Preview/Christmas.png)
 
 Watch [mouse movement, turns, clicks and a tumble](Preview/Shadow.mp4) or [a full minute of rest and the wake-up](Preview/Settle.mp4). Both movies replay pointer input at normal speed in the live renderer.
 
@@ -31,13 +48,38 @@ The app draws one puppet at a time from a local `.cat` file. Each file holds a s
 | [Pepper](Blender/Pepper.blend) | A Dalmatian puppy with one ink ear, an eye patch and scattered spots |
 | [Sunny](Blender/Sunny.blend) | A golden retriever with honey ears, a soft bib and a feathered tail |
 
+## Creator looks and expressions
+
+![Eight cat and eight dog designs available through the creator](Preview/CreatorLooks.png)
+
+Choose **Pets → Cats or Dogs → + → Looks**. Start with one of the new designs or an original pet below them. The row of premade pets stays at 11 cats and 6 dogs. Only saved designs join that row.
+
+* [Create a cat](Preview/CatLooks.png) with a Snowshoe mask, split tortoiseshell markings, silver stripes, a Turkish Van cap, an Oriental silhouette, a Somali brush, a Harlequin eye patch or a dilute calico coat.
+* [Create a dog](Preview/DogLooks.png) with Shiba Inu, Border collie, Beagle, blue merle, Rottweiler, chocolate Lab, Samoyed or red heeler features.
+* Drag the portrait to turn it. Edit features, colours, glints, tail paint, clothes and motion. Click **Create** to add your pet. Use **Customize → Looks** to change its design later. **Cancel** leaves the saved pet alone.
+
+The eyes widen as the pet spots something and narrow when it chases. A high five comes with a wink. Try a quick tap just below the eyes for a sneeze or drag across the face for a scratch. Cats smile when content. Dogs lift the corners of their muzzle as they pant. Shadow keeps his original black coat and gold eyes.
+
+[See the mouths through a turn](Preview/Mouths.mp4). A dog's lower jaw opens under the muzzle. Its tongue rolls past the lip when panting and lifts twice for kisses. A cat gives one small puff as it releases its paw.
+
+[Watch the paired reactions](Preview/Reactions35.mp4). Open [Customize → Details](Preview/Flycatcher.png), choose a double-click reaction and use **Try it** to replay it. Choose **Surprise** for a rotation through all eight reactions. In **Settings → Edges**, the new reactions are also available on the way back. With **Little tricks** on, your pet can surprise you during a quiet moment before sitting.
+
+| Cats | Dogs |
+| --- | --- |
+| One long wind-up and a sneeze | A second, smaller sneeze |
+| Catch a spark between the paws and watch it escape | Leap up to snap at a spark |
+| Touch a paw to the mouth and blow a kiss | Give two puppy kisses |
+| Step sideways, arch the back and fluff the tail | Settle back, lift the nose and howl |
+
+For the editable poses, costume shots and painted coats, see the [Shadow Studio build guide](Pipeline/Looks/README.md).
+
 ## Play on the Mac
 
 In **Pets**, click the large pet or stroke its head or back. A [cat](Preview/Petting.png) leans into your hand and purrs. A [dog](Preview/Wag.png) wags and pants. Both versions of the Pets page work, in the main window and in the menu bar. This gesture stays inside the portrait. Desktop clicks still reach the app under the pointer.
 
-Tap a front paw for a [high five](Preview/HighFive.png), tap the tail to play or double-click for a [greeting](Preview/Greetings.mp4). Choose a favourite in [Customize → Details](Preview/Details.png). Try a hop, a wave, a cat's nuzzle or pounce, or a dog's head tilt or play bow. You can also change the eye glints, paint the tip of the tail, add rings or blend in another colour.
+Tap a front paw for a [high five](Preview/HighFive.png), tap the tail to play or double-click for a [greeting](Preview/Greetings.mp4). Try a hop, a wave, a cat's nuzzle or pounce, or a dog's head tilt or play bow. You can also change the eye glints, paint the tip of the tail, add rings or blend in another colour.
 
-Choose **Cats** or **Dogs** and click the circle with **+** at the end of the row to [create a cat](Preview/CreateCat.png) or [make a dog](Preview/MyDog.png). Start with any of the eleven cats or six dogs. Pick a face, ears, tail and markings, then try colours, clothes and a personality. Choose **Create** to add a [new pet](Preview/MyCat.png) to the row. Each design has its own name, thumbnail and settings. The original stays available. Open **Customize** to edit it later. Only custom pets have a trash button.
+Each [custom pet](Preview/MyCat.png) has its own name, thumbnail and settings. The original stays available. Only custom pets have a trash button.
 
 **Customize** opens a working copy in the main window. Choose a nickname, coat, either eye, pads, page colour and outfit. Drag the preview to turn the pet. Choose **Done** to apply the changes or **Cancel** to keep the previous look.
 
@@ -45,7 +87,7 @@ Choose **Cats** or **Dogs** and click the circle with **+** at the end of the ro
 
 [Christmas](Preview/Christmas.png) opens first in December and stays available all year. Try Santa, Reindeer, Elf, Snowman, Gingerbread or Christmas tree on any pet. **Undo set** restores what the pet wore before the first set you tried in this editing session. **Take off** clears the outfit and keeps the pet's other features. Individual pieces are on their usual racks, including the reindeer's red nose under **Glasses**. A set is a shortcut to ordinary pieces, so you can keep the antlers and swap the sweater.
 
-**Personality** offers Shared, Mellow, Curious and Playful. Tune animation rate, sensitivity, time to sit and time to sleep for one pet or use the common settings. With the new defaults the pet stays on its feet for about 15 seconds and sleeps around a minute after the last movement. The sleep timer includes standing, sitting and lying down. A previous custom delay longer than a second is preserved on upgrade.
+In **Motion**, choose Shared, Mellow, Curious or Playful under **Personality**. Tune animation rate, sensitivity, time to sit and time to sleep for one pet or use the common settings. By default the pet stays on its feet for about 15 seconds and sleeps around a minute after the last movement. The sleep timer includes standing, sitting and lying down. A previous custom delay longer than a second is preserved on upgrade.
 
 Open [Settings → Cursor dot](Preview/CursorDot.png) in either the main window or the menu bar. Pick separate colours for the outer ring, outline and inner circle, then adjust the diameter and inner circle percentage. Each preview shows actual size and a close-up. The colours follow you across pets and Play. Reset restores the gold dot.
 
@@ -81,14 +123,14 @@ Click or scroll to interrupt a desktop sprint. If your pet is making way for a g
 | --- | --- | --- |
 | Move in a curve, then sweep straight across | Short steps into a gallop | A trot into a bound |
 | Left, right or middle click | Bat with one paw or both | Give a paw or high five |
-| Small back-and-forth strokes | Push a cheek up into the hand, turn once and lean in again | Bow, wag and pant |
+| Small back-and-forth strokes | Lean into a cheek rub, knead twice and peek up | Bow, wag and pant |
 | Keep stroking | Alternate the front paws, blink and lift the chin | Finish the invitation to play |
 | Shake vigorously | Spin or lose balance and recover | A dog’s version of the fall |
 | Scroll either way | Tuck, roll and unfold | Roll over and get back up |
 | Toss the loose toy | Bat the yarn | Retrieve the tennis ball |
 | Wait quietly | Groom, knead, stretch or listen | Shake off, dig, stretch or cock an ear |
 
-Dragging an ordinary window or selection keeps the paws on the thing being moved. The ball belongs to Play. A click can interrupt a purr. The gold dot stays on the actual pointer. To see the pet step out of a writing area, put the pointer over a text field and type a few characters. [Typing](Preview/Typing.mp4) shows the response with sample text. When field bounds are unavailable, the Mac app leaves room around the line under the pointer.
+Dragging an ordinary window or selection keeps the paws on the thing being moved. The ball belongs to Play. A click can interrupt a purr. The gold dot stays on the actual pointer. To see the pet step out of a writing area, put the pointer over a text field and type a few characters. [Typing](Preview/Typing.mp4) shows the response with sample text. Shadow can step aside when macOS makes the focused field’s bounds available.
 
 Sounds start muted. [Purr.wav](Audio/Purr.wav) is the edited mono 24 kHz source and [Purr.mp3](Audio/Purr.mp3) is a listening copy. The packer includes 2.6 seconds of PCM in each feline file. The playback rate changes the length while preserving pitch. The purr movie raises the level for listening. The dogs have their own short bark and huffs synthesized in [PuppyVoice.swift](../Sources/ShadowMac/PuppyVoice.swift).
 
@@ -148,7 +190,7 @@ Review the renders from three angles and the small images in `staging/proof`. Af
 
 ## Balloon pop
 
-The trick takes 1.18 seconds at normal speed. The cat crouches, inflates, pops into stars, springs back with the pads showing and lands with an ear flick. At 60 fps in the [Blender take](Preview/Pop.blend), frame 19 starts the intake, 42 is the burst, 52 starts the return and 70 is the landing. The timeline marks the main poses. The armature holds the performance, and separate objects under the camera hold the sparks and puffs.
+The trick takes 1.43 seconds at normal speed. Watch the little smile, sudden wide eyes, fast head swell, low splash in the pet's coat colour and spring back onto four paws. In the [movie](Preview/Pop.mp4) the first pair plays at normal speed and the second at half speed. The timing was inspired by the end of [the OFF SCRIPT short](https://www.youtube.com/shorts/nOQT7tPUnTA). The artwork, rig, poses, effect and return were created for Shadow.
 
 The shared engine layers the trick onto the moving skeleton. [Balloon.hpp](../Sources/ShadowCore/Balloon.hpp) sets the timing, shape and odds. [Companion.cpp](../Sources/ShadowCore/Companion.cpp) handles priority, drawing and the click point. The live stride continues during the burst. A closing click finishes its paw strike first. New clicks and drags can interrupt the trick. Automatic pops pause when tricks are off, while he is away for a game and while he is busy with a toy.
 
@@ -158,7 +200,9 @@ With tricks on, each eligible group of closes has a **1 in 36** chance. Events u
 - On Windows, [WindowClosures.hpp](../Sources/ShadowCore/WindowClosures.hpp) uses [EnumWindows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumwindows) and checks that a tracked top-level window was destroyed. Closing the last ordinary window covers most app exits.
 - Checks run about every 0.4 seconds, or 1.2 seconds on low battery, while the desktop is stepping. They use transient numeric IDs, window attributes and dimensions. They read no titles, window contents or keystrokes. Hiding and minimizing leave a window alive. Short-lived windows between samples, windows an app keeps alive after a close and windowless Windows programs can be missed.
 
-The Blender take is a separate rehearsal, sampled from the shared engine. Edits to that take stay in Blender. After changing the live performance, use a fresh output path to bake it for any cat.
+Open [the editable Blender take](Preview/Pop.blend) at frame 45, just before the splash at 48. Shadow resurfaces at 65, springs up at 75 and lands at 83. The shot includes a short lead-in and settle. The rig carries the pose, and the **Pressure** shape keys restore the stretch that ordinary rotation and scale channels cannot reproduce. Retime them with the body. The ripple, six crests and eight drops have independent tracks. The exporter reopens the file and checks the deformed vertices on every frame before rendering three views.
+
+Edits to that take stay in Blender. After changing the live performance, use a fresh output path to bake it for any cat.
 
 ```sh
 Art/Pipeline/Pop/bake.sh Mango Art/Preview/Mango-pop.blend
@@ -184,8 +228,8 @@ blender -b --factory-startup --python-exit-code 1 --python Art/Pipeline/live.py 
 SHADOW_POSE_CHECKS=staging/reference Art/Checks/check.sh staging/reference/Shadow.cat
 ```
 
-For the public Windows 3.2 build, use the [matching tagged source](https://github.com/DaSilverFire/Shadow/tree/windows-3.2). The Mac build uses the newer shared motion functions.
+For the exact Windows download, use the [Windows 3.6.1 source tag](https://github.com/DaSilverFire/Shadow/tree/windows-3.6.1).
 
 ## Credits
 
-The animals, models, rig, markings and performances were made for Shadow. The interaction reference was [Cat Cursor](https://cat-cursor-xi.vercel.app/) by @bitan_builds. Offscript's cat inspired the balloon trick and vertical sprint. Both use Shadow's own rig and choreography. OpenAI Sound supplied the source for the new purr. The edit, fades and level matching were done locally. The Mac preview movies use the project's live renderer and FFmpeg. See [project credits](../CREDITS.md) and [license](../LICENSE.md).
+The animals, models, rig, markings and performances were made for Shadow. The interaction reference was [Cat Cursor](https://cat-cursor-xi.vercel.app/) by @bitan_builds. The owner's description of Offscript's cat inspired the balloon trick and vertical sprint. Both use Shadow's own rig and choreography. OpenAI Sound supplied the source for the new purr. The edit, fades and level matching were done locally. The Mac preview movies use the project's live renderer and FFmpeg. See [project credits](../CREDITS.md) and [license](../LICENSE.md).

@@ -47,8 +47,8 @@ struct Playground: NSViewRepresentable {
         view.setAccessibilityLabel(pettable ? "Pet your companion" : "Interactive preview. Move, click or scroll to play with your pet.")
         view.setAccessibilityRole(pettable ? .button : .image)
         if pettable {
-            view.setAccessibilityHelp("Stroke the head or back. Tap a paw, try the tail, or double-click for a trick.")
-            view.toolTip = "Stroke to pet · Tap a paw to high five · Double-click for a trick"
+            view.setAccessibilityHelp("Stroke the head or back. Tap the nose for a sneeze, a paw for a high five, or double-click for a trick.")
+            view.toolTip = "Stroke to pet · Tap the nose to sneeze · Tap a paw to high five · Double-click for a trick"
         }
         return view
     }
@@ -107,7 +107,7 @@ final class PlayView: NSView {
         Self.current = self
         if props == nil {
             let objects = PlayProps(frame: .zero)
-            objects.dog = model.isDog
+            objects.fit(model)
             toys.dog = model.isDog
             stage.cover(with: objects.mouth)
             objects.didPlay = { [weak self] text in
@@ -183,6 +183,7 @@ final class PlayView: NSView {
     private var tap = false
     private var petting = Petting()
     private var trickTurn = 0
+    private var nosePress: (point: CGPoint, time: Double)?
     var edgeOptions = EdgeHabits()
     private var border = EdgePlay()
     var feedback: ((Clip?) -> Void)?
@@ -220,6 +221,7 @@ final class PlayView: NSView {
             sc_use_model(self.engine, next.handle)
             let old = self.model
             self.model = next
+            self.nosePress = nil
             if old.isDog != next.isDog {
                 self.sound.match(next, speed: self.options.speed)
                 self.toys.reset()
@@ -228,7 +230,7 @@ final class PlayView: NSView {
                 self.script.removeAll()
                 sc_lure(self.engine, SCLure())
             }
-            self.props?.dog = next.isDog
+            self.props?.fit(next)
             self.toys.dog = next.isDog
             if old.url != next.url, self.portraitStyle != nil { self.takeTheStage(from: old) }
             self.pulse.quicken()
@@ -392,14 +394,40 @@ final class PlayView: NSView {
         point = place
         inside = bounds.contains(place)
         if let style = portraitStyle {
+            if !style.canPet || style.asleep || reducedMotion || event.type == .leftMouseDown {
+                nosePress = nil
+            }
+            if let press = nosePress, event.type == .leftMouseUp || event.type == .leftMouseDragged {
+                let still = hypot(press.point.x - place.x,press.point.y - place.y) <= max(4,portrait.span*0.055)
+                if still && now - press.time < 0.27 {
+                    if event.type == .leftMouseUp {
+                        nosePress = nil
+                        sc_flourish(engine, Int32(SCFlourishSneeze.rawValue), place.x < stage.root.x ? -1 : 1)
+                        pulse.quicken()
+                    }
+                    return
+                }
+                beginStroke(press.point, at: now)
+            }
             if style.canPet && !style.asleep && !reducedMotion && event.type == .leftMouseDown {
+                if event.clickCount < 2, let nose = Petting.nose(model,root:stage.root,pose:portrait),
+                   hypot(place.x-nose.x,place.y-nose.y) <= max(6,portrait.span*0.125) {
+                    petting = Petting()
+                    nosePress = (place, now)
+                    pulse.quicken()
+                    return
+                }
                 let part = Petting.playSpot(place,root:stage.root,pose:portrait)
                 if event.clickCount >= 2 || part != nil {
                     petting = Petting()
                     let kind: Int32
                     if event.clickCount >= 2 {
-                        kind = style.favorite.kind(trickTurn)
-                        trickTurn = (trickTurn+1)%4
+                        if let meme = model.meme, model.finish.useRegularReaction != true {
+                            kind = meme.kind
+                        } else {
+                            kind = style.favorite.kind(trickTurn)
+                        }
+                        trickTurn = (trickTurn + 1) % Greeting.surprises.count
                     } else {
                         kind = Int32(part?.tail == true ? SCFlourishPlay.rawValue:SCFlourishWave.rawValue)
                     }
@@ -471,6 +499,7 @@ final class PlayView: NSView {
         }
         lastRoot = spot
         sc_portrait(engine, &portrait)
+        props?.holdBall(&portrait, now: now)
         stage.show(
             model, portrait, f, dotted: dotted, at: spot, now: now, outline: outline || !model.hasPaleLine,
             // Large as he is on a page, a whole round of pictures would take too much memory.
@@ -559,6 +588,10 @@ final class PlayView: NSView {
         pulse.quicken()
         return true
     }
+    private func beginStroke(_ point: CGPoint, at now: Double) {
+        nosePress = nil
+        _ = petting.touch(.leftMouseDown,at:point,root:stage.root,pose:portrait,now:now)
+    }
     private func pose(_ style: CatPortrait, now: Double) {
         if let leaver { seeOff(leaver, style, now: now) }
         let height = bounds.height
@@ -584,6 +617,8 @@ final class PlayView: NSView {
         input.pressed = tap ? 1 : 0
         tap = false
         sc_cursor_mode(engine, 2)
+        if style.asleep || !style.canPet || reducedMotion { nosePress = nil }
+        if let press = nosePress, now - press.time >= 0.27 { beginStroke(press.point,at:now) }
         if style.canPet, !style.asleep, let contact = petting.take(root: stage.root, pose: portrait) {
             sc_pet(engine, contact.side, contact.up, contact.back)
         }

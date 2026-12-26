@@ -50,18 +50,55 @@ HANDLE launch(const wstring &words, DWORD *number = nullptr) {
 }
 } // namespace
 
-vector<uint8_t> Pointer::picture(int side, const DotStyle &s, bool hollow) {
+vector<uint8_t> Pointer::picture(int side, const DotStyle &s, bool hollow, TextMouse::Phase phase) {
+    using Phase = TextMouse::Phase;
     // Gold like his eyes, if nobody has chosen something else. The dark line keeps it clear of a
     // pale page and the light one of a dark page, and of him.
     vector<uint8_t> out(size_t(side) * side * 4);
-    const double k = side / 32., middle = side / 2 + .5;
+    if (phase == Phase::Hidden)
+        return out;
+    const bool text = phase != Phase::Plain;
+    const bool beam = text && s.text.beam();
+    const bool thin = text && s.text.kind == TextPointer::Dot;
+    const double k = side / (beam ? double(beamCanvas) : 32.) * (thin ? s.textScale(phase == Phase::Selecting) : 1);
+    const double middle = side / 2 + .5;
     const auto dye = [](uint32_t v) { return std::array<double, 3>{(v & 255) / 255., (v >> 8 & 255) / 255., (v >> 16 & 255) / 255.}; }; // blue, green, red
     const auto disc = dye(s.outer.value_or(DotStyle::cream)), line = dye(s.outline.value_or(DotStyle::ink)), core = dye(s.inner.value_or(DotStyle::gold));
     const auto inside = [](double radius, double d) { return std::clamp(radius - d + .5, 0., 1.); };
+    if (beam) {
+        // Distance to a round stroke. The two tips curl outward along short quadratic arcs.
+        const auto pen = dye(s.text.color.value_or(DotStyle::ink));
+        const double rim = pen[2] * .25 + pen[1] * .66 + pen[0] * .09 > .56 ? .05 : 1;
+        const double r = s.text.length() * .5, half = s.text.width() * .5;
+        const double start = s.text.kind == TextPointer::Split ? 2.75 : 0;
+        for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++) {
+                const double u = std::abs(x + .5 - middle) / k, v = std::abs(y + .5 - middle) / k;
+                if (u > r * .37 + 4 || v > r + 4)
+                    continue;
+                double distance = std::hypot(u, v - std::clamp(v, start, r));
+                if (s.text.kind != TextPointer::Slim && v > r - 6) {
+                    double a = 0, b = r - 1.5;
+                    for (int j = 1; j <= 6; j++) {
+                        const double t = j / 6., c = t * (1 - t) + r * .37 * t * t, d = r - 1.5 * (1 - t) * (1 - t);
+                        const double dx = c - a, dy = d - b, f = std::clamp(((u - a) * dx + (v - b) * dy) / (dx * dx + dy * dy), 0., 1.);
+                        distance = std::min(distance, std::hypot(u - a - f * dx, v - b - f * dy));
+                        a = c, b = d;
+                    }
+                }
+                uint8_t *pixel = out.data() + size_t(y * side + x) * 4;
+                const double fg = inside(half * k, distance * k), bg = inside((half + 1) * k, distance * k) * .98;
+                for (int i = 0; i < 3; i++)
+                    pixel[i] = uint8_t(std::lround(255 * mix(rim, pen[i], fg)));
+                pixel[3] = uint8_t(std::lround(255 * (fg + bg * (1 - fg)) * (hollow ? .68 : 1)));
+            }
+        return out;
+    }
+    hollow = text ? s.text.kind == TextPointer::Ring : hollow;
     for (int y = 0; y < side; y++)
         for (int x = 0; x < side; x++) {
             const double d = std::hypot(x + .5 - middle, y + .5 - middle);
-            const double hole = hollow ? inside((s.innerRadius() - .7) * k, d) : 0, faint = hollow ? .62 * (1 - hole) : 1;
+            const double hole = hollow ? inside((s.innerRadius() - .7) * k, d) : 0, faint = hollow ? .58 * (1 - hole) : 1;
             const double edge = inside(s.radius() * k, d) * s.rim() * faint, dark = inside(s.innerRadius() * k, d) * faint;
             const double middle_ = hollow ? 0 : inside((s.innerRadius() - s.line()) * k, d);
             double c[4] = {};
@@ -83,12 +120,48 @@ void Pointer::style(const DotStyle &s, UINT dpi) {
     how = s;
     renew(dpi);
 }
-void Pointer::readable(bool on, UINT dpi) {
-    if (on == hollow || (on && (!active || worn())))
+bool Pointer::replace(DWORD id, UINT dpi, TextMouse::Phase phase, bool typing) {
+    const int base = sideFor(dpi);
+    const int side = phase == TextMouse::Phase::Plain ? base : textSide(base, how);
+    const auto c = make(picture(side, how, typing, phase), side, {side / 2, side / 2}, dpi);
+    if (!c)
+        return false;
+    if (SetSystemCursor(c, id))
+        return true;
+    DestroyCursor(c);
+    return false;
+}
+void Pointer::normal(DWORD id, UINT dpi) {
+    if (!replace(id, dpi, id == 32513 ? TextMouse::Phase::Hover : TextMouse::Phase::Plain))
+        giveBack(); // Don't leave a hidden cursor behind if Windows refuses the replacement.
+}
+void Pointer::readable(TextMouse::Phase phase, bool typing, UINT dpi) {
+    using Phase = TextMouse::Phase;
+    if (!taken() || worn())
         return;
-    hollow = on;
-    if (active)
-        dress(dpi);
+    DWORD id = 0;
+    if (phase != Phase::Plain || typing) {
+        CURSORINFO c{sizeof(CURSORINFO)};
+        if (GetCursorInfo(&c) && c.hCursor) {
+            if (c.hCursor == LoadCursorW(nullptr, IDC_IBEAM))
+                id = 32513;
+            else
+                for (const DWORD name : shapes)
+                    if (LoadCursorW(nullptr, MAKEINTRESOURCEW(name)) == c.hCursor) {
+                        id = name;
+                        break;
+                    }
+        }
+    }
+    // Windows picks its own I-beam instantly. Its regular picture is already our hover mark.
+    if ((id == 32513 && phase == Phase::Hover && !typing) || (!typing && phase == Phase::Plain))
+        id = 0;
+    if (changedShape == id && (!id || (phase == changedPhase && typing == changedTyping)))
+        return;
+    if (changedShape && changedShape != id)
+        normal(std::exchange(changedShape, 0), dpi);
+    if (id && taken() && replace(id, dpi, phase, typing))
+        changedShape = id, changedPhase = phase, changedTyping = typing;
 }
 HCURSOR Pointer::make(const vector<uint8_t> &pixels, int side, POINT hot, UINT dpi) {
     BITMAPV5HEADER h{};
@@ -184,11 +257,14 @@ int Pointer::guard(DWORD parent, bool stays) {
 }
 bool Pointer::dress(UINT dpi) {
     const MeantFor meant(dpi); // and the copies of it, too
-    const HCURSOR dot = make(dpi, how, hollow);
+    changedShape = 0;
+    const HCURSOR dot = make(dpi, how);
     if (!dot)
         return false;
     bool arrow = false;
     for (const DWORD id : shapes) {
+        if (id == 32513 && replace(id, dpi, TextMouse::Phase::Hover))
+            continue;
         // Windows keeps the one it is given, so everyone gets a copy.
         const HCURSOR copy = CopyCursor(dot);
         const bool ok = copy && SetSystemCursor(copy, id);
@@ -307,11 +383,14 @@ void Pointer::takeOff(UINT dpi) {
         return;
     if (active)
         for (const DWORD id : wearing)
-            if (const HCURSOR c = make(dpi, how); c && !SetSystemCursor(c, id))
-                DestroyCursor(c);
+            if (!replace(id, dpi, id == 32513 ? TextMouse::Phase::Hover : TextMouse::Phase::Plain)) {
+                giveBack();
+                return;
+            }
     wearing.clear();
 }
 void Pointer::giveBack() {
+    changedShape = 0;
     wearing.clear();
     if (!active)
         return;

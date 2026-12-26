@@ -4,17 +4,34 @@
 // for his ears, his face, his tail and his markings. Colours are 0xRRGGBB. Whatever isn't chosen stays the way he was made. The
 // counterpart of PetFinish and PetWardrobe.swift.
 #include "Racks.hpp"
+#include "Memes.hpp"
 #include <optional>
 
 namespace win {
+/// Read the shared catalogue once. The stable key identifies a design across releases.
+struct PetDesign {
+    int index;
+    wstring key, title, base;
+    SCLookInfo info;
+    static const vector<PetDesign> &all();
+    static const PetDesign *find(const wstring &key);
+};
 struct Finish {
     enum Ears : uint32_t { OwnEars, Short, Tall, Tilted };
     enum Tail : uint32_t { OwnTail, Slim, Plume, Brush };
     enum Face : uint32_t { OwnFace, Round, Narrow };
     enum Marks : uint32_t { OwnMarks, Socks, Blaze, Spots };
+    enum Glint : uint32_t { Natural, Shine, Star, Heart };
+    enum TailInk : uint32_t { Unpainted, Tip, Rings, Fade };
     using Dye = std::optional<uint32_t>;
     static constexpr uint32_t red = 0xe84850;
 
+    wstring lookKey;
+    const PetDesign *design(const wstring &base) const {
+        const auto *d = PetDesign::find(lookKey);
+        return d && d->base == base ? d : nullptr;
+    }
+    void selectLook(const PetDesign *);
     Dye coat, eyes, otherEye, beans;
     Wear wear = Wear::none;
     Pattern pattern = Pattern::edge;
@@ -30,15 +47,67 @@ struct Finish {
     Face face = OwnFace;
     Marks marks = OwnMarks;
     Dye markDye;
+    Glint glint = Natural;
+    TailInk tip = Unpainted;
+    Dye glintColor, tipColor;
+
+    // Optional profiles. The complete regular outfit remains in storage.
+    int meme = 0;
+    bool ownMemeCoat = false, regularReaction = false;
+    void wearMeme(const Costume *style) {
+        meme = style ? style->kind : 0;
+        if (!style)
+            ownMemeCoat = regularReaction = false;
+    }
+    Finish appearance(bool dog) const {
+        Finish f = *this;
+        const auto *style = costume(meme, dog);
+        if (!style) {
+            f.wearMeme(nullptr);
+            return f;
+        }
+        f.hat = Hat::none;
+        f.glasses = Eyewear::none;
+        if (meme == SCFlourishGeeble || meme == SCFlourishSnoop || meme == SCFlourishBanana)
+            f.back = Back::none;
+        switch (meme) {
+        case SCFlourishGnarp:
+            f.clothes = Clothes::stars; f.clothDye = 0x6347cc; f.wear = Wear::none; break;
+        case SCFlourishGeeble:
+            f.wear = Wear::collar; f.fabric = 0x7240bf; f.charm = Charm::star; break;
+        case SCFlourishKeys:
+            f.clothes = Clothes::knit; f.clothDye = 0x38bddf; break;
+        case SCFlourishBanana:
+            f.clothes = Clothes::rain; f.clothDye = 0xffce29; f.wear = Wear::none; break;
+        case SCFlourishToast:
+            f.wear = Wear::none; break;
+        case SCFlourishWow:
+            f.wear = Wear::bandana; f.fabric = 0x287a95; f.pattern = Pattern::dots; break;
+        case SCFlourishFetch:
+            f.clothes = Clothes::varsity; f.clothDye = 0x275fc8; f.wear = Wear::none; break;
+        case SCFlourishSnoop:
+            f.wear = Wear::bandana; f.pattern = Pattern::edge; f.fabric = 0xe13531; break;
+        }
+        if (!ownMemeCoat) {
+            f.coat = style->coat;
+            if (style->high()) {
+                f.eyes = f.otherEye = dog ? 0xffc544u : 0x7deeffu;
+                f.glint = Star;
+                f.glintColor = 0xfffbd8;
+            }
+        }
+        return f;
+    }
 
     bool operator==(const Finish &) const = default;
     /// Nothing of all this can be seen.
     bool plain() const {
-        return !coat && !eyes && !otherEye && !beans && wear == Wear::none && hat == Hat::none && clothes == Clothes::none && glasses == Eyewear::none &&
-               back == Back::none && ears == OwnEars && tail == OwnTail && face == OwnFace && marks == OwnMarks;
+        return !meme && lookKey.empty() && !coat && !eyes && !otherEye && !beans && wear == Wear::none && hat == Hat::none && clothes == Clothes::none && glasses == Eyewear::none &&
+               back == Back::none && ears == OwnEars && tail == OwnTail && face == OwnFace && marks == OwnMarks &&
+               glint == Natural && tip == Unpainted;
     }
     /// He reaches higher than others.
-    bool tall() const { return hat != Hat::none || ears == Tall; }
+    bool tall() const { return meme || hat != Hat::none || ears == Tall; }
     /// The colours of what he has on, which come along with it as long as nobody has chosen others.
     uint32_t hatColour() const { return hatDye.value_or(racks::hats[size_t(hat)].dye); }
     uint32_t clothColour() const { return clothDye.value_or(racks::clothes[size_t(clothes)].dye); }

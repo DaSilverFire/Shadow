@@ -30,7 +30,7 @@ class Pages {
     double draw(Studio::Canvas &, double scale, double now, Where, bool dark);
     bool isFine() const { return fine; }
     void turn(Page);
-    /// Give him a name, another look and an outfit, or make a new cat that has all of that. Nothing is
+    /// Give him a name, another look and an outfit, or make a new pet that has all of that. Nothing is
     /// kept before Done.
     void customize(bool fresh = false);
     bool isCustomizing() const { return draft != nullptr; }
@@ -56,8 +56,11 @@ class Pages {
     Ui ui;
     /// What can lie over a page. For tests as well.
     bool help = false, programs = false, switched = false, editing = false;
-    /// For tests: which of the three sheets, and a draft to begin with.
-    enum class Sheet { Features, Colours, Outfit, Personality };
+    bool aiming = false, edging = false, zooming = false;
+    int sightPage = 0;
+    void textTab() { editing = editingText = true; }
+    /// For tests: which sheet, and a draft to begin with.
+    enum class Sheet { Features, Colours, Details, Outfit, Memes, Personality, Looks };
     enum class Rack { Christmas, Neck, Hats, Clothes, Glasses, Back };
     void sketch(Sheet, const Profile &, Rack = Rack::Neck, bool fresh = false);
     /// What the room has to tell just now, or nothing.
@@ -95,8 +98,12 @@ class Pages {
     void putAside(); // the draft, without keeping any of it
     void tailor();
     void preview(const Box &);
+    void looks(const Box &);
     void features(const Box &);
     void colours(const Box &);
+    void details(const Box &);
+    void memes(const Box &);
+    void previewMeme(const Costume *);
     void outfit(const Box &);
     void neckwear(const Box &);
     void christmas(const Box &);
@@ -107,6 +114,7 @@ class Pages {
     void personality(const Box &);
     void farewell(); // asks before a cat that was made goes
     /// True if another colour was picked, or is about to be.
+    enum Family { Coat, Eyes, Beans, Paper, Fabric, Mark, Cloth };
     bool dyes(int row, const Box &, const wchar_t *name, int family, Finish::Dye &, uint32_t original = 0);
     void done();
     /// The card with every colour there is, and the row it is open for.
@@ -118,6 +126,28 @@ class Pages {
     bool blend(); // true if it is another colour now
     // The dot, which is the same with every pet
     void editDot();
+    void tools(const Box &);
+    void editSight();
+    void editEdges();
+    void example(const Box &);
+    struct EdgePreview {
+        SCCompanion *engine = sc_create(111);
+        EdgePlay player;
+        EdgeHabits settings;
+        CatRef pet;
+        double time = 0;
+        int round = 0;
+        bool zoom = false, held = false;
+        ~EdgePreview() { sc_destroy(engine); }
+    };
+    std::unique_ptr<EdgePreview> edgePreview;
+    void sightMap(const Box &);
+    void sightGames(const Box &);
+    SightArt sightPreview;
+    bool editingText = false;
+    wstring practice = L"Shadow is sleeping.";
+    Art textPreview;
+    DotStyle previewStyle;
     void dotSample(Spot middle, double scale);
     void dotButton(double right, double y, double height);
 

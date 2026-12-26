@@ -104,6 +104,8 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
         switch (e.kind) {
         case Event::Leave: in.inside = false; break;
         case Event::Move:
+            if (!in.inside || e.at.x != in.at.x || e.at.y != in.at.y)
+                pointerHints = true;
             in.at = e.at;
             in.inside = true;
             break;
@@ -112,6 +114,7 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
             in.wheel += e.wheel, in.across += e.across;
             break;
         case Event::Down:
+            pointerHints = true;
             in.at = e.at;
             in.inside = true;
             in.held |= e.button, in.pressed = e.button, in.clicks = e.clicks;
@@ -123,10 +126,12 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
             more = false;
             break;
         case Event::Key:
+            pointerHints = false;
             in.key = e.key;
             more = false;
             break;
         case Event::Letter:
+            pointerHints = false;
             in.letter = wchar_t(e.key);
             more = false;
             break;
@@ -614,7 +619,7 @@ bool Ui::take(UINT key, bool control) {
     return true;
 }
 void Ui::help(Id one, const Box &b, const wstring &s) {
-    if (s.empty() || !over(b))
+    if (!pointerHints || s.empty() || !over(b))
         return;
     tipNow = one;
     tip = s;
@@ -731,9 +736,15 @@ int Ui::choice(Id one, const vector<Box> &boxes, int chosen, const Side_ &face, 
                 chosen = i;
         }
     }
-    if (focus(one)) {
+    // A pointer click gives the group focus without a keyboard ring. Its
+    // first arrow should navigate immediately, just like a focused slider.
+    if (enabled && focused == one && n && !in.held) {
         const int down = columns > 0 ? columns : 1;
         const int way = take(VK_LEFT) ? -1 : take(VK_RIGHT) ? 1 : take(VK_UP) ? -down : take(VK_DOWN) ? down : 0;
+        if (way && !keyed) {
+            keyed = true;
+            again();
+        }
         if (way && chosen < 0)
             chosen = way < 0 ? n - 1 : 0;
         else if (way && chosen + way >= 0 && chosen + way < n)
@@ -745,7 +756,7 @@ int Ui::choice(Id one, const vector<Box> &boxes, int chosen, const Side_ &face, 
     for (int i = 0; i < n; i++) {
         const Id part = one + Id(i + 1) * 0x9e3779b97f4a7c15ull;
         const auto &b = boxes[size_t(i)];
-        face(i, b, i == before, lit(part, over(b) && (!active || active == part)), focus(one) && i == std::max(0, before));
+        face(i, b, i == before, lit(part, pointerHints && over(b) && (!active || active == part)), focus(one) && i == std::max(0, before));
         if (size_t(i) < helps.size())
             help(part, b, helps[size_t(i)]);
     }

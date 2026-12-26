@@ -800,7 +800,7 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms() {
         reinterpret_cast<LPARAM>(&open_));
     vector<std::pair<wstring, wstring>> all;
     for (const auto &one : open_)
-        if (!prefs.excluded.count(one.first))
+        if (!prefs.excluded.count(one.first) && (!(pages && pages->aiming) || !prefs.sight.games.count(one.first)))
             all.push_back(one);
     std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return CompareStringOrdinal(a.second.c_str(), -1, b.second.c_str(), -1, TRUE) == CSTR_LESS_THAN; });
     if (all.size() > 24)
@@ -824,7 +824,7 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms() {
         return out;
     const COMDLG_FILTERSPEC kinds[] = {{L"Programs", L"*.exe"}};
     dialog->SetFileTypes(1, kinds);
-    dialog->SetTitle(L"Make way in this app");
+    dialog->SetTitle(pages && pages->aiming ? L"Add a game" : L"Make way in this app");
     dialog->SetOkButtonLabel(L"Add");
     const HWND owner = panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
     busy = true;

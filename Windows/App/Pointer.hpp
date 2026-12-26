@@ -30,7 +30,7 @@ class Pointer {
     void takeOff(UINT dpi);
     bool worn() const { return !wearing.empty(); }
     /// Hollow while somebody writes, so that the letter under it can be read.
-    void readable(bool on, UINT dpi);
+    void readable(TextMouse::Phase, bool typing, UINT dpi);
     struct Worn {
         int side = 0;
         POINT hot{};
@@ -39,8 +39,13 @@ class Pointer {
     /// How the two go together. For tests as well.
     static Worn together(const uint8_t *bits, size_t row, Size, POINT hand, const vector<uint8_t> &dot, int dotSide);
 
-    /// The dot, for anyone who wants to look at it. `side` in pixels, straight alpha, BGRA.
-    static vector<uint8_t> picture(int side, const DotStyle & = {}, bool hollow = false);
+    /// A 32-pixel I-beam also needs room for its curved tips, thick ink and outline.
+    static constexpr int beamCanvas = 40;
+    static int textSide(int plainSide, const DotStyle &s) {
+        return s.text.beam() ? std::min(256, (plainSide * beamCanvas + 16) / 32) : plainSide;
+    }
+    /// Use textSide for text phases. The returned pixels use straight alpha, BGRA.
+    static vector<uint8_t> picture(int side, const DotStyle & = {}, bool hollow = false, TextMouse::Phase = TextMouse::Phase::Plain);
     static HCURSOR make(UINT dpi, const DotStyle &, bool hollow = false);
     /// Every shape that Windows has a name for, and that is the dot now.
     static bool isOrdinary(HCURSOR);
@@ -60,7 +65,12 @@ class Pointer {
     vector<uint8_t> dot;
     int dotSide = 0;
     UINT dotFor = 0;
-    bool hollow = false;
+    // Only the current cursor can briefly be hidden or shrunken during selection.
+    DWORD changedShape = 0;
+    TextMouse::Phase changedPhase = TextMouse::Phase::Plain;
+    bool changedTyping = false;
+    bool replace(DWORD, UINT, TextMouse::Phase, bool typing = false);
+    void normal(DWORD, UINT);
     std::atomic<bool> active{false}, alone{false};
 };
 } // namespace win

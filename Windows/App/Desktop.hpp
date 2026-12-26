@@ -28,16 +28,33 @@ struct Hand {
     virtual void add(Senses::Heard &, SCGesture &, SCWorld &, double) {}
 };
 
+// A menu choice can arrive while its own popup is closing. Only the same
+// pet may play it, and the next real click or scroll cancels the request.
+struct CostumeRequest {
+    wstring pet;
+    int kind = 0;
+    double until = 0;
+    int ready(const wstring &who, int worn, const SCInput &in, bool safe, double still) {
+        if (!kind)
+            return 0;
+        if (in.now >= until || pet != who || kind != worn || in.pressed || in.scroll) {
+            *this = {};
+            return 0;
+        }
+        return safe && !in.held && still > .17 ? kind : 0;
+    }
+};
+
 class Desktop {
   public:
-    enum Reason { Active, Disabled, Game, Screen, Excluded, OwnCursor };
+    enum Reason { Active, Disabled, Game, Screen, Excluded, OwnCursor, Crosshair };
     struct State {
         Reason reason = Disabled;
-        bool watching = false;
+        bool watching = false, reduced = false;
         bool cursorAvailable = true; // or the arrow can't be changed on this computer
         bool drawing = true;         // or there is no way to draw him
         bool operator==(const State &o) const {
-            return reason == o.reason && watching == o.watching && cursorAvailable == o.cursorAvailable && drawing == o.drawing;
+            return reason == o.reason && watching == o.watching && reduced == o.reduced && cursorAvailable == o.cursorAvailable && drawing == o.drawing;
         }
         const wchar_t *words() const;
     };
@@ -46,6 +63,7 @@ class Desktop {
     ~Desktop();
     void use(const Prefs &);
     void request(int clip);
+    void playCostume(const wstring &pet, int kind);
     void pop(); // the trick with the balloon, which is no clip of its own
     State state() const;
     /// Every pointer of Windows is the dot at the moment.
@@ -96,6 +114,7 @@ class Desktop {
     Prefs asked;
     State told;
     int wanted = -1;
+    CostumeRequest requestedCostume;
     std::set<HWND> homes;
 
     // From here on only his thread.
@@ -104,6 +123,10 @@ class Desktop {
     std::unique_ptr<Studio> studio;
     std::unique_ptr<Stage> stage;
     Pointer pointer;
+    TextMouse textMouse;
+    EdgePlay edges;
+    SpareRun spare;
+    bool reduced = false;
     Battery battery;
     Menus menus;
     Manners manners;
@@ -119,10 +142,13 @@ class Desktop {
     Outing outing = Outing::None;
     Retreat retreat;
     HWND game = nullptr;
+    int gameDisplay = -1;
+    SCPoint departure{};
     double stature = 1, lastTick = 0, lastMoved = -10, considered = -10, setOutAt = 0, foundGameAt = 0, arrowMovedAt = -10, retryAt = 0;
     double lifted = 0; // how long the hand has been off, for the battery
     POINT last{LONG_MIN, LONG_MIN};
     uint32_t reports = 0, volume = 0, front = 0;
+    CostumeRequest pendingCostume;
     int pending = -1, display = 0, mode = -1, failed = 0, saidClip = -1;
     bool saidMenu = false;
     bool dotted = false, suppressed = false, moving = false, available = true;

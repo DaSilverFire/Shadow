@@ -55,7 +55,7 @@ struct PetProfile: Equatable, Codable {
     }
 
     func theme(_ original: SIMD3<Double>) -> SIMD3<Double> {
-        guard let rgb = accent else { return original }
+        guard let rgb = accent ?? finish.look?.accent else { return original }
         return Look.readable(SIMD3<Double>(PetFinish.rgb(rgb)))
     }
 }
@@ -68,8 +68,8 @@ extension CatModel {
     }
     func faceImage() -> CGImage? {
         let side = 144
-        let tall = finish.wardrobe.hat != .none || finish.wardrobe.ears == .tall
-        let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * (tall ? 1.34 : 1.62))
+        let tall = meme != nil || finish.wardrobe.hat != .none || finish.wardrobe.ears == .tall
+        let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * (meme != nil ? 1.21 : tall ? 1.34 : 1.62))
         let root = CGPoint(x: Double(side) * 0.5 - p.head.x, y: Double(side) * (tall ? 0.64 : faceCenter) - p.head.y)
         guard let studio = CatRenderer.shared, let canvas = studio.canvas(wide: side, high: side),
             studio.draw(self, p, on: canvas, root: root, pixels: 1),

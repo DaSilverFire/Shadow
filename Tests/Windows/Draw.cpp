@@ -3,6 +3,7 @@
 // and dressed, if any of these stand between them: coat= eyes= other= beans= fabric= hatdye= clothdye=
 // glassdye= backdye= markdye= with a colour such as 8c533e, wear= pattern= tag= hat= clothes= glasses=
 // back= set= with the number or the name of one in Racks.hpp, in small letters and without spaces, and
+// glint=shine|star|heart tip=tip|rings|fade glintdye= tipdye= design=shiba meme=geeble own=1 skip-speed
 // ears=short|tall|tilted tail=slim|plume|brush face=round|narrow marks=socks|blaze|spots
 #include "Encode.hpp"
 using namespace win;
@@ -51,6 +52,7 @@ int wmain(int argc, wchar_t **argv) {
     }
     std::printf("cat in %.0f ms\n", 1000 * (now() - t));
     Finish finish;
+    bool measure = true;
     vector<wstring> jobs;
     for (int i = 5; i < argc; i++) {
         const wstring w = argv[i], what = w.substr(0, w.find(L'=')), how = what.size() < w.size() ? w.substr(what.size() + 1) : L"";
@@ -58,7 +60,21 @@ int wmain(int argc, wchar_t **argv) {
         const auto one = [&](std::initializer_list<const wchar_t *> names) {
             return uint32_t(std::find(names.begin(), names.end(), how) - names.begin());
         };
-        if (what == L"coat") finish.coat = dye;
+        if (what == L"skip-speed") measure = false;
+        else if (what == L"meme" && !how.empty()) {
+            const auto *style = costume(how);
+            if (!style || style->dog != cat->dog)
+                return 2;
+            finish.wearMeme(style);
+        }
+        else if (what == L"own") finish.ownMemeCoat = how == L"1";
+        else if (what == L"design") {
+            const auto *look = PetDesign::find(how);
+            if (!look || look->base != cat->name)
+                return 2;
+            finish.selectLook(look);
+        }
+        else if (what == L"coat") finish.coat = dye;
         else if (what == L"eyes") finish.eyes = dye;
         else if (what == L"other") finish.otherEye = dye;
         else if (what == L"beans") finish.beans = dye;
@@ -74,6 +90,10 @@ int wmain(int argc, wchar_t **argv) {
         else if (what == L"ears") finish.ears = Finish::Ears(one({L"own", L"short", L"tall", L"tilted"}));
         else if (what == L"tail") finish.tail = Finish::Tail(one({L"own", L"slim", L"plume", L"brush"}));
         else if (what == L"face") finish.face = Finish::Face(one({L"own", L"round", L"narrow"}));
+        else if (what == L"glint") finish.glint = Finish::Glint(one({L"own", L"shine", L"star", L"heart"}));
+        else if (what == L"tip") finish.tip = Finish::TailInk(one({L"own", L"tip", L"rings", L"fade"}));
+        else if (what == L"tipdye") finish.tipColor = dye;
+        else if (what == L"glintdye") finish.glintColor = dye;
         else if (what == L"marks") finish.marks = Finish::Marks(one({L"own", L"socks", L"blaze", L"spots"}));
         else if (what == L"hatdye") finish.hatDye = dye;
         else if (what == L"clothdye") finish.clothDye = dye;
@@ -104,17 +124,24 @@ int wmain(int argc, wchar_t **argv) {
         for (int i = 0; i < sc_clip_count(); i++)
             if (narrow(job) == sc_clip(i).key)
                 id = i;
-        if (id < 0)
-            continue;
+        const bool gesture = job == L"meme" && finish.meme;
+        if (id < 0 && !gesture)
+            return 2;
         for (int c = 0; c < columns; c++, drawn++) {
             SCPortrait p{};
-            sc_model_portrait(cat->model, id, from + (to - from) * c / std::max(1, columns - 1), yaw * pi / 180, side / 1.54 * .8, &p);
+            const double t = from + (to - from) * c / std::max(1, columns - 1);
+            if (gesture)
+                sc_model_flourish(cat->model, finish.meme, t, -1, .06, yaw * pi / 180, side / 1.54 * .8, &p);
+            else
+                sc_model_portrait(cat->model, id, t, yaw * pi / 180, side / 1.54 * .8, &p);
             studio->draw(*cat, p, *page, (c + .5) * side, (r + .74) * side, cat->finish.coat || !cat->paleLine);
         }
     }
     vector<uint8_t> pixels(size_t(all.wide) * all.high * 4);
     const bool read = studio->read(*page, all, pixels.data(), size_t(all.wide) * 4);
     std::printf("%d pictures, %.2f ms each\n", drawn, 1000 * (now() - t) / std::max(1, drawn));
+    if (!measure)
+        return read && encode(argv[2], pixels.data(), all.wide, all.high) ? 0 : 1;
     // And one after the other, the way they are needed on the desktop.
     const auto small = studio->canvas({384, 384});
     t = now();

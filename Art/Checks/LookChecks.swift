@@ -1,0 +1,130 @@
+import AppKit
+import ShadowCore
+import SwiftUI
+@testable import ShadowMac
+
+/// Exercise the + creator without touching a user's profiles or installing an app.
+@MainActor enum LookChecks {
+    static func check(_ files:[URL]) {
+        let name = "local.shadow.tests.looks.\(UUID().uuidString)"
+        let store = UserDefaults(suiteName:name)!
+        defer { store.removePersistentDomain(forName:name) }
+        let originals = Set(files.map(CatModel.name))
+        precondition(PetLook.catalog.count == 16 && Set(PetLook.catalog.map(\.id)).count == 16)
+        precondition(PetLook.catalog.allSatisfy { originals.contains($0.base) && !originals.contains($0.title) })
+        precondition(PetLook.available(forDog:false,in:files).count == 8)
+        precondition(PetLook.available(forDog:true,in:files).count == 8)
+        precondition(Set(Greeting.surprises.map{$0.kind(0)}) == [3,4,5,6,10,11,12,13])
+        for t in 0..<16 {
+            precondition(Greeting.surprise.kind(t) == Greeting.surprises[t%8].kind(0))
+        }
+        let prefs = Preferences(store:store)
+        var saved: [String:PetProfile]=[:]
+        for design in PetLook.catalog {
+            autoreleasepool {
+                let base = CatModel(url:files.first{CatModel.name($0)==design.base}!)!
+                precondition(base.isDog==design.dog)
+                precondition(design.face?.width==144 && design.face?.height==144)
+                prefs.chooseDogs(design.dog)
+                let previous = prefs.cat
+                prefs.createPet()
+                var draft = PetProfile(nickname:"Pocket")
+                draft.finish.selectLook(design)
+                draft.welcome = .grab
+                draft.finish.wardrobe.hat = .santa
+                draft.finish.wardrobe.back = .angel
+                draft.finish.beans = 0xD65A85
+                draft.motion = .playful
+                let pet = base.wearing(draft.finish)
+                precondition(pet.design==design && !pet.finish.isPlain && pet.handle == base.handle)
+                precondition(base.finish.isPlain && prefs.cat==previous && prefs.profile != draft)
+                let first = pet.faceData()!
+                var changed = draft.finish
+                changed.coat = 0x60F1E9
+                changed.otherEye = 0xCE57C0
+                let next = pet.wearing(changed)
+                precondition(first != next.faceData() && first == pet.faceData())
+                precondition(base.faceData() != first)
+                prefs.save(draft, on:base)
+                prefs.customizing = false
+                let id=prefs.cat
+                precondition(!originals.contains(id) && prefs.base==design.base && prefs.isDog==design.dog)
+                precondition(prefs.thumbnail(for:id) != nil && prefs.profile.welcome == .grab)
+                precondition(prefs.label(for:id).contains(design.title))
+                saved[id]=prefs.profile
+                precondition(prefs.profile(for: design.base)==PetProfile())
+                var clean=pet.finish
+                clean.selectLook(nil)
+                precondition(clean.look==nil && clean.wardrobe==draft.finish.wardrobe && clean.beans==draft.finish.beans)
+            }
+        }
+        let loaded=Preferences(store:store)
+        precondition(loaded.customIDs.count==16 && loaded.designs(dogs:true).count==8 && loaded.designs(dogs:false).count==8)
+        for (id,profile) in saved {
+            precondition(loaded.profile(for:id)==profile && loaded.thumbnail(for:id) != nil)
+            loaded.removePet(id)
+        }
+        precondition(loaded.customIDs.isEmpty && Set(CatModel.files().map(CatModel.name))==originals)
+        let old = try! JSONEncoder().encode(PetFinish())
+        precondition(!String(decoding:old,as:UTF8.self).contains("lookKey"))
+        let prior = try! JSONDecoder().decode(PetFinish.self,from:old)
+        precondition(prior.isPlain && prior.look==nil)
+        print("All 16 creator looks, thumbnails, distinct saved profiles, custom colours, outfits, legacy defaults and removal checked")
+        for key in ["Shadow","Biscuit"] {
+            let pet = CatModel(url:files.first { CatModel.name($0)==key }!)!
+            contacts(pet)
+        }
+    }
+
+    /// Exercise only the test window. Never post system events, move the real
+    /// pointer or attach an input monitor. The album owns a separate engine.
+    private static func contacts(_ pet: CatModel) {
+        let size = pet.isDog ? CGSize(width:380,height:598) : CGSize(width:862,height:541)
+        let window = NSWindow(contentRect:CGRect(origin:CGPoint(x:-17000,y:-12000), size:size),
+                              styleMask:.borderless,backing:.buffered,defer:false)
+        window.isReleasedWhenClosed=false
+        let view=PlayView(album:CatAlbum(pet), sounds:Soundboard())
+        view.portraitStyle=CatPortrait(size:pet.isDog ? 205:302,paws:UnitPoint(x:0.42,y:0.77),
+                                       canPet:true,favorite:.kiss)
+        window.contentView=view
+        window.orderFrontRegardless()
+        view.configure(sc_defaults(),command:nil,audible:false,running:true,reducedMotion:false)
+        defer { view.stop();window.contentView=nil;window.close() }
+        let stage=view.subviews.compactMap { $0 as? StageView }.first!
+        // Observe the same companion that the ordinary AppKit handlers drive.
+        let engine=Mirror(reflecting:view).children.first { $0.label=="engine" }!.value as! OpaquePointer
+        func pose()->SCPortrait {
+            var out=SCPortrait()
+            sc_portrait(engine,&out)
+            return out
+        }
+        func send(_ type:NSEvent.EventType,_ point:CGPoint,_ count:Int=1) {
+            let e=NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],
+                timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,
+                context:nil,eventNumber:0,clickCount:count,pressure:1)!
+            window.sendEvent(e)
+            PetChecks.spin(0.023)
+        }
+        PetChecks.spin(0.62)
+        let at=Petting.nose(pet,root:stage.root,pose:pose())!
+        precondition(view.bounds.contains(at))
+        send(.leftMouseDown,at)
+        send(.leftMouseUp,at)
+        PetChecks.spin(0.11)
+        precondition(sc_flourish_active(engine)==Int32(SCFlourishSneeze.rawValue))
+        PetChecks.spin(1.98)
+        let start=Petting.nose(pet,root:stage.root,pose:pose())!
+        send(.leftMouseDown,start)
+        for i in 1...6 { send(.leftMouseDragged,CGPoint(x:start.x+Double(i)*2.1,y:start.y+Double(i)*3.7)) }
+        send(.leftMouseUp,CGPoint(x:start.x+12.6,y:start.y+22.2))
+        PetChecks.spin(0.15)
+        precondition(sc_flourish_active(engine)==0 && pose().face.joy>0.5)
+        let p=pose()
+        let cheek=CGPoint(x:stage.root.x+p.head.x,y:stage.root.y-p.head.y)
+        send(.leftMouseDown,cheek,2)
+        send(.leftMouseUp,cheek,2)
+        PetChecks.spin(0.12)
+        precondition(sc_flourish_active(engine)==Int32(SCFlourishKiss.rawValue))
+        print(pet.name,"portrait nose tap, drag, happy face and saved double click passed")
+    }
+}

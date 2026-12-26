@@ -38,14 +38,23 @@ struct DreamPicker {
     }
 }
 
-/// In the packed rigs Jaw (6) closes almost flat. Sample the actual mouth
-/// vertices once, then follow the surface of Head (5) over the sleeping breath.
+/// Follow the surface of Head (5) over the sleeping breath. Dogs meet the
+/// upper lip just below the projecting button nose, including the long snout.
 /// Projection uses the same rotations as poseVertex in the live renderer.
 struct DreamLip {
     let rest: SIMD4<Float>
     init?(_ model: CatModel) {
         let mesh = sc_model_mesh(model.handle)
         guard mesh.boneCount > 6, let vertices = mesh.vertices else { return nil }
+        if model.isDog, mesh.partCount > 3, mesh.parts[3].count > 0 {
+            let nose = mesh.parts[3]
+            var tip = Float.greatestFiniteMagnitude
+            for i in 0..<Int(nose.count) {
+                tip = min(tip, vertices[Int(mesh.indices[Int(nose.first) + i])].position.1)
+            }
+            rest = SIMD4(0, tip + 0.068, 1.183, 1)
+            return
+        }
         var sum = SIMD3<Float>.zero
         var count = 0
         for index in 0..<Int(mesh.vertexCount) where vertices[index].bones.0 == 6 {
@@ -61,6 +70,15 @@ struct DreamLip {
     }
 
     func position(_ p: SCPortrait) -> CGPoint? {
+        p.projectFacePoint(rest)
+    }
+}
+
+extension SCPortrait {
+    /// Both the nose hit area and sleeping droplet follow the rigid skull,
+    /// including its pitch, elevation and distance from the paws.
+    func projectFacePoint(_ rest: SIMD4<Float>, minimumFacing: Double = 0.32) -> CGPoint? {
+        let p = self
         guard p.boneCount > 6 else { return nil }
         return withUnsafeBytes(of: p.skin) { bytes in
             let m = bytes.bindMemory(to: Float.self)
@@ -73,7 +91,7 @@ struct DreamLip {
             let se = sin(p.elevation)
             let ce = cos(p.elevation)
             let toward = (Double(a.y) * s + Double(b.y) * co) * ce - Double(c.y) * se
-            guard toward > 0.32 else { return nil }
+            guard toward > minimumFacing else { return nil }
             let x = Double(simd_dot(a, rest))
             let y = Double(simd_dot(b, rest))
             let z = Double(simd_dot(c, rest))

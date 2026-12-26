@@ -33,6 +33,7 @@ class WritingSpace {
     /// should be, for as long as he should.
     std::optional<SCPoint> step(const SCInput &, uint32_t count, SCPoint root, double size, const SCDisplay &open, const std::function<bool()> &overText);
     /// It is a password, and nothing to tap along to.
+    bool movedAside() const { return parked.has_value(); }
     bool secret() const { return hidden; }
 
   private:

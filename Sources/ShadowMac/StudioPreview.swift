@@ -11,6 +11,7 @@ struct StudioPreview: NSViewRepresentable {
     var speed: Double
     var play: Bool
     var reaction: Int32 = 0
+    var take = 0
 
     func makeNSView(context: Context) -> SpinView { SpinView(frame: .zero) }
     func updateNSView(_ view: SpinView, context: Context) { view.update(self) }
@@ -39,13 +40,13 @@ struct StudioPreview: NSViewRepresentable {
                         let high = height * cos(p.elevation) + (x * s + y * c) * sin(p.elevation)
                         left = max(left, (radius - middle) * p.span)
                         right = max(right, (middle + radius) * p.span)
-                        let hat = model.finish.wardrobe.hat != .none || model.finish.wardrobe.ears == .tall
+                        let hat = model.meme != nil || model.finish.wardrobe.hat != .none || model.finish.wardrobe.ears == .tall
                         up = max(up, (high + radius + (j == 2 ? (hat ? 0.495 : 0.36) : 0)) * p.span)
                         down = max(down, (radius - high) * p.span)
                     }
                 }
             }
-            let cap = samples == 1 ? 1.10 : 0.83
+            let cap = model.meme != nil ? 0.70 : samples == 1 ? 1.10 : 0.83
             scale = min(cap, 0.92 / max(0.001, left + right, up + down))
             center = CGPoint(x: 0.5 + (left - right) * scale * 0.5, y: 0.5 + (up - down) * scale * 0.5)
         }
@@ -108,11 +109,12 @@ struct StudioPreview: NSViewRepresentable {
             cat.clear()
         }
         func update(_ next: StudioPreview) {
-            if showing?.reaction != next.reaction {
+            if showing?.reaction != next.reaction || showing?.take != next.take {
                 gesturePhase = next.reaction != 0 && next.play ? 0:1
             }
             if showing?.clip != next.clip { phase = StudioPreview.first(next.clip) }
             if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.handle != next.model.handle
+                || showing?.model.meme != next.model.meme
                 || showing?.model.finish.wardrobe.hat != next.model.finish.wardrobe.hat
                 || showing?.model.finish.wardrobe.ears != next.model.finish.wardrobe.ears {
                 framing = Framing(next.model, next.clip, next.yaw)
@@ -172,6 +174,7 @@ struct OutfitSample: View {
         }
         .onAppear {
             var finish = model.finish
+            finish.wearMeme(nil)
             finish.wear = style
             picture = StudioPreview.image(model.wearing(finish), clip: .sit, yaw: -0.21, pixels: 184)
         }

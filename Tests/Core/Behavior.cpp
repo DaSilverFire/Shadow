@@ -10,6 +10,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -437,15 +439,32 @@ static void shakes() {
     h.forget();
     h.shake(120, 4.6, .5);
     EXPECT(!h.fell());
-    // A purr is happily abandoned if the pointer leaves.
+    // Finish the purr on this spot. The pointer stays live while the
+    // dot goes ahead. After the last press he runs to the latest target.
     Sim g(2, 3, 120);
     g.wait(.4);
     g.shake(22, 2.4, 1.3);
     EXPECT(g.until(SCPurr, .5));
     EXPECT(g.out.heading % 4 == 0);
+    const auto pressed = g.out.anchor;
     g.reach({1250, 480}, .3);
     g.wait(.4);
-    EXPECT(g.out.clip != SCPurr && g.gap() < 1.);
+    EXPECT(g.out.clip == SCPurr && distance(pressed, g.out.anchor) < .01 && g.out.marker > .9);
+    g.in.pointer = {1150, 414};
+    double previous = g.out.phase;
+    for (int i = 0; i < 360 && g.out.clip == SCPurr; ++i) {
+        previous = g.out.phase;
+        g.step();
+        EXPECT(distance(g.out.hotspot, g.in.pointer) < .001);
+        if (g.out.clip == SCPurr) {
+            EXPECT(g.out.phase >= previous && distance(pressed, g.out.anchor) < .01);
+            EXPECT(g.out.cue != SCVoicePurr);
+        }
+    }
+    EXPECT(previous > .99 && distance(g.out.anchor, pressed) < 15.);
+    EXPECT(g.until(SCRun, .35));
+    g.wait(.85);
+    EXPECT(g.gap() < 1. && g.out.marker == 0.);
     // Back and forth over a long way never becomes a shake, however often. He used to wait for it
     // in the middle, up to 600 points away. Now he goes along.
     double left = 0;
@@ -2572,13 +2591,23 @@ static void models() {
     const auto &good = cat()->file;
     EXPECT(sc_model_mesh(cat()).vertexCount > 10000 && string(cat()->name) == "Shadow");
     EXPECT(!sc_model_open("") && !sc_model_open(nullptr) && !sc_model_open("no such cat"));
+    // A real Windows PC does not normally have /tmp. Keep the fixture in the test process's
+    // temporary directory and use native paths when writing it, just like the UTF-8 loader.
     const char *folder = getenv("TMPDIR");
-    const string path = string(folder ? folder : "/tmp") + "/shadow-test-" + to_string(rand()) + ".cat";
-    const auto opens = [&](vector<uint8_t> bytes) {
-        FILE *f = fopen(path.c_str(), "wb");
-        fwrite(bytes.data(), 1, bytes.size(), f);
-        fclose(f);
-        auto *m = sc_model_open(path.c_str());
+    const auto dir = folder && *folder ? filesystem::u8path(folder) : filesystem::temp_directory_path();
+    const auto path = dir / ("shadow-test-" + to_string(random_device{}()) + ".cat");
+    const auto opens = [&](const vector<uint8_t> &bytes) {
+        ofstream out(path, ios::binary | ios::trunc);
+        if (!bytes.empty())
+            out.write(reinterpret_cast<const char *>(bytes.data()), streamsize(bytes.size()));
+        out.close();
+        if (!out) {
+            cerr << "Unable to write the temporary model" << endl;
+            ++failures;
+            return false;
+        }
+        const auto utf8 = path.u8string();
+        auto *m = sc_model_open(reinterpret_cast<const char *>(utf8.c_str()));
         sc_model_close(m);
         return m != nullptr;
     };
@@ -2591,7 +2620,7 @@ static void models() {
         bad[i < 12 ? size_t(i * 4) % 16 : 128 + rng() % (good.size() - 128)] ^= 1 << (rng() % 8);
         EXPECT(!opens(bad));
     }
-    remove(path.c_str());
+    filesystem::remove(path);
     // Every performance is drawable from its first moment to its last.
     for (int id = 0; id < sc_clip_count(); id++)
         for (int i = 0; i <= 20; i++) {

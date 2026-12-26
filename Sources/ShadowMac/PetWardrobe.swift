@@ -6,10 +6,10 @@ extension CatModel {
     /// still points to the same immutable model and keeps its place in the stride.
     func wearing(_ new: PetFinish) -> CatModel {
         guard finish != new else { return self }
-        let sameCut = new.wear == finish.wear && new.charm == finish.charm
+        let sameCut = new.memeKey == finish.memeKey && new.wear == finish.wear && new.charm == finish.charm
             && new.wardrobe.hat == finish.wardrobe.hat && new.wardrobe.clothes == finish.wardrobe.clothes
             && new.wardrobe.glasses == finish.wardrobe.glasses && new.wardrobe.back == finish.wardrobe.back
-        return CatModel(self, finish: new, trim: sameCut ? trim : PetTrim.make(new, on: self))
+        return CatModel(self, finish: new, trim: sameCut ? trim : PetTrim.make(new.appearance(dog: isDog), on: self))
     }
 }
 

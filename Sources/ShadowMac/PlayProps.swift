@@ -31,6 +31,8 @@ final class PlayProps: NSView {
     let mouth = ToyLayer(frame: .zero)
     private var chaseUntil = 0.0
     private var carriedAt: Double?
+    private var releasedAt: Double?
+    private var lip: SIMD4<Float>?
     private var catchPoint = CGPoint.zero
     private var leaveAloneUntil = 0.0
     private(set) var held = SCHoldNothing
@@ -38,6 +40,27 @@ final class PlayProps: NSView {
     var fetching: Bool { chaseUntil > 0 }
     var center: CGPoint { yarn.center }
     var carrying: Bool { carriedAt != nil }
+
+    func fit(_ pet: CatModel) {
+        dog = pet.isDog
+        lip = dog ? DreamLip(pet)?.rest : nil
+    }
+
+    /// Tuck the tongue as the ball reaches the teeth. Let the normal
+    /// expression resume over a few frames after the toy drops.
+    func holdBall(_ p: inout SCPortrait, now: Double) {
+        guard dog else { return }
+        let amount: Double
+        if let carriedAt {
+            amount = min(1, max(0, (now - carriedAt) / 0.11))
+        } else if let releasedAt {
+            amount = max(0, min(1, 1 - (now - releasedAt) / 0.16))
+            if amount == 0 { self.releasedAt = nil }
+        } else { return }
+        let grip = Float(amount * amount * (3 - 2 * amount))
+        p.face.jaw += (0.82 - p.face.jaw) * grip
+        p.face.articulation += (1 - p.face.articulation) * grip
+    }
 
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -85,6 +108,7 @@ final class PlayProps: NSView {
         return rect.integral
     }
     func stop() {
+        releasedAt = nil
         press = nil
         lastRoot = nil
         held = SCHoldNothing
@@ -148,8 +172,9 @@ final class PlayProps: NSView {
     /// when the muzzle is toward us. A few frames of lift soften pickup and release.
     private func bringBack(_ f: SCOutput, picture p: SCPortrait, elapsed: Double, now: Double) {
         let root = flip(f.anchor), feet = flip(f.paws)
-        let at = CGPoint(x: root.x + p.head.x + sin(p.yaw) * 0.77 * p.span,
-                         y: root.y - p.head.y - (0.34 + 0.25 * cos(p.yaw)) * p.span)
+        let bite = (lip ?? SIMD4(0, -1.44, 1.183, 1)) + SIMD4(0, -0.106, -0.13, 0)
+        let relative = p.projectFacePoint(bite, minimumFacing: -2) ?? CGPoint(x: p.head.x, y: -p.head.y)
+        let at = CGPoint(x: root.x + relative.x, y: root.y + relative.y)
         let lift = min(1, elapsed / 0.18)
         let t = lift * lift * (3 - 2 * lift)
         let spot = CGPoint(x: catchPoint.x + (at.x - catchPoint.x) * t,
@@ -161,13 +186,14 @@ final class PlayProps: NSView {
         CATransaction.setDisableActions(true)
         if drop {
             carriedAt = nil
+            releasedAt = now
             mouth.show("caught", false)
             yarn.drop(from: at, at: feet, gently: reduceMotion)
             setNeedsDisplay(yarnRegion())
             leaveAloneUntil = now + 0.8
             didPlay?("Another throw?")
         } else {
-            let radius = 0.34 * p.span
+            let radius = 0.225 * p.span
             let scale = (yarn.radius * (1 - t) + radius * t) / 19
             mouth.place("ball", of: ToyArt.tennis, "caught", at: spot, scale: scale, turn: -0.52,
                         opacity: max(0, min(1, 1 + cos(p.yaw) * 1.85 * t)))

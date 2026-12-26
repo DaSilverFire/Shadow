@@ -172,6 +172,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
             menu.addItem(who)
         }
         menu.addItem(action("Customize…", "slider.horizontal.3", #selector(customize)))
+        if let item = desktop.model.meme {
+            let tryIt = action("Play " + item.action, "play.fill", #selector(playCostume))
+            tryIt.isEnabled = desktop.reason == .active && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            menu.addItem(tryIt)
+        }
         menu.addItem(presets("Size", [40, 54, 72, 96, 108, 132], prefs.size, { "\(Int($0)) pt" }, 0))
         menu.addItem(
             presets(
@@ -202,6 +207,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(action("Quit Shadow", "power", #selector(quit), "q"))
     }
     @objc private func customize() { prefs.customize() }
+    @objc private func playCostume() { desktop.playCostume() }
     @objc private func showWindow() { openWindow() }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func toggle() { prefs.enabled.toggle() }

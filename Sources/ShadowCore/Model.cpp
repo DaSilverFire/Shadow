@@ -1,4 +1,5 @@
 #include "Model.hpp"
+#include "Purr.hpp"
 #include "Packed.hpp"
 #include "Voice.hpp"
 #include <cstdio>
@@ -257,6 +258,11 @@ Pose SCModel::at(int clip, double phase) const {
     if (!std::isfinite(phase))
         phase = 0;
     phase = c.loops ? phase - std::floor(phase) : std::clamp(phase, 0., 1.);
+    if (clip == SCPurr && !dog) {
+        Pose p = standing;
+        shadow::purrPose(p, *this, phase, 0);
+        return p;
+    }
     const double where = phase * (c.frames - 1);
     const int i = std::min(int(where), c.frames - 2);
     const double f = where - i;
@@ -269,6 +275,20 @@ Pose SCModel::at(int clip, double phase) const {
 }
 
 void SCModel::study() {
+    // Long pendulous ears swing below their pivot. Short folded ears
+    // lift around a shorter lever. The creator uses these same attachments.
+    double high = 0, low = 10;
+    for (int i = 0; i < mesh.vertexCount; ++i) {
+        const SCVertex &v = mesh.vertices[i];
+        for (int k = 0; k < 4; ++k) {
+            if (v.weights[k] < 158 || (v.bones[k] != 7 && v.bones[k] != 12))
+                continue;
+            high = std::max(high, double(v.position[2]));
+            low = std::min(low, double(v.position[2]));
+        }
+    }
+    earDrop = shadow::detail::eased(1.6, 1.13, low);
+    earFold = (1 - earDrop) * shadow::detail::eased(2.28, 2.09, high);
     standing = at(SCIdle, 0);
     const double tall = standing.hip.z + standing.offset.z;
     for (int i = 0; i <= 200; i++) {
@@ -343,6 +363,8 @@ SCClipInfo sc_model_clip(const SCModel *model, int32_t id) {
     auto info = sc_clip(id);
     if (model && id >= 0 && id < SCClipCount)
         info.title = model->clips[id].title;
+    if (id == SCPurr && model && !model->dog)
+        info.title = "Purr and knead";
     return info;
 }
 SCModel *sc_model_load(const void *file, uint64_t size) {
@@ -398,4 +420,30 @@ int sc_model_page(const char *path, float rgb[3]) {
 }
 SCMesh sc_model_mesh(const SCModel *m) {
     return m ? m->mesh : SCMesh{};
+}
+uint32_t sc_model_ink(const SCModel *m) {
+    // Sample the upper back once at paint setup. Quantize to find the main
+    // coat without blending its darker markings into the lighter fur.
+    constexpr uint32_t black = 0x191625;
+    if (!m || !m->mesh.partCount)
+        return black;
+    const auto &mesh = m->mesh;
+    const auto part = mesh.parts[0];
+    if (mesh.paints[part.paint].kind != SCPaintDyed)
+        return black;
+    unsigned histogram[512]{}, peak = 0;
+    uint32_t result = black;
+    for (uint32_t i = 0; i < part.count; i += 1 + part.count / 1024) {
+        const auto &v = mesh.vertices[mesh.indices[part.first + i]];
+        if (v.position[2] < .9 || v.position[1] < 0 || v.position[1] > .8 ||
+            !(v.uv[0] >= 0 && v.uv[0] <= 65535 && v.uv[1] >= 0 && v.uv[1] <= 255))
+            continue;
+        const uint32_t dye = (uint32_t(v.uv[0]) << 8) | uint32_t(v.uv[1]);
+        const uint32_t group = ((dye >> 21) << 6) | (((dye >> 13) & 7) << 3) | ((dye >> 5) & 7);
+        if (++histogram[group] > peak) {
+            peak = histogram[group];
+            result = dye;
+        }
+    }
+    return result;
 }

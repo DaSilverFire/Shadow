@@ -2,6 +2,8 @@
 // What can be set. It is kept in the registry under HKCU\Software\ShadowCat\Companion, and
 // nothing else is written anywhere. The counterpart of Preferences.swift and PetProfile.swift.
 #include "Dot.hpp"
+#include "EdgePlay.hpp"
+#include "Sight.hpp"
 #include "Pets.hpp"
 
 namespace win {
@@ -22,19 +24,26 @@ constexpr Motion mellow{.8, .7, 8, 35}, curious{1.05, 1.2, 15, 60}, playful{1.3,
 struct Profile {
     wstring nickname;
     Finish finish;
+    Greeting favorite = Greeting::Surprise;
     Finish::Dye page;             // what his pages are painted in
     std::optional<Motion> motion; // once he has a personality of his own
     vector<uint8_t> face;         // the picture of him in his colours, a PNG
-    /// Only for a cat somebody has made: whose body he has, by the name of that one's file, and since
+    /// Only for a pet somebody has made: whose body he has, by the name of that one's file, and since
     /// when there is him, in seconds.
     wstring base;
     uint64_t made = 0;
     static constexpr size_t longest = 18;
 
     bool isMade() const { return !base.empty(); }
+    Finish::Dye pageDye() const {
+        if (!page)
+            if (const auto *d = finish.design(base))
+                return d->info.accent;
+        return page;
+    }
     /// The picture only follows from the rest.
     bool operator==(const Profile &o) const {
-        return nickname == o.nickname && finish == o.finish && page == o.page && motion == o.motion && base == o.base && made == o.made;
+        return nickname == o.nickname && finish == o.finish && page == o.page && favorite == o.favorite && motion == o.motion && base == o.base && made == o.made;
     }
     Profile clean(const wstring &id) const;
 };
@@ -46,6 +55,8 @@ struct Prefs {
     bool games = true, sound = false;
     bool tricks = true, typing = true, music = true, power = true, gestures = true;
     bool told = false; // where he is once the window is closed
+    GameSight sight;
+    EdgeHabits edges;
     DotStyle dot;      // the same with every pet
     /// Who it is, by the name of his file. That stays the same, whatever he is called. One that
     /// somebody has made has a name of his own instead, which nobody sees.
@@ -68,7 +79,7 @@ struct Prefs {
     const wstring &base(const wstring &id) const;
     const CatFile *file(const wstring &id) const { return CatFile::named(base(id)); }
     const CatFile *file() const { return file(cat); }
-    /// The cats that have been made here, the oldest first.
+    /// The pets that have been made here, the oldest first.
     vector<wstring> made() const;
     /// Everyone of one kind: those who came along, and then those who were made.
     vector<wstring> everyone(bool dogs) const;

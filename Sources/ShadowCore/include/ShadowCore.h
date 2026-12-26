@@ -268,12 +268,17 @@ void sc_pet(SCCompanion *, double side, double up, double back);
 // stay stable. A new click, drag or higher-priority action interrupts one.
 enum SCFlourish {
     SCFlourishNone, SCFlourishPeek, SCFlourishHook, SCFlourishWave,
-    SCFlourishHop, SCFlourishSnuggle, SCFlourishPlay
+    SCFlourishHop, SCFlourishSnuggle, SCFlourishPlay,
+    // Values 7–9 are reserved for the three sprint finishes.
+    SCFlourishSneeze = 10, SCFlourishCatch, SCFlourishKiss, SCFlourishShow,
+    // Wearable reactions. Cats first, then dogs. Never chosen by a random greeting.
+    SCFlourishGnarp = 14, SCFlourishKeys, SCFlourishBanana, SCFlourishToast,
+    SCFlourishGeeble, SCFlourishWow, SCFlourishFetch, SCFlourishSnoop
 };
 double sc_flourish_seconds(int32_t kind);
 void sc_flourish(SCCompanion *, int32_t kind, double side);
 int32_t sc_flourish_active(const SCCompanion *);
-// Progress for optional sound accents. Values 1–6 are SCFlourish.
+// Progress for optional sound accents. Values 1–6 and 10–21 are SCFlourish.
 enum { SCBrakeFinish = 7, SCSlideFinish, SCBounceFinish };
 int32_t sc_motion_progress(const SCCompanion *, double *phase);
 // Start a short trip beyond an outer screen edge. The regular follow
@@ -360,6 +365,21 @@ SCClipInfo sc_model_clip(const SCModel *, int32_t clip);
 SCModel *sc_model_load(const void *file, uint64_t size);
 void sc_model_close(SCModel *);
 SCMesh sc_model_mesh(const SCModel *); // valid until the model is closed
+uint32_t sc_model_ink(const SCModel *); // 0xRRGGBB, dominant coat for the pop, before creator dye
+
+// Creator designs share an existing pet's rig, topology and actions. Enumerate
+// from 1 through sc_look_count(). Persist key, never the menu position.
+typedef struct {
+    const char *key, *title, *base;
+    uint32_t coat, iris, otherIris, accent, outline;
+    int32_t dog;
+} SCLookInfo;
+int32_t sc_look_count(void);
+SCLookInfo sc_look_info(int32_t index);
+// Build once per coat change. tint=-1 uses the artist's colour. The output
+// has the original ordering, weights and UVs except for the dyed fur parts.
+// A mismatched base or a short buffer is untouched and returns zero.
+int sc_model_look(const SCModel *, int32_t index, int32_t tint, SCVertex *out, int32_t capacity);
 // The colour of his page, 0 to 1 each, without opening the rest of his file. 0 if he has none.
 int sc_model_page(const char *utf8path, float rgb[3]);
 int sc_model_page_in(const void *file, uint64_t size, float rgb[3]);
@@ -387,6 +407,15 @@ typedef struct {
     double alpha;
     int32_t kind, behind; // behind him, or in front
 } SCMark;
+// Optional details for the live iris and muzzle material. The matching eye,
+// lid and jaw motion is already in the skin matrices on both platforms.
+typedef struct {
+    float pupil;  // -1 intent, 0 original, 1 dilated
+    float glint;  // catchlight, unless the user chose their own
+    float joy;    // cheeks and corners of the mouth
+    float jaw;    // mouth opening, from the solved performance
+    float articulation; // -1 licking, 0 relaxed, 1 rounded call
+} SCFace;
 typedef struct {
     float skin[SCBoneLimit][12]; // rows of a 3 by 4 for each bone: rest to pose, in model units
     float pools[SCPoolLimit][5]; // shade on the floor: x, y, z, radius, weight
@@ -400,7 +429,50 @@ typedef struct {
     double span;      // desktop units to one model unit
     double elevation; // radians the camera looks down from
     int32_t boneCount, poolCount, markCount;
+    SCFace face;
+    // Short-lived ink splash, in animation seconds from impact. Clients
+    // drawing it replace the fallback puff marks while impactAlpha > 0.
+    float impactAge, impactAlpha;
+    int32_t reaction;     // current wearable reaction, 0 otherwise
+    float reactionPhase;  // normalized, no independent renderer clock
 } SCPortrait;
+
+// Dogs have a hinged chin and a tongue. Build once from the fitted vertices
+// (including any creator look). Release the temporary mesh after GPU upload.
+// The original 48 joints and all vertices in the file stay unchanged.
+typedef struct SCMuzzle SCMuzzle;
+typedef struct { float tipY, reach, width; } SCSnout;
+typedef struct {
+    SCSnout fit;
+    const SCVertex *vertices;
+    const uint32_t *indices; // replacement head first, then lips, lining and tongue
+    int32_t vertexCount, headCount, mouthCount;
+} SCMuzzleMesh;
+SCMuzzle *sc_muzzle_make(const SCModel *, const SCVertex *fitted, int32_t count, SCMuzzleMesh *out);
+void sc_muzzle_free(SCMuzzle *);
+// Write temporary transforms after the original joints on a drawing copy.
+// Never pass the expanded copy back to the motion engine.
+void sc_muzzle_pose(SCSnout, SCPortrait *drawing);
+
+// Optional species-specific costumes. Upload once using SCVertex's dyed
+// colour channels. Five unweighted prop slots move on a drawing copy only.
+typedef struct SCMemeKit SCMemeKit;
+typedef struct {
+    int32_t kind;
+    float crown, width, tipY, back;
+} SCMemeFit;
+typedef struct {
+    SCMemeFit fit;
+    const SCVertex *vertices;
+    const uint32_t *indices;
+    int32_t vertexCount, indexCount;
+} SCMemeMesh;
+SCMemeKit *sc_meme_make(const SCModel *, int32_t kind, const SCVertex *fitted, int32_t count, SCMemeMesh *);
+void sc_meme_free(SCMemeKit *);
+// Apply after any muzzle pass. Result is the extra length of the sniffing
+// dog's nose in rest space. All other styles return zero.
+float sc_meme_pose(SCMemeFit, SCPortrait *drawing);
+
 // Without a model the companion still moves and decides, but has no pose.
 void sc_use_model(SCCompanion *, const SCModel *);
 // Enable only on an adapter that can draw a dog bubble instead of "MEOW!".

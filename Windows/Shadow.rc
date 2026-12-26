@@ -20,10 +20,11 @@ BLACK LETTERS "Art/Nunito-900.ttf"
 
 // Everybody there is and his face, by the name of his file. script/pack.py makes this list.
 #include "Cats.rc"
+#include "Dreams.rc"
 
 1 VERSIONINFO
-FILEVERSION 3,2,0,22
-PRODUCTVERSION 3,2,0,22
+FILEVERSION 3,6,1,29
+PRODUCTVERSION 3,6,1,29
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -33,8 +34,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Shadow"
       VALUE "ProductName", "Shadow"
-      VALUE "FileVersion", "3.2 (22)"
-      VALUE "ProductVersion", "3.2"
+      VALUE "FileVersion", "3.6.1 (29)"
+      VALUE "ProductVersion", "3.6.1"
       VALUE "OriginalFilename", "Shadow.exe"
       VALUE "InternalName", "Shadow"
     END

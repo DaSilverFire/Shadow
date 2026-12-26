@@ -8,12 +8,13 @@ struct PetSegments<Value: Hashable>: View {
     let items: [Value]
     @Binding var selection: Value
     let label: (Value) -> String
+    var spoken: ((Value) -> String)? = nil
     var icon: (Value) -> String? = { _ in nil }
     var height = 32.0
     @Environment(\.look) private var look
 
     var body: some View {
-        Choice(name: title, items: items, chosen: $selection, gap: 2, words: label) {
+        Choice(name: title, items: items, chosen: $selection, gap: 2, words: spoken ?? label) {
             value, chosen, lit, focused in
             HStack(spacing: 6) {
                 if let symbol = icon(value) { Image(systemName: symbol).font(.system(size: 13, weight: .bold)) }
@@ -31,7 +32,9 @@ struct PetSegments<Value: Hashable>: View {
 /// One draft, one pet. Neither the desktop nor the stored profile changes before Done.
 struct PetStudio: View {
     private enum Page: String, CaseIterable {
-        case features = "Features", colors = "Colors", details = "Details", outfit = "Outfit", motion = "Personality"
+        case looks = "Looks"
+        case features = "Features", colors = "Colors", details = "Details", outfit = "Outfit"
+        case memes = "Memes", motion = "Personality"
     }
     enum Rack: String, CaseIterable {
         case christmas = "Christmas", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
@@ -59,6 +62,7 @@ struct PetStudio: View {
     @State private var rack: Rack = Calendar.current.component(.month, from: Date()) == 12 ? .christmas : .neck
     @State private var beforeSet: PetFinish?
     @State private var reaction: Int32 = 0
+    @State private var take = 0
     @State private var confirmingRemoval = false
     private let creating: Bool
     private let customID: String?
@@ -78,7 +82,7 @@ struct PetStudio: View {
         _model = State(initialValue: model)
         self.running = running
         let current = prefs.creating ? PetProfile(nickname: prefs.newName()) : prefs.profile
-        _page = State(initialValue: prefs.creating ? .features : .colors)
+        _page = State(initialValue: prefs.creating ? .looks : .colors)
         _draft = State(initialValue: current)
         _dressed = State(initialValue: model.wearing(current.finish))
     }
@@ -91,6 +95,7 @@ struct PetStudio: View {
     private var clip: Clip {
         if page == .outfit { return rack == .christmas || rack == .clothes || rack == .back ? .idle : .sit }
         if page == .motion { return .walk }
+        if page == .looks { return .sit }
         return paws ? (model.isDog ? .both : .duck) : .idle
     }
     private func save() {
@@ -103,11 +108,19 @@ struct PetStudio: View {
         turning = -0.42
         paws = false
     }
-    private func useTemplate(_ url: URL) {
-        guard model.url != url, let next = CatModel(url:url), next.isDog == model.isDog else { return }
+    private var pages: [Page] {
+        Page.allCases.filter { $0 != .looks || creating || customID != nil }
+    }
+    private func useTemplate(_ url: URL, look: PetLook? = nil) {
+        guard let next = model.url == url ? model : CatModel(url:url), next.isDog == model.isDog else { return }
+        var finish = draft.finish
+        finish.selectLook(look)
         model = next
-        dressed = next.wearing(draft.finish)
-        turning = -0.47
+        draft.finish = finish
+        dressed = next.wearing(finish)
+        turning = -0.34
+        paws = false
+        reaction = 0
     }
 
     var body: some View {
@@ -135,7 +148,20 @@ struct PetStudio: View {
         .environment(\.look, theme)
         .foregroundStyle(theme.ink)
         .onAppear { paused = reduced }
-        .onChange(of: draft.finish) { _, new in dressed = dressed.wearing(new) }
+        .onChange(of: draft.finish) { old, new in
+            // Editing a covered item should reveal it immediately. The
+            // user's regular outfit is always independent of the costume.
+            if new.meme(dog:model.isDog) != nil {
+                if page == .outfit && (new.wardrobe != old.wardrobe || new.wear != old.wear ||
+                    old.pattern != new.pattern || old.charm != new.charm || old.fabric != new.fabric) {
+                    draft.finish.wearMeme(nil)
+                }
+                if page == .colors && (new.coat != old.coat || new.eyes != old.eyes || new.otherEye != old.otherEye) {
+                    draft.finish.keepMemeCoat = true
+                }
+            }
+            dressed = model.wearing(draft.finish)
+        }
         .onChange(of: page) { _, _ in
             paws = false
             reaction = 0
@@ -179,7 +205,7 @@ struct PetStudio: View {
                     StudioPreview.still(dressed, clip: clip, yaw: turning, side: side)
                 } else {
                     StudioPreview(model: dressed, clip: clip, yaw: turning, speed: speed,
-                                  play: !paused && running && !paws, reaction:reaction)
+                                  play: !paused && running && !paws, reaction:reaction, take:take)
                 }
             }
             .frame(width: side, height: side).contentShape(Circle())
@@ -223,13 +249,20 @@ struct PetStudio: View {
                         if value.count > PetProfile.nameLimit { draft.nickname = String(value.prefix(PetProfile.nameLimit)) }
                     }
             }
-            PetSegments(title: "Customization", items: Page.allCases, selection: $page, label: \.rawValue)
+            PetSegments(title: "Customization", items: pages, selection: $page, label: {
+                $0 == .motion ? "Motion" : $0 == .features && pages.contains(.looks) ? "Shape" : $0.rawValue
+            }, spoken: { $0 == .motion && pages.contains(.looks) ? "Motion" : $0.rawValue })
             Group {
                 switch page {
+                case .looks:
+                    LookShelf(files: templates, faces: Self.faces, model: model, selected: draft.finish.look,
+                              choose: useTemplate)
                 case .features: features
                 case .colors: colors
-                case .details: details
+                case .details: details(compact: height < 458)
                 case .outfit: outfit
+                case .memes:
+                    MemeShelf(model:model, finish:$draft.finish, play:previewMeme)
                 case .motion: personality
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -239,31 +272,6 @@ struct PetStudio: View {
 
     private var features: some View {
         VStack(spacing: 7) {
-            if creating || customID != nil {
-                HStack(spacing: 8) {
-                    Text("Base").font(.round(14, .bold)).frame(width: 47, alignment: .leading)
-                    GeometryReader { g in
-                        let diameter = min(34, (g.size.width + 3) / Double(max(1, templates.count)) - 3)
-                        let title: (URL) -> String = { "Base · " + CatModel.name($0) }
-                        Choice(name: model.isDog ? "Base dog":"Base cat", items: templates,
-                               chosen: Binding(get: { model.url }, set: useTemplate),
-                               gap: 3, words: title, help: title) { url, chosen, lit, focused in
-                            let c = Look.eye(of: url)
-                            let image = Self.faces[url] ?? nil
-                            ZStack {
-                                Circle().fill(Look.tone(c))
-                                if let image {
-                                    Image(nsImage: image).resizable().scaledToFit().padding(2)
-                                }
-                                Circle().strokeBorder(chosen ? theme.onCard.strong : lit ? theme.soft : Color.clear,
-                                                      lineWidth: chosen ? 2.5 : 1.5)
-                            }.frame(width: diameter, height: diameter).clipShape(Circle())
-                                .overlay(FocusRing(on: focused, gap: 0.5))
-                        }
-                        .frame(height: g.size.height)
-                    }.frame(height: 34)
-                }
-            }
             feature("Face", $draft.finish.wardrobe.face)
             feature("Ears", $draft.finish.wardrobe.ears)
             feature("Tail", $draft.finish.wardrobe.tail)
@@ -287,8 +295,8 @@ struct PetStudio: View {
         }
     }
 
-    private var details: some View {
-        VStack(alignment:.leading,spacing:7) {
+    private func details(compact: Bool) -> some View {
+        VStack(alignment:.leading,spacing:compact ? 3 : 7) {
             HStack(spacing:7) {
                 Text("Eyes").font(.round(14,.bold)).frame(width:42,alignment:.leading)
                 PetSegments(title:"Eye highlights",items:PetFinish.Glint.allCases,
@@ -309,18 +317,70 @@ struct PetStudio: View {
                 turning = -1.12
                 reaction = 0
             },original:0xfff2d2).frame(height:32)
-            Text("Double-click in Pets").font(.round(14,.bold)).padding(.top,4)
-            PetSegments(title:"Double-click reaction",items:Greeting.allCases.filter { $0 != .run },
-                        selection:$draft.welcome,label:{ $0.label(dog:model.isDog) },height:27)
-            Text("Tap a front paw for a high five or the tail to play.")
-                .font(.round(13,.medium)).lineLimit(1).minimumScaleFactor(0.85)
+            HStack {
+                Text("Double-click in Pets").font(.round(14,.bold))
+                Spacer()
+                Button { previewReaction(draft.welcome) } label: {
+                    Label("Try it",systemImage:"play.fill").font(.round(13,.bold))
+                }.buttonStyle(.plain).disabled(reduced)
+                    .accessibilityLabel("Try the double-click reaction")
+                    .help("Play the chosen reaction here")
+            }.frame(height:compact ? 22:27)
+            if let worn = draft.finish.meme(dog:model.isDog) {
+                Toggle(worn.action, isOn:Binding(
+                    get:{ draft.finish.useRegularReaction != true },
+                    set:{ use in
+                        draft.finish.useRegularReaction = use ? nil : true
+                        if use { previewMeme(worn) } else { previewReaction(draft.welcome) }
+                    })).toggleStyle(.switch).controlSize(.small).font(.round(14,.bold))
+                    .accessibilityLabel("Use " + worn.title + " on double-click")
+            }
+            if draft.finish.meme(dog:model.isDog) == nil || draft.finish.useRegularReaction == true {
+                greetings(compact:compact)
+            }
         }
         .onChange(of:draft.finish.glint) { _,_ in turning = -0.05; reaction = 0 }
         .onChange(of:draft.finish.tip) { _,_ in turning = -1.12; reaction = 0 }
-        .onChange(of:draft.welcome) { _,value in
-            turning = value == .play ? -0.55:-0.17
-            reaction = value.kind(0)
+        .onChange(of:draft.welcome) { _,value in previewReaction(value) }
+    }
+
+    @ViewBuilder private func greetings(compact: Bool) -> some View {
+        Choice(name:"Double-click reaction",items:Greeting.allCases.filter { $0 != .run },
+               chosen:$draft.welcome, gap:4, columns:3, words: { $0.label(dog:model.isDog) }) {
+                item, on, lit, focused in
+                let palette = theme.onCard
+                Text(item.label(dog:model.isDog)).font(.round(13.5,.bold))
+                    .lineLimit(1).minimumScaleFactor(0.83).frame(maxWidth:.infinity)
+                    .frame(height:compact ? 25:29)
+                    .foregroundStyle(on ? palette.onStrong : palette.ink)
+                    .background(Capsule().fill(on ? palette.strong : lit ? palette.paleLit : palette.pale))
+                    .overlay(FocusRing(on:focused,gap:1))
+            }
+        if !compact && draft.finish.meme(dog:model.isDog) == nil {
+            Text("Tap a paw to high five, the nose to sneeze or the tail to play.")
+                .font(.round(13,.medium)).lineLimit(1).minimumScaleFactor(0.85)
         }
+    }
+
+    private func previewMeme(_ style: PetMeme?) {
+        turning = style?.heading ?? -0.38
+        reaction = reduced ? 0 : style?.kind ?? 0
+        if !reduced, style != nil { paused = false }
+        take += 1
+    }
+
+    private func previewReaction(_ item: Greeting) {
+        guard !reduced else { return }
+        if let mood = draft.finish.meme(dog:model.isDog), draft.finish.useRegularReaction != true {
+            previewMeme(mood)
+            return
+        }
+        let kind = item.kind(take)
+        turning = kind == Int32(SCFlourishShow.rawValue) && !model.isDog ? -0.57 :
+            kind == Int32(SCFlourishPlay.rawValue) ? -0.55 : -0.17
+        paused = false
+        reaction = kind
+        take += 1
     }
 
     private var colors: some View {
@@ -349,10 +409,13 @@ struct PetStudio: View {
         }
     }
     private func row(_ name: String, _ family: Dye, _ tint: Binding<UInt32?>) -> some View {
-        DyeRow(name: name, family: family, tint: tint) {
+        let design = draft.finish.look
+        let original: UInt32? = family == .eyes ? design?.iris : family == .coat ? design?.coat :
+            family == .page ? design?.accent : nil
+        return DyeRow(name: name, family: family, tint: tint, picked: {
             paws = family == .beans
             if paws || family == .eyes { turning = 0 }
-        }
+        },original:original)
     }
 
     private var outfit: some View {
