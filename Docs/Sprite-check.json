@@ -1,0 +1,3380 @@
+{
+  "total": 17216,
+  "headings": 552,
+  "bankVerified": true,
+  "minVisibleBorder": 8,
+  "clips": {
+    "idle": {
+      "S": {
+        "uniqueCells": 60,
+        "minBorder": 23,
+        "maxCenterStepPx": 0.62,
+        "loopStepPx": 0.45
+      },
+      "SbW": {
+        "uniqueCells": 60,
+        "minBorder": 24,
+        "maxCenterStepPx": 0.96,
+        "loopStepPx": 0.29
+      },
+      "SSW": {
+        "uniqueCells": 60,
+        "minBorder": 26,
+        "maxCenterStepPx": 0.71,
+        "loopStepPx": 0.39
+      },
+      "SWbS": {
+        "uniqueCells": 60,
+        "minBorder": 29,
+        "maxCenterStepPx": 0.61,
+        "loopStepPx": 0.38
+      },
+      "SW": {
+        "uniqueCells": 60,
+        "minBorder": 34,
+        "maxCenterStepPx": 0.66,
+        "loopStepPx": 0.3
+      },
+      "SWbW": {
+        "uniqueCells": 60,
+        "minBorder": 40,
+        "maxCenterStepPx": 0.71,
+        "loopStepPx": 0.31
+      },
+      "WSW": {
+        "uniqueCells": 60,
+        "minBorder": 47,
+        "maxCenterStepPx": 0.64,
+        "loopStepPx": 0.34
+      },
+      "WbS": {
+        "uniqueCells": 60,
+        "minBorder": 48,
+        "maxCenterStepPx": 0.41,
+        "loopStepPx": 0.33
+      },
+      "W": {
+        "uniqueCells": 60,
+        "minBorder": 48,
+        "maxCenterStepPx": 0.45,
+        "loopStepPx": 0.3
+      },
+      "WbN": {
+        "uniqueCells": 60,
+        "minBorder": 53,
+        "maxCenterStepPx": 0.5,
+        "loopStepPx": 0.11
+      },
+      "WNW": {
+        "uniqueCells": 60,
+        "minBorder": 62,
+        "maxCenterStepPx": 0.52,
+        "loopStepPx": 0.16
+      },
+      "NWbW": {
+        "uniqueCells": 60,
+        "minBorder": 67,
+        "maxCenterStepPx": 0.44,
+        "loopStepPx": 0.17
+      },
+      "NW": {
+        "uniqueCells": 60,
+        "minBorder": 65,
+        "maxCenterStepPx": 0.41,
+        "loopStepPx": 0.15
+      },
+      "NWbN": {
+        "uniqueCells": 60,
+        "minBorder": 65,
+        "maxCenterStepPx": 0.38,
+        "loopStepPx": 0.16
+      },
+      "NNW": {
+        "uniqueCells": 60,
+        "minBorder": 65,
+        "maxCenterStepPx": 0.68,
+        "loopStepPx": 0.29
+      },
+      "NbW": {
+        "uniqueCells": 60,
+        "minBorder": 67,
+        "maxCenterStepPx": 0.51,
+        "loopStepPx": 0.24
+      },
+      "N": {
+        "uniqueCells": 60,
+        "minBorder": 67,
+        "maxCenterStepPx": 0.59,
+        "loopStepPx": 0.32
+      },
+      "NbE": {
+        "uniqueCells": 60,
+        "minBorder": 65,
+        "maxCenterStepPx": 0.69,
+        "loopStepPx": 0.3
+      },
+      "NNE": {
+        "uniqueCells": 60,
+        "minBorder": 64,
+        "maxCenterStepPx": 0.42,
+        "loopStepPx": 0.25
+      },
+      "NEbN": {
+        "uniqueCells": 60,
+        "minBorder": 64,
+        "maxCenterStepPx": 0.37,
+        "loopStepPx": 0.3
+      },
+      "NE": {
+        "uniqueCells": 60,
+        "minBorder": 65,
+        "maxCenterStepPx": 0.35,
+        "loopStepPx": 0.29
+      },
+      "NEbE": {
+        "uniqueCells": 60,
+        "minBorder": 60,
+        "maxCenterStepPx": 0.35,
+        "loopStepPx": 0.33
+      },
+      "ENE": {
+        "uniqueCells": 60,
+        "minBorder": 52,
+        "maxCenterStepPx": 0.57,
+        "loopStepPx": 0.3
+      },
+      "EbN": {
+        "uniqueCells": 60,
+        "minBorder": 48,
+        "maxCenterStepPx": 0.51,
+        "loopStepPx": 0.28
+      },
+      "E": {
+        "uniqueCells": 60,
+        "minBorder": 48,
+        "maxCenterStepPx": 0.36,
+        "loopStepPx": 0.19
+      },
+      "EbS": {
+        "uniqueCells": 60,
+        "minBorder": 53,
+        "maxCenterStepPx": 0.47,
+        "loopStepPx": 0.24
+      },
+      "ESE": {
+        "uniqueCells": 60,
+        "minBorder": 48,
+        "maxCenterStepPx": 0.97,
+        "loopStepPx": 0.27
+      },
+      "SEbE": {
+        "uniqueCells": 60,
+        "minBorder": 41,
+        "maxCenterStepPx": 0.7,
+        "loopStepPx": 0.33
+      },
+      "SE": {
+        "uniqueCells": 60,
+        "minBorder": 35,
+        "maxCenterStepPx": 0.66,
+        "loopStepPx": 0.21
+      },
+      "SEbS": {
+        "uniqueCells": 60,
+        "minBorder": 30,
+        "maxCenterStepPx": 0.63,
+        "loopStepPx": 0.3
+      },
+      "SSE": {
+        "uniqueCells": 60,
+        "minBorder": 26,
+        "maxCenterStepPx": 0.56,
+        "loopStepPx": 0.47
+      },
+      "SbE": {
+        "uniqueCells": 60,
+        "minBorder": 24,
+        "maxCenterStepPx": 0.6,
+        "loopStepPx": 0.22
+      }
+    },
+    "walk": {
+      "S": {
+        "uniqueCells": 24,
+        "minBorder": 48,
+        "maxCenterStepPx": 0.92,
+        "loopStepPx": 0.67
+      },
+      "SbW": {
+        "uniqueCells": 24,
+        "minBorder": 49,
+        "maxCenterStepPx": 0.63,
+        "loopStepPx": 0.38
+      },
+      "SSW": {
+        "uniqueCells": 24,
+        "minBorder": 51,
+        "maxCenterStepPx": 0.67,
+        "loopStepPx": 0.4
+      },
+      "SWbS": {
+        "uniqueCells": 24,
+        "minBorder": 55,
+        "maxCenterStepPx": 1.13,
+        "loopStepPx": 0.59
+      },
+      "SW": {
+        "uniqueCells": 24,
+        "minBorder": 59,
+        "maxCenterStepPx": 1.3,
+        "loopStepPx": 0.51
+      },
+      "SWbW": {
+        "uniqueCells": 24,
+        "minBorder": 56,
+        "maxCenterStepPx": 1.66,
+        "loopStepPx": 0.42
+      },
+      "WSW": {
+        "uniqueCells": 24,
+        "minBorder": 48,
+        "maxCenterStepPx": 2.07,
+        "loopStepPx": 0.42
+      },
+      "WbS": {
+        "uniqueCells": 24,
+        "minBorder": 46,
+        "maxCenterStepPx": 2.48,
+        "loopStepPx": 1.0
+      },
+      "W": {
+        "uniqueCells": 24,
+        "minBorder": 48,
+        "maxCenterStepPx": 2.54,
+        "loopStepPx": 1.49
+      },
+      "WbN": {
+        "uniqueCells": 24,
+        "minBorder": 55,
+        "maxCenterStepPx": 2.35,
+        "loopStepPx": 1.76
+      },
+      "WNW": {
+        "uniqueCells": 24,
+        "minBorder": 68,
+        "maxCenterStepPx": 2.33,
+        "loopStepPx": 1.92
+      },
+      "NWbW": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.23,
+        "loopStepPx": 1.79
+      },
+      "NW": {
+        "uniqueCells": 24,
+        "minBorder": 65,
+        "maxCenterStepPx": 2.14,
+        "loopStepPx": 1.93
+      },
+      "NWbN": {
+        "uniqueCells": 24,
+        "minBorder": 65,
+        "maxCenterStepPx": 2.22,
+        "loopStepPx": 1.68
+      },
+      "NNW": {
+        "uniqueCells": 24,
+        "minBorder": 65,
+        "maxCenterStepPx": 2.31,
+        "loopStepPx": 1.9
+      },
+      "NbW": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.53,
+        "loopStepPx": 2.14
+      },
+      "N": {
+        "uniqueCells": 24,
+        "minBorder": 68,
+        "maxCenterStepPx": 2.55,
+        "loopStepPx": 2.02
+      },
+      "NbE": {
+        "uniqueCells": 24,
+        "minBorder": 68,
+        "maxCenterStepPx": 2.39,
+        "loopStepPx": 1.89
+      },
+      "NNE": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.22,
+        "loopStepPx": 1.79
+      },
+      "NEbN": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.08,
+        "loopStepPx": 1.2
+      },
+      "NE": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.07,
+        "loopStepPx": 1.08
+      },
+      "NEbE": {
+        "uniqueCells": 24,
+        "minBorder": 56,
+        "maxCenterStepPx": 2.19,
+        "loopStepPx": 0.93
+      },
+      "ENE": {
+        "uniqueCells": 24,
+        "minBorder": 48,
+        "maxCenterStepPx": 2.39,
+        "loopStepPx": 1.55
+      },
+      "EbN": {
+        "uniqueCells": 24,
+        "minBorder": 46,
+        "maxCenterStepPx": 2.31,
+        "loopStepPx": 1.73
+      },
+      "E": {
+        "uniqueCells": 24,
+        "minBorder": 48,
+        "maxCenterStepPx": 2.33,
+        "loopStepPx": 1.66
+      },
+      "EbS": {
+        "uniqueCells": 24,
+        "minBorder": 55,
+        "maxCenterStepPx": 2.22,
+        "loopStepPx": 1.33
+      },
+      "ESE": {
+        "uniqueCells": 24,
+        "minBorder": 68,
+        "maxCenterStepPx": 1.89,
+        "loopStepPx": 1.23
+      },
+      "SEbE": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 1.67,
+        "loopStepPx": 0.88
+      },
+      "SE": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 1.51,
+        "loopStepPx": 0.79
+      },
+      "SEbS": {
+        "uniqueCells": 24,
+        "minBorder": 53,
+        "maxCenterStepPx": 1.37,
+        "loopStepPx": 0.43
+      },
+      "SSE": {
+        "uniqueCells": 24,
+        "minBorder": 50,
+        "maxCenterStepPx": 1.03,
+        "loopStepPx": 0.23
+      },
+      "SbE": {
+        "uniqueCells": 24,
+        "minBorder": 48,
+        "maxCenterStepPx": 0.82,
+        "loopStepPx": 0.35
+      }
+    },
+    "run": {
+      "S": {
+        "uniqueCells": 18,
+        "minBorder": 45,
+        "maxCenterStepPx": 6.89,
+        "loopStepPx": 2.08
+      },
+      "SbW": {
+        "uniqueCells": 18,
+        "minBorder": 50,
+        "maxCenterStepPx": 6.88,
+        "loopStepPx": 2.5
+      },
+      "SSW": {
+        "uniqueCells": 18,
+        "minBorder": 56,
+        "maxCenterStepPx": 6.92,
+        "loopStepPx": 2.67
+      },
+      "SWbS": {
+        "uniqueCells": 18,
+        "minBorder": 39,
+        "maxCenterStepPx": 6.71,
+        "loopStepPx": 2.83
+      },
+      "SW": {
+        "uniqueCells": 18,
+        "minBorder": 26,
+        "maxCenterStepPx": 6.55,
+        "loopStepPx": 3.04
+      },
+      "SWbW": {
+        "uniqueCells": 18,
+        "minBorder": 18,
+        "maxCenterStepPx": 6.63,
+        "loopStepPx": 3.23
+      },
+      "WSW": {
+        "uniqueCells": 18,
+        "minBorder": 15,
+        "maxCenterStepPx": 6.73,
+        "loopStepPx": 3.25
+      },
+      "WbS": {
+        "uniqueCells": 18,
+        "minBorder": 15,
+        "maxCenterStepPx": 6.86,
+        "loopStepPx": 3.36
+      },
+      "W": {
+        "uniqueCells": 18,
+        "minBorder": 21,
+        "maxCenterStepPx": 7.09,
+        "loopStepPx": 3.58
+      },
+      "WbN": {
+        "uniqueCells": 18,
+        "minBorder": 32,
+        "maxCenterStepPx": 7.27,
+        "loopStepPx": 3.57
+      },
+      "WNW": {
+        "uniqueCells": 18,
+        "minBorder": 48,
+        "maxCenterStepPx": 6.82,
+        "loopStepPx": 3.5
+      },
+      "NWbW": {
+        "uniqueCells": 18,
+        "minBorder": 55,
+        "maxCenterStepPx": 6.48,
+        "loopStepPx": 3.27
+      },
+      "NW": {
+        "uniqueCells": 18,
+        "minBorder": 53,
+        "maxCenterStepPx": 6.52,
+        "loopStepPx": 2.81
+      },
+      "NWbN": {
+        "uniqueCells": 18,
+        "minBorder": 51,
+        "maxCenterStepPx": 6.69,
+        "loopStepPx": 2.75
+      },
+      "NNW": {
+        "uniqueCells": 18,
+        "minBorder": 50,
+        "maxCenterStepPx": 6.64,
+        "loopStepPx": 2.52
+      },
+      "NbW": {
+        "uniqueCells": 18,
+        "minBorder": 51,
+        "maxCenterStepPx": 6.82,
+        "loopStepPx": 2.47
+      },
+      "N": {
+        "uniqueCells": 18,
+        "minBorder": 51,
+        "maxCenterStepPx": 7.1,
+        "loopStepPx": 2.3
+      },
+      "NbE": {
+        "uniqueCells": 18,
+        "minBorder": 49,
+        "maxCenterStepPx": 7.11,
+        "loopStepPx": 2.45
+      },
+      "NNE": {
+        "uniqueCells": 18,
+        "minBorder": 48,
+        "maxCenterStepPx": 7.2,
+        "loopStepPx": 2.61
+      },
+      "NEbN": {
+        "uniqueCells": 18,
+        "minBorder": 39,
+        "maxCenterStepPx": 6.96,
+        "loopStepPx": 2.78
+      },
+      "NE": {
+        "uniqueCells": 18,
+        "minBorder": 26,
+        "maxCenterStepPx": 6.74,
+        "loopStepPx": 2.93
+      },
+      "NEbE": {
+        "uniqueCells": 18,
+        "minBorder": 18,
+        "maxCenterStepPx": 6.59,
+        "loopStepPx": 3.0
+      },
+      "ENE": {
+        "uniqueCells": 18,
+        "minBorder": 15,
+        "maxCenterStepPx": 6.69,
+        "loopStepPx": 3.24
+      },
+      "EbN": {
+        "uniqueCells": 18,
+        "minBorder": 15,
+        "maxCenterStepPx": 7.13,
+        "loopStepPx": 3.29
+      },
+      "E": {
+        "uniqueCells": 18,
+        "minBorder": 21,
+        "maxCenterStepPx": 7.05,
+        "loopStepPx": 3.25
+      },
+      "EbS": {
+        "uniqueCells": 18,
+        "minBorder": 32,
+        "maxCenterStepPx": 6.95,
+        "loopStepPx": 3.39
+      },
+      "ESE": {
+        "uniqueCells": 18,
+        "minBorder": 48,
+        "maxCenterStepPx": 6.33,
+        "loopStepPx": 3.38
+      },
+      "SEbE": {
+        "uniqueCells": 18,
+        "minBorder": 49,
+        "maxCenterStepPx": 6.11,
+        "loopStepPx": 3.21
+      },
+      "SE": {
+        "uniqueCells": 18,
+        "minBorder": 44,
+        "maxCenterStepPx": 6.01,
+        "loopStepPx": 2.84
+      },
+      "SEbS": {
+        "uniqueCells": 18,
+        "minBorder": 42,
+        "maxCenterStepPx": 6.09,
+        "loopStepPx": 2.96
+      },
+      "SSE": {
+        "uniqueCells": 18,
+        "minBorder": 41,
+        "maxCenterStepPx": 6.43,
+        "loopStepPx": 2.31
+      },
+      "SbE": {
+        "uniqueCells": 18,
+        "minBorder": 42,
+        "maxCenterStepPx": 6.53,
+        "loopStepPx": 2.35
+      }
+    },
+    "sit": {
+      "S": {
+        "uniqueCells": 56,
+        "minBorder": 38,
+        "maxCenterStepPx": 0.51,
+        "loopStepPx": 0.21
+      },
+      "SW": {
+        "uniqueCells": 56,
+        "minBorder": 8,
+        "maxCenterStepPx": 0.72,
+        "loopStepPx": 0.21
+      },
+      "W": {
+        "uniqueCells": 56,
+        "minBorder": 63,
+        "maxCenterStepPx": 0.87,
+        "loopStepPx": 0.23
+      },
+      "NW": {
+        "uniqueCells": 56,
+        "minBorder": 53,
+        "maxCenterStepPx": 0.55,
+        "loopStepPx": 0.08
+      },
+      "N": {
+        "uniqueCells": 56,
+        "minBorder": 38,
+        "maxCenterStepPx": 0.9,
+        "loopStepPx": 0.14
+      },
+      "NE": {
+        "uniqueCells": 56,
+        "minBorder": 8,
+        "maxCenterStepPx": 0.74,
+        "loopStepPx": 0.15
+      },
+      "E": {
+        "uniqueCells": 56,
+        "minBorder": 69,
+        "maxCenterStepPx": 0.47,
+        "loopStepPx": 0.16
+      },
+      "SE": {
+        "uniqueCells": 56,
+        "minBorder": 74,
+        "maxCenterStepPx": 0.85,
+        "loopStepPx": 0.22
+      }
+    },
+    "loading": {
+      "S": {
+        "uniqueCells": 56,
+        "minBorder": 46,
+        "maxCenterStepPx": 0.43,
+        "loopStepPx": 0.28
+      },
+      "SW": {
+        "uniqueCells": 56,
+        "minBorder": 16,
+        "maxCenterStepPx": 0.47,
+        "loopStepPx": 0.31
+      },
+      "W": {
+        "uniqueCells": 56,
+        "minBorder": 65,
+        "maxCenterStepPx": 0.54,
+        "loopStepPx": 0.2
+      },
+      "NW": {
+        "uniqueCells": 56,
+        "minBorder": 56,
+        "maxCenterStepPx": 0.49,
+        "loopStepPx": 0.25
+      },
+      "N": {
+        "uniqueCells": 56,
+        "minBorder": 46,
+        "maxCenterStepPx": 0.72,
+        "loopStepPx": 0.27
+      },
+      "NE": {
+        "uniqueCells": 56,
+        "minBorder": 16,
+        "maxCenterStepPx": 0.53,
+        "loopStepPx": 0.31
+      },
+      "E": {
+        "uniqueCells": 56,
+        "minBorder": 70,
+        "maxCenterStepPx": 0.62,
+        "loopStepPx": 0.1
+      },
+      "SE": {
+        "uniqueCells": 56,
+        "minBorder": 75,
+        "maxCenterStepPx": 0.42,
+        "loopStepPx": 0.23
+      }
+    },
+    "lie": {
+      "S": {
+        "uniqueCells": 48,
+        "minBorder": 46,
+        "maxCenterStepPx": 3.19,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 48,
+        "minBorder": 16,
+        "maxCenterStepPx": 2.95,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 48,
+        "minBorder": 65,
+        "maxCenterStepPx": 2.71,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 48,
+        "minBorder": 56,
+        "maxCenterStepPx": 2.89,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 48,
+        "minBorder": 46,
+        "maxCenterStepPx": 2.39,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 48,
+        "minBorder": 16,
+        "maxCenterStepPx": 2.27,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 48,
+        "minBorder": 68,
+        "maxCenterStepPx": 2.9,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 48,
+        "minBorder": 73,
+        "maxCenterStepPx": 3.39,
+        "loopStepPx": null
+      }
+    },
+    "sleep": {
+      "S": {
+        "uniqueCells": 72,
+        "minBorder": 82,
+        "maxCenterStepPx": 2.01,
+        "loopStepPx": 0.54
+      },
+      "SW": {
+        "uniqueCells": 72,
+        "minBorder": 72,
+        "maxCenterStepPx": 2.0,
+        "loopStepPx": 0.51
+      },
+      "W": {
+        "uniqueCells": 72,
+        "minBorder": 70,
+        "maxCenterStepPx": 2.55,
+        "loopStepPx": 0.54
+      },
+      "NW": {
+        "uniqueCells": 72,
+        "minBorder": 68,
+        "maxCenterStepPx": 2.69,
+        "loopStepPx": 0.62
+      },
+      "N": {
+        "uniqueCells": 72,
+        "minBorder": 55,
+        "maxCenterStepPx": 2.5,
+        "loopStepPx": 0.6
+      },
+      "NE": {
+        "uniqueCells": 72,
+        "minBorder": 48,
+        "maxCenterStepPx": 2.26,
+        "loopStepPx": 0.63
+      },
+      "E": {
+        "uniqueCells": 72,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.61,
+        "loopStepPx": 0.65
+      },
+      "SE": {
+        "uniqueCells": 72,
+        "minBorder": 79,
+        "maxCenterStepPx": 2.64,
+        "loopStepPx": 0.84
+      }
+    },
+    "wake": {
+      "S": {
+        "uniqueCells": 84,
+        "minBorder": 28,
+        "maxCenterStepPx": 3.92,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 84,
+        "minBorder": 39,
+        "maxCenterStepPx": 5.28,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 84,
+        "minBorder": 55,
+        "maxCenterStepPx": 5.74,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 84,
+        "minBorder": 64,
+        "maxCenterStepPx": 5.42,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 84,
+        "minBorder": 62,
+        "maxCenterStepPx": 4.85,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 84,
+        "minBorder": 53,
+        "maxCenterStepPx": 4.73,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 84,
+        "minBorder": 55,
+        "maxCenterStepPx": 5.5,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 84,
+        "minBorder": 40,
+        "maxCenterStepPx": 5.27,
+        "loopStepPx": null
+      }
+    },
+    "left": {
+      "S": {
+        "uniqueCells": 15,
+        "minBorder": 28,
+        "maxCenterStepPx": 19.87,
+        "loopStepPx": null
+      },
+      "SbW": {
+        "uniqueCells": 15,
+        "minBorder": 28,
+        "maxCenterStepPx": 20.2,
+        "loopStepPx": null
+      },
+      "SSW": {
+        "uniqueCells": 15,
+        "minBorder": 31,
+        "maxCenterStepPx": 20.74,
+        "loopStepPx": null
+      },
+      "SWbS": {
+        "uniqueCells": 15,
+        "minBorder": 34,
+        "maxCenterStepPx": 19.75,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 15,
+        "minBorder": 39,
+        "maxCenterStepPx": 19.32,
+        "loopStepPx": null
+      },
+      "SWbW": {
+        "uniqueCells": 15,
+        "minBorder": 44,
+        "maxCenterStepPx": 20.13,
+        "loopStepPx": null
+      },
+      "WSW": {
+        "uniqueCells": 15,
+        "minBorder": 51,
+        "maxCenterStepPx": 20.81,
+        "loopStepPx": null
+      },
+      "WbS": {
+        "uniqueCells": 15,
+        "minBorder": 55,
+        "maxCenterStepPx": 20.01,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 15,
+        "minBorder": 55,
+        "maxCenterStepPx": 18.78,
+        "loopStepPx": null
+      },
+      "WbN": {
+        "uniqueCells": 15,
+        "minBorder": 59,
+        "maxCenterStepPx": 17.62,
+        "loopStepPx": null
+      },
+      "WNW": {
+        "uniqueCells": 15,
+        "minBorder": 66,
+        "maxCenterStepPx": 16.88,
+        "loopStepPx": null
+      },
+      "NWbW": {
+        "uniqueCells": 15,
+        "minBorder": 67,
+        "maxCenterStepPx": 15.68,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 15,
+        "minBorder": 68,
+        "maxCenterStepPx": 14.39,
+        "loopStepPx": null
+      },
+      "NWbN": {
+        "uniqueCells": 15,
+        "minBorder": 68,
+        "maxCenterStepPx": 12.87,
+        "loopStepPx": null
+      },
+      "NNW": {
+        "uniqueCells": 15,
+        "minBorder": 69,
+        "maxCenterStepPx": 10.55,
+        "loopStepPx": null
+      },
+      "NbW": {
+        "uniqueCells": 15,
+        "minBorder": 71,
+        "maxCenterStepPx": 9.33,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 15,
+        "minBorder": 68,
+        "maxCenterStepPx": 8.41,
+        "loopStepPx": null
+      },
+      "NbE": {
+        "uniqueCells": 15,
+        "minBorder": 67,
+        "maxCenterStepPx": 11.61,
+        "loopStepPx": null
+      },
+      "NNE": {
+        "uniqueCells": 15,
+        "minBorder": 65,
+        "maxCenterStepPx": 10.54,
+        "loopStepPx": null
+      },
+      "NEbN": {
+        "uniqueCells": 15,
+        "minBorder": 65,
+        "maxCenterStepPx": 8.95,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 15,
+        "minBorder": 65,
+        "maxCenterStepPx": 10.36,
+        "loopStepPx": null
+      },
+      "NEbE": {
+        "uniqueCells": 15,
+        "minBorder": 66,
+        "maxCenterStepPx": 12.27,
+        "loopStepPx": null
+      },
+      "ENE": {
+        "uniqueCells": 15,
+        "minBorder": 61,
+        "maxCenterStepPx": 13.97,
+        "loopStepPx": null
+      },
+      "EbN": {
+        "uniqueCells": 15,
+        "minBorder": 55,
+        "maxCenterStepPx": 15.41,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 15,
+        "minBorder": 55,
+        "maxCenterStepPx": 16.75,
+        "loopStepPx": null
+      },
+      "EbS": {
+        "uniqueCells": 15,
+        "minBorder": 58,
+        "maxCenterStepPx": 17.25,
+        "loopStepPx": null
+      },
+      "ESE": {
+        "uniqueCells": 15,
+        "minBorder": 51,
+        "maxCenterStepPx": 18.25,
+        "loopStepPx": null
+      },
+      "SEbE": {
+        "uniqueCells": 15,
+        "minBorder": 44,
+        "maxCenterStepPx": 18.64,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 15,
+        "minBorder": 39,
+        "maxCenterStepPx": 19.3,
+        "loopStepPx": null
+      },
+      "SEbS": {
+        "uniqueCells": 15,
+        "minBorder": 34,
+        "maxCenterStepPx": 20.11,
+        "loopStepPx": null
+      },
+      "SSE": {
+        "uniqueCells": 15,
+        "minBorder": 31,
+        "maxCenterStepPx": 19.92,
+        "loopStepPx": null
+      },
+      "SbE": {
+        "uniqueCells": 15,
+        "minBorder": 28,
+        "maxCenterStepPx": 19.26,
+        "loopStepPx": null
+      }
+    },
+    "right": {
+      "S": {
+        "uniqueCells": 15,
+        "minBorder": 28,
+        "maxCenterStepPx": 18.86,
+        "loopStepPx": null
+      },
+      "SbW": {
+        "uniqueCells": 15,
+        "minBorder": 28,
+        "maxCenterStepPx": 20.38,
+        "loopStepPx": null
+      },
+      "SSW": {
+        "uniqueCells": 15,
+        "minBorder": 31,
+        "maxCenterStepPx": 20.57,
+        "loopStepPx": null
+      },
+      "SWbS": {
+        "uniqueCells": 15,
+        "minBorder": 34,
+        "maxCenterStepPx": 19.91,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 15,
+        "minBorder": 39,
+        "maxCenterStepPx": 19.21,
+        "loopStepPx": null
+      },
+      "SWbW": {
+        "uniqueCells": 15,
+        "minBorder": 44,
+        "maxCenterStepPx": 18.85,
+        "loopStepPx": null
+      },
+      "WSW": {
+        "uniqueCells": 15,
+        "minBorder": 51,
+        "maxCenterStepPx": 18.12,
+        "loopStepPx": null
+      },
+      "WbS": {
+        "uniqueCells": 15,
+        "minBorder": 55,
+        "maxCenterStepPx": 17.47,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 15,
+        "minBorder": 55,
+        "maxCenterStepPx": 16.82,
+        "loopStepPx": null
+      },
+      "WbN": {
+        "uniqueCells": 15,
+        "minBorder": 59,
+        "maxCenterStepPx": 15.79,
+        "loopStepPx": null
+      },
+      "WNW": {
+        "uniqueCells": 15,
+        "minBorder": 68,
+        "maxCenterStepPx": 14.57,
+        "loopStepPx": null
+      },
+      "NWbW": {
+        "uniqueCells": 15,
+        "minBorder": 69,
+        "maxCenterStepPx": 12.7,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 15,
+        "minBorder": 68,
+        "maxCenterStepPx": 10.69,
+        "loopStepPx": null
+      },
+      "NWbN": {
+        "uniqueCells": 15,
+        "minBorder": 68,
+        "maxCenterStepPx": 9.56,
+        "loopStepPx": null
+      },
+      "NNW": {
+        "uniqueCells": 15,
+        "minBorder": 69,
+        "maxCenterStepPx": 13.16,
+        "loopStepPx": null
+      },
+      "NbW": {
+        "uniqueCells": 15,
+        "minBorder": 71,
+        "maxCenterStepPx": 11.46,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 15,
+        "minBorder": 68,
+        "maxCenterStepPx": 8.34,
+        "loopStepPx": null
+      },
+      "NbE": {
+        "uniqueCells": 15,
+        "minBorder": 67,
+        "maxCenterStepPx": 9.32,
+        "loopStepPx": null
+      },
+      "NNE": {
+        "uniqueCells": 15,
+        "minBorder": 65,
+        "maxCenterStepPx": 10.09,
+        "loopStepPx": null
+      },
+      "NEbN": {
+        "uniqueCells": 15,
+        "minBorder": 65,
+        "maxCenterStepPx": 12.46,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 15,
+        "minBorder": 65,
+        "maxCenterStepPx": 13.73,
+        "loopStepPx": null
+      },
+      "NEbE": {
+        "uniqueCells": 15,
+        "minBorder": 64,
+        "maxCenterStepPx": 14.99,
+        "loopStepPx": null
+      },
+      "ENE": {
+        "uniqueCells": 15,
+        "minBorder": 61,
+        "maxCenterStepPx": 16.12,
+        "loopStepPx": null
+      },
+      "EbN": {
+        "uniqueCells": 15,
+        "minBorder": 55,
+        "maxCenterStepPx": 17.1,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 15,
+        "minBorder": 55,
+        "maxCenterStepPx": 18.48,
+        "loopStepPx": null
+      },
+      "EbS": {
+        "uniqueCells": 15,
+        "minBorder": 58,
+        "maxCenterStepPx": 19.83,
+        "loopStepPx": null
+      },
+      "ESE": {
+        "uniqueCells": 15,
+        "minBorder": 51,
+        "maxCenterStepPx": 20.5,
+        "loopStepPx": null
+      },
+      "SEbE": {
+        "uniqueCells": 15,
+        "minBorder": 44,
+        "maxCenterStepPx": 19.71,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 15,
+        "minBorder": 39,
+        "maxCenterStepPx": 19.27,
+        "loopStepPx": null
+      },
+      "SEbS": {
+        "uniqueCells": 15,
+        "minBorder": 34,
+        "maxCenterStepPx": 19.68,
+        "loopStepPx": null
+      },
+      "SSE": {
+        "uniqueCells": 15,
+        "minBorder": 31,
+        "maxCenterStepPx": 18.47,
+        "loopStepPx": null
+      },
+      "SbE": {
+        "uniqueCells": 15,
+        "minBorder": 28,
+        "maxCenterStepPx": 21.87,
+        "loopStepPx": null
+      }
+    },
+    "both": {
+      "S": {
+        "uniqueCells": 20,
+        "minBorder": 28,
+        "maxCenterStepPx": 27.27,
+        "loopStepPx": null
+      },
+      "SbW": {
+        "uniqueCells": 20,
+        "minBorder": 28,
+        "maxCenterStepPx": 25.13,
+        "loopStepPx": null
+      },
+      "SSW": {
+        "uniqueCells": 20,
+        "minBorder": 31,
+        "maxCenterStepPx": 25.13,
+        "loopStepPx": null
+      },
+      "SWbS": {
+        "uniqueCells": 20,
+        "minBorder": 34,
+        "maxCenterStepPx": 23.75,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 20,
+        "minBorder": 39,
+        "maxCenterStepPx": 24.11,
+        "loopStepPx": null
+      },
+      "SWbW": {
+        "uniqueCells": 20,
+        "minBorder": 44,
+        "maxCenterStepPx": 25.54,
+        "loopStepPx": null
+      },
+      "WSW": {
+        "uniqueCells": 20,
+        "minBorder": 48,
+        "maxCenterStepPx": 25.8,
+        "loopStepPx": null
+      },
+      "WbS": {
+        "uniqueCells": 20,
+        "minBorder": 48,
+        "maxCenterStepPx": 24.43,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 20,
+        "minBorder": 49,
+        "maxCenterStepPx": 23.31,
+        "loopStepPx": null
+      },
+      "WbN": {
+        "uniqueCells": 20,
+        "minBorder": 49,
+        "maxCenterStepPx": 21.41,
+        "loopStepPx": null
+      },
+      "WNW": {
+        "uniqueCells": 20,
+        "minBorder": 51,
+        "maxCenterStepPx": 19.02,
+        "loopStepPx": null
+      },
+      "NWbW": {
+        "uniqueCells": 20,
+        "minBorder": 52,
+        "maxCenterStepPx": 16.78,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 20,
+        "minBorder": 54,
+        "maxCenterStepPx": 15.63,
+        "loopStepPx": null
+      },
+      "NWbN": {
+        "uniqueCells": 20,
+        "minBorder": 56,
+        "maxCenterStepPx": 14.35,
+        "loopStepPx": null
+      },
+      "NNW": {
+        "uniqueCells": 20,
+        "minBorder": 59,
+        "maxCenterStepPx": 12.37,
+        "loopStepPx": null
+      },
+      "NbW": {
+        "uniqueCells": 20,
+        "minBorder": 61,
+        "maxCenterStepPx": 12.52,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 20,
+        "minBorder": 59,
+        "maxCenterStepPx": 10.64,
+        "loopStepPx": null
+      },
+      "NbE": {
+        "uniqueCells": 20,
+        "minBorder": 57,
+        "maxCenterStepPx": 11.85,
+        "loopStepPx": null
+      },
+      "NNE": {
+        "uniqueCells": 20,
+        "minBorder": 55,
+        "maxCenterStepPx": 12.62,
+        "loopStepPx": null
+      },
+      "NEbN": {
+        "uniqueCells": 20,
+        "minBorder": 53,
+        "maxCenterStepPx": 13.9,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 20,
+        "minBorder": 51,
+        "maxCenterStepPx": 15.12,
+        "loopStepPx": null
+      },
+      "NEbE": {
+        "uniqueCells": 20,
+        "minBorder": 49,
+        "maxCenterStepPx": 16.24,
+        "loopStepPx": null
+      },
+      "ENE": {
+        "uniqueCells": 20,
+        "minBorder": 48,
+        "maxCenterStepPx": 18.94,
+        "loopStepPx": null
+      },
+      "EbN": {
+        "uniqueCells": 20,
+        "minBorder": 47,
+        "maxCenterStepPx": 21.4,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 20,
+        "minBorder": 46,
+        "maxCenterStepPx": 23.22,
+        "loopStepPx": null
+      },
+      "EbS": {
+        "uniqueCells": 20,
+        "minBorder": 46,
+        "maxCenterStepPx": 24.41,
+        "loopStepPx": null
+      },
+      "ESE": {
+        "uniqueCells": 20,
+        "minBorder": 46,
+        "maxCenterStepPx": 25.42,
+        "loopStepPx": null
+      },
+      "SEbE": {
+        "uniqueCells": 20,
+        "minBorder": 44,
+        "maxCenterStepPx": 25.36,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 20,
+        "minBorder": 39,
+        "maxCenterStepPx": 24.31,
+        "loopStepPx": null
+      },
+      "SEbS": {
+        "uniqueCells": 20,
+        "minBorder": 34,
+        "maxCenterStepPx": 23.96,
+        "loopStepPx": null
+      },
+      "SSE": {
+        "uniqueCells": 20,
+        "minBorder": 31,
+        "maxCenterStepPx": 24.14,
+        "loopStepPx": null
+      },
+      "SbE": {
+        "uniqueCells": 20,
+        "minBorder": 28,
+        "maxCenterStepPx": 25.36,
+        "loopStepPx": null
+      }
+    },
+    "spin": {
+      "S": {
+        "uniqueCells": 178,
+        "minBorder": 28,
+        "maxCenterStepPx": 18.17,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 178,
+        "minBorder": 37,
+        "maxCenterStepPx": 18.49,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 178,
+        "minBorder": 32,
+        "maxCenterStepPx": 16.68,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 178,
+        "minBorder": 18,
+        "maxCenterStepPx": 16.76,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 178,
+        "minBorder": 35,
+        "maxCenterStepPx": 19.02,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 178,
+        "minBorder": 37,
+        "maxCenterStepPx": 20.87,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 178,
+        "minBorder": 32,
+        "maxCenterStepPx": 20.39,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 178,
+        "minBorder": 18,
+        "maxCenterStepPx": 19.77,
+        "loopStepPx": null
+      }
+    },
+    "purr": {
+      "S": {
+        "uniqueCells": 60,
+        "minBorder": 28,
+        "maxCenterStepPx": 4.51,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 60,
+        "minBorder": 32,
+        "maxCenterStepPx": 4.12,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 60,
+        "minBorder": 31,
+        "maxCenterStepPx": 5.15,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 60,
+        "minBorder": 33,
+        "maxCenterStepPx": 5.77,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 60,
+        "minBorder": 32,
+        "maxCenterStepPx": 3.42,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 60,
+        "minBorder": 38,
+        "maxCenterStepPx": 5.13,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 60,
+        "minBorder": 39,
+        "maxCenterStepPx": 5.8,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 60,
+        "minBorder": 33,
+        "maxCenterStepPx": 4.85,
+        "loopStepPx": null
+      }
+    },
+    "stretch": {
+      "S": {
+        "uniqueCells": 57,
+        "minBorder": 28,
+        "maxCenterStepPx": 4.27,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 57,
+        "minBorder": 16,
+        "maxCenterStepPx": 3.16,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 57,
+        "minBorder": 56,
+        "maxCenterStepPx": 3.39,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 57,
+        "minBorder": 56,
+        "maxCenterStepPx": 5.57,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 57,
+        "minBorder": 46,
+        "maxCenterStepPx": 5.33,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 57,
+        "minBorder": 16,
+        "maxCenterStepPx": 2.93,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 57,
+        "minBorder": 56,
+        "maxCenterStepPx": 3.31,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 57,
+        "minBorder": 40,
+        "maxCenterStepPx": 3.31,
+        "loopStepPx": null
+      }
+    },
+    "meow": {
+      "S": {
+        "uniqueCells": 31,
+        "minBorder": 27,
+        "maxCenterStepPx": 3.52,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 31,
+        "minBorder": 38,
+        "maxCenterStepPx": 3.18,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 31,
+        "minBorder": 53,
+        "maxCenterStepPx": 4.47,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 31,
+        "minBorder": 71,
+        "maxCenterStepPx": 3.56,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 31,
+        "minBorder": 71,
+        "maxCenterStepPx": 3.08,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 31,
+        "minBorder": 69,
+        "maxCenterStepPx": 3.38,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 31,
+        "minBorder": 53,
+        "maxCenterStepPx": 3.96,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 31,
+        "minBorder": 39,
+        "maxCenterStepPx": 3.14,
+        "loopStepPx": null
+      }
+    },
+    "roll": {
+      "S": {
+        "uniqueCells": 32,
+        "minBorder": 94,
+        "maxCenterStepPx": 5.3,
+        "loopStepPx": 3.1
+      },
+      "SSW": {
+        "uniqueCells": 32,
+        "minBorder": 93,
+        "maxCenterStepPx": 4.86,
+        "loopStepPx": 1.93
+      },
+      "SW": {
+        "uniqueCells": 32,
+        "minBorder": 93,
+        "maxCenterStepPx": 4.51,
+        "loopStepPx": 1.6
+      },
+      "WSW": {
+        "uniqueCells": 32,
+        "minBorder": 92,
+        "maxCenterStepPx": 3.76,
+        "loopStepPx": 1.76
+      },
+      "W": {
+        "uniqueCells": 32,
+        "minBorder": 91,
+        "maxCenterStepPx": 3.81,
+        "loopStepPx": 2.15
+      },
+      "WNW": {
+        "uniqueCells": 32,
+        "minBorder": 90,
+        "maxCenterStepPx": 4.14,
+        "loopStepPx": 1.75
+      },
+      "NW": {
+        "uniqueCells": 32,
+        "minBorder": 92,
+        "maxCenterStepPx": 4.04,
+        "loopStepPx": 1.45
+      },
+      "NNW": {
+        "uniqueCells": 32,
+        "minBorder": 94,
+        "maxCenterStepPx": 4.18,
+        "loopStepPx": 1.59
+      },
+      "N": {
+        "uniqueCells": 32,
+        "minBorder": 97,
+        "maxCenterStepPx": 3.59,
+        "loopStepPx": 0.68
+      },
+      "NNE": {
+        "uniqueCells": 32,
+        "minBorder": 94,
+        "maxCenterStepPx": 3.92,
+        "loopStepPx": 1.78
+      },
+      "NE": {
+        "uniqueCells": 32,
+        "minBorder": 92,
+        "maxCenterStepPx": 3.62,
+        "loopStepPx": 1.99
+      },
+      "ENE": {
+        "uniqueCells": 32,
+        "minBorder": 90,
+        "maxCenterStepPx": 3.5,
+        "loopStepPx": 2.16
+      },
+      "E": {
+        "uniqueCells": 32,
+        "minBorder": 91,
+        "maxCenterStepPx": 3.66,
+        "loopStepPx": 2.05
+      },
+      "ESE": {
+        "uniqueCells": 32,
+        "minBorder": 92,
+        "maxCenterStepPx": 3.61,
+        "loopStepPx": 1.51
+      },
+      "SE": {
+        "uniqueCells": 32,
+        "minBorder": 93,
+        "maxCenterStepPx": 3.79,
+        "loopStepPx": 1.67
+      },
+      "SSE": {
+        "uniqueCells": 32,
+        "minBorder": 93,
+        "maxCenterStepPx": 4.61,
+        "loopStepPx": 2.44
+      }
+    },
+    "wobble": {
+      "S": {
+        "uniqueCells": 25,
+        "minBorder": 28,
+        "maxCenterStepPx": 9.2,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 25,
+        "minBorder": 39,
+        "maxCenterStepPx": 4.68,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 25,
+        "minBorder": 46,
+        "maxCenterStepPx": 2.01,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 25,
+        "minBorder": 71,
+        "maxCenterStepPx": 4.78,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 25,
+        "minBorder": 70,
+        "maxCenterStepPx": 8.85,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 25,
+        "minBorder": 64,
+        "maxCenterStepPx": 4.27,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 25,
+        "minBorder": 46,
+        "maxCenterStepPx": 1.88,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 25,
+        "minBorder": 40,
+        "maxCenterStepPx": 5.05,
+        "loopStepPx": null
+      }
+    },
+    "yarn": {
+      "S": {
+        "uniqueCells": 28,
+        "minBorder": 60,
+        "maxCenterStepPx": 2.23,
+        "loopStepPx": 1.95
+      },
+      "SbW": {
+        "uniqueCells": 28,
+        "minBorder": 56,
+        "maxCenterStepPx": 2.08,
+        "loopStepPx": 1.6
+      },
+      "SSW": {
+        "uniqueCells": 28,
+        "minBorder": 54,
+        "maxCenterStepPx": 2.22,
+        "loopStepPx": 1.8
+      },
+      "SWbS": {
+        "uniqueCells": 28,
+        "minBorder": 54,
+        "maxCenterStepPx": 1.96,
+        "loopStepPx": 1.69
+      },
+      "SW": {
+        "uniqueCells": 28,
+        "minBorder": 54,
+        "maxCenterStepPx": 1.88,
+        "loopStepPx": 1.61
+      },
+      "SWbW": {
+        "uniqueCells": 28,
+        "minBorder": 44,
+        "maxCenterStepPx": 1.84,
+        "loopStepPx": 1.31
+      },
+      "WSW": {
+        "uniqueCells": 28,
+        "minBorder": 38,
+        "maxCenterStepPx": 1.76,
+        "loopStepPx": 0.91
+      },
+      "WbS": {
+        "uniqueCells": 28,
+        "minBorder": 37,
+        "maxCenterStepPx": 1.64,
+        "loopStepPx": 0.28
+      },
+      "W": {
+        "uniqueCells": 28,
+        "minBorder": 41,
+        "maxCenterStepPx": 1.8,
+        "loopStepPx": 0.89
+      },
+      "WbN": {
+        "uniqueCells": 28,
+        "minBorder": 33,
+        "maxCenterStepPx": 2.18,
+        "loopStepPx": 1.09
+      },
+      "WNW": {
+        "uniqueCells": 28,
+        "minBorder": 27,
+        "maxCenterStepPx": 1.93,
+        "loopStepPx": 1.46
+      },
+      "NWbW": {
+        "uniqueCells": 28,
+        "minBorder": 26,
+        "maxCenterStepPx": 1.98,
+        "loopStepPx": 1.93
+      },
+      "NW": {
+        "uniqueCells": 28,
+        "minBorder": 32,
+        "maxCenterStepPx": 2.4,
+        "loopStepPx": 2.08
+      },
+      "NWbN": {
+        "uniqueCells": 28,
+        "minBorder": 43,
+        "maxCenterStepPx": 2.45,
+        "loopStepPx": 2.17
+      },
+      "NNW": {
+        "uniqueCells": 28,
+        "minBorder": 60,
+        "maxCenterStepPx": 2.43,
+        "loopStepPx": 1.98
+      },
+      "NbW": {
+        "uniqueCells": 28,
+        "minBorder": 80,
+        "maxCenterStepPx": 2.13,
+        "loopStepPx": 1.87
+      },
+      "N": {
+        "uniqueCells": 28,
+        "minBorder": 82,
+        "maxCenterStepPx": 2.33,
+        "loopStepPx": 2.0
+      },
+      "NbE": {
+        "uniqueCells": 28,
+        "minBorder": 81,
+        "maxCenterStepPx": 2.11,
+        "loopStepPx": 1.7
+      },
+      "NNE": {
+        "uniqueCells": 28,
+        "minBorder": 80,
+        "maxCenterStepPx": 1.99,
+        "loopStepPx": 1.96
+      },
+      "NEbN": {
+        "uniqueCells": 28,
+        "minBorder": 69,
+        "maxCenterStepPx": 2.18,
+        "loopStepPx": 2.0
+      },
+      "NE": {
+        "uniqueCells": 28,
+        "minBorder": 54,
+        "maxCenterStepPx": 2.24,
+        "loopStepPx": 1.85
+      },
+      "NEbE": {
+        "uniqueCells": 28,
+        "minBorder": 44,
+        "maxCenterStepPx": 1.96,
+        "loopStepPx": 1.74
+      },
+      "ENE": {
+        "uniqueCells": 28,
+        "minBorder": 38,
+        "maxCenterStepPx": 1.95,
+        "loopStepPx": 1.58
+      },
+      "EbN": {
+        "uniqueCells": 28,
+        "minBorder": 37,
+        "maxCenterStepPx": 2.18,
+        "loopStepPx": 2.18
+      },
+      "E": {
+        "uniqueCells": 28,
+        "minBorder": 41,
+        "maxCenterStepPx": 1.85,
+        "loopStepPx": 1.78
+      },
+      "EbS": {
+        "uniqueCells": 28,
+        "minBorder": 33,
+        "maxCenterStepPx": 1.81,
+        "loopStepPx": 1.66
+      },
+      "ESE": {
+        "uniqueCells": 28,
+        "minBorder": 27,
+        "maxCenterStepPx": 1.97,
+        "loopStepPx": 1.69
+      },
+      "SEbE": {
+        "uniqueCells": 28,
+        "minBorder": 26,
+        "maxCenterStepPx": 1.95,
+        "loopStepPx": 1.68
+      },
+      "SE": {
+        "uniqueCells": 28,
+        "minBorder": 32,
+        "maxCenterStepPx": 1.96,
+        "loopStepPx": 1.72
+      },
+      "SEbS": {
+        "uniqueCells": 28,
+        "minBorder": 43,
+        "maxCenterStepPx": 1.97,
+        "loopStepPx": 1.88
+      },
+      "SSE": {
+        "uniqueCells": 28,
+        "minBorder": 60,
+        "maxCenterStepPx": 2.15,
+        "loopStepPx": 2.15
+      },
+      "SbE": {
+        "uniqueCells": 28,
+        "minBorder": 61,
+        "maxCenterStepPx": 2.14,
+        "loopStepPx": 1.48
+      }
+    },
+    "listen": {
+      "S": {
+        "uniqueCells": 34,
+        "minBorder": 28,
+        "maxCenterStepPx": 1.09,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 34,
+        "minBorder": 39,
+        "maxCenterStepPx": 0.7,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 34,
+        "minBorder": 55,
+        "maxCenterStepPx": 0.74,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 34,
+        "minBorder": 67,
+        "maxCenterStepPx": 0.52,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 34,
+        "minBorder": 66,
+        "maxCenterStepPx": 0.78,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 34,
+        "minBorder": 69,
+        "maxCenterStepPx": 0.78,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 34,
+        "minBorder": 55,
+        "maxCenterStepPx": 0.74,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 34,
+        "minBorder": 40,
+        "maxCenterStepPx": 0.71,
+        "loopStepPx": null
+      }
+    },
+    "groom": {
+      "S": {
+        "uniqueCells": 53,
+        "minBorder": 46,
+        "maxCenterStepPx": 1.04,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 53,
+        "minBorder": 13,
+        "maxCenterStepPx": 0.78,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 53,
+        "minBorder": 66,
+        "maxCenterStepPx": 1.26,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 53,
+        "minBorder": 56,
+        "maxCenterStepPx": 1.18,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 51,
+        "minBorder": 46,
+        "maxCenterStepPx": 0.66,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 51,
+        "minBorder": 13,
+        "maxCenterStepPx": 0.8,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 53,
+        "minBorder": 72,
+        "maxCenterStepPx": 0.97,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 53,
+        "minBorder": 76,
+        "maxCenterStepPx": 1.29,
+        "loopStepPx": null
+      }
+    },
+    "lower": {
+      "S": {
+        "uniqueCells": 20,
+        "minBorder": 25,
+        "maxCenterStepPx": 2.49,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 20,
+        "minBorder": 16,
+        "maxCenterStepPx": 2.43,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 20,
+        "minBorder": 55,
+        "maxCenterStepPx": 2.54,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 20,
+        "minBorder": 56,
+        "maxCenterStepPx": 4.43,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 20,
+        "minBorder": 46,
+        "maxCenterStepPx": 4.32,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 20,
+        "minBorder": 16,
+        "maxCenterStepPx": 2.44,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 20,
+        "minBorder": 55,
+        "maxCenterStepPx": 1.5,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 20,
+        "minBorder": 36,
+        "maxCenterStepPx": 1.68,
+        "loopStepPx": null
+      }
+    },
+    "rise": {
+      "S": {
+        "uniqueCells": 16,
+        "minBorder": 26,
+        "maxCenterStepPx": 4.43,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 16,
+        "minBorder": 16,
+        "maxCenterStepPx": 3.26,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 16,
+        "minBorder": 55,
+        "maxCenterStepPx": 4.04,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 16,
+        "minBorder": 56,
+        "maxCenterStepPx": 4.32,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 16,
+        "minBorder": 46,
+        "maxCenterStepPx": 4.4,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 16,
+        "minBorder": 16,
+        "maxCenterStepPx": 2.52,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 16,
+        "minBorder": 55,
+        "maxCenterStepPx": 2.63,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 16,
+        "minBorder": 37,
+        "maxCenterStepPx": 3.07,
+        "loopStepPx": null
+      }
+    },
+    "tiptoe": {
+      "S": {
+        "uniqueCells": 24,
+        "minBorder": 40,
+        "maxCenterStepPx": 0.54,
+        "loopStepPx": 0.39
+      },
+      "SbW": {
+        "uniqueCells": 24,
+        "minBorder": 40,
+        "maxCenterStepPx": 0.49,
+        "loopStepPx": 0.2
+      },
+      "SSW": {
+        "uniqueCells": 24,
+        "minBorder": 42,
+        "maxCenterStepPx": 0.42,
+        "loopStepPx": 0.27
+      },
+      "SWbS": {
+        "uniqueCells": 24,
+        "minBorder": 45,
+        "maxCenterStepPx": 0.65,
+        "loopStepPx": 0.22
+      },
+      "SW": {
+        "uniqueCells": 24,
+        "minBorder": 50,
+        "maxCenterStepPx": 0.64,
+        "loopStepPx": 0.1
+      },
+      "SWbW": {
+        "uniqueCells": 24,
+        "minBorder": 55,
+        "maxCenterStepPx": 0.76,
+        "loopStepPx": 0.17
+      },
+      "WSW": {
+        "uniqueCells": 24,
+        "minBorder": 55,
+        "maxCenterStepPx": 0.89,
+        "loopStepPx": 0.13
+      },
+      "WbS": {
+        "uniqueCells": 24,
+        "minBorder": 51,
+        "maxCenterStepPx": 0.98,
+        "loopStepPx": 0.13
+      },
+      "W": {
+        "uniqueCells": 24,
+        "minBorder": 52,
+        "maxCenterStepPx": 1.14,
+        "loopStepPx": 0.56
+      },
+      "WbN": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 1.12,
+        "loopStepPx": 0.63
+      },
+      "WNW": {
+        "uniqueCells": 24,
+        "minBorder": 68,
+        "maxCenterStepPx": 1.12,
+        "loopStepPx": 0.76
+      },
+      "NWbW": {
+        "uniqueCells": 24,
+        "minBorder": 71,
+        "maxCenterStepPx": 1.18,
+        "loopStepPx": 0.84
+      },
+      "NW": {
+        "uniqueCells": 24,
+        "minBorder": 70,
+        "maxCenterStepPx": 1.06,
+        "loopStepPx": 0.66
+      },
+      "NWbN": {
+        "uniqueCells": 24,
+        "minBorder": 70,
+        "maxCenterStepPx": 0.98,
+        "loopStepPx": 0.73
+      },
+      "NNW": {
+        "uniqueCells": 24,
+        "minBorder": 71,
+        "maxCenterStepPx": 1.13,
+        "loopStepPx": 0.82
+      },
+      "NbW": {
+        "uniqueCells": 24,
+        "minBorder": 72,
+        "maxCenterStepPx": 1.23,
+        "loopStepPx": 0.95
+      },
+      "N": {
+        "uniqueCells": 24,
+        "minBorder": 72,
+        "maxCenterStepPx": 1.29,
+        "loopStepPx": 0.84
+      },
+      "NbE": {
+        "uniqueCells": 24,
+        "minBorder": 71,
+        "maxCenterStepPx": 1.22,
+        "loopStepPx": 0.77
+      },
+      "NNE": {
+        "uniqueCells": 24,
+        "minBorder": 69,
+        "maxCenterStepPx": 1.06,
+        "loopStepPx": 0.67
+      },
+      "NEbN": {
+        "uniqueCells": 24,
+        "minBorder": 69,
+        "maxCenterStepPx": 1.02,
+        "loopStepPx": 0.43
+      },
+      "NE": {
+        "uniqueCells": 24,
+        "minBorder": 69,
+        "maxCenterStepPx": 0.99,
+        "loopStepPx": 0.27
+      },
+      "NEbE": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 1.13,
+        "loopStepPx": 0.27
+      },
+      "ENE": {
+        "uniqueCells": 24,
+        "minBorder": 55,
+        "maxCenterStepPx": 1.15,
+        "loopStepPx": 0.27
+      },
+      "EbN": {
+        "uniqueCells": 24,
+        "minBorder": 51,
+        "maxCenterStepPx": 1.15,
+        "loopStepPx": 0.41
+      },
+      "E": {
+        "uniqueCells": 24,
+        "minBorder": 52,
+        "maxCenterStepPx": 1.11,
+        "loopStepPx": 0.75
+      },
+      "EbS": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 0.93,
+        "loopStepPx": 0.62
+      },
+      "ESE": {
+        "uniqueCells": 24,
+        "minBorder": 63,
+        "maxCenterStepPx": 0.99,
+        "loopStepPx": 0.52
+      },
+      "SEbE": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 0.86,
+        "loopStepPx": 0.38
+      },
+      "SE": {
+        "uniqueCells": 24,
+        "minBorder": 51,
+        "maxCenterStepPx": 0.81,
+        "loopStepPx": 0.28
+      },
+      "SEbS": {
+        "uniqueCells": 24,
+        "minBorder": 46,
+        "maxCenterStepPx": 0.61,
+        "loopStepPx": 0.18
+      },
+      "SSE": {
+        "uniqueCells": 24,
+        "minBorder": 43,
+        "maxCenterStepPx": 0.64,
+        "loopStepPx": 0.19
+      },
+      "SbE": {
+        "uniqueCells": 24,
+        "minBorder": 40,
+        "maxCenterStepPx": 0.48,
+        "loopStepPx": 0.15
+      }
+    },
+    "trot": {
+      "S": {
+        "uniqueCells": 24,
+        "minBorder": 44,
+        "maxCenterStepPx": 2.35,
+        "loopStepPx": 0.65
+      },
+      "SbW": {
+        "uniqueCells": 24,
+        "minBorder": 46,
+        "maxCenterStepPx": 2.21,
+        "loopStepPx": 0.85
+      },
+      "SSW": {
+        "uniqueCells": 24,
+        "minBorder": 50,
+        "maxCenterStepPx": 2.27,
+        "loopStepPx": 0.62
+      },
+      "SWbS": {
+        "uniqueCells": 24,
+        "minBorder": 56,
+        "maxCenterStepPx": 2.24,
+        "loopStepPx": 0.42
+      },
+      "SW": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 2.06,
+        "loopStepPx": 0.45
+      },
+      "SWbW": {
+        "uniqueCells": 24,
+        "minBorder": 45,
+        "maxCenterStepPx": 2.04,
+        "loopStepPx": 0.72
+      },
+      "WSW": {
+        "uniqueCells": 24,
+        "minBorder": 37,
+        "maxCenterStepPx": 2.18,
+        "loopStepPx": 0.86
+      },
+      "WbS": {
+        "uniqueCells": 24,
+        "minBorder": 35,
+        "maxCenterStepPx": 2.25,
+        "loopStepPx": 0.74
+      },
+      "W": {
+        "uniqueCells": 24,
+        "minBorder": 38,
+        "maxCenterStepPx": 2.19,
+        "loopStepPx": 0.6
+      },
+      "WbN": {
+        "uniqueCells": 24,
+        "minBorder": 46,
+        "maxCenterStepPx": 2.3,
+        "loopStepPx": 0.55
+      },
+      "WNW": {
+        "uniqueCells": 24,
+        "minBorder": 61,
+        "maxCenterStepPx": 2.29,
+        "loopStepPx": 0.63
+      },
+      "NWbW": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 2.1,
+        "loopStepPx": 0.7
+      },
+      "NW": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.06,
+        "loopStepPx": 0.71
+      },
+      "NWbN": {
+        "uniqueCells": 24,
+        "minBorder": 65,
+        "maxCenterStepPx": 2.04,
+        "loopStepPx": 0.57
+      },
+      "NNW": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.06,
+        "loopStepPx": 0.45
+      },
+      "NbW": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 2.13,
+        "loopStepPx": 0.25
+      },
+      "N": {
+        "uniqueCells": 24,
+        "minBorder": 69,
+        "maxCenterStepPx": 2.25,
+        "loopStepPx": 0.16
+      },
+      "NbE": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 2.49,
+        "loopStepPx": 0.34
+      },
+      "NNE": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.26,
+        "loopStepPx": 0.33
+      },
+      "NEbN": {
+        "uniqueCells": 24,
+        "minBorder": 65,
+        "maxCenterStepPx": 2.05,
+        "loopStepPx": 0.37
+      },
+      "NE": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 1.88,
+        "loopStepPx": 0.39
+      },
+      "NEbE": {
+        "uniqueCells": 24,
+        "minBorder": 45,
+        "maxCenterStepPx": 1.72,
+        "loopStepPx": 0.52
+      },
+      "ENE": {
+        "uniqueCells": 24,
+        "minBorder": 37,
+        "maxCenterStepPx": 2.08,
+        "loopStepPx": 0.84
+      },
+      "EbN": {
+        "uniqueCells": 24,
+        "minBorder": 34,
+        "maxCenterStepPx": 2.27,
+        "loopStepPx": 0.94
+      },
+      "E": {
+        "uniqueCells": 24,
+        "minBorder": 38,
+        "maxCenterStepPx": 2.71,
+        "loopStepPx": 0.81
+      },
+      "EbS": {
+        "uniqueCells": 24,
+        "minBorder": 46,
+        "maxCenterStepPx": 2.63,
+        "loopStepPx": 0.82
+      },
+      "ESE": {
+        "uniqueCells": 24,
+        "minBorder": 61,
+        "maxCenterStepPx": 2.71,
+        "loopStepPx": 0.9
+      },
+      "SEbE": {
+        "uniqueCells": 24,
+        "minBorder": 56,
+        "maxCenterStepPx": 2.37,
+        "loopStepPx": 0.89
+      },
+      "SE": {
+        "uniqueCells": 24,
+        "minBorder": 51,
+        "maxCenterStepPx": 2.28,
+        "loopStepPx": 0.76
+      },
+      "SEbS": {
+        "uniqueCells": 24,
+        "minBorder": 47,
+        "maxCenterStepPx": 2.17,
+        "loopStepPx": 0.75
+      },
+      "SSE": {
+        "uniqueCells": 24,
+        "minBorder": 44,
+        "maxCenterStepPx": 2.31,
+        "loopStepPx": 0.5
+      },
+      "SbE": {
+        "uniqueCells": 24,
+        "minBorder": 43,
+        "maxCenterStepPx": 2.12,
+        "loopStepPx": 0.64
+      }
+    },
+    "canter": {
+      "S": {
+        "uniqueCells": 24,
+        "minBorder": 42,
+        "maxCenterStepPx": 3.72,
+        "loopStepPx": 1.03
+      },
+      "SbW": {
+        "uniqueCells": 24,
+        "minBorder": 45,
+        "maxCenterStepPx": 3.74,
+        "loopStepPx": 1.23
+      },
+      "SSW": {
+        "uniqueCells": 24,
+        "minBorder": 50,
+        "maxCenterStepPx": 3.8,
+        "loopStepPx": 1.25
+      },
+      "SWbS": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 3.67,
+        "loopStepPx": 1.29
+      },
+      "SW": {
+        "uniqueCells": 24,
+        "minBorder": 45,
+        "maxCenterStepPx": 3.67,
+        "loopStepPx": 1.2
+      },
+      "SWbW": {
+        "uniqueCells": 24,
+        "minBorder": 33,
+        "maxCenterStepPx": 3.49,
+        "loopStepPx": 1.17
+      },
+      "WSW": {
+        "uniqueCells": 24,
+        "minBorder": 26,
+        "maxCenterStepPx": 3.56,
+        "loopStepPx": 1.23
+      },
+      "WbS": {
+        "uniqueCells": 24,
+        "minBorder": 24,
+        "maxCenterStepPx": 3.7,
+        "loopStepPx": 1.39
+      },
+      "W": {
+        "uniqueCells": 24,
+        "minBorder": 28,
+        "maxCenterStepPx": 3.89,
+        "loopStepPx": 1.49
+      },
+      "WbN": {
+        "uniqueCells": 24,
+        "minBorder": 38,
+        "maxCenterStepPx": 4.13,
+        "loopStepPx": 1.46
+      },
+      "WNW": {
+        "uniqueCells": 24,
+        "minBorder": 54,
+        "maxCenterStepPx": 4.16,
+        "loopStepPx": 1.3
+      },
+      "NWbW": {
+        "uniqueCells": 24,
+        "minBorder": 61,
+        "maxCenterStepPx": 3.73,
+        "loopStepPx": 1.17
+      },
+      "NW": {
+        "uniqueCells": 24,
+        "minBorder": 59,
+        "maxCenterStepPx": 3.82,
+        "loopStepPx": 1.32
+      },
+      "NWbN": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 3.74,
+        "loopStepPx": 1.2
+      },
+      "NNW": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 3.69,
+        "loopStepPx": 1.17
+      },
+      "NbW": {
+        "uniqueCells": 24,
+        "minBorder": 59,
+        "maxCenterStepPx": 3.94,
+        "loopStepPx": 1.06
+      },
+      "N": {
+        "uniqueCells": 24,
+        "minBorder": 60,
+        "maxCenterStepPx": 4.04,
+        "loopStepPx": 1.04
+      },
+      "NbE": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 4.23,
+        "loopStepPx": 1.22
+      },
+      "NNE": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 4.15,
+        "loopStepPx": 1.38
+      },
+      "NEbN": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 4.05,
+        "loopStepPx": 1.42
+      },
+      "NE": {
+        "uniqueCells": 24,
+        "minBorder": 45,
+        "maxCenterStepPx": 3.72,
+        "loopStepPx": 1.46
+      },
+      "NEbE": {
+        "uniqueCells": 24,
+        "minBorder": 33,
+        "maxCenterStepPx": 3.68,
+        "loopStepPx": 1.49
+      },
+      "ENE": {
+        "uniqueCells": 24,
+        "minBorder": 25,
+        "maxCenterStepPx": 3.59,
+        "loopStepPx": 1.53
+      },
+      "EbN": {
+        "uniqueCells": 24,
+        "minBorder": 24,
+        "maxCenterStepPx": 4.07,
+        "loopStepPx": 1.48
+      },
+      "E": {
+        "uniqueCells": 24,
+        "minBorder": 28,
+        "maxCenterStepPx": 4.32,
+        "loopStepPx": 1.4
+      },
+      "EbS": {
+        "uniqueCells": 24,
+        "minBorder": 38,
+        "maxCenterStepPx": 4.19,
+        "loopStepPx": 1.54
+      },
+      "ESE": {
+        "uniqueCells": 24,
+        "minBorder": 54,
+        "maxCenterStepPx": 3.9,
+        "loopStepPx": 1.54
+      },
+      "SEbE": {
+        "uniqueCells": 24,
+        "minBorder": 49,
+        "maxCenterStepPx": 3.75,
+        "loopStepPx": 1.51
+      },
+      "SE": {
+        "uniqueCells": 24,
+        "minBorder": 45,
+        "maxCenterStepPx": 3.65,
+        "loopStepPx": 1.45
+      },
+      "SEbS": {
+        "uniqueCells": 24,
+        "minBorder": 41,
+        "maxCenterStepPx": 3.58,
+        "loopStepPx": 1.19
+      },
+      "SSE": {
+        "uniqueCells": 24,
+        "minBorder": 40,
+        "maxCenterStepPx": 3.59,
+        "loopStepPx": 1.14
+      },
+      "SbE": {
+        "uniqueCells": 24,
+        "minBorder": 40,
+        "maxCenterStepPx": 3.49,
+        "loopStepPx": 1.24
+      }
+    },
+    "quick": {
+      "S": {
+        "uniqueCells": 30,
+        "minBorder": 28,
+        "maxCenterStepPx": 5.27,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 30,
+        "minBorder": 39,
+        "maxCenterStepPx": 6.25,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 30,
+        "minBorder": 55,
+        "maxCenterStepPx": 6.52,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 30,
+        "minBorder": 61,
+        "maxCenterStepPx": 7.5,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 30,
+        "minBorder": 61,
+        "maxCenterStepPx": 6.2,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 30,
+        "minBorder": 51,
+        "maxCenterStepPx": 5.65,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 30,
+        "minBorder": 55,
+        "maxCenterStepPx": 5.57,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 30,
+        "minBorder": 40,
+        "maxCenterStepPx": 5.26,
+        "loopStepPx": null
+      }
+    },
+    "grip": {
+      "S": {
+        "uniqueCells": 24,
+        "minBorder": 69,
+        "maxCenterStepPx": 1.39,
+        "loopStepPx": 0.98
+      },
+      "SbW": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 1.27,
+        "loopStepPx": 0.86
+      },
+      "SSW": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 1.39,
+        "loopStepPx": 0.95
+      },
+      "SWbS": {
+        "uniqueCells": 24,
+        "minBorder": 68,
+        "maxCenterStepPx": 1.46,
+        "loopStepPx": 0.82
+      },
+      "SW": {
+        "uniqueCells": 24,
+        "minBorder": 70,
+        "maxCenterStepPx": 1.58,
+        "loopStepPx": 0.77
+      },
+      "SWbW": {
+        "uniqueCells": 24,
+        "minBorder": 74,
+        "maxCenterStepPx": 1.85,
+        "loopStepPx": 0.64
+      },
+      "WSW": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 2.07,
+        "loopStepPx": 0.55
+      },
+      "WbS": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 2.22,
+        "loopStepPx": 0.9
+      },
+      "W": {
+        "uniqueCells": 24,
+        "minBorder": 66,
+        "maxCenterStepPx": 2.24,
+        "loopStepPx": 1.37
+      },
+      "WbN": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 2.06,
+        "loopStepPx": 1.51
+      },
+      "WNW": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 1.86,
+        "loopStepPx": 1.53
+      },
+      "NWbW": {
+        "uniqueCells": 24,
+        "minBorder": 74,
+        "maxCenterStepPx": 2.07,
+        "loopStepPx": 1.52
+      },
+      "NW": {
+        "uniqueCells": 24,
+        "minBorder": 82,
+        "maxCenterStepPx": 1.95,
+        "loopStepPx": 1.58
+      },
+      "NWbN": {
+        "uniqueCells": 24,
+        "minBorder": 81,
+        "maxCenterStepPx": 2.0,
+        "loopStepPx": 1.68
+      },
+      "NNW": {
+        "uniqueCells": 24,
+        "minBorder": 80,
+        "maxCenterStepPx": 1.97,
+        "loopStepPx": 1.85
+      },
+      "NbW": {
+        "uniqueCells": 24,
+        "minBorder": 80,
+        "maxCenterStepPx": 2.1,
+        "loopStepPx": 1.83
+      },
+      "N": {
+        "uniqueCells": 24,
+        "minBorder": 82,
+        "maxCenterStepPx": 2.03,
+        "loopStepPx": 1.81
+      },
+      "NbE": {
+        "uniqueCells": 24,
+        "minBorder": 80,
+        "maxCenterStepPx": 2.11,
+        "loopStepPx": 1.65
+      },
+      "NNE": {
+        "uniqueCells": 24,
+        "minBorder": 80,
+        "maxCenterStepPx": 2.01,
+        "loopStepPx": 1.37
+      },
+      "NEbN": {
+        "uniqueCells": 24,
+        "minBorder": 81,
+        "maxCenterStepPx": 2.0,
+        "loopStepPx": 1.05
+      },
+      "NE": {
+        "uniqueCells": 24,
+        "minBorder": 82,
+        "maxCenterStepPx": 2.0,
+        "loopStepPx": 0.88
+      },
+      "NEbE": {
+        "uniqueCells": 24,
+        "minBorder": 74,
+        "maxCenterStepPx": 2.11,
+        "loopStepPx": 0.85
+      },
+      "ENE": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 1.97,
+        "loopStepPx": 1.4
+      },
+      "EbN": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 1.96,
+        "loopStepPx": 1.96
+      },
+      "E": {
+        "uniqueCells": 24,
+        "minBorder": 65,
+        "maxCenterStepPx": 2.2,
+        "loopStepPx": 1.89
+      },
+      "EbS": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 2.16,
+        "loopStepPx": 1.83
+      },
+      "ESE": {
+        "uniqueCells": 24,
+        "minBorder": 67,
+        "maxCenterStepPx": 2.04,
+        "loopStepPx": 1.69
+      },
+      "SEbE": {
+        "uniqueCells": 24,
+        "minBorder": 74,
+        "maxCenterStepPx": 1.83,
+        "loopStepPx": 1.51
+      },
+      "SE": {
+        "uniqueCells": 24,
+        "minBorder": 75,
+        "maxCenterStepPx": 1.67,
+        "loopStepPx": 1.41
+      },
+      "SEbS": {
+        "uniqueCells": 24,
+        "minBorder": 72,
+        "maxCenterStepPx": 1.63,
+        "loopStepPx": 1.43
+      },
+      "SSE": {
+        "uniqueCells": 24,
+        "minBorder": 70,
+        "maxCenterStepPx": 1.55,
+        "loopStepPx": 1.34
+      },
+      "SbE": {
+        "uniqueCells": 24,
+        "minBorder": 70,
+        "maxCenterStepPx": 1.34,
+        "loopStepPx": 1.08
+      }
+    },
+    "carry": {
+      "S": {
+        "uniqueCells": 24,
+        "minBorder": 46,
+        "maxCenterStepPx": 1.51,
+        "loopStepPx": 1.13
+      },
+      "SbW": {
+        "uniqueCells": 24,
+        "minBorder": 47,
+        "maxCenterStepPx": 1.5,
+        "loopStepPx": 1.05
+      },
+      "SSW": {
+        "uniqueCells": 24,
+        "minBorder": 49,
+        "maxCenterStepPx": 1.47,
+        "loopStepPx": 0.88
+      },
+      "SWbS": {
+        "uniqueCells": 24,
+        "minBorder": 53,
+        "maxCenterStepPx": 1.68,
+        "loopStepPx": 0.87
+      },
+      "SW": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 1.75,
+        "loopStepPx": 0.68
+      },
+      "SWbW": {
+        "uniqueCells": 24,
+        "minBorder": 61,
+        "maxCenterStepPx": 2.15,
+        "loopStepPx": 0.73
+      },
+      "WSW": {
+        "uniqueCells": 24,
+        "minBorder": 55,
+        "maxCenterStepPx": 2.41,
+        "loopStepPx": 0.56
+      },
+      "WbS": {
+        "uniqueCells": 24,
+        "minBorder": 53,
+        "maxCenterStepPx": 2.52,
+        "loopStepPx": 1.04
+      },
+      "W": {
+        "uniqueCells": 24,
+        "minBorder": 56,
+        "maxCenterStepPx": 2.54,
+        "loopStepPx": 1.54
+      },
+      "WbN": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 2.47,
+        "loopStepPx": 1.6
+      },
+      "WNW": {
+        "uniqueCells": 24,
+        "minBorder": 61,
+        "maxCenterStepPx": 2.02,
+        "loopStepPx": 1.64
+      },
+      "NWbW": {
+        "uniqueCells": 24,
+        "minBorder": 59,
+        "maxCenterStepPx": 2.18,
+        "loopStepPx": 1.64
+      },
+      "NW": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 2.08,
+        "loopStepPx": 1.69
+      },
+      "NWbN": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 2.11,
+        "loopStepPx": 1.81
+      },
+      "NNW": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 2.1,
+        "loopStepPx": 2.03
+      },
+      "NbW": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 2.15,
+        "loopStepPx": 1.99
+      },
+      "N": {
+        "uniqueCells": 24,
+        "minBorder": 59,
+        "maxCenterStepPx": 1.98,
+        "loopStepPx": 1.68
+      },
+      "NbE": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 2.15,
+        "loopStepPx": 1.63
+      },
+      "NNE": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 1.96,
+        "loopStepPx": 1.32
+      },
+      "NEbN": {
+        "uniqueCells": 24,
+        "minBorder": 57,
+        "maxCenterStepPx": 2.06,
+        "loopStepPx": 1.1
+      },
+      "NE": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 2.08,
+        "loopStepPx": 1.02
+      },
+      "NEbE": {
+        "uniqueCells": 24,
+        "minBorder": 59,
+        "maxCenterStepPx": 2.29,
+        "loopStepPx": 1.05
+      },
+      "ENE": {
+        "uniqueCells": 24,
+        "minBorder": 55,
+        "maxCenterStepPx": 2.14,
+        "loopStepPx": 1.69
+      },
+      "EbN": {
+        "uniqueCells": 24,
+        "minBorder": 53,
+        "maxCenterStepPx": 2.27,
+        "loopStepPx": 2.27
+      },
+      "E": {
+        "uniqueCells": 24,
+        "minBorder": 56,
+        "maxCenterStepPx": 2.45,
+        "loopStepPx": 2.19
+      },
+      "EbS": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 2.42,
+        "loopStepPx": 2.03
+      },
+      "ESE": {
+        "uniqueCells": 24,
+        "minBorder": 64,
+        "maxCenterStepPx": 2.35,
+        "loopStepPx": 1.83
+      },
+      "SEbE": {
+        "uniqueCells": 24,
+        "minBorder": 58,
+        "maxCenterStepPx": 2.08,
+        "loopStepPx": 1.74
+      },
+      "SE": {
+        "uniqueCells": 24,
+        "minBorder": 53,
+        "maxCenterStepPx": 1.85,
+        "loopStepPx": 1.73
+      },
+      "SEbS": {
+        "uniqueCells": 24,
+        "minBorder": 49,
+        "maxCenterStepPx": 1.77,
+        "loopStepPx": 1.72
+      },
+      "SSE": {
+        "uniqueCells": 24,
+        "minBorder": 47,
+        "maxCenterStepPx": 1.79,
+        "loopStepPx": 1.64
+      },
+      "SbE": {
+        "uniqueCells": 24,
+        "minBorder": 46,
+        "maxCenterStepPx": 1.74,
+        "loopStepPx": 1.52
+      }
+    },
+    "curl": {
+      "S": {
+        "uniqueCells": 10,
+        "minBorder": 28,
+        "maxCenterStepPx": 10.75,
+        "loopStepPx": null
+      },
+      "SSW": {
+        "uniqueCells": 10,
+        "minBorder": 31,
+        "maxCenterStepPx": 10.11,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 10,
+        "minBorder": 39,
+        "maxCenterStepPx": 9.57,
+        "loopStepPx": null
+      },
+      "WSW": {
+        "uniqueCells": 10,
+        "minBorder": 51,
+        "maxCenterStepPx": 9.33,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 10,
+        "minBorder": 55,
+        "maxCenterStepPx": 9.46,
+        "loopStepPx": null
+      },
+      "WNW": {
+        "uniqueCells": 10,
+        "minBorder": 68,
+        "maxCenterStepPx": 9.41,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 10,
+        "minBorder": 72,
+        "maxCenterStepPx": 9.73,
+        "loopStepPx": null
+      },
+      "NNW": {
+        "uniqueCells": 10,
+        "minBorder": 73,
+        "maxCenterStepPx": 10.0,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 10,
+        "minBorder": 72,
+        "maxCenterStepPx": 10.69,
+        "loopStepPx": null
+      },
+      "NNE": {
+        "uniqueCells": 10,
+        "minBorder": 69,
+        "maxCenterStepPx": 10.0,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 10,
+        "minBorder": 69,
+        "maxCenterStepPx": 10.61,
+        "loopStepPx": null
+      },
+      "ENE": {
+        "uniqueCells": 10,
+        "minBorder": 61,
+        "maxCenterStepPx": 9.94,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 10,
+        "minBorder": 55,
+        "maxCenterStepPx": 10.11,
+        "loopStepPx": null
+      },
+      "ESE": {
+        "uniqueCells": 10,
+        "minBorder": 52,
+        "maxCenterStepPx": 9.65,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 10,
+        "minBorder": 40,
+        "maxCenterStepPx": 9.05,
+        "loopStepPx": null
+      },
+      "SSE": {
+        "uniqueCells": 10,
+        "minBorder": 32,
+        "maxCenterStepPx": 9.18,
+        "loopStepPx": null
+      }
+    },
+    "uncurl": {
+      "S": {
+        "uniqueCells": 14,
+        "minBorder": 28,
+        "maxCenterStepPx": 7.53,
+        "loopStepPx": null
+      },
+      "SSW": {
+        "uniqueCells": 14,
+        "minBorder": 31,
+        "maxCenterStepPx": 7.27,
+        "loopStepPx": null
+      },
+      "SW": {
+        "uniqueCells": 14,
+        "minBorder": 39,
+        "maxCenterStepPx": 6.77,
+        "loopStepPx": null
+      },
+      "WSW": {
+        "uniqueCells": 14,
+        "minBorder": 51,
+        "maxCenterStepPx": 6.17,
+        "loopStepPx": null
+      },
+      "W": {
+        "uniqueCells": 14,
+        "minBorder": 55,
+        "maxCenterStepPx": 6.18,
+        "loopStepPx": null
+      },
+      "WNW": {
+        "uniqueCells": 14,
+        "minBorder": 68,
+        "maxCenterStepPx": 6.23,
+        "loopStepPx": null
+      },
+      "NW": {
+        "uniqueCells": 14,
+        "minBorder": 69,
+        "maxCenterStepPx": 7.12,
+        "loopStepPx": null
+      },
+      "NNW": {
+        "uniqueCells": 14,
+        "minBorder": 70,
+        "maxCenterStepPx": 6.74,
+        "loopStepPx": null
+      },
+      "N": {
+        "uniqueCells": 14,
+        "minBorder": 67,
+        "maxCenterStepPx": 7.16,
+        "loopStepPx": null
+      },
+      "NNE": {
+        "uniqueCells": 14,
+        "minBorder": 64,
+        "maxCenterStepPx": 6.44,
+        "loopStepPx": null
+      },
+      "NE": {
+        "uniqueCells": 14,
+        "minBorder": 64,
+        "maxCenterStepPx": 6.28,
+        "loopStepPx": null
+      },
+      "ENE": {
+        "uniqueCells": 14,
+        "minBorder": 61,
+        "maxCenterStepPx": 5.6,
+        "loopStepPx": null
+      },
+      "E": {
+        "uniqueCells": 14,
+        "minBorder": 55,
+        "maxCenterStepPx": 5.74,
+        "loopStepPx": null
+      },
+      "ESE": {
+        "uniqueCells": 14,
+        "minBorder": 52,
+        "maxCenterStepPx": 6.08,
+        "loopStepPx": null
+      },
+      "SE": {
+        "uniqueCells": 14,
+        "minBorder": 40,
+        "maxCenterStepPx": 6.54,
+        "loopStepPx": null
+      },
+      "SSE": {
+        "uniqueCells": 14,
+        "minBorder": 32,
+        "maxCenterStepPx": 7.85,
+        "loopStepPx": null
+      }
+    }
+  }
+}
