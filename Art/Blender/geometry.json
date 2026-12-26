@@ -1,0 +1,221 @@
+{
+  "bones": 48,
+  "parts": {
+    "01  \u00b7  Continuous body and paws": {
+      "vertices": 11902,
+      "faces": 11900,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE",
+        "SUBSURF"
+      ],
+      "joints": [
+        "Spine",
+        "Pelvis",
+        "Shin.R",
+        "Thigh.R",
+        "Chest",
+        "Arm.R",
+        "Forearm.R",
+        "Neck",
+        "Hock.R",
+        "Foot.R",
+        "Hand.R",
+        "Arm.L",
+        "Forearm.L",
+        "Hand.L",
+        "Hock.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.L"
+      ]
+    },
+    "03  \u00b7  Inkbrush tail": {
+      "vertices": 822,
+      "faces": 840,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE",
+        "SUBSURF"
+      ],
+      "joints": [
+        "Tail.01",
+        "Tail.02",
+        "Tail.03",
+        "Tail.04",
+        "Tail.05",
+        "Tail.06",
+        "Tail.07",
+        "Tail.08",
+        "Tail.09",
+        "Tail.10",
+        "Tail.11",
+        "Tail.12"
+      ]
+    },
+    "04  \u00b7  Single crown and listening ears": {
+      "vertices": 2032,
+      "faces": 2108,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE",
+        "SUBSURF"
+      ],
+      "joints": [
+        "Head",
+        "Ear.L",
+        "Ear.R"
+      ]
+    },
+    "02  \u00b7  Toe beans": {
+      "vertices": 2248,
+      "faces": 2576,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Hand.L",
+        "Hand.R",
+        "Foot.L",
+        "Foot.R"
+      ]
+    },
+    "Honey eye  \u00b7  L": {
+      "vertices": 1009,
+      "faces": 1008,
+      "open_inlay_edges": 56,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Gaze.L",
+        "Eye.L"
+      ]
+    },
+    "Whirlpool  \u00b7  L": {
+      "vertices": 282,
+      "faces": 288,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Swirl.L"
+      ]
+    },
+    "Closed eyelid  \u00b7  L": {
+      "vertices": 172,
+      "faces": 180,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Lid.L"
+      ]
+    },
+    "Honey eye  \u00b7  R": {
+      "vertices": 1009,
+      "faces": 1008,
+      "open_inlay_edges": 56,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Gaze.R",
+        "Eye.R"
+      ]
+    },
+    "Whirlpool  \u00b7  R": {
+      "vertices": 282,
+      "faces": 288,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Swirl.R"
+      ]
+    },
+    "Closed eyelid  \u00b7  R": {
+      "vertices": 172,
+      "faces": 180,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Lid.R"
+      ]
+    },
+    "Mew": {
+      "vertices": 866,
+      "faces": 864,
+      "open_inlay_edges": 96,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Jaw"
+      ]
+    },
+    "Tangerine  \u00b7  yarn": {
+      "vertices": 12042,
+      "faces": 12080,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Yarn"
+      ]
+    },
+    "Tangerine  \u00b7  loose end": {
+      "vertices": 232,
+      "faces": 240,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Thread"
+      ]
+    },
+    "Firefly  \u00b7  1": {
+      "vertices": 26,
+      "faces": 32,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Mote.01"
+      ]
+    },
+    "Firefly  \u00b7  2": {
+      "vertices": 26,
+      "faces": 32,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Mote.02"
+      ]
+    },
+    "Firefly  \u00b7  3": {
+      "vertices": 26,
+      "faces": 32,
+      "open_inlay_edges": 0,
+      "deformers": [
+        "ARMATURE"
+      ],
+      "joints": [
+        "Mote.03"
+      ]
+    }
+  },
+  "vertices": 33148,
+  "faces": 33656
+}

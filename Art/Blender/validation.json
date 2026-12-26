@@ -1,0 +1,297 @@
+{
+  "idle": {
+    "sampleCount": 61,
+    "matrix_error": 5.81890344619751e-06,
+    "loop_error": 0.0
+  },
+  "walk": {
+    "sampleCount": 25,
+    "matrix_error": 6.318092346191406e-06,
+    "loop_error": 0.0
+  },
+  "run": {
+    "sampleCount": 19,
+    "matrix_error": 5.46872615814209e-06,
+    "loop_error": 0.0
+  },
+  "sit": {
+    "sampleCount": 57,
+    "matrix_error": 6.690621376037598e-06,
+    "loop_error": 0.0
+  },
+  "loading": {
+    "sampleCount": 57,
+    "matrix_error": 6.16908073425293e-06,
+    "loop_error": 0.0
+  },
+  "lower": {
+    "sampleCount": 20,
+    "matrix_error": 6.258487701416016e-06,
+    "loop_error": null
+  },
+  "rise": {
+    "sampleCount": 16,
+    "matrix_error": 6.213784217834473e-06,
+    "loop_error": null
+  },
+  "lie": {
+    "sampleCount": 48,
+    "matrix_error": 8.29249620437622e-06,
+    "loop_error": null
+  },
+  "sleep": {
+    "sampleCount": 73,
+    "matrix_error": 9.149312973022461e-06,
+    "loop_error": 0.0
+  },
+  "quick": {
+    "sampleCount": 30,
+    "matrix_error": 8.627772331237793e-06,
+    "loop_error": null
+  },
+  "stretch": {
+    "sampleCount": 58,
+    "matrix_error": 6.258487701416016e-06,
+    "loop_error": null
+  },
+  "left": {
+    "sampleCount": 16,
+    "matrix_error": 5.684792995452881e-06,
+    "loop_error": null
+  },
+  "right": {
+    "sampleCount": 16,
+    "matrix_error": 5.640089511871338e-06,
+    "loop_error": null
+  },
+  "both": {
+    "sampleCount": 21,
+    "matrix_error": 6.452202796936035e-06,
+    "loop_error": null
+  },
+  "meow": {
+    "sampleCount": 32,
+    "matrix_error": 5.885958671569824e-06,
+    "loop_error": null
+  },
+  "wobble": {
+    "sampleCount": 26,
+    "matrix_error": 7.539987564086914e-06,
+    "loop_error": null
+  },
+  "roll": {
+    "sampleCount": 33,
+    "matrix_error": 6.22868537902832e-06,
+    "loop_error": 3.5762786865234375e-07
+  },
+  "curl": {
+    "sampleCount": 10,
+    "matrix_error": 5.971640348434448e-06,
+    "loop_error": null
+  },
+  "uncurl": {
+    "sampleCount": 14,
+    "matrix_error": 5.640089511871338e-06,
+    "loop_error": null
+  },
+  "purr": {
+    "sampleCount": 60,
+    "matrix_error": 6.4820051193237305e-06,
+    "loop_error": null
+  },
+  "yarn": {
+    "sampleCount": 29,
+    "matrix_error": 5.125999450683594e-06,
+    "loop_error": 1.7881393432617188e-07
+  },
+  "listen": {
+    "sampleCount": 36,
+    "matrix_error": 5.766749382019043e-06,
+    "loop_error": null
+  },
+  "groom": {
+    "sampleCount": 54,
+    "matrix_error": 6.258487701416016e-06,
+    "loop_error": null
+  },
+  "tiptoe": {
+    "sampleCount": 25,
+    "matrix_error": 5.9604644775390625e-06,
+    "loop_error": 0.0
+  },
+  "trot": {
+    "sampleCount": 25,
+    "matrix_error": 6.0694292187690735e-06,
+    "loop_error": 0.0
+  },
+  "canter": {
+    "sampleCount": 25,
+    "matrix_error": 6.303191184997559e-06,
+    "loop_error": 0.0
+  },
+  "grip": {
+    "sampleCount": 25,
+    "matrix_error": 5.632638931274414e-06,
+    "loop_error": 0.0
+  },
+  "carry": {
+    "sampleCount": 25,
+    "matrix_error": 7.465481758117676e-06,
+    "loop_error": 0.0
+  },
+  "wake": {
+    "sampleCount": 84,
+    "matrix_error": 8.419156074523926e-06,
+    "loop_error": null
+  },
+  "yawn": {
+    "sampleCount": 58,
+    "matrix_error": 6.22868537902832e-06,
+    "loop_error": null
+  },
+  "scratch": {
+    "sampleCount": 62,
+    "matrix_error": 5.7220458984375e-06,
+    "loop_error": null
+  },
+  "tail": {
+    "sampleCount": 110,
+    "matrix_error": 5.692243576049805e-06,
+    "loop_error": null
+  },
+  "knead": {
+    "sampleCount": 91,
+    "matrix_error": 5.841255187988281e-06,
+    "loop_error": null
+  },
+  "dream": {
+    "sampleCount": 82,
+    "matrix_error": 9.298324584960938e-06,
+    "loop_error": null
+  },
+  "belly": {
+    "sampleCount": 216,
+    "matrix_error": 8.001923561096191e-06,
+    "loop_error": null
+  },
+  "resettle": {
+    "sampleCount": 91,
+    "matrix_error": 8.903443813323975e-06,
+    "loop_error": null
+  },
+  "stalk": {
+    "sampleCount": 23,
+    "matrix_error": 5.856156349182129e-06,
+    "loop_error": 0.0
+  },
+  "pounce": {
+    "sampleCount": 15,
+    "matrix_error": 5.554407835006714e-06,
+    "loop_error": null
+  },
+  "type": {
+    "sampleCount": 15,
+    "matrix_error": 5.8710575103759766e-06,
+    "loop_error": 0.0
+  },
+  "groove": {
+    "sampleCount": 29,
+    "matrix_error": 6.571412086486816e-06,
+    "loop_error": 0.0
+  },
+  "perk": {
+    "sampleCount": 36,
+    "matrix_error": 5.856156349182129e-06,
+    "loop_error": null
+  },
+  "eat": {
+    "sampleCount": 23,
+    "matrix_error": 6.0051679611206055e-06,
+    "loop_error": 0.0
+  },
+  "yum": {
+    "sampleCount": 29,
+    "matrix_error": 6.407499313354492e-06,
+    "loop_error": null
+  },
+  "leap": {
+    "sampleCount": 19,
+    "matrix_error": 6.429851055145264e-06,
+    "loop_error": null
+  },
+  "peek": {
+    "sampleCount": 97,
+    "matrix_error": 9.238719940185547e-06,
+    "loop_error": 0.0
+  },
+  "spin": {
+    "sampleCount": 216,
+    "matrix_error": 7.152557373046875e-06,
+    "loop_error": null
+  },
+  "trip": {
+    "sampleCount": 89,
+    "matrix_error": 6.124377250671387e-06,
+    "loop_error": null
+  },
+  "teeter": {
+    "sampleCount": 91,
+    "matrix_error": 6.735324859619141e-06,
+    "loop_error": null
+  },
+  "coin": {
+    "sampleCount": 91,
+    "matrix_error": 7.681548595428467e-06,
+    "loop_error": null
+  },
+  "copter": {
+    "sampleCount": 94,
+    "matrix_error": 7.361173629760742e-06,
+    "loop_error": null
+  },
+  "timber": {
+    "sampleCount": 91,
+    "matrix_error": 6.563961505889893e-06,
+    "loop_error": null
+  },
+  "puff": {
+    "sampleCount": 53,
+    "matrix_error": 6.720423698425293e-06,
+    "loop_error": null
+  },
+  "tiny": {
+    "sampleCount": 46,
+    "matrix_error": 6.116926670074463e-06,
+    "loop_error": null
+  },
+  "rear": {
+    "sampleCount": 48,
+    "matrix_error": 9.648501873016357e-06,
+    "loop_error": null
+  },
+  "duck": {
+    "sampleCount": 60,
+    "matrix_error": 6.340444087982178e-06,
+    "loop_error": null
+  },
+  "huddle": {
+    "sampleCount": 51,
+    "matrix_error": 6.7427754402160645e-06,
+    "loop_error": null
+  },
+  "star": {
+    "sampleCount": 51,
+    "matrix_error": 9.443610906600952e-06,
+    "loop_error": null
+  },
+  "boop": {
+    "sampleCount": 41,
+    "matrix_error": 5.62518835067749e-06,
+    "loop_error": null
+  },
+  "wonder": {
+    "sampleCount": 51,
+    "matrix_error": 5.632638931274414e-06,
+    "loop_error": null
+  }
+}
