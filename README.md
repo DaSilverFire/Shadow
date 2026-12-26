@@ -10,10 +10,10 @@ A little black cat with gold eyes who follows your pointer across the desktop. S
 
 | Computer | Download | First launch |
 | --- | --- | --- |
-| macOS 14 or newer, Apple silicon or Intel | **[Mac 3.3.1 · DMG](https://github.com/DaSilverFire/Shadow/releases/download/v3.3.1/Shadow-3.3.1-macOS-universal.dmg)** | Open the image, drag Shadow to Applications, eject the image and open Shadow. |
-| Windows 10 or 11, x64 | **[Windows 3.2 · ZIP](https://github.com/DaSilverFire/Shadow/releases/download/v3.3.1/Shadow-3.2-Windows-x64.zip)** | Extract the entire folder and open `Shadow.exe`. Keep the files together. |
+| macOS 14 or newer, Apple silicon or Intel | **[Mac 3.4 · DMG](https://github.com/DaSilverFire/Shadow/releases/download/v3.4/Shadow-3.4-macOS-universal.dmg)** | Open the image, drag Shadow to Applications, eject the image and open Shadow. |
+| Windows 10 or 11, x64 | **[Windows 3.2 · ZIP](https://github.com/DaSilverFire/Shadow/releases/download/v3.4/Shadow-3.2-Windows-x64.zip)** | Extract the entire folder and open `Shadow.exe`. Keep the files together. |
 
-The Windows preview is unsigned. If Windows blocks it, leave your security settings in place. [SHA-256 checksums](https://github.com/DaSilverFire/Shadow/releases/download/v3.3.1/SHA256SUMS.txt) are available for both downloads. The automatically generated source archives are for development.
+The Windows preview is unsigned. If Windows blocks it, leave your security settings in place. [SHA-256 checksums](https://github.com/DaSilverFire/Shadow/releases/download/v3.4/SHA256SUMS.txt) are available for both downloads. The automatically generated source archives are for development.
 
 Close the window and Shadow stays in the menu bar or system tray. **Pause** restores your usual pointer. Right-click the pet icon and choose **Quit** to exit.
 
@@ -25,6 +25,10 @@ Close the window and Shadow stays in the menu bar or system tray. **Pause** rest
 - **Settings** controls size, pace, sensitivity, rest time and the colours of the pointer. Sound starts muted.
 
 ## New on Mac
+
+[![Sleeping cats and dogs dream about their favourite toys and treats](Art/Preview/Dreams.png)](Art/Preview/Dreams.mp4)
+
+Leave your pet to curl up with **Settings → Little tricks** on. Every now and then the Zs give way to a dream. Watch the fish swim and the butterfly flap its wings. A particularly tasty dream might even bring out a little drool. [Watch all seven dreams](Art/Preview/Dreams.mp4) · [Explore the Blender miniatures](Art/README.md#sleep-and-dreams-on-mac)
 
 [![Shadow holds up a paw for a high five in Pets](Art/Preview/HighFive.png)](Art/Preview/Greetings.mp4)
 

@@ -35,6 +35,7 @@ struct Playground: NSViewRepresentable {
     var reaction: (Clip?) -> Void
     var dotStyle = DotStyle()
     var edges = EdgeHabits()
+    var dreams = true
     var room: PlayControls? = nil
     var portrait: CatPortrait? = nil
     /// His line can be left out on a light page, if it is the pale one.
@@ -56,6 +57,7 @@ struct Playground: NSViewRepresentable {
         view.pointerMode = pointerMode
         view.dotStyle = dotStyle
         view.edgeOptions = edges
+        view.dreamsEnabled = dreams && !reducedMotion && running
         view.useRoom(room)
         view.portraitStyle = portrait
         view.outline = outline
@@ -76,6 +78,10 @@ final class PlayView: NSView {
     var dotStyle: DotStyle {
         get { stage.dotStyle }
         set { stage.dotStyle = newValue }
+    }
+    var dreamsEnabled: Bool {
+        get { stage.dreamsEnabled }
+        set { stage.dreamsEnabled = newValue }
     }
     private var portrait = SCPortrait()
     private var room: PlayControls?

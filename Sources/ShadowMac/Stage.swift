@@ -12,6 +12,8 @@ final class StageView: NSView {
     private let dot = PointerDot(frame: .zero)
     var dotStyle = DotStyle()
     var textCursor = TextMouse.Phase.plain
+    var dreamsEnabled = true
+    var dreaming: DreamKind? { cat.dreaming }
     private let bubble = SpeechBubble(frame: NSRect(origin: .zero, size: SpeechBubble.size))
     /// Only the dot is here, and he is somewhere else.
     private var alone = false
@@ -57,7 +59,9 @@ final class StageView: NSView {
         keyboard.show(portrait, at: root)
         marks.update(f, place: place)
         if f.breath > 0, f.opacity >= 1, let foresee {
-            if !cat.leave(model, portrait, f, at: root, now: now, foresee: foresee) {
+            if !cat.leave(model, portrait, f, at: root, now: now,
+                          allowDreams: speaks && dreamsEnabled && f.clip == Clip.sleep.rawValue,
+                          foresee: foresee) {
                 cat.show(model, portrait, at: root, outline: outline)
             }
         } else {

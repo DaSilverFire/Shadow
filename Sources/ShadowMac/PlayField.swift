@@ -109,7 +109,7 @@ struct PlayField: View {
             Playground(
                 album: album, sounds: sounds, options: prefs.options, audible: prefs.sound,
                 running: running, command: nil, reducedMotion: reduced, pointerMode: pointerMode,
-                reaction: { _ in }, dotStyle: prefs.dotStyle, edges: prefs.edges,
+                reaction: { _ in }, dotStyle: prefs.dotStyle, edges: prefs.edges, dreams: prefs.tricks,
                 room: PlayControls(
                     reset: reset, call: call, volume: volume, event: event, gift: gift,
                     toysChanged: { toys = $0 }, napAfter: prefs.activeNap),

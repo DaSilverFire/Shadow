@@ -38,6 +38,11 @@ final class Reel {
     private let body = CALayer()
     private let carried = CALayer()
     private let sign = CALayer()
+    private var lip: DreamLip?
+    private(set) var mouths: [CGPoint] = []
+    private var dream: DreamPlayer?
+    private(set) var nextDream: Double
+    var dreaming: DreamKind? { dream?.kind }
     private(set) var isPlaying = false
     var isReady: Bool { bodies.count == breaths && signs.count == snores }
 
@@ -56,6 +61,7 @@ final class Reel {
     init(_ scene: Scene, now: Double) {
         self.scene = scene
         from = now
+        nextDream = scene.asleep ? now + .random(in: 7...15) : .infinity
         breaths = max(1, Int((scene.breath / scene.beat).rounded()))
         snores = max(1, Int((scene.snore / max(scene.beat, 1.0 / 15)).rounded()))
         breathStep = scene.breath / Double(breaths)
@@ -76,7 +82,8 @@ final class Reel {
     private func frame(
         around p: CGPoint, _ parts: (left: Double, up: Double, right: Double, down: Double)
     ) -> (corner: CGPoint, wide: Int, high: Int, point: CGPoint) {
-        let tile = scene.span * 4.76, k = scene.density
+        let tile = scene.span * 4.76
+        let k = scene.density
         let x = ((p.x - parts.left * tile) * k).rounded(.down) / k
         let y = ((p.y - parts.down * tile) * k).rounded(.down) / k
         let wide = Int(((parts.left + parts.right) * tile * k).rounded(.up)) + 1
@@ -94,6 +101,7 @@ final class Reel {
         if bodies.isEmpty {
             dog = model.isDog
             dressed = !model.finish.wardrobe.isPlain
+            if scene.asleep { lip = DreamLip(model) }
         }
         for _ in 0..<count where !isReady {
             if bodies.count < breaths {
@@ -106,12 +114,16 @@ final class Reel {
                 else { return false }
                 bodies.append(canvas)
                 heads.append(CGPoint(x: p.head.x, y: -p.head.y))
+                if let spot = lip?.position(p) {
+                    mouths.append(CGPoint(x: scene.root.x + spot.x, y: scene.root.y + spot.y))
+                }
             } else {
                 let time = from + Double(signs.count) * snoreStep
                 guard let p = foresee(ahead(of: time, now: now, every: scene.snore)) else { return false }
                 let f = frame(around: .zero, Self.air)
                 // The marks are measured from his root, and here his head is what stays put.
-                let root = CGPoint(x: f.point.x - p.head.x * scene.density, y: f.point.y - p.head.y * scene.density)
+                let root = CGPoint(
+                    x: f.point.x - p.head.x * scene.density, y: f.point.y - p.head.y * scene.density)
                 guard let canvas = studio.canvas(wide: f.wide, high: f.high),
                     studio.draw(model, p, on: canvas, root: root, pixels: scene.density, body: false)
                 else { return false }
@@ -130,9 +142,29 @@ final class Reel {
         return (i, frame(around: scene.root, room).corner, turn(scene.snore, snoreStep, snores), over(i))
     }
     private func over(_ i: Int) -> CGPoint {
-        let k = scene.density, base = frame(around: .zero, Self.air).corner
-        let x = scene.root.x + heads[i].x, y = scene.root.y + heads[i].y
+        let k = scene.density
+        let base = frame(around: .zero, Self.air).corner
+        let x = scene.root.x + heads[i].x
+        let y = scene.root.y + heads[i].y
         return CGPoint(x: (x * k).rounded() / k + base.x, y: (y * k).rounded() / k + base.y)
+    }
+
+    private func repeatTrack(_ key: String, _ values: [Any], _ seconds: Double, in layer: CALayer)
+        -> CAKeyframeAnimation
+    {
+        let track = CAKeyframeAnimation(keyPath: key)
+        track.calculationMode = .discrete
+        track.values = values
+        track.keyTimes = (0...values.count).map { NSNumber(value: Double($0) / Double(values.count)) }
+        track.duration = seconds
+        track.repeatCount = .infinity
+        track.isRemovedOnCompletion = false
+        track.beginTime = layer.convertTime(from, from: nil)
+        // Nothing happens between two pictures.
+        let rate = Float(1 / scene.beat)
+        track.preferredFrameRateRange = CAFrameRateRange(
+            minimum: rate * 0.8, maximum: rate * 2.4, preferred: rate)
+        return track
     }
 
     /// Hand the pictures over. They start in the middle, wherever he is by now.
@@ -140,22 +172,12 @@ final class Reel {
         guard isReady, !isPlaying else { return }
         isPlaying = true
         func loop(_ key: String, _ values: [Any], _ seconds: Double) -> CAKeyframeAnimation {
-            let track = CAKeyframeAnimation(keyPath: key)
-            track.calculationMode = .discrete
-            track.values = values
-            track.keyTimes = (0...values.count).map { NSNumber(value: Double($0) / Double(values.count)) }
-            track.duration = seconds
-            track.repeatCount = .infinity
-            track.isRemovedOnCompletion = false
-            track.beginTime = layer.convertTime(from, from: nil)
-            // Nothing happens between two pictures.
-            let rate = Float(1 / scene.beat)
-            track.preferredFrameRateRange = CAFrameRateRange(
-                minimum: rate * 0.8, maximum: rate * 2.4, preferred: rate)
-            return track
+            repeatTrack(key, values, seconds, in: layer)
         }
         func size(_ canvas: CatRenderer.Canvas) -> CGRect {
-            CGRect(x: 0, y: 0, width: Double(canvas.wide) / scene.density, height: Double(canvas.high) / scene.density)
+            CGRect(
+                x: 0, y: 0, width: Double(canvas.wide) / scene.density,
+                height: Double(canvas.high) / scene.density)
         }
         body.bounds = size(bodies[0])
         body.position = frame(around: scene.root, room).corner
@@ -170,7 +192,42 @@ final class Reel {
         carried.add(
             loop("position", heads.indices.map { NSValue(point: over($0)) }, scene.breath), forKey: "head")
     }
+
+    /// Called on the existing half-second sleep check. A visit owns no
+    /// timers or canvases, and never changes the time of the next breath.
+    func dreamIfDue(in layer: CALayer, now: Double, allowed: Bool, picker: inout DreamPicker) {
+        guard isPlaying, scene.asleep else { return }
+        if let dream {
+            if allowed && now < dream.end && dream.bounds == layer.bounds { return }
+            dream.stop()
+            self.dream = nil
+        }
+        guard now >= nextDream else { return }
+        nextDream = now + .random(in: 20...42)
+        guard allowed else { return }
+        let base = frame(around: .zero, Self.air).corner
+        let h = over(0)
+        let head = CGPoint(x: h.x - base.x, y: h.y - base.y)
+        guard
+            let layout = DreamLayout(
+                head: head, root: scene.root, tile: scene.span * 4.76, bounds: layer.bounds)
+        else { return }
+        var random = SystemRandomNumberGenerator()
+        let kind = picker.next(dog: dog, using: &random)
+        let duration = Double.random(in: 6.2...8.6, using: &random)
+        let motion = DreamMotion(kind: kind, layout: layout, duration: duration)
+        let mouth =
+            kind.food && mouths.count == heads.count
+            ? repeatTrack("position", mouths.map { NSValue(point: $0) }, scene.breath, in: layer) : nil
+        dream = DreamPlayer(
+            motion, start: now, parent: layer, sign: sign, carried: carried,
+            offset: CGPoint(x: -base.x, y: -base.y), mouth: mouth)
+        nextDream += duration
+    }
+
     func end() {
+        dream?.stop()
+        dream = nil
         for layer in [body, carried, sign] {
             layer.removeAllAnimations()
             layer.contents = nil

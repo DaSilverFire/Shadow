@@ -464,6 +464,7 @@ import SwiftUI
         precondition(files.count >= 17)
         EdgeChecks.check(files)
         ZoomChecks.check(files)
+        DreamChecks.check(files)
         precondition(files.filter { CatModel.dogs[CatModel.name($0)] != nil }.count == 6)
         testCreator(files)
         testEffects(CatModel(url: files[0])!)

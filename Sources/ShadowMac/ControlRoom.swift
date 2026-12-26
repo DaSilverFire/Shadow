@@ -253,7 +253,7 @@ struct CompanionSettings: View {
                         "Jumps for joy when you plug in the charger, and gets tired when the battery is low."
                     )
                 Toggle("Little tricks", isOn: $prefs.tricks)
-                    .help("A yawn, a chase after the tail, a dream or a pounce now and then.")
+                    .help("An occasional yawn, tail chase, pounce or dream bubble during sleep.")
             }
         }.toggleStyle(Tile(height: height))
     }

@@ -12,6 +12,8 @@ final class CatView: NSView {
     private var turn = 0
     private(set) var isEmpty = true
     private var reel: Reel?
+    private var dreams = DreamPicker()
+    var dreaming: DreamKind? { reel?.dreaming }
     /// What he does plays by itself. Nothing has to be drawn until that changes.
     var isPlaying: Bool { reel?.isPlaying == true }
 
@@ -98,7 +100,7 @@ final class CatView: NSView {
     /// has to be shown as ever, while the pictures for it are being made.
     func leave(
         _ model: CatModel, _ portrait: SCPortrait, _ f: SCOutput, at root: CGPoint, now: Double,
-        foresee: Reel.Foresight
+        allowDreams: Bool = true, foresee: Reel.Foresight
     ) -> Bool {
         guard let studio = CatRenderer.shared, let layer, f.breath > 0, f.snore > 0 else {
             takeBack()
@@ -112,7 +114,10 @@ final class CatView: NSView {
             reel = Reel(scene, now: now)
         }
         guard let reel else { return false }
-        if reel.isPlaying { return true }
+        if reel.isPlaying {
+            reel.dreamIfDue(in: layer, now: now, allowed: allowDreams, picker: &dreams)
+            return true
+        }
         guard reel.prepare(6, model, now: now, studio, foresee: foresee), reel.isReady, !isEmpty else {
             return false
         }

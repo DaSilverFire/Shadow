@@ -120,6 +120,32 @@ blender -b --factory-startup --python-exit-code 1 --python Art/Pipeline/bounds.p
 
 Each daily uses a clip key, camera index and number of poses. Camera positions are 45 degrees apart. After reviewing the result, copy the desired puppet into `Art/Blender` under its own name and run `./script/cats.sh Shadow`, substituting that name. Running the script without names updates the whole cast, including the PNG menu portraits in [Assets/Cats](../Assets/Cats).
 
+## Sleep and dreams on Mac
+
+![Seven pets dreaming in bed](Preview/Dreams.png)
+
+[Watch the seven dreams](Preview/Dreams.mp4). In the preview everyone dreams at once. On the desktop or in Play, leave the pet still until it curls up. With **Settings → Little tricks** enabled, a cloud occasionally takes the place of the Zs. The first visit is scheduled 7–15 seconds after deep sleep starts. A dream lasts about 6–9 seconds. Zs return between visits. Moving the pointer wakes your pet. Turning off Little tricks, enabling Reduce Motion, or entering game crosshair mode stops the dreams.
+
+| Cats | Dogs |
+| --- | --- |
+| [A swimming fish](Dreams/Fish.blend), [a ball of yarn](Dreams/Yarn.blend), [a toy mouse](Dreams/Mouse.blend) or [a butterfly](Dreams/Butterfly.blend) | [A biscuit](Dreams/Bone.blend), [a tennis ball](Dreams/Ball.blend), [a flying disc](Dreams/Disc.blend) or [a butterfly](Dreams/Butterfly.blend) |
+
+The fish and biscuit make a little droplet grow and shrink at the mouth. The position comes from the model's own jaw vertices and the head transform for each breathing pose. No droplet is drawn when the face points away. [Dreams.swift](../Sources/ShadowMac/Dreams.swift) places the cloud on the side with room. [Reel.swift](../Sources/ShadowMac/Reel.swift) keeps the breathing and Z cycles going while the window server animates the dream. There is no new timer.
+
+![Miniatures rendered in Blender](Preview/DreamToys.png)
+
+### Rebuild the miniature artwork
+
+The [Blender files](Dreams) are editable, with the studio camera and lights. [miniatures.py](Pipeline/Dreams/miniatures.py) and [shapes.py](Pipeline/Dreams/shapes.py) define the solids and moving parts. [bake.py](Pipeline/Dreams/bake.py) renders the toys with the same studio as the pets. Use Blender 5.2.2, NumPy and a fresh folder. The six fin and wing poses come from rotating the actual hinges. Changes made to a Blender file alone do not change the procedural recipes.
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python Art/Pipeline/Dreams/bake.py -- staging/dreams --size 480 --samples 96 --proof --motion --save
+xcrun swift Art/Pipeline/Dreams/pack.swift staging/dreams staging/DreamTiles.swift
+```
+
+Review the renders from three angles and the small images in `staging/proof`. After review, replace [DreamTiles.swift](../Sources/ShadowMac/DreamTiles.swift) with the generated file. It contains 17 small transparent images, decoded as needed. Keep the editable toy scenes separate from the 48-bone pets in `Art/Blender`. Before publishing any new Blender files, check the embedded file paths for machine-specific information.
+
 ## Balloon pop
 
 The trick takes 1.18 seconds at normal speed. The cat crouches, inflates, pops into stars, springs back with the pads showing and lands with an ear flick. At 60 fps in the [Blender take](Preview/Pop.blend), frame 19 starts the intake, 42 is the burst, 52 starts the return and 70 is the landing. The timeline marks the main poses. The armature holds the performance, and separate objects under the camera hold the sparks and puffs.

@@ -850,6 +850,8 @@ final class Desktop: NSObject {
             if relayer { panel.level = level }
             panel.surface.dotStyle = preferences.dotStyle
             panel.surface.textCursor = dotted ? text : .plain
+            panel.surface.dreamsEnabled = frame.clip == Clip.sleep.rawValue && preferences.tricks && reason == .active
+                && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             panel.surface.show(
                 model, portrait, frame, dotted: dotted, speaks: home == nil ? first == i : i == home, now: now,
                 foresee: { [engine] in Self.foresee(engine, $0) }, repeatY:repeatY, place: display.local)

@@ -1,6 +1,6 @@
 # Building Shadow, and making another cat
 
-Run everything from the folder with `Package.swift`. For ready-to-run builds, see [Releases](https://github.com/DaSilverFire/Shadow/releases/latest). The Mac download uses 3.3.1, build 24. For the Windows 3.2 source use the [windows-3.2 tag](https://github.com/DaSilverFire/Shadow/tree/windows-3.2).
+Run everything from the folder with `Package.swift`. For ready-to-run builds, see [Releases](https://github.com/DaSilverFire/Shadow/releases/latest). The Mac download uses 3.4, build 25. For the Windows 3.2 source use the [windows-3.2 tag](https://github.com/DaSilverFire/Shadow/tree/windows-3.2).
 
 ## The Mac app
 
