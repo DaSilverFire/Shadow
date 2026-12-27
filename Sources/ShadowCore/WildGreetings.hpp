@@ -91,9 +91,10 @@ struct Greeting {
             const double u = std::min(1., (j + .5) / std::max(1, m.tailLength));
             const V3 was = p.tail[j], segment = was - from;
             const double wave = swing(2 * t - .27 * u);
+            const bool longBrush = fox || m.tailLength > 4;
             const double yaw =
-                fox ? .54 + 1.03 * u + .57 * sweep * (.48 + .52 * u) + .146 * wave : .29 * sweep;
-            const double rise = fox ? -.19 + .69 * lift + .28 * detail::eased(.39, .95, u) + .14 * wave
+                longBrush ? .54 + 1.03 * u + .57 * sweep * (.48 + .52 * u) + .146 * wave : .29 * sweep;
+            const double rise = longBrush ? -.19 + .69 * lift + .28 * detail::eased(.39, .95, u) + .14 * wave
                                     : .65 + .29 * lift + .055 * wave - .042 * u;
             const V3 dir{std::sin(yaw) * std::cos(rise), std::cos(yaw) * std::cos(rise), std::sin(rise)};
             const double span = length(segment);
@@ -443,6 +444,10 @@ struct Greeting {
             p.ears[i] = p.ears[i] + V3{9 * hear - (fox ? 13 : 32) * wave + 8 * echo,
                                        s * ((fox ? 11 : 42) * wave - 4 * up), s * 13 * echo};
         }
+        place(angle, turn);
+        follow(.34 + .47 * song, .62 * turn - .41 * sign * echo);
+    }
+    void place(double angle, double turn) {
         for (int i = 0; i < 4; ++i) {
             const bool lead = (i % 2 == hand) == (i < 2);
             const double u = lead ? hold(t, .061, .198, .762, .896) : hold(t, .212, .349, .61, .746);
@@ -455,22 +460,358 @@ struct Greeting {
             p.legs[i].toe.z += delta;
             p.legs[i].toe.x += (i < 2 ? -18 : 18) * step;
         }
-        follow(.34 + .47 * song, .62 * turn - .41 * sign * echo);
     }
 };
+
+// The red panda and raccoon signal with both the wrists and the brush.
+// Share the limb solver and support clock, while the performances stay
+// separate from those for the shorter paws and ears above.
+struct Woodland : Greeting {
+    bool panda() const { return m.species == SCSpeciesRedPanda; }
+
+    void brush(double up, double sweep, double wrap = 0) {
+        V3 prior{}, point{};
+        for (int j = 0; j < tailJoints; ++j) {
+            const V3 old = p.tail[j], line = old - prior;
+            const double u = (j + .5) / tailJoints;
+            const double echo = swing(t * 1.8 - u * .33);
+            const double yaw = .57 + 1.49 * u + .31 * sweep * (.48 + .52 * u) + .087 * echo;
+            const double rest = .87 + 2.79 * detail::eased(0, .693, u);
+            const double angle = yaw + (rest - yaw) * wrap;
+            const double pitch = (panda() ? -.37 : -.07) + .889 * up + .399 * u + .129 * echo;
+            const double q = pitch + (-.19 + .317 * u - pitch) * wrap;
+            const V3 tangent{std::sin(angle) * std::cos(q), std::cos(angle) * std::cos(q), std::sin(q)};
+            const double span = length(line);
+            point =
+                point + sprint_detail::direction(line * (1 - weight) + tangent * (weight * span)) * span;
+            p.tail[j] = point;
+            prior = old;
+        }
+    }
+
+    void reveal() {
+        const double shy = arc(t, 0, .121, .216);
+        const double look = hold(t, .118, .334, .697, .946);
+        const double sniff = arc(t, .323, .41, .542) + .77 * arc(t, .529, .609, .716);
+        const double ear = arc(t, .547, .68, .806);
+        const double lean = aim * (look - .18 * shy);
+        p.shiftHip({-.093 * lean, .027 * shy, -.091 * look});
+        p.shiftChest({.209 * lean, -.064 * look, -.111 * shy - .063 * sniff});
+        p.head = p.head + V3{.454 * lean, -(panda() ? .061 : .154) * sniff,
+                             -.143 * shy - .092 * sniff + .089 * ear};
+        p.face = p.face + V3{9 * shy + 12 * sniff - 11 * ear,
+                             aim * ((panda() ? 23 : 12) * look - 13 * ear), aim * (21 * look + 8 * ear)};
+        p.bodyTwist += 11 * lean;
+        p.gaze = p.gaze + V3{aim * hold(t, .031, .127, .617, .887), .68 * ear - .64 * sniff, .76 * look};
+        p.ears[hand].x -= 12 * shy;
+        p.ears[1 - hand].y += sign * (panda() ? 17 : 23) * ear;
+        closeEyes(p, .936 * arc(t, .712, .778, .849));
+        brush(.34 * look, .82 * lean);
+    }
+
+    void handSign(bool hook) {
+        const double u = hook ? hold(t, .104, .359, .713, .927) : hold(t, .123, .371, .711, .907);
+        const double load = arc(t, .007, .114, .278);
+        const double first = arc(t, .26, .394, .532);
+        const double next = arc(t, .506, .624, .786);
+        const double turn = first - arc(t, .364, .505, .639) + .81 * next;
+        const double deep = arc(t, .714, .832, .987);
+        const double side = sign * (hook ? .091 : -.101);
+        p.shiftHip({-.073 * sign * weight, .032 * load, -.127 * weight});
+        p.shiftChest({side * weight, -.123 * u, -.132 * load + .072 * u - .078 * deep});
+        p.head = p.head + V3{sign * (hook ? .037 : -.189) * weight, -.124 * u,
+                             -.167 * load + (hook ? -.032 : .116) * u - .083 * deep};
+        p.face = p.face + V3{(hook ? 9 : -8) * u - 7 * next, sign * ((hook ? 12 : -16) * u + 7 * turn),
+                             aim * (hook ? 19 : 12) * u};
+        p.bodyTwist -= sign * 8 * u;
+        p.gaze = p.gaze + V3{aim * weight, (hook ? -.74 : .62) * u, .81 * u};
+        p.ears[hand].y += sign * 13 * next;
+        p.ears[1 - hand].x += 14 * first - 11 * deep;
+        if (hook) {
+            // A broad palm hooks the lip. The raccoon's wrist rolls
+            // under to scoop a second time on the way back.
+            const double over = arc(t, .183, .291, .397);
+            const double reach = panda() ? .124 : .169;
+            paw(hand, u,
+                {sign * (.871 + reach * next - .086 * over), -.912 - .074 * next,
+                 .919 + .261 * over - .143 * first + .084 * next},
+                {27 + 23 * first - 54 * over - (panda() ? 26 : 68) * next,
+                 sign * (panda() ? 4 : 36) * next, sign * 31},
+                .156);
+        } else {
+            const double flutter = waveFinger();
+            paw(hand, u,
+                {sign * ((panda() ? .732 : .656) + (panda() ? .109 : .065) * turn), -.921 - .075 * first,
+                 1.219 + .128 * first + .09 * next + .049 * flutter},
+                {-89 + (panda() ? 12 * turn : 18 * flutter), sign * (panda() ? 31 * turn : 20 * flutter),
+                 sign * (10 + 9 * turn)},
+                .116);
+            p.head.x -= sign * .052 * turn;
+            p.jaw += panda() ? .161 * next : 0.;
+        }
+        closeEyes(p, .91 * arc(t, .777, .875, .934));
+        brush(.25 + .53 * next + .32 * first, .83 * turn * sign);
+    }
+
+    double waveFinger() const { return panda() ? 0. : swing(t * 6.1) * hold(t, .231, .342, .718, .821); }
+
+    void bound() {
+        const double prep = arc(t, 0, .138, .24);
+        const double first = arc(t, .193, .335, .502), other = arc(t, .571, .666, .782);
+        const double spring = first + (panda() ? .76 : .568) * other;
+        const double turn = sign * (first - other);
+        const double land = arc(t, .418, .523, .653) + .72 * arc(t, .724, .808, .951);
+        const double squash = prep + .82 * land;
+        p.offset.z += (panda() ? .222 : .178) * spring;
+        p.shiftHip({-.105 * turn, .033 * spring, .174 * spring - .124 * squash});
+        p.shiftChest({.063 * turn, -.068 * spring, .102 * spring - .216 * squash});
+        p.head = p.head + V3{.106 * turn, -.081 * spring, .157 * spring - .261 * squash};
+        p.face = p.face + V3{11 * land - 12 * spring, (panda() ? 16 : -13) * turn, 12 * turn};
+        p.bodyTwist += 14 * turn;
+        p.haunchTwist -= 16 * turn;
+        p.squeeze += .074 * land - .033 * spring;
+        p.gaze = p.gaze + V3{.71 * turn, .57 * spring, .89 * first};
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            const double lead = i == hand ? first : other;
+            p.shiftPaw(i, {(panda() ? .17 : .041) * s * spring, -.124 * spring - .163 * lead,
+                           .257 * spring + .071 * lead});
+            p.shiftPaw(i + 2, {.121 * s * spring, .133 * spring, .179 * spring + .044 * lead});
+            p.legs[i].toe.x += (panda() ? -44 : 32) * spring;
+            p.legs[i + 2].toe.x += 21 * spring;
+            p.ears[i] = p.ears[i] + V3{14 * land - 21 * spring, s * 13 * spring, 15 * turn};
+        }
+        closeEyes(p, .96 * land);
+        brush(.25 + .366 * land, -.83 * turn);
+    }
+
+    void curl() {
+        const double first = hold(t, .046, .259, .339, .512);
+        const double second = hold(t, .423, .582, .741, .917);
+        const double low = hold(t, .088, .317, .672, .916);
+        const double yaw = panda() ? first + .34 * second : sign * (first - .72 * second);
+        const double lift = arc(t, .636, .758, .887);
+        const double rub = first + second;
+        p.shiftHip({-.047 * yaw, .018 * low, -.169 * low});
+        p.shiftChest({.121 * yaw, -.096 * low, -.12 * low + .067 * lift});
+        p.head = p.head + V3{.253 * yaw, -(panda() ? .15 : .248) * low, -.207 * low + .141 * lift};
+        p.face =
+            p.face + V3{10 * first - 16 * second, (panda() ? 20 : -17) * yaw, (panda() ? 29 : 12) * yaw};
+        p.bodyTwist += 11 * yaw;
+        p.squeeze += .048 * rub;
+        p.gaze = p.gaze + V3{.54 * yaw, -.31 * first, .67 * lift};
+        closeEyes(p, hold(t, .116, .247, .722, .871) - .41 * arc(t, .439, .509, .618));
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            p.ears[i] = p.ears[i] + V3{-16 * rub + 9 * lift, s * 14 * low + 5 * yaw, 9 * yaw};
+        }
+        brush(.27 * lift, .31 * yaw, panda() ? low : 0.);
+    }
+
+    void search() {
+        const double look = hold(t, .033, .189, .738, .953);
+        const double left = arc(t, .357, .482, .582), right = arc(t, .584, .658, .739);
+        const double see = arc(t, .716, .832, .953);
+        const double advance = sign * (left - right);
+        const double sway = sign * (arc(t, .111, .363, .536) - arc(t, .461, .611, .748));
+        const double scoop = left + right;
+        p.shiftHip({(panda() ? .146 : .068) * sway, .026 * look, -.061 * look + .099 * scoop});
+        p.shiftChest({-.077 * advance, -.141 * look, -.188 * look + .079 * scoop});
+        p.head = p.head + V3{-.134 * advance, -.161 * look, -.261 * look + .121 * scoop + .072 * see};
+        p.face =
+            p.face + V3{9 * look - 11 * see, (panda() ? 13 : 7) * sway, -11 * sway + 9 * sign * see};
+        p.gaze = p.gaze + V3{.77 * advance, -.84 * look, .84 * see};
+        p.ears[hand].x += 17 * left;
+        p.ears[1 - hand].z -= 14 * sign * right;
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1. : 1.;
+            const bool lead = i == hand;
+            const double draw = lead ? detail::eased(.47, .57, t) : detail::eased(.643, .727, t);
+            const double u = lead ? left : right;
+            p.shiftPaw(i, {s * (panda() ? .171 : .079) * u, (-.61 + (panda() ? .223 : .541) * draw) * u,
+                           ((panda() ? .383 : .291) - .138 * draw) * u});
+            p.legs[i].toe =
+                p.legs[i].toe + V3{(panda() ? -33 : 47) * u, s * (panda() ? 9 : -36) * u, 14 * s * u};
+        }
+        closeEyes(p, .804 * arc(t, .741, .802, .899));
+        brush(.39 + .28 * see, .67 * sway);
+    }
+
+    void sneeze() {
+        const double wait = arc(t, .037, .13, .241);
+        const double breath = arc(t, .21, .347, .431);
+        const double sneeze =
+            arc(t, .376, .45, .539) + (panda() ? .741 : .543) * arc(t, .605, .674, .751);
+        const double back = arc(t, .471, .558, .643);
+        const double u = hold(t, .535, .636, .757, .928);
+        const double tick = waveFinger() * wait;
+        p.shiftHip({-.043 * sign * u, .035 * breath, -.091 * sneeze});
+        p.shiftChest({-.059 * sign * u, -.094 * sneeze, .093 * breath - .181 * sneeze});
+        p.head =
+            p.head + V3{-.068 * sign * u, -.117 * sneeze, .197 * breath - .282 * sneeze + .047 * back};
+        p.face = p.face + V3{-18 * breath + 20 * sneeze, sign * (11 * wait - 14 * back),
+                             13 * sign * back + 4 * tick};
+        p.squeeze += .084 * sneeze - .047 * breath;
+        p.gaze = p.gaze + V3{.46 * sign * wait, .71 * breath, .87 * wait};
+        p.jaw += .691 * sneeze;
+        closeEyes(p, hold(t, .371, .413, .488, .557) + .96 * hold(t, .623, .667, .705, .757));
+        paw(hand, u,
+            panda() ? V3{.557 * sign, -.837, .748} : V3{.326 * sign, -1.19, 1.065 - .14 * sneeze},
+            {panda() ? -18. : 57., -33 * sign, 15 * sign}, .136);
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            p.ears[i] = p.ears[i] + V3{9 * breath - 23 * sneeze + 12 * back,
+                                       s * (18 * sneeze - 6 * wait), s * 11 * back};
+        }
+        brush(.235 + .453 * back, .53 * sign * (breath - sneeze));
+    }
+
+    // A glint startles a panda onto its hind feet, pads out and very
+    // still for one beat. A raccoon cups it, turns it over and opens
+    // both hands on discovering it has gone.
+    void catchLight() {
+        const double track = sign * (arc(t, .044, .128, .217) - arc(t, .144, .229, .317));
+        const double squat = arc(t, .058, .203, .312);
+        const double air = arc(t, .304, .407, .521);
+        const double up = hold(t, .209, .384, .592, .834);
+        const double steady = arc(t, .499, .567, .65);
+        const double landed = arc(t, .71, .87, .979);
+        const double look = arc(t, .531, .675, .863);
+        const double upright = panda() ? up : .37 * up;
+        const double catchIt = arc(t, .194, .397, .541);
+        const double beat = waveFinger() * look;
+        p.shiftHip({.037 * track, -.035 * up, -.151 * up - .101 * squat + .034 * air});
+        p.shiftChest({.04 * track, .406 * upright - .099 * catchIt,
+                      .259 * upright - .14 * squat - .105 * landed - .061 * steady});
+        p.offset.z += (panda() ? .195 : .173) * air;
+        p.head = p.head + V3{.093 * track - .076 * sign * look, .457 * upright - .108 * catchIt,
+                             .267 * upright - .203 * squat - .176 * landed - .081 * steady};
+        p.face = p.face + V3{-12 * catchIt + 8 * look, 9 * track - 11 * sign * look,
+                             23 * track - 16 * sign * look};
+        p.squeeze += .054 * landed - .044 * air + .029 * steady;
+        p.gaze = p.gaze + V3{.88 * track - .77 * sign * look, .79 * catchIt - .57 * steady, .933 * up};
+        p.jaw += panda() ? .294 * catchIt : .083 * look;
+        closeEyes(p, .95 * arc(t, .755, .839, .933));
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1. : 1.;
+            const double u =
+                i == hand ? hold(t, .197, .363, .764, .908) : hold(t, .239, .392, .748, .873);
+            const double open = detail::eased(.605, .759, t);
+            const V3 hands = panda() ? V3{s * (.692 + .073 * air), -.511 - .074 * catchIt,
+                                          1.711 + .076 * air - .089 * steady}
+                                     : V3{s * (.245 + .413 * open), -1.075 + .11 * open,
+                                          1.236 - .191 * steady + .053 * s * beat};
+            const V3 toe = panda() ? V3{-92, 17 * s, 19 * s} : V3{19 - 102 * open, -39 * s, 12 * s};
+            paw(i, u, hands, toe, .139);
+            p.shiftPaw(i + 2, {s * .083 * air, .101 * air, .188 * air});
+            p.legs[i + 2].toe.x += 22 * air;
+            p.ears[i] = p.ears[i] + V3{-13 * air + 11 * steady,
+                                       s * ((panda() ? 19 : 7) * up - 9 * steady), s * 14 * look};
+        }
+        brush(.128 + .53 * air - .134 * landed, -.69 * sign * look);
+    }
+
+    void kiss() {
+        const double u = hold(t, .163, .344, .737, .904);
+        const double near = hold(t, .112, .302, .53, .846);
+        const double press = arc(t, .297, .468, .608);
+        const double send = detail::eased(.478, .692, t);
+        const double reach = arc(t, .472, .666, .894);
+        p.shiftHip({-.064 * sign * near, .024 * press, -.143 * near});
+        p.shiftChest({-.057 * sign * near, -.119 * near, .064 * near - .051 * press});
+        p.head = p.head + V3{sign * (panda() ? .113 : -.089) * press, -.153 * press,
+                             .052 * near - .11 * press + .071 * reach};
+        p.face = p.face + V3{9 * press - 14 * reach, -sign * (panda() ? 21 : 9) * press,
+                             sign * (12 * reach - 8 * press)};
+        p.gaze = p.gaze + V3{.6 * sign * reach, .447 * near, .81 * reach};
+        p.squeeze += .051 * press;
+        closeEyes(p, hold(t, .241, .366, .513, .712));
+        const V3 nearCheek{(panda() ? .661 : .239) * sign, panda() ? -.993 : -1.203, 1.158};
+        const V3 away{(panda() ? .734 : .776) * sign, -.989, 1.249};
+        paw(hand, u, forest::mix(nearCheek, away, send),
+            {48 - 122 * send, -21 * sign, sign * (22 * send - 18)}, .116);
+        p.ears[hand].x -= 19 * press;
+        p.ears[1 - hand].y -= 11 * sign * reach;
+        brush(.23 + .44 * reach, -.61 * sign * press);
+    }
+
+    void display() {
+        const double turn = hold(t, .087, .329, .64, .879);
+        const double angle = (panda() ? 56 : 39) * sign;
+        const double find = arc(t, .019, .116, .28);
+        const double a = arc(t, .237, .381, .499), b = arc(t, .433, .563, .701);
+        const double up = hold(t, .173, .315, .62, .786);
+        const double spring = arc(t, .642, .785, .926);
+        const double side = sign * (a - b);
+        p.turn.z += angle * turn;
+        p.shiftHip({-.061 * side, -.042 * up, -.065 * up});
+        p.shiftChest({.046 * side, .044 * up, .088 * up - .046 * find});
+        p.head = p.head + V3{.079 * side, -.074 * find, .136 * up + .061 * b - .088 * spring};
+        p.face = p.face +
+                 V3{(panda() ? -13 : -6) * up, -13 * side, -sign * (panda() ? 18 : 32) * up + 11 * side};
+        p.gaze = p.gaze + V3{.73 * side, .76 * b, .86 * turn};
+        p.jaw += (panda() ? .44 : .29) * (a + .8 * b);
+        p.ears[hand].x += (panda() ? 8 : 17) * a - 13 * b;
+        p.ears[1 - hand].z -= sign * (16 * b + 13 * spring);
+        closeEyes(p, .96 * arc(t, .638, .714, .796));
+        place(angle, turn);
+        brush((panda() ? .966 : .41) * up + .084 * a, .92 * sign * (b - a));
+    }
+    void perform(int kind) {
+        attend();
+        switch (kind) {
+        case SCFlourishPeek:
+            reveal();
+            break;
+        case SCFlourishHook:
+            handSign(true);
+            break;
+        case SCFlourishWave:
+            handSign(false);
+            break;
+        case SCFlourishHop:
+            bound();
+            break;
+        case SCFlourishSnuggle:
+            curl();
+            break;
+        case SCFlourishPlay:
+            search();
+            break;
+        case SCFlourishSneeze:
+            sneeze();
+            break;
+        case SCFlourishCatch:
+            catchLight();
+            break;
+        case SCFlourishKiss:
+            kiss();
+            break;
+        case SCFlourishShow:
+            display();
+            break;
+        }
+        finish();
+    }
+};
+
 } // namespace wild_greeting
 
 // True when this species owns the whole greeting. Leave costume acts,
 // sprint finishes and the original cat and dog reactions to their callers.
 inline bool wildGreeting(Pose &p, const SCModel &m, int kind, double t, double side) {
-    if ((m.species != SCSpeciesFox && m.species != SCSpeciesRabbit) || !(t > 0 && t < 1) ||
-        !std::isfinite(side) ||
+    if ((!forest::active(m) && m.species != SCSpeciesFox && m.species != SCSpeciesRabbit) ||
+        !(t > 0 && t < 1) || !std::isfinite(side) ||
         !((kind >= SCFlourishPeek && kind <= SCFlourishPlay) ||
           (kind >= SCFlourishSneeze && kind <= SCFlourishShow)))
         return false;
     const double aim = std::clamp(side, -1., 1.);
     wild_greeting::Greeting a{p, m,   m.species == SCSpeciesFox, aim < 0 ? 1 : 0,
                               t, aim, aim < 0 ? -1. : 1.,        wild_detail::hold(t, 0, .184, .818, 1)};
+    if (forest::active(m)) {
+        wild_greeting::Woodland{a}.perform(kind);
+        return true;
+    }
     a.attend();
     switch (kind) {
     case SCFlourishPeek:

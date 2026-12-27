@@ -74,7 +74,7 @@ int main(int argc,char **argv) {
             if (k && std::strcmp(look.base,m->name)) continue;
             std::vector<SCVertex> fitted(mesh.vertexCount);
             if (k) assert(sc_model_look(m.get(),k,-1,fitted.data(),mesh.vertexCount));
-            for (int id = SCFlourishGnarp; id<=SCFlourishMoon; ++id)
+            for (int id = SCFlourishGnarp; id<=SCFlourishSleuth; ++id)
                 check(*m,k?fitted.data():mesh.vertices,id,k?look.key:m->name);
         }
     }

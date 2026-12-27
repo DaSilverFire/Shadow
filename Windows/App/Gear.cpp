@@ -19,7 +19,7 @@ Trim::Point simd_min(Trim::Point a, Trim::Point b) { return {std::min(a.x, b.x),
 Trim::Point simd_max(Trim::Point a, Trim::Point b) { return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)}; }
 
 struct Gear : Trim {
-    void make(const Finish &f, const SCMesh &mesh, const wstring &who) {
+    void make(const Finish &f, const SCMesh &mesh, const wstring &who, bool canine) {
         const auto tag = f.wear == Wear::bow || f.wear == Wear::scarf || (f.wear == Wear::collar && f.charm != Charm::none);
         if (!(tag || f.hat != Hat::none || f.glasses != Eyewear::none || f.back != Back::none || f.clothes == Clothes::rain || f.clothes == Clothes::sailor))
             return;
@@ -28,7 +28,7 @@ struct Gear : Trim {
         if (!(mesh.partCount > 0))
             return;
         if (f.glasses != Eyewear::none)
-            eyewear(f.glasses, mesh);
+            eyewear(f.glasses, mesh, canine);
         if (f.back != Back::none)
             carry(f.back, mesh);
         if (f.hat != Hat::none && mesh.partCount >= 3) {
@@ -224,7 +224,7 @@ struct Gear : Trim {
     }
     /// Fit each pair from the real eye surfaces. The eye bones blink, so
     /// the frames attach to Head instead. The bridge arches over the muzzle.
-    void eyewear(Eyewear type, const SCMesh &mesh) {
+    void eyewear(Eyewear type, const SCMesh &mesh, bool dog) {
         auto low = Point(9);
         auto high = Point(-9);
         for (int i = 0; i < int(mesh.partCount); i++) {
@@ -244,7 +244,6 @@ struct Gear : Trim {
         if (!(low.x < high.x))
             return;
         const auto eyes = (low + high) * 0.5f;
-        const auto dog = eyes.x > 0.267f;
         if (type == Eyewear::rudolf) {
             auto nose = Point(0, -1.255f, 1.309f);
             if (dog && mesh.partCount > 3) {
@@ -948,9 +947,9 @@ struct Gear : Trim {
     }
 };
 } // namespace
-Trim Trim::make(const Finish &f, const SCMesh &mesh, const wstring &who) {
+Trim Trim::make(const Finish &f, const SCMesh &mesh, const wstring &who, bool canine) {
     Gear g;
-    g.make(f, mesh, who);
+    g.make(f, mesh, who, canine);
     return g;
 }
 /// A whole set at once. All of it can be changed or taken off again afterwards.

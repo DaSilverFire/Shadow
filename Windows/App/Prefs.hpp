@@ -2,9 +2,11 @@
 // What can be set. It is kept in the registry under HKCU\Software\ShadowCat\Companion, and
 // nothing else is written anywhere. The counterpart of Preferences.swift and PetProfile.swift.
 #include "Dot.hpp"
+#include "SizeGuide.hpp"
 #include "EdgePlay.hpp"
 #include "Sight.hpp"
 #include "Pets.hpp"
+#include "PetMesh.hpp"
 
 namespace win {
 /// How one moves, and how long he waits.
@@ -24,6 +26,8 @@ constexpr Motion mellow{.8, .7, 8, 35}, curious{1.05, 1.2, 15, 60}, playful{1.3,
 struct Profile {
     wstring nickname;
     Finish finish;
+    std::optional<SCSpecies> movement;
+    std::optional<ModelFit> fit;
     Greeting favorite = Greeting::Surprise;
     Finish::Dye page;             // what his pages are painted in
     std::optional<Motion> motion; // once he has a personality of his own
@@ -43,24 +47,35 @@ struct Profile {
     }
     /// The picture only follows from the rest.
     bool operator==(const Profile &o) const {
-        return nickname == o.nickname && finish == o.finish && page == o.page && favorite == o.favorite && motion == o.motion && base == o.base && made == o.made;
+        return nickname == o.nickname && movement == o.movement && fit == o.fit && finish == o.finish && page == o.page && favorite == o.favorite && motion == o.motion && base == o.base && made == o.made;
     }
     Profile clean(const wstring &id) const;
 };
 
 struct Prefs {
+    // Empty selects the app's own LocalAppData folder. Tests can supply a
+    // disposable library without redirecting the user's home directory.
+    wstring modelDirectory;
     double size = sc_defaults().size;
     Motion shared; // of all who have none of their own
     bool enabled = true, cursorOnly = true, pinned = false;
-    bool games = true, sound = false;
+    bool sound = false;
+    int playScene = 0;
+    bool independentPlay = true, playInverted = false;
     bool tricks = true, typing = true, music = true, power = true, gestures = true;
     bool told = false; // where he is once the window is closed
     GameSight sight;
+    FollowList followed;
+    void follow(const wstring &identity, const wstring &title) {
+        if (Program::validId(identity))
+            followed.try_emplace(identity, FollowRule{title.empty() ? identity : title});
+    }
     EdgeHabits edges;
     DotStyle dot;      // the same with every pet
     /// Who it is, by the name of his file. That stays the same, whatever he is called. One that
     /// somebody has made has a name of his own instead, which nobody sees.
-    wstring cat = L"Shadow", lastCat = L"Shadow", lastDog;
+    wstring cat = L"Shadow";
+    std::array<wstring, std::size(families)> lastPet{L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit"};
     std::map<wstring, Profile> pets;
     /// Programs he leaves the pointer to: the .exe in small letters, and what it is called.
     std::map<wstring, wstring> excluded;
@@ -82,20 +97,22 @@ struct Prefs {
     /// The pets that have been made here, the oldest first.
     vector<wstring> made() const;
     /// Everyone of one kind: those who came along, and then those who were made.
-    vector<wstring> everyone(bool dogs) const;
+    vector<wstring> everyone(SCSpecies family) const;
     /// For another one of them.
     static wstring newId();
     wstring newName() const;
     /// Only one that was made can go. The one he was made from takes over.
     void remove(const wstring &id);
-    bool isDog() const;
+    SCSpecies family() const { const auto *f = file(); return f ? f->family : SCSpeciesCat; }
+    SCSpecies movement() const { return profile().movement.value_or(family()); }
+    bool isDog() const { return canine(movement()); }
     wstring called(const wstring &id) const;
     wstring called() const { return called(cat); }
     /// His name and his breed, or whose name it was.
     wstring label(const wstring &id) const;
     void choose(const wstring &id);
     /// The last one there was of this kind, or the first.
-    void chooseKind(bool dogs);
+    void chooseKind(SCSpecies family);
 
     /// The way he moves now, and another one, for him alone if he has one of his own.
     Motion motion() const { return profile().motion.value_or(shared).safe(); }

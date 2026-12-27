@@ -37,6 +37,21 @@ import AppKit
         precondition(Releases.older("3.5", than: "3.5.1"))
         precondition(!Releases.older("3.7", than: "3.7.0"))
         precondition(!Releases.older("3.7.1", than: "3.6.99"))
+        // A client installed at Play must be able to find the new series
+        // even while GitHub also lists higher-looking legacy labels.
+        let play = listing("v3.8.4", "3.8.4", signed: true)
+        let pets = listing("v0.4.0", "0.4.0", signed: true)
+        let fix = listing("v0.4.10", "0.4.10", signed: true)
+        let stable = listing("v1.0.0.0", "1.0.0.0", signed: true)
+        precondition(choose([play,pets,present])?.version == "0.4.0")
+        precondition(choose([pets,play])?.feed?.absoluteString ==
+            "https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-macOS.xml")
+        precondition(choose([play,fix,listing("v0.4.9","0.4.9"),pets])?.version == "0.4.10")
+        precondition(choose([fix,play,stable,listing("v0.9.30","0.9.30")])?.version == "1.0.0.0")
+        precondition(choose([play,listing("v0.4.0","0.4.0",signed:true,preview:true)])?.version == "3.8.4")
+        precondition(Releases.older("3.8.4",than:"0.4.0") && !Releases.older("0.4.0",than:"3.8.4"))
+        precondition(Releases.older("0.4.9",than:"0.4.10") && Releases.older("0.4.10",than:"0.5.0"))
+        precondition(Releases.older("0.9.10",than:"1.0.0.0") && !Releases.older("1.0.0.0",than:"0.9.10"))
         precondition((try? Releases.latest(in: Data("not json".utf8))) == nil)
         precondition((try? Releases.latest(in: Data(count:2_000_001))) == nil)
         precondition(choose([]) == nil)

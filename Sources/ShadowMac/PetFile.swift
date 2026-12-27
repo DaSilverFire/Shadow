@@ -1,0 +1,203 @@
+import Foundation
+import ShadowCore
+
+/// Version 1 is an inert UTF-8 JSON recipe. No absolute path, user identifier,
+/// timestamps, installed apps, passwords or desktop settings are serialized.
+struct PetFile: Codable {
+    static let limit = 24 * 1024 * 1024
+    static let type = "shadowpet"
+    let format: String
+    let version: Int
+    var name: String
+    var template: String
+    var movement: PetSpecies?
+    var finish: PetFinish?
+    var accent: UInt32?
+    var motion: PetMotion?
+    var greeting: Greeting?
+    var fit: ModelFit?
+    var mesh: PetMeshSource?
+    // Short form for a hand-authored recipe. Exported recipes store these
+    // options in finish so a re-import never loses a more detailed choice.
+    var coat, eyes, beans: String?
+
+    init(name: String, template: String, profile: PetProfile = PetProfile(), mesh: PetMeshSource? = nil) {
+        self.format = "shadow.pet"
+        self.version = 1
+        self.name = name
+        self.template = template
+        self.movement = profile.movement ?? CatModel.family(named: template)
+        self.finish = profile.finish == PetFinish() ? nil : profile.finish
+        self.accent = profile.accent
+        self.motion = profile.motion?.safe
+        self.greeting = profile.favorite
+        self.mesh = mesh
+        self.fit =
+            mesh == nil ? nil : profile.fit ?? ModelFit(mode: mesh?.inBindSpace == true ? .named : .auto)
+    }
+
+    static func data(from url: URL) throws -> Data {
+        guard url.isFileURL else { throw PetFileError.unreadable }
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true else { throw PetFileError.unreadable }
+        guard let size = info.fileSize, (1...limit).contains(size) else { throw PetFileError.large }
+        let f = try FileHandle(forReadingFrom: url)
+        defer { try? f.close() }
+        guard let data = try f.read(upToCount: limit + 1), data.count == size else {
+            throw PetFileError.unreadable
+        }
+        return data
+    }
+
+    static func read(_ url: URL, starting family: PetSpecies) throws -> PetFile {
+        do {
+            let data = try Self.data(from: url)
+            let source: PetMeshSource
+            switch url.pathExtension.lowercased() {
+            case type:
+                return try JSONDecoder().decode(Self.self, from: data)
+            case "glb":
+                source = try PetGLB.read(data)
+            case "obj":
+                source = try PetOBJ.read(data)
+            default: throw PetFileError.format
+            }
+            let stem = url.deletingPathExtension().lastPathComponent
+            return Self(name: stem, template: family.favorite, mesh: source)
+        } catch let error as PetFileError { throw error } catch is DecodingError {
+            throw PetFileError.profile
+        } catch { throw PetFileError.unreadable }
+    }
+
+    func write(_ url: URL) throws {
+        guard url.isFileURL, url.pathExtension.lowercased() == Self.type else { throw PetFileError.format }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
+        let data = try encoder.encode(self)
+        guard data.count <= Self.limit else { throw PetFileError.large }
+        try data.write(to: url, options: .atomic)
+    }
+
+    func draft(files: [URL] = CatModel.files()) throws -> PetDraft {
+        guard format == "shadow.pet" else { throw PetFileError.format }
+        guard version == 1 else { throw PetFileError.version }
+        if let fit, !fit.valid { throw PetFileError.rig }
+        guard let url = files.first(where: { CatModel.name($0) == template }),
+            let model = CatModel(url: url),
+            accent.map({ $0 <= 0xffffff }) ?? true, (fit == nil) == (mesh == nil),
+            name.utf8.count <= 512
+        else { throw PetFileError.profile }
+        var appearance = finish ?? PetFinish()
+        func color(_ hex: String) throws -> UInt32 {
+            let value = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+            guard value.utf8.count == 6, let c = UInt32(value, radix: 16) else {
+                throw PetFileError.profile
+            }
+            return c
+        }
+        if let coat { appearance.coat = try color(coat) }
+        if let eyes { appearance.eyes = try color(eyes) }
+        if let beans { appearance.beans = try color(beans) }
+        guard appearance.lookKey == nil || appearance.look?.base == template,
+            appearance.memeKey == nil || appearance.meme(for: model.family) != nil,
+            mesh == nil || appearance == PetFinish()
+        else { throw PetFileError.profile }
+        let w = appearance.wardrobe
+        let inks: [UInt32?] = [
+            appearance.coat, appearance.eyes, appearance.otherEye, appearance.beans,
+            appearance.fabric, appearance.tipColor, appearance.glintColor, w.hatTint, w.clothTint,
+            w.markTint, w.eyeTint, w.backTint,
+        ]
+        guard inks.compactMap({ $0 }).allSatisfy({ $0 <= 0xffffff }) else { throw PetFileError.profile }
+        var profile = PetProfile(
+            nickname: name, finish: appearance, accent: accent, motion: motion, template: template)
+        profile.favorite = greeting
+        profile.fit = fit
+        profile.movement = movement == model.family ? nil : movement
+        profile = profile.clean(for: "")
+        if profile.nickname.isEmpty { profile.nickname = template }
+        let chosen = try model.customized(profile, source: mesh)
+        return PetDraft(model: chosen, profile: profile)
+    }
+}
+
+struct PetDraft: Identifiable {
+    let id = UUID()
+    let model: CatModel
+    let profile: PetProfile
+}
+
+/// Keep large mesh bytes out of preferences. Filenames are generated by Shadow
+/// and can never be supplied by an imported file. Originals are never modified.
+struct PetLibrary {
+    let directory: URL
+    init(_ folder: URL? = nil) {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        directory =
+            folder
+            ?? (support ?? FileManager.default.homeDirectoryForCurrentUser)
+            .appendingPathComponent("Shadow", isDirectory: true).appendingPathComponent(
+                "Models", isDirectory: true)
+    }
+    func file(_ id: String) throws -> URL {
+        guard id.hasPrefix("custom-"), let uuid = UUID(uuidString: String(id.dropFirst(7))) else {
+            throw PetFileError.profile
+        }
+        return directory.appendingPathComponent(uuid.uuidString).appendingPathExtension("mesh")
+    }
+    func store(_ source: PetMeshSource, for id: String) throws {
+        let url = try file(id)
+        let data = try JSONEncoder().encode(source)
+        guard data.count <= PetFile.limit else { throw PetFileError.large }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+    func read(_ id: String) throws -> PetMeshSource {
+        do { return try JSONDecoder().decode(PetMeshSource.self, from: PetFile.data(from: file(id))) } catch
+        { throw PetFileError.missing }
+    }
+    func remove(_ id: String) {
+        guard let url = try? file(id) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+
+extension CatModel {
+    /// Motion uses its own strongly held, read-only actor. The shared bind
+    /// matrices keep the visible template, physical head and paw pivots intact.
+    var motionHandle: OpaquePointer { actor?.handle ?? handle }
+    var movement: PetSpecies { actor?.family ?? family }
+    var allowsCostumes: Bool { imported == nil && movement == family }
+
+    func customized(_ profile: PetProfile, source: PetMeshSource? = nil) throws -> CatModel {
+        let rules = profile.movement ?? family
+        let mesh: PetMesh?
+        if let fit = profile.fit {
+            if let imported, fit == imported.fit, source == nil || source === imported.source {
+                mesh = imported
+            } else if let data = source ?? imported?.source {
+                mesh = try data.bind(to: self, fit: fit)
+            } else {
+                throw PetFileError.missing
+            }
+        } else {
+            mesh = nil
+        }
+        let links = mesh?.tailJoints ?? sc_tail_joints(handle)
+        let engine: CatModel?
+        if rules == family && links == sc_tail_joints(handle) {
+            engine = nil
+        } else if let actor, actor.family == rules && sc_tail_joints(actor.handle) == links {
+            engine = actor
+        } else {
+            let name = rules == family ? self.name : rules.favorite
+            guard let url = CatModel.files().first(where: { CatModel.name($0) == name }),
+                let chosen = CatModel(url: url, followingTail: links), chosen.family == rules
+            else { throw PetFileError.profile }
+            engine = chosen
+        }
+        if actor === engine && mesh === imported { return wearing(profile.finish) }
+        let base = CatModel(self, finish: PetFinish(), trim: nil, actor: engine, imported: mesh)
+        return base.wearing(profile.finish)
+    }
+}

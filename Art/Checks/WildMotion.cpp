@@ -109,9 +109,41 @@ void acting(const SCModel &m) {
         for (int k = 0; k <= 180; ++k) {
             const Pose p = m.at(c, k / 180.);
             assert(length(p.turn) < 1e-6);
-            for (int i = 0; i < 4; ++i)
+            const int first = forest::active(m) && c == SCPurr ? 2 : 0;
+            for (int i = first; i < 4; ++i)
                 assert(length(p.legs[i].paw - m.standing.legs[i].paw) < 1e-7);
         }
+    }
+    if (forest::active(m)) {
+        const bool panda = m.species == SCSpeciesRedPanda;
+        const auto affection = m.at(SCPurr, .29);
+        const auto reply = m.at(SCPurr, .67);
+        assert(affection.legs[0].paw.z > .46 && reply.legs[1].paw.z > .46);
+        for (int k = 0; k <= 120; ++k) {
+            const double t = k / 120.;
+            for (int c : {SCIdle, SCWalk, SCRun, SCListen, SCPurr})
+                assert(m.at(c, t).jaw == 0);
+            const auto p = m.at(SCPurr, t);
+            assert(length(p.legs[0].paw - p.legs[1].paw) > .38);
+            assert(length(p.head - p.chest) < .78);
+        }
+        if (panda) {
+            assert(affection.head.x > .12 && reply.head.x < -.12);
+            assert(affection.blink[0] > .95 && reply.blink[1] > .95);
+            const auto startle = m.at(SCRear, .31);
+            for (int i : {0, 1})
+                assert(startle.legs[i].paw.z > 1.8 && startle.legs[i].toe.x < -70);
+            assert(m.at(SCMeow, .26).jaw > .58 && m.at(SCMeow, .55).jaw > .49);
+        } else {
+            // The hands wash in opposite circles, then raise the find.
+            const auto a = m.at(SCPurr, .26), b = m.at(SCPurr, .33);
+            assert(a.legs[0].paw.z - a.legs[1].paw.z > .21);
+            assert(b.legs[1].paw.z - b.legs[0].paw.z > .21);
+            assert(m.at(SCPurr, .777).legs[1].paw.z > 1);
+            for (double t : {.19, .37, .66})
+                assert(m.at(SCMeow, t).jaw > .34);
+        }
+        return;
     }
     assert(m.at(SCPurr, .28).blink[0] > .94);
     if (fox) {
@@ -169,7 +201,7 @@ void envelope(const SCModel &m, int clip, double t) {
     }
 }
 void check(const SCModel &m, const SCModel *shadow) {
-    const bool wild = m.species == SCSpeciesRabbit || m.species == SCSpeciesFox;
+    const bool wild = forest::active(m) || m.species == SCSpeciesRabbit || m.species == SCSpeciesFox;
     const bool original = !wild && !(m.speciesVersion && m.species == SCSpeciesDog);
     const Pose base = m.at(SCIdle, .04);
     for (int c = 0; c < SCClipCount; ++c) {
@@ -181,6 +213,20 @@ void check(const SCModel &m, const SCModel *shadow) {
             same(p, base);
             assert(wildTitle(m, c) == nullptr);
             continue;
+        }
+        if (forest::active(m)) {
+            // A different coat or tail alone should not count as a new
+            // performance. Check the trunk, face and ears against the
+            // underlying rig at its original sample positions.
+            const auto &track = m.clips[c];
+            double change = 0;
+            for (int i = 1; i < track.frames - 1; ++i) {
+                const auto p = m.at(c, double(i) / (track.frames - 1));
+                const float *v = m.tracks + (track.first + i) * Pose::channels;
+                for (int j = 0; j < 31; ++j)
+                    change = std::max(change, std::abs(p.values()[j] - v[j]));
+            }
+            assert(change > .01);
         }
         if (m.clips[c].loops)
             joined(m, c, 0, c, 1. - 1e-8, .0001);
@@ -218,6 +264,10 @@ void check(const SCModel &m, const SCModel *shadow) {
     envelope(m, SCTrip, .588);
     envelope(m, SCLeap, .4);
     envelope(m, SCTailChase, .294);
+    if (forest::active(m))
+        for (int c : {SCPurr, SCRear, SCListen, SCGroom, SCKnead})
+            for (double t : {.18, .32, .49, .66, .81})
+                envelope(m, c, t);
 }
 } // namespace
 int main(int argc, char **argv) {

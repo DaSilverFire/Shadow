@@ -110,6 +110,13 @@ vector<uint8_t> Pointer::picture(int side, const DotStyle &s, bool hollow, TextM
         }
     return out;
 }
+int Pointer::cursorSide(UINT dpi) { return sideFor(dpi); }
+vector<uint8_t> Pointer::forRole(DWORD id, int side, const DotStyle &style, bool typing, TextMouse::Phase phase) {
+    const auto arrow = standardArrow(id);
+    if (arrow != Arrow::None)
+        return arrowPixels(side, arrow, style);
+    return picture(side, style, typing, phase);
+}
 HCURSOR Pointer::make(UINT dpi, const DotStyle &s, bool hollow) {
     const int side = sideFor(dpi);
     return make(picture(side, s, hollow), side, {side / 2, side / 2}, dpi);
@@ -122,8 +129,8 @@ void Pointer::style(const DotStyle &s, UINT dpi) {
 }
 bool Pointer::replace(DWORD id, UINT dpi, TextMouse::Phase phase, bool typing) {
     const int base = sideFor(dpi);
-    const int side = phase == TextMouse::Phase::Plain ? base : textSide(base, how);
-    const auto c = make(picture(side, how, typing, phase), side, {side / 2, side / 2}, dpi);
+    const int side = standardArrow(id) != Arrow::None || phase == TextMouse::Phase::Plain ? base : textSide(base, how);
+    const auto c = make(forRole(id, side, how, typing, phase), side, {side / 2, side / 2}, dpi);
     if (!c)
         return false;
     if (SetSystemCursor(c, id))
@@ -154,7 +161,7 @@ void Pointer::readable(TextMouse::Phase phase, bool typing, UINT dpi) {
         }
     }
     // Windows picks its own I-beam instantly. Its regular picture is already our hover mark.
-    if ((id == 32513 && phase == Phase::Hover && !typing) || (!typing && phase == Phase::Plain))
+    if (standardArrow(id) != Arrow::None || (id == 32513 && phase == Phase::Hover && !typing) || (!typing && phase == Phase::Plain))
         id = 0;
     if (changedShape == id && (!id || (phase == changedPhase && typing == changedTyping)))
         return;
@@ -263,6 +270,12 @@ bool Pointer::dress(UINT dpi) {
         return false;
     bool arrow = false;
     for (const DWORD id : shapes) {
+        if (standardArrow(id) != Arrow::None) {
+            // Preserve the native symbol if a role is unavailable.
+            if (!replace(id, dpi, TextMouse::Phase::Plain))
+                note("could not set cursor role %lu", id);
+            continue;
+        }
         if (id == 32513 && replace(id, dpi, TextMouse::Phase::Hover))
             continue;
         // Windows keeps the one it is given, so everyone gets a copy.
@@ -363,9 +376,13 @@ bool Pointer::wear(const uint8_t *bits, size_t row, Size size, POINT hand, UINT 
             shape = id;
     if (!shape)
         return false;
-    if (dot.empty() || dotFor != dpi) {
+    if (dot.empty() || dotFor != dpi || shape != wornRole) {
         dotSide = sideFor(dotFor = dpi);
-        dot = picture(dotSide, how);
+        if (shape == 32513)
+            dotSide = textSide(dotSide, how);
+        wornRole = shape;
+        dot = forRole(shape, dotSide, how, false,
+                      shape == 32513 ? TextMouse::Phase::Hover : TextMouse::Phase::Plain);
     }
     const Worn w = together(bits, row, size, hand, dot, dotSide);
     const HCURSOR c = make(w.pixels, w.side, w.hot, dpi);

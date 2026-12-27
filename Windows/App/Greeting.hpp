@@ -22,7 +22,16 @@ inline int reaction(Greeting choice, int turn) {
     default: return surprises[size_t(std::max(0, turn)) % std::size(surprises)];
     }
 }
-inline vector<wstring> greetings(bool dog) {
+inline vector<wstring> greetings(SCSpecies family) {
+    if (family == SCSpeciesFox)
+        return {L"Surprise", L"Brush wave", L"Pounce twice", L"Cheek press", L"Snow dig", L"Sneeze", L"Firefly leap", L"Nose kiss", L"Turn and yip"};
+    if (family == SCSpeciesRabbit)
+        return {L"Surprise", L"Paw hello", L"Binky hop", L"Ear cuddle", L"Burrow", L"Sniffle", L"Butterfly tap", L"Bunny kiss", L"Ear salute"};
+    if (family == SCSpeciesRedPanda)
+        return {L"Surprise", L"Paw fan", L"Branch hop", L"Brush cuddle", L"Leaf pat", L"Achoo", L"Paws up", L"Cheek kiss", L"Tail parade"};
+    if (family == SCSpeciesRaccoon)
+        return {L"Surprise", L"Finger wave", L"Skitter", L"Nose rub", L"Treasure hunt", L"Dust sneeze", L"Star grab", L"Send a kiss", L"Lookout"};
+    const bool dog = family == SCSpeciesDog;
     return {L"Surprise", L"Wave", L"Hop", dog ? L"Tilt" : L"Nuzzle", dog ? L"Bow" : L"Pounce",
             L"Sneeze", dog ? L"Air catch" : L"Flycatcher", dog ? L"Kisses" : L"Kiss", dog ? L"Howl" : L"Arch"};
 }

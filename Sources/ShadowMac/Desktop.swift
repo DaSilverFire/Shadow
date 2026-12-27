@@ -33,18 +33,45 @@ struct Display {
     func local(_ p: SCPoint) -> CGPoint { CGPoint(x: p.x - frame.minX, y: -p.y - frame.minY) }
 }
 
+/// A gesture can last longer than the Dock's animation. Keep updating until
+/// the last finger has lifted and the destination desktop has settled.
+struct WorkspaceTransition {
+    private(set) var until = -Double.infinity
+
+    mutating func begin(at now: Double) {
+        until = now + 0.6
+    }
+
+    mutating func track(_ gesture: SCGesture, at now: Double) {
+        guard gesture.live != 0,
+              gesture.kind == Int32(SCGestureSwipe.rawValue)
+                || gesture.kind == Int32(SCGestureGather.rawValue) else { return }
+        begin(at: now)
+    }
+
+    func active(at now: Double) -> Bool { now < until }
+}
+
 struct GameGate {
     static func reason(
         application: NSRunningApplication?, settings: Preferences, displayAsleep: Bool, ownCursor: Bool = false
     ) -> Suspension {
-        if !settings.enabled { return .disabled }
-        if displayAsleep { return .screen }
-        guard let app = application, app.processIdentifier != ProcessInfo.processInfo.processIdentifier
-        else { return .active }
-        let identifier = app.bundleIdentifier ?? ""
-        if settings.exclusions[identifier] != nil { return .excluded }
-        guard settings.gamePause || settings.gameSight.enabled else { return .active }
-        if settings.gameSight.enabled && settings.gameSight.games[identifier] != nil { return .game }
+        route(application: application, settings: settings, displayAsleep: displayAsleep, ownCursor: ownCursor).reason
+    }
+
+    static func route(
+        application: NSRunningApplication?, settings: Preferences, displayAsleep: Bool, ownCursor: Bool,
+        fullscreen: Bool = false, avoidVideo: Bool = false, pausedVideo: Bool = false
+    ) -> DesktopRoute {
+        let app = application.flatMap { $0.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : $0 }
+        let id = app.map { $0.bundleIdentifier ?? "" }
+        let game = settings.enabled && !displayAsleep && app.map(isGame) == true
+        return DesktopRoute.choose(settings, sleeping: displayAsleep, identifier: id,
+                                   detectedGame: game, customPointer: ownCursor, fullscreen: fullscreen,
+                                   avoidVideo: avoidVideo, pausedVideo: pausedVideo)
+    }
+
+    private static func isGame(_ app: NSRunningApplication) -> Bool {
         let url = app.bundleURL ?? app.executableURL
         let category = url.flatMap {
             Bundle(url: $0)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String
@@ -54,9 +81,9 @@ struct GameGate {
             || path.contains("/steamapps/common/") || path.contains("/epic games/")
             || path.contains("/gog galaxy/games/") || path.contains("/minecraft/runtime/")
         {
-            return .game
+            return true
         }
-        let id = identifier.lowercased()
+        let id = app.bundleIdentifier?.lowercased() ?? ""
         let name = app.localizedName?.lowercased() ?? ""
         if [
             "com.roblox.robloxplayer", "com.roblox.roblox", "com.mojang.minecraft",
@@ -68,9 +95,9 @@ struct GameGate {
                 "hades", "hollow knight", "terraria", "balatro", "league of legends",
             ].contains(name)
         {
-            return .game
+            return true
         }
-        return ownCursor && settings.gamePause ? .ownCursor : .active
+        return false
     }
 }
 
@@ -88,7 +115,13 @@ final class Desktop: NSObject {
     private let gameMarker = GameMarker()
     private var usingSight = false
     private var edges = EdgePlay()
+    private var loads = LoadWatch()
+    private var chase = LoadingChase()
     private var spare = SpareRun()
+    private let explorer = FreeRoam()
+    private let survey = ScreenSurvey()
+    private var sourceDisplay: Int?
+    private var movieDisplay: Int?
     private let surroundings = Surroundings()
     private var volume: VolumeWatch?
     private var music: MusicWatch?
@@ -143,23 +176,39 @@ final class Desktop: NSObject {
     private var outing = Outing.none
     private var retreat: Retreat?
     private var setOutAt = 0.0
-    private var foundGameAt = 0.0
     private var arrowMovedAt = -Double.infinity
     private var manners = Manners()
     private let picture = CursorPicture()
     private let typingSpace = TypingSpace()
     private var textMouse = TextMouse()
+    private var arrowFeedback = ArrowFeedback()
+    private var windowDrag = WindowDrag()
+    private func forgetArrows() {
+        arrowFeedback = ArrowFeedback()
+        windowDrag = WindowDrag()
+    }
     private var reports: UInt32 = 0
     private var screenAsleep = false
     private var away = false
     private var locked = false
     private var suppressed = false
     private var wasLowPower = false
-    private(set) var reason: Suspension = .disabled
+    private(set) var route = DesktopRoute(reason: .disabled)
+    var reason: Suspension { route.reason }
+    private var desiredPointer: Int32 { route.pointerMode(preferences) }
+    private var wantsDot: Bool { desiredPointer != 0 }
     var stateChanged: (() -> Void)?
 
+    private var designID: String
     init?(model: CatModel, preferences: Preferences, sounds: Soundboard) {
-        let chosen = model.wearing(preferences.profile.finish)
+        let chosen: CatModel
+        do { chosen = try preferences.resolve(model) }
+        catch {
+            preferences.fileIssue = error.localizedDescription
+            preferences.cat = CatModel.name(model.url)
+            chosen = model.wearing(preferences.profile.finish)
+        }
+        designID = preferences.cat
         self.model = chosen
         album = CatAlbum(chosen)
         self.preferences = preferences
@@ -170,15 +219,42 @@ final class Desktop: NSObject {
         }
         engine = instance
         super.init()
-        sc_use_model(engine, model.handle)
+        sc_use_model(engine, chosen.motionHandle)
         sc_dog_bubbles(engine, 1)
         sc_nap_after(engine, preferences.activeNap)
+        surroundings.changed = { [weak self] in
+            guard let self, self.reason == .active else { return }
+            self.expedite()
+        }
+        survey.changed = { [weak self] owner in
+            guard let self else { return }
+            for index in self.survey.plan.movies.blocked { self.panels[index]?.hideCat() }
+            if let app = NSRunningApplication(processIdentifier: owner), app.isActive {
+                self.refresh(foreground: app)
+            }
+        }
+        survey.surveyed = { [weak self] owner, windows in
+            guard let self, self.outing == .watching, self.explorer.active,
+                  let seat = self.retreat?.seat, self.displays.indices.contains(seat) else { return nil }
+            let settings = self.preferences.roaming
+            if settings.windows || (settings.wallpaper && self.preferences.tricks) {
+                let surfaces = ScreenPlan.surfaces(windows, inside: self.displays[seat].open,
+                                                   excluding: owner, ceiling: self.ceiling)
+                self.explorer.observe(surfaces, now: ProcessInfo.processInfo.systemUptime)
+            }
+            return self.explorer.current?.ledge != 0 && settings.windows ? 0.18 : 1.25
+        }
         Self.current = self
     }
     deinit { sc_destroy(engine) }
 
     func start() {
+        LoadingLiquid.warmUp()
         let center = NSWorkspace.shared.notificationCenter
+        for kind in [NSWorkspace.willLaunchApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification] {
+            center.addObserver(self,selector:#selector(launchActivity(_:)),name:kind,object:nil)
+        }
         for kind in [
             NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
             NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
@@ -230,7 +306,7 @@ final class Desktop: NSObject {
     @objc private func menuOpened() {
         menuDepth += 1
         if menuDepth == 1 { expectMenu() }
-        if menuDepth == 1, reason == .active, preferences.cursorOnly, let play = PlayView.current,
+        if menuDepth == 1, reason == .active, wantsDot, let play = PlayView.current,
             let shift = play.lend(to: engine)
         {
             lent = true
@@ -253,9 +329,25 @@ final class Desktop: NSObject {
         wasLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         pulse.frugal = wasLowPower
     }
+    @objc private func launchActivity(_ note: Notification) {
+        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        if app.bundleIdentifier == "com.apple.exposelauncher" {
+            if note.name != NSWorkspace.didTerminateApplicationNotification { expectOverview() }
+            return
+        }
+        if note.name == NSWorkspace.willLaunchApplicationNotification {
+            guard reason == .active, !route.inGame, app.activationPolicy == .regular else { return }
+            loads.launched(app.processIdentifier,now:ProcessInfo.processInfo.systemUptime)
+        } else {
+            guard loads.anticipating else { return }
+            loads.finished(app.processIdentifier)
+        }
+        expedite()
+    }
     @objc private func workspaceChanged(_ note: Notification) {
         typingSpace.clear()
         textMouse = TextMouse()
+        forgetArrows()
         switch note.name {
         case NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification: screenAsleep = true
         case NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification:
@@ -265,20 +357,30 @@ final class Desktop: NSObject {
         case NSWorkspace.sessionDidBecomeActiveNotification: away = false
         default: break
         }
-        surroundings.lookAgain()
-        refresh()
-        if reason == .active && note.name == NSWorkspace.activeSpaceDidChangeNotification {
-            for panel in panels.values {
-                panel.lookAgain()
-                if panel.isVisible { panel.orderFrontRegardless() }
-            }
+        if note.name == NSWorkspace.activeSpaceDidChangeNotification {
+            survey.lookAgain(after: 0.25)
         }
+        if reason == .active && note.name == NSWorkspace.activeSpaceDidChangeNotification {
+            // A Space change often arrives just before the activation. Asking
+            // for the front app mid-animation can block the next frame. The
+            // activation supplies it directly, including for game detection.
+            expectOverview()
+            for panel in panels.values { panel.lookAgain() }
+            return
+        }
+        surroundings.lookAgain()
+        let active = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        refresh(foreground: active)
     }
     @objc private func rebuildDisplays() {
+        explorer.leave(engine)
+        survey.stop()
+        sourceDisplay = nil
         spare.reset(engine)
         edges.stop(engine)
         typingSpace.clear()
         textMouse = TextMouse()
+        forgetArrows()
         for panel in panels.values {
             panel.hideCat()
             panel.close()
@@ -313,7 +415,9 @@ final class Desktop: NSObject {
         expedite()
     }
     /// What goes on around him, as far as he is allowed to care.
-    private var mayType: Bool { preferences.typing && !lofty && !IsSecureEventInputEnabled() }
+    private var mayType: Bool {
+        route.follower == nil && preferences.typing && !lofty && !IsSecureEventInputEnabled()
+    }
     private func world(typing: Bool) -> SCWorld {
         SCWorld(
             tricks: preferences.tricks ? 1 : 0, music: music?.playing == true ? 1 : 0,
@@ -351,9 +455,12 @@ final class Desktop: NSObject {
     private func change() {
         let changed = preferences.base != CatModel.name(model.url)
         let finish = preferences.profile.finish
-        guard changed || finish != model.finish else { return }
+        let changedActor = model.movement != preferences.movement
+        let changedDesign = designID != preferences.cat
+        guard changed || changedActor || changedDesign || finish != model.finish ||
+            model.imported?.fit != preferences.profile.fit else { return }
         edges.stop(engine)
-        let next: CatModel
+        let base: CatModel
         if changed {
             guard let file = CatModel.files().first(where: { CatModel.name($0) == preferences.base }),
                 let other = CatModel(url: file)
@@ -361,45 +468,82 @@ final class Desktop: NSObject {
                 preferences.cat = CatModel.name(model.url)
                 return
             }
-            next = other.wearing(finish)
+            base = other
         } else {
-            next = model.wearing(finish)
+            base = model
         }
+        let next: CatModel
+        do { next = try preferences.resolve(base,reusing:designID) }
+        catch {
+            preferences.fileIssue = error.localizedDescription
+            if changedDesign { preferences.cat = designID }
+            return
+        }
+        designID = preferences.cat
         // The engine first, as it looks at the old one until it is told not to.
-        sc_use_model(engine, next.handle)
+        if changed || changedActor || changedDesign {
+            explorer.leave(engine)
+            setOutAt = ProcessInfo.processInfo.systemUptime
+        }
+        sc_use_model(engine, next.motionHandle)
         model = next
         album.use(next)
-        if changed { request(.perk) }
+        if changed || changedActor { request(.perk) }
     }
-    func refresh() {
+    func refresh(foreground: NSRunningApplication? = nil) {
         change()
         sounds.match(model, speed: preferences.activeSpeed)
         sc_nap_after(engine, preferences.activeNap)
-        let front = NSWorkspace.shared.frontmostApplication
+        let front = foreground ?? NSWorkspace.shared.frontmostApplication
         manners.enter(front?.bundleIdentifier ?? front?.localizedName ?? "")
         if front?.bundleIdentifier == Loft.owner, !lofty {
             lofty = true
             askedLoft = ProcessInfo.processInfo.systemUptime + 1.2 // its window is on the way
         }
-        let next = GameGate.reason(
+        let sleeping = screenAsleep || away || locked || displays.isEmpty
+        let process = front?.processIdentifier
+        // A menu can take focus over a movie. Retain its display mask even
+        // while no app owns focus during a Space change.
+        let needsPlan = preferences.enabled && !sleeping
+        let owner: pid_t? = needsPlan ? (process ?? 0) : nil
+        if owner != survey.process { sourceDisplay = nil }
+        survey.watch(owner, on: needsPlan ? surroundings.displays : [])
+        let movies = survey.plan.movies
+        let pointer = movies.blocked.isEmpty && movies.paused.isEmpty ? nil : displayIndex(at: NSEvent.mouseLocation)
+        movieDisplay = movies.activeDisplay(for: process, pointer: pointer)
+        let covered = survey.process == process && !survey.plan.fullscreen.isEmpty
+        let resumed = movies.paused.contains { movies.player[$0] == process }
+        let proposed = GameGate.route(
             application: front, settings: preferences,
-            displayAsleep: screenAsleep || away || locked || displays.isEmpty, ownCursor: manners.makingWay)
-        let changed = reason != next || preferences.suspension != next
+            displayAsleep: sleeping, ownCursor: manners.makingWay, fullscreen: covered,
+            avoidVideo: movieDisplay != nil, pausedVideo: resumed)
+        let next = proposed.reason
+        let changed = route != proposed || preferences.suspension != next
         if changed {
-            reason = next
-            preferences.suspension = next
+            if proposed.follower != route.follower || proposed.inGame != route.inGame {
+                edges.stop(engine)
+                typingSpace.clear()
+                textMouse = TextMouse()
+                forgetArrows()
+                retryCursorAt = 0
+                if proposed.inGame || proposed.follower != nil { manners.forget(); clearLoading() }
+            }
+            route = proposed
+            if preferences.suspension != next { preferences.suspension = next }
+            if preferences.gameFollower != route.follower { preferences.gameFollower = route.follower }
         }
         if next != .game || !preferences.gameSight.enabled { gameMarker.hide() }
         if next == .active {
-            if !preferences.cursorOnly {
+            if !wantsDot {
                 cursor.release(revoke: true)
                 cursorMode = false
+                retryCursorAt = 0
                 if !preferences.cursorAvailable { preferences.cursorAvailable = true }
             } else if !cursorMode {
                 // Ask ahead of the next refresh, which is when he takes over.
                 _ = cursor.prepare()
             }
-            currentMode = cursorMode ? preferences.pointerMode : 0
+            currentMode = cursorMode ? desiredPointer : 0
             sc_retarget(engine, currentMode, preferences.size)
             if outing != .none {
                 comeBack()
@@ -422,10 +566,11 @@ final class Desktop: NSObject {
             handOver()
             followMusic(false)
             goAway()
-            gameMarker.show(game:front, on:displays, ceiling:ceiling, pet:model, style:preferences.gameSight)
+            gameMarker.show(game:front, on:displays, ceiling:ceiling, pet:model,
+                            style:preferences.gameSight, protecting: movies.blocked)
         } else if next.isMakingWay {
             usingSight = false
-            makeWay(for: front)
+            makeWay()
         } else {
             suspend()
         }
@@ -466,6 +611,9 @@ final class Desktop: NSObject {
             #endif
             self.mouseSample.note(e)
             self.pad?.scrolled(e)
+            if e.type == .leftMouseDown && !self.survey.plan.movies.paused.isEmpty {
+                self.survey.lookAgain(after: 0.04)
+            }
             if e.type == .leftMouseDown || e.type == .rightMouseDown { self.expectMenu() }
             // Answer the same movement, not the next refresh. The Dock takes the
             // pointer as soon as the mouse gets there.
@@ -489,12 +637,16 @@ final class Desktop: NSObject {
     }
     /// Mission Control is about to open or to close, or another desktop slides in. For a
     /// moment the Dock lies over everything, and wants the pointer everywhere.
-    private var overviewUntil = -Double.infinity
+    private var transition = WorkspaceTransition()
     private func expectOverview() {
-        guard reason == .active, cursorMode else { return }
-        overviewUntil = ProcessInfo.processInfo.systemUptime + 0.6
-        cursor.shelter(everywhere, buttons: NSEvent.pressedMouseButtons)
-        cursor.brace(for: 0.8)
+        guard reason == .active else { return }
+        transition.begin(at: ProcessInfo.processInfo.systemUptime)
+        surroundings.lookAgain()
+        pulse.bridge(until: transition.until)
+        if cursorMode {
+            cursor.shelter(everywhere, buttons: NSEvent.pressedMouseButtons)
+            cursor.brace(for: 0.8)
+        }
         expedite()
     }
     private var everywhere: CGRect {
@@ -504,17 +656,47 @@ final class Desktop: NSObject {
     /// and let go of it everywhere else.
     private func keepFromDock(_ mouse: NSPoint, now: Double) {
         guard let index = displayIndex(at: mouse) else { return }
+        if transition.active(at: now) {
+            // The whole display is already covered for the transition. Asking
+            // for Dock geometry on every motion stalls along with the Dock.
+            if !cursor.sheltering || NSEvent.pressedMouseButtons != 0 {
+                cursor.shelter(everywhere, buttons: NSEvent.pressedMouseButtons)
+            }
+            return
+        }
         let area = displays[index].area(below: ceiling)
-        var stay =
-            surroundings.isAtDock(CGPoint(x: mouse.x, y: ceiling - mouse.y), display: area, now: now)
-            || now < overviewUntil
+        var stay = surroundings.isAtDock(CGPoint(x: mouse.x, y: ceiling - mouse.y), display: area, now: now)
         if !stay && cursor.sheltering {
             surroundings.look(at: mouse, now: now, closely: true, him: panels[index]?.windowNumber ?? 0)
-            stay = surroundings.belongsToDock
+            stay = surroundings.keepDock(now: now)
         }
         cursor.shelter(stay ? everywhere : nil, buttons: NSEvent.pressedMouseButtons)
     }
     // ---- At home ---------------------------------------------------------------
+    /// Observe the same press as the pet. A drag beginning in text or over a
+    /// file can cross a splitter without turning into a resize.
+    private func cursorMark(at mouse: CGPoint, now: Double, buttons: UInt32, text: TextMouse.Phase,
+                            home: NSWindow?, enabled: Bool) -> CursorGlyph? {
+        guard enabled, menuDepth == 0, !lent else { forgetArrows(); return nil }
+        let down = (buttons & 1) != 0
+        let titles = preferences.dotStyle.arrows.titleBars
+        let hint = picture.arrow
+        let point = CGPoint(x: mouse.x, y: ceiling - mouse.y)
+        let frame = home.map {
+            CGRect(x: $0.frame.minX, y: ceiling - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
+        } ?? surroundings.frame
+        let moving = windowDrag.sample(point, down: down && titles,
+            candidate: text == .plain && hint == nil && picture.standardArrow,
+            number: home?.windowNumber ?? surroundings.number, frame: frame, now: now)
+        if home == nil && windowDrag.requestsFrame(at: now) { surroundings.followTitleBar(now: now) }
+        if let direction = arrowFeedback.sample(hint, overTitle: moving, down: down, enabled: enabled,
+                                                 titleBars: titles, text: text) {
+            return .arrow(direction)
+        }
+        guard text == .plain, let tool = picture.tool else { return nil }
+        return .tool(tool)
+    }
+
     /// A window of ours is about to open or close.
     func brace() {
         cursor.brace()
@@ -544,16 +726,16 @@ final class Desktop: NSObject {
         }
         mouseSample = MouseSample()
         reports = Bustle.movement
-        guard preferences.cursorOnly, cursorMode else {
+        guard wantsDot, cursorMode else {
             // The arrow is there.
             if !suppressed {
                 hideCat()
                 suppressed = true
             }
-            if preferences.cursorOnly, now >= retryCursorAt {
+            if wantsDot, now >= retryCursorAt {
                 if cursor.claim(now: now) {
                     cursorMode = true
-                    currentMode = preferences.pointerMode
+                    currentMode = desiredPointer
                     sc_retarget(engine, currentMode, preferences.size)
                 } else {
                     retryCursorAt = cursor.retryAfter
@@ -571,20 +753,24 @@ final class Desktop: NSObject {
         if panel.level != CompanionPanel.pointerLevel { panel.level = CompanionPanel.pointerLevel }
         if PlayView.hasDot(at: mouse) {
             textMouse = TextMouse()
+            forgetArrows()
             panel.surface.clear()
         } else {
             panel.surface.dotStyle = preferences.dotStyle
             let text = picture.isText
+            let buttons = UInt32(NSEvent.pressedMouseButtons & 7)
             panel.surface.textCursor = textMouse.sample(
                 at: mouse, overText: text, count: text && mayType ? KeyCount.now : nil,
-                buttons: UInt32(NSEvent.pressedMouseButtons & 7))
+                buttons: buttons)
+            panel.surface.pointerMark = cursorMark(at: mouse, now: now, buttons: buttons,
+                text: panel.surface.textCursor, home: home, enabled: !transition.active(at: now))
             panel.surface.showDot(at: CGPoint(x: mouse.x - displays[index].frame.minX, y: mouse.y - displays[index].frame.minY))
         }
         if !panel.isVisible {
             panel.orderFrontRegardless()
             panel.lookAgain()
         }
-        cursor.shelter(now < overviewUntil ? everywhere : nil)
+        cursor.shelter(transition.active(at: now) ? everywhere : nil)
         if !cursor.acquire(now: now) { stepAside(now) }
         pulse.next(after: now - lastMoved < 0.3 ? 0 : 0.1, moving: now - lastMoved < 0.3)
     }
@@ -610,7 +796,15 @@ final class Desktop: NSObject {
     private func expedite() { pulse.quicken() }
 
     // ---- Making way ----------------------------------------------------------
+    private func clearLoading() {
+        loads.reset()
+        chase = LoadingChase()
+        sc_loading(engine,0)
+    }
     private func handOver() {
+        transition = WorkspaceTransition()
+        forgetArrows()
+        clearLoading()
         edges.stop(engine)
         typingSpace.clear()
         textMouse = TextMouse()
@@ -638,6 +832,7 @@ final class Desktop: NSObject {
         vanish()
     }
     private func vanish() {
+        explorer.stop()
         spare.reset(engine)
         suppressed = false
         stature = 1
@@ -650,19 +845,23 @@ final class Desktop: NSObject {
     }
     /// The pointer belongs to the app in front from this moment on. He takes a little longer
     /// to be gone, and with a display to spare he only goes that far.
-    private func makeWay(for front: NSRunningApplication?) {
+    private func makeWay() {
         let mouse = NSEvent.mouseLocation
         let there = pulse.running && !suppressed && outing != .gone
         handOver()
         let now = ProcessInfo.processInfo.systemUptime
-        foundGameAt = now
-        let game =
-            front.flatMap { Bustle.display(of: $0.processIdentifier, among: displays, ceiling: ceiling) }
-            ?? displayIndex(at: mouse) ?? 0
+        let game = movieDisplay ?? survey.plan.primary ?? sourceDisplay ?? displayIndex(at: mouse) ?? 0
+        sourceDisplay = game
         let here = there ? portrait.anchor : SCPoint(x: mouse.x, y: -mouse.y)
-        let next = Retreat.plan(from: here, size: preferences.size, game: game, displays: displays)
+        let next = Retreat.plan(from: here, size: preferences.size, game: game, displays: displays,
+                                occupied: survey.plan.occupied.union(survey.plan.movies.blocked))
         let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard let seat = next.seat else {
+            if reason == .video {
+                followMusic(false)
+                goAway()
+                return
+            }
             if outing == .leaving || outing == .gone { return }
             if there && !calm {
                 followMusic(false)
@@ -674,6 +873,7 @@ final class Desktop: NSObject {
             return
         }
         guard outing != .watching || retreat != next else { return }
+        explorer.leave(engine)
         if !there || calm {
             sc_reset(engine)
             sc_enter(engine, calm ? next.at : Retreat.outside(next.at, on: displays[seat].limits, size: preferences.size))
@@ -683,8 +883,10 @@ final class Desktop: NSObject {
         set(out: next, now: now)
     }
     private func set(out next: Retreat, now: Double) {
+        explorer.leave(engine)
         spare.reset(engine)
-        if next.seat != nil && preferences.edges.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if next.seat != nil && preferences.roaming.enabled && preferences.edges.enabled
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             var random = SystemRandomNumberGenerator()
             spare.consider(preferences.edges.zoom,isCrosshair:reason == .game && preferences.gameSight.enabled,using:&random)
         }
@@ -713,7 +915,7 @@ final class Desktop: NSObject {
     private func goAway() {
         outing = .gone
         vanish()
-        if reason == .ownCursor {
+        if reason == .ownCursor || (reason == .video && displays.count > 1) {
             if !pulse.running { pulse.start(on: NSScreen.main) }
         } else {
             pulse.stop()
@@ -721,10 +923,12 @@ final class Desktop: NSObject {
     }
     /// The pointer is his again. He runs up to it from wherever he is.
     private func comeBack() {
+        explorer.leave(engine)
         let was = outing
         spare.reset(engine)
         outing = .none
-        if !usingSight && preferences.edges.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if !usingSight && route.allowsEdgePlay && preferences.edges.enabled
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             edges.welcome(fromOffscreen:was == .gone)
         }
         retreat = nil
@@ -745,7 +949,9 @@ final class Desktop: NSObject {
     private func mindManners(_ mouse: NSPoint, elapsed: Double) -> Bool {
         let count = Bustle.movement
         defer { reports = count }
-        guard preferences.gamePause else { return false }
+        // A recognized game already has an explicit pointer decision. A
+        // captured or custom cursor must not send its follower offscreen.
+        guard !route.inGame, route.follower == nil else { return false }
         let edge = displayIndex(at: mouse).map {
             let f = displays[$0].frame
             return mouse.x < f.minX + 2 || mouse.x > f.maxX - 2 || mouse.y < f.minY + 2 || mouse.y > f.maxY - 2
@@ -761,6 +967,11 @@ final class Desktop: NSObject {
         lastTick = now
         let mouse = NSEvent.mouseLocation
         let point = SCPoint(x: mouse.x, y: -mouse.y)
+        if reason == .video,
+           survey.plan.movies.activeDisplay(for: survey.process, pointer: displayIndex(at: mouse)) != movieDisplay {
+            refresh()
+            return
+        }
         if reason == .ownCursor, mindManners(mouse, elapsed: elapsed) {
             lastPoint = mouse
             refresh()
@@ -773,25 +984,49 @@ final class Desktop: NSObject {
         guard let retreat else { return }
         let seat = retreat.seat ?? displayIndex(at: mouse) ?? 0
         if outing == .watching {
-            // It can go to another display, or full screen, after it was started.
-            if now - foundGameAt > (now - setOutAt < 6 ? 0.8 : 3) {
-                makeWay(for: NSWorkspace.shared.frontmostApplication)
-                guard outing == .watching, self.retreat == retreat else { return }
+            guard displays.indices.contains(seat) else { refresh(); return }
+            let monitor = displays[seat]
+            let settings = preferences.roaming
+            let height = sc_roam_fit(monitor.open, preferences.size)
+            let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            let canExplore = settings.enabled && !calm && height > 0
+            let speed = preferences.activeSpeed
+            if explorer.active && (!canExplore || !explorer.fits(monitor.open, height) || pendingAction != nil) {
+                explorer.leave(engine)
+                setOutAt = now
             }
             // Only the spare display can host this trip. The crosshair
             // branch never runs roam(), even with multiple displays.
-            let near = displayIndex(at: mouse) == seat && now - arrowMovedAt < 2.5
+            let over = displayIndex(at: mouse) == seat
+            let near = over && now - arrowMovedAt < 2.5
                 && hypot(point.x - portrait.anchor.x, point.y - portrait.anchor.y) < 3 * preferences.size
-            let allowed = preferences.edges.enabled && preferences.edges.zoom.spare
-                && preferences.edges.zoom.frequency != .off && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                && !(preferences.gameSight.enabled && reason == .game) && !near && pendingAction == nil
-            let visiting = displays.indices.contains(seat) && spare.prepare(engine,now:now,since:now-setOutAt,
-                dt:elapsed,display:displays[seat].limits,pet:portrait.anchor,seat:retreat.at,
-                size:preferences.size,tempo:preferences.activeSpeed,allowed:allowed)
-            if !visiting {
+            let allowed = canExplore && preferences.edges.enabled && preferences.edges.zoom.spare
+                && preferences.edges.zoom.frequency != .off && !near && pendingAction == nil
+            let sprint = !explorer.active && spare.prepare(engine,now:now,since:now-setOutAt,
+                dt:elapsed,display:monitor.limits,pet:portrait.anchor,seat:retreat.at,
+                size:height,tempo:speed,allowed:allowed)
+            let aim = !over && now - arrowMovedAt < 1.5 ? point : retreat.look
+            if !sprint && !explorer.active && canExplore && pendingAction == nil && !near
+                && FreeRoam.ready(since: now-setOutAt, from: portrait.anchor, to: retreat.at, size: height) {
+                sc_lure(engine, SCLure())
+                explorer.start(monitor.open, size: height, at: portrait.anchor, yaw: portrait.yaw, pet: designID)
+                survey.lookAgain()
+            }
+            if explorer.active {
+                let before = explorer.current?.ledge
+                let scene = explorer.advance(elapsed, tempo: speed, attention: aim,
+                    settings: settings, tricks: preferences.tricks, visitor: near ? point : nil)
+                if scene.ledge != 0, before != scene.ledge { survey.lookAgain() }
+                let frame = sc_roam_pose(engine, scene, preferences.options, now, &portrait)
+                sounds.react(to: frame, from: engine, allowed: preferences.sound, volume: 0.26)
+                _ = present(frame, dotted: false, home: nil, now: now, only: seat, roaming: scene)
+                pulse.follow(screen(of: seat))
+                pulse.next(after: scene.resting ? (scene.asleep ? 1.0/15 : 1.0/30) : 0, moving: false)
+                return
+            }
+            if !sprint {
                 sc_lure(engine, near ? SCLure(kind: Int32(SCLurePrey.rawValue), at: point, high: 0) : SCLure())
-                let follows = now - arrowMovedAt < 1.5 && displayIndex(at: mouse) != seat
-                sc_send(engine, errand(eye: follows ? point : retreat.look))
+                sc_send(engine, errand(eye: aim))
             }
         }
         if let action = pendingAction {
@@ -830,7 +1065,8 @@ final class Desktop: NSObject {
     /// Show him, and everything that belongs to him, wherever some of him can be seen. The
     /// dot needs his window on its own display, even while he is still on another.
     private func present(_ frame: SCOutput, dotted: Bool, home: Int?, now: Double,
-                         only: Int? = nil, repeatY: Double? = nil, text: TextMouse.Phase = .plain)
+                         only: Int? = nil, repeatY: Double? = nil, text: TextMouse.Phase = .plain,
+                         mark: CursorGlyph? = nil, roaming: SCRoamFrame? = nil)
         -> (any: Bool, first: Int?, onSpace: Bool, playing: Bool)
     {
         let room = CatView.room(tile: frame.tile)
@@ -842,6 +1078,10 @@ final class Desktop: NSObject {
         var onSpace = false
         var first: Int?
         for (i, display) in displays.enumerated() {
+            if survey.plan.movies.blocked.contains(i) {
+                if panels[i]?.isVisible == true { panels[i]?.hideCat() }
+                continue
+            }
             if let only, only != i {
                 panels[i]?.hideCat()
                 continue
@@ -859,23 +1099,31 @@ final class Desktop: NSObject {
             if relayer { panel.level = level }
             panel.surface.dotStyle = preferences.dotStyle
             panel.surface.textCursor = dotted ? text : .plain
-            panel.surface.dreamsEnabled = frame.clip == Clip.sleep.rawValue && preferences.tricks && reason == .active
+            panel.surface.pointerMark = dotted ? mark : nil
+            panel.surface.dreamsEnabled = frame.clip == Clip.sleep.rawValue && preferences.tricks
+                && (reason == .active || roaming?.asleep == true)
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             panel.surface.show(
                 model, portrait, frame, dotted: dotted, speaks: home == nil ? first == i : i == home, now: now,
-                foresee: { [engine] in Self.foresee(engine, $0) }, repeatY:repeatY, place: display.local)
+                foresee: { [engine] in Self.foresee(engine, $0) }, repeatY:repeatY,
+                chase:chase.active && !route.inGame ? chase:nil, roaming: roaming,
+                work: roaming == nil ? nil : display.open,
+                covers: roaming == nil ? nil : explorer.covers, place: display.local)
             if !panel.isVisible || relayer {
                 panel.orderFrontRegardless()
                 panel.lookAgain()
                 if i == home { surroundings.lookAgain() }
             }
             // The display containing the dot is the one that has to be visible.
-            if home == nil || i == home { onSpace = panel.isShowing(now: now) || onSpace }
+            if home == nil || i == home {
+                onSpace = panel.isShowing(now: now, switching: transition.active(at: now)) || onSpace
+            }
         }
         let playing = panels.values.allSatisfy { !$0.isVisible || $0.surface.isPlaying }
         return (first != nil, first, onSpace, playing)
     }
     func stop() {
+        survey.stop()
         gameMarker.hide()
         suspend()
         volume = nil
@@ -901,6 +1149,10 @@ final class Desktop: NSObject {
         let mouse = NSEvent.mouseLocation
         let point = SCPoint(x: mouse.x, y: -mouse.y)
         guard let index = displayIndex(at: mouse) else { return }
+        if survey.plan.movies.blocked.contains(index) {
+            refresh()
+            return
+        }
         // In a window of ours he is at home. There he is on the page, large or in his room,
         // and all that is left of him out here is the dot.
         let home = home(under: mouse)
@@ -913,7 +1165,7 @@ final class Desktop: NSObject {
         let now = ProcessInfo.processInfo.systemUptime
         let elapsed = min(0.1, max(0, now - lastTick))
         lastTick = now
-        if let home, suppressed || stature <= Self.nearlyGone || !preferences.cursorOnly {
+        if let home, suppressed || stature <= Self.nearlyGone || !wantsDot {
             stayHome(home, mouse, on: index, now: now)
             return
         }
@@ -921,7 +1173,19 @@ final class Desktop: NSObject {
             askedLoft = now
             lofty = Loft.isNeeded
         }
-        surroundings.look(at: mouse, now: now, closely: false, him: panels[index]?.windowNumber ?? 0)
+        let gesture = pad?.gesture ?? SCGesture()
+        transition.track(gesture, at: now)
+        let transitioning = transition.active(at: now)
+        if transitioning { pulse.bridge(until: transition.until) }
+        // During a swipe the hit test sees intermediate Dock surfaces and
+        // may block until the whole desktop settles. An existing dialog or
+        // screenshot session still needs prompt checks of its real window.
+        let panelNumber = panels[index]?.windowNumber ?? 0
+        if !transitioning || lofty {
+            surroundings.look(at: mouse, now: now, closely: false, him: panelNumber)
+        } else if surroundings.overDialog || surroundings.takesOver {
+            surroundings.check(window: surroundings.number, pet: panelNumber, now: now)
+        }
         let covering = home != nil || surroundings.takesOver || surroundings.overDialog
         if mindManners(mouse, elapsed: covering ? 0 : elapsed) {
             lastPoint = mouse
@@ -937,10 +1201,10 @@ final class Desktop: NSObject {
         let bar = displays[index].bar(below: ceiling)
         surroundings.lookForMenus(bar: bar, now: now, moving: now - lastMoved < 1)
         let covered = surroundings.takesOver
-        if preferences.cursorOnly && !cursorMode && !covered && now >= retryCursorAt {
+        if wantsDot && !cursorMode && !covered && now >= retryCursorAt {
             if cursor.claim(now: now) {
                 cursorMode = true
-                currentMode = preferences.pointerMode
+                currentMode = desiredPointer
                 sc_retarget(engine, currentMode, preferences.size)
                 if !preferences.cursorAvailable { preferences.cursorAvailable = true }
             } else {
@@ -974,17 +1238,23 @@ final class Desktop: NSObject {
         let typing = mayType
         let activity = world(typing: typing)
         sc_tell(engine, activity)
-        let gesture = pad?.gesture ?? SCGesture()
         sc_gesture(engine, gesture)
         let canStepOut = typing && goal == 1 && !covered && menuDepth == 0
             && TypingSpace.available(after: gesture, now: now)
         if !canStepOut { typingSpace.clear() }
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let allowLoading = home == nil && !covered && !route.inGame && route.follower == nil &&
+            !surroundings.overDialog && menuDepth == 0 && !self.edges.animated && !typingSpace.parkedForWriting
         var input = SCInput()
         var frame = mouseSample.take(
             now: now, pointer: point, screen: edges, scale: 1,
             hardwareButtons: UInt32(NSEvent.pressedMouseButtons & 7)
         ) {
             input = $0
+            let wait = loads.step(now:now,cursor:allowLoading && picture.isBusy,allowed:allowLoading,
+                                  interrupt:$0.pressed != 0 || $0.held != 0 || $0.scroll != 0 || gesture.live != 0,
+                                  reduce:reduce)
+            sc_loading(engine,wait)
             if canStepOut, let seat = typingSpace.step(
                 $0, count: activity.typed, root: portrait.anchor, size: options.size,
                 screen: displays[index].open, ceiling: ceiling, textCursor: picture.isText)
@@ -995,7 +1265,7 @@ final class Desktop: NSObject {
                 && !lofty && !typingSpace.parkedForWriting && !picture.isText
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && gesture.live == 0
             self.edges.prepare(engine,$0,options:options,home:limits[index],displays:limits,
-                               habits:preferences.edges,allowed:safe)
+                               habits:preferences.edges,allowed:safe && route.allowsEdgePlay && wait == 0 && !chase.active)
             if let (style, deadline) = pendingMeme {
                 if now >= deadline || model.meme != style || $0.pressed != 0 || $0.scroll != 0 {
                     pendingMeme = nil
@@ -1007,14 +1277,22 @@ final class Desktop: NSObject {
         }
         if pendingMeme != nil, sc_flourish_active(engine) != 0 { pendingMeme = nil }
         self.edges.finish(engine,&frame,now:now,size:options.size)
+        if !allowLoading || reduce { chase = LoadingChase() }
+        else {
+            let orbit = loads.style == SCWaitChase && (chase.active || LoadingChase.canStart(frame.clip))
+            chase.advance(elapsed,running:orbit,speed:options.speed,
+                          interrupt:input.pressed != 0 || input.held != 0 || input.scroll != 0 || gesture.live != 0)
+        }
         sc_portrait(engine, &portrait)
         sounds.react(to: frame, from: engine, allowed: preferences.sound)
-        let overText = cursorMode && (picture.isText || typingSpace.parkedForWriting)
+        let overText = cursorMode && route.follower == nil && (picture.isText || typingSpace.parkedForWriting)
         let text = textMouse.sample(
             at: mouse, overText: overText, count: typing ? activity.typed : nil, buttons: input.held,
             pressed: input.pressed, scrolled: input.scroll != 0 || input.trailCount > 0)
+        let hint = cursorMark(at: mouse, now: now, buttons: input.held, text: text, home: home,
+                         enabled: cursorMode && !transitioning && !covered && !route.inGame && route.follower == nil)
         let seen = present(frame, dotted:cursorMode, home:index, now:now,
-                           only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text)
+                           only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text,mark:hint)
         if let here = panels[index], surroundings.overDialog {
             surroundings.confirmDialogOrder(here, now: now)
         }
@@ -1032,19 +1310,30 @@ final class Desktop: NSObject {
         // the picture can stay up by itself.
         var delay = frame.nextTick
         if seen.playing { delay = 0.5 }
+        if loads.needsFrames || chase.active { delay = min(delay,1.0/60) }
         if pendingMeme != nil { delay = min(delay, 1.0/30) }
         if stature != goal || menuDepth > 0 { delay = 0 }
         if !menus.open.isEmpty || menus.isExpecting(now: now) || surroundings.overDialog {
             delay = min(delay, 0.05)
         }
-        if !cursorMode && preferences.cursorOnly && retryCursorAt > now {
+        if !cursorMode && wantsDot && retryCursorAt > now {
             delay = min(delay, retryCursorAt - now)
         }
-        pulse.next(after: delay, moving: now - lastMoved < 0.35 || frame.velocity > 8 || stature != goal)
+        pulse.next(after: transitioning ? 0 : delay,
+                   moving: transitioning || now - lastMoved < 0.35 || frame.velocity > 8 || stature != goal)
     }
     /// Nobody can see him. All that is left to do is to notice when an app no longer uses a
     /// cursor of its own.
     private func listen() {
+        if reason == .video {
+            let pointer = displayIndex(at: NSEvent.mouseLocation)
+            if survey.plan.movies.activeDisplay(for: survey.process, pointer: pointer) != movieDisplay {
+                refresh()
+            } else {
+                pulse.next(after: 0.20, moving: false)
+            }
+            return
+        }
         guard reason == .ownCursor else {
             pulse.stop()
             return

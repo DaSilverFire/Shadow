@@ -38,6 +38,10 @@ enum Greeting: String, CaseIterable, Codable {
                                "Turn and yip", "Pounce twice", "Sneeze", "Snow dig"][index]
             case .rabbit: return ["Paw hello", "Bunny kiss", "Butterfly tap", "Ear cuddle",
                                   "Ear salute", "Binky hop", "Sniffle", "Burrow"][index]
+            case .redPanda: return ["Paw fan", "Cheek kiss", "Paws up", "Brush cuddle",
+                                    "Tail parade", "Branch hop", "Achoo", "Leaf pat"][index]
+            case .raccoon: return ["Finger wave", "Send a kiss", "Star grab", "Nose rub",
+                                   "Lookout", "Skitter", "Dust sneeze", "Treasure hunt"][index]
             default: break
             }
         }

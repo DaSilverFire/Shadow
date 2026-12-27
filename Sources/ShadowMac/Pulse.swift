@@ -9,6 +9,9 @@ final class Pulse: NSObject {
     private var link: CADisplayLink?
     private weak var screen: NSScreen?
     private var timer: Timer?
+    private var fallback: Timer?
+    private var lastBeat = -Double.infinity
+    private var bridgeUntil = -Double.infinity
     private(set) var running = false
     private(set) var resting = false
     /// Holds the display to 60 Hz when the Mac is saving power.
@@ -24,6 +27,7 @@ final class Pulse: NSObject {
     }
     func stop() {
         running = false
+        endBridge()
         resting = false
         timer?.invalidate()
         timer = nil
@@ -77,8 +81,41 @@ final class Pulse: NSObject {
         RunLoop.main.add(once, forMode: .common)
         timer = once
     }
-    @objc private func beat() { if running { action() } }
+    /// During Mission Control, the display link can stop delivering frames
+    /// even while the main thread is free. Only cover missed refreshes, and
+    /// never leave an extra timer running after the transition.
+    func bridge(until end: Double) {
+        guard running else { return }
+        bridgeUntil = end
+        guard fallback == nil else { return }
+        let check = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            guard self.running, now < self.bridgeUntil else {
+                self.endBridge()
+                return
+            }
+            if !self.resting && now - self.lastBeat > 0.020 { self.beat() }
+        }
+        RunLoop.main.add(check, forMode: .common)
+        fallback = check
+    }
+    private func endBridge() {
+        fallback?.invalidate()
+        fallback = nil
+        bridgeUntil = -.infinity
+    }
+    @objc private func beat() {
+        guard running else { return }
+        if fallback != nil {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastBeat > 0.004 else { return }
+            lastBeat = now
+        }
+        action()
+    }
     deinit {
+        fallback?.invalidate()
         link?.invalidate()
         timer?.invalidate()
     }

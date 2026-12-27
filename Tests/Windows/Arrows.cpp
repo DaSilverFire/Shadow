@@ -1,0 +1,339 @@
+// Exercise the exact cursor rasters, hit roles and real cursor bitmap decoder.
+// Never set a system cursor, inspect a real window, move the mouse or open a UI.
+#include "Pointer.hpp"
+#include <stdexcept>
+using namespace win;
+namespace {
+int checks;
+void test(bool ok, const char *why) {
+    if (!ok)
+        throw std::runtime_error(why);
+    ++checks;
+}
+const auto roles = std::array{32644u, 32645u, 32642u, 32643u, 32646u};
+const auto arrows =
+    std::array{Arrow::Horizontal, Arrow::Vertical, Arrow::Falling, Arrow::Rising, Arrow::Move};
+void mapping() {
+    for (size_t i = 0; i < roles.size(); ++i)
+        test(standardArrow(roles[i]) == arrows[i], "system role");
+    for (auto i : {32512, 32513, 0, 32647})
+        test(standardArrow(i) == Arrow::None, "preserve unrelated cursor");
+    for (int n : {HTLEFT, HTRIGHT})
+        test(hitArrow(n, true) == Arrow::Horizontal, "side");
+    for (int n : {HTTOP, HTBOTTOM})
+        test(hitArrow(n, true) == Arrow::Vertical, "top/bottom");
+    for (int n : {HTTOPLEFT, HTBOTTOMRIGHT, HTGROWBOX})
+        test(hitArrow(n, true) == Arrow::Falling, "descending diagonal");
+    for (int n : {HTTOPRIGHT, HTBOTTOMLEFT})
+        test(hitArrow(n, true) == Arrow::Rising, "ascending diagonal");
+    test(hitArrow(HTCAPTION, true) == Arrow::Move && hitArrow(HTCAPTION, false) == Arrow::None,
+         "caption opt-out");
+    for (int n : {HTCLIENT, HTCLOSE, HTMINBUTTON, HTMAXBUTTON, HTSYSMENU, HTMENU, HTNOWHERE,
+                  HTTRANSPARENT, HTVSCROLL})
+        test(hitArrow(n, true) == Arrow::None, "ordinary window controls");
+}
+int alpha(const vector<uint8_t> &p, int side, int x, int y) {
+    return p[4 * size_t(y * side + x) + 3];
+}
+void rolesAndColors() {
+    using Phase = TextMouse::Phase;
+    for (int side : {32, 36, 40, 48, 56, 64, 72, 80, 96, 128, 160, 192, 256}) {
+        for (bool open : {false, true}) {
+            for (double length : {20., 24., 28.}) {
+                DotStyle s;
+                s.arrows = {length, open, true};
+                s.inner = 0x42d7ab;
+                s.text.kind = TextPointer::Beam;
+                const int hot = side / 2;
+                const auto normal = Pointer::picture(side, s);
+                test(Pointer::forRole(32512, side, s) == normal, "normal pointer unchanged");
+                test(Pointer::forRole(32513, side, s, false, Phase::Hover) ==
+                         Pointer::picture(side, s, false, Phase::Hover),
+                     "text cursor unchanged");
+                for (size_t i = 0; i < roles.size(); ++i) {
+                    auto pixels = Pointer::forRole(roles[i], side, s);
+                    test(pixels != normal, "resize arrow must not be the standard dot");
+                    test(pixels == Pointer::forRole(roles[i], side, s, true, Phase::Hidden),
+                         "a stale typing frame cannot hide resize arrows");
+                    test(pixels == Pointer::forRole(roles[i], side, s, false, Phase::Selecting),
+                         "a selection cannot shrink a resize arrow");
+                    const auto center = size_t(hot * side + hot) * 4;
+                    test(pixels[center] == 0xab && pixels[center + 1] == 0xd7 &&
+                             pixels[center + 2] == 0x42 && pixels[center + 3] == 255,
+                         "hot point and exact dye");
+                    int l = side, t = side, r = 0, b = 0;
+                    double xx = 0, yy = 0, xy = 0;
+                    bool symmetric = true;
+                    for (int y = 0; y < side; ++y)
+                        for (int x = 0; x < side; ++x) {
+                            int a = alpha(pixels, side, x, y);
+                            if (!a)
+                                continue;
+                            l = std::min(l, x);
+                            r = std::max(r, x);
+                            t = std::min(t, y);
+                            b = std::max(b, y);
+                            const double u = x - hot, v = y - hot;
+                            xx += a * u * u;
+                            yy += a * v * v;
+                            xy += a * u * v;
+                            if (!x || !y || std::abs(alpha(pixels, side, side - x, side - y) - a) > 1)
+                                symmetric = false;
+                        }
+                    test(symmetric && l + r == 2 * hot && t + b == 2 * hot,
+                         "balanced around the click point");
+                    test(l > 0 && r < side - 1 && t > 0 && b < side - 1,
+                         "transparent padding on all sides");
+                    test(i == 0   ? xx > 2 * yy
+                         : i == 1 ? yy > 2 * xx
+                         : i == 2 ? xy > .2 * xx
+                         : i == 3 ? xy < -.2 * xx
+                                  : std::abs(xx - yy) < 1.,
+                         "horizontal, vertical, diagonal and move orientation");
+                    if (side <= 96) {
+                        const uint8_t blank[]{0, 0, 0, 0};
+                        auto worn = Pointer::together(blank, 4, {1, 1}, {0, 0}, pixels, side);
+                        const int at = int(worn.hot.y) * worn.side + int(worn.hot.x);
+                        test(worn.pixels[size_t(at) * 4 + 3] == 255 &&
+                                 worn.pixels[size_t(at) * 4] == 0xab,
+                             "hot spot survives the shell path");
+                        bool equal = true;
+                        for (int v = -hot; v < hot; ++v)
+                            for (int u = -hot; u < hot; ++u)
+                                if (alpha(worn.pixels, worn.side, worn.hot.x + u, worn.hot.y + v) !=
+                                    alpha(pixels, side, hot + u, hot + v))
+                                    equal = false;
+                        test(equal, "whole arrow survives the shell path");
+                    }
+                }
+            }
+        }
+    }
+}
+void tools() {
+    constexpr DWORD ids[]{32514, 32515, 32516, 32648, 32649, 32650, 32651, 32671, 32672};
+    constexpr Arrow kinds[]{Arrow::Wait,        Arrow::Precision, Arrow::Up,
+                            Arrow::Unavailable, Arrow::Link,      Arrow::Working,
+                            Arrow::Help,        Arrow::Location,  Arrow::Person};
+    for (int size : {32, 40, 48, 64, 96, 128, 192, 256}) {
+        vector<vector<uint8_t>> seen;
+        for (size_t n = 0; n < std::size(ids); ++n) {
+            const auto id = ids[n];
+            DotStyle s;
+            s.inner = 0x52f14a;
+            test(standardArrow(id) == kinds[n], "system tool role");
+            auto colour = Pointer::forRole(id, size, s);
+            test(colour != Pointer::picture(size, s) && colour != Pointer::forRole(id, size, {}),
+                 "themed tool");
+            test(std::find(seen.begin(), seen.end(), colour) == seen.end(), "unique action");
+            test(colour == Pointer::forRole(id, size, s, true, TextMouse::Phase::Hidden),
+                 "keep the tool while typing");
+            test(alpha(colour, size, size / 2, size / 2) > 245, "hot point is visible");
+            bool margins = true;
+            for (int i = 0; i < size; ++i)
+                if (alpha(colour, size, 0, i) || alpha(colour, size, size - 1, i) ||
+                    alpha(colour, size, i, 0) || alpha(colour, size, i, size - 1))
+                    margins = false;
+            test(margins, "full symbol fits at this DPI");
+            seen.push_back(std::move(colour));
+        }
+    }
+    vector<uint8_t> blank(1024), mark(1024), solid(1024, 1);
+    for (int i = 0; i < 32; i++)
+        mark[16 * 32 + i] = mark[i * 32 + 16] = 1;
+    for (bool known : {false, true}) {
+        for (auto m : {blank, mark, solid})
+            test(clientShape(m, {}, 32, 32, {16, 16}, known).shape == Arrow::None,
+                 "ignore blank, reticle or block");
+        test(clientShape(mark, {}, 256, 256, {0, 0}, known).shape == Arrow::None, "short mask");
+    }
+    // A light circular lens on a diagonal stem. Plus and minus share an
+    // outline. Exercise both on white and dark with a non-centred hot spot.
+    for (int k : {1, 2, 3, 4})
+        for (bool plus : {true, false})
+            for (bool light : {true, false}) {
+                const int size = 32 * k;
+                vector<uint8_t> m(size * size), tone(m.size());
+                for (int j = 0; j < size; ++j)
+                    for (int i = 0; i < size; ++i) {
+                        const int x = i / k - 4, y = j / k - 7;
+                        const bool lens = std::hypot(x - 5.5, y - 5.5) < 6.05;
+                        bool stem = x >= 9 && y >= 9 && std::abs(x - y) <= 1 && x + y <= 29;
+                        bool line = ((y == 5 || y == 6) && x >= 3 && x <= 8) ||
+                                    (plus && (x == 5 || x == 6) && y >= 3 && y <= 8);
+                        m[j * size + i] = lens || stem;
+                        tone[j * size + i] = (line != light) ? 255 : 0;
+                    }
+                auto hint = clientShape(m, tone, size, size, {10 * k, 13 * k});
+                test(hint.shape == (plus ? Arrow::ZoomIn : Arrow::ZoomOut), "zoom lens and polarity");
+                test(hint.dx == 2 * k && hint.dy == 2 * k, "lens centered relative to click");
+                auto layer = hintPixels(44 * k, hint, hint.unit(1.), {});
+                test(alpha(layer, 44 * k, 22 * k, 22 * k) > 0, "lens accent raster");
+            }
+}
+void splitters() {
+    // Two bars between opposing arrows. Construct the monochrome cursor
+    // privately, in both transparent/black and inverting forms.
+    for (bool row : {false, true})
+        for (bool invert : {false, true})
+            for (int k : {1, 2, 3, 4}) {
+                const int size = 32 * k;
+                vector<uint8_t> andMask(size * size / 8, 255), xorMask(size * size / 8, 0);
+                for (int y = 0; y < size; ++y)
+                    for (int x = 0; x < size; ++x) {
+                        const int a = std::abs((row ? y : x) / k - 13),
+                                  b = std::abs((row ? x : y) / k - 11);
+                        if ((a == 2 && b <= 8) ||
+                            (a >= 4 && a <= 10 && (b == 0 || (a + b == 10 && b <= 3)))) {
+                            auto idx = size_t(y * size + x) / 8;
+                            auto bit = uint8_t(128u >> (x % 8));
+                            if (invert)
+                                xorMask[idx] |= bit;
+                            else
+                                andMask[idx] &= ~bit;
+                        }
+                    }
+                HCURSOR cursor =
+                    CreateCursor(GetModuleHandleW(nullptr), (row ? 11 : 13) * k, (row ? 13 : 11) * k,
+                                 size, size, andMask.data(), xorMask.data());
+                test(cursor != nullptr, "make private divider cursor");
+                const auto hint = clientCursor(cursor);
+                DestroyCursor(cursor);
+                test(hint.shape == (row ? Arrow::Row : Arrow::Column), "split cursor shape");
+                test(std::abs(hint.dx) <= k && std::abs(hint.dy) <= k,
+                     "private hotspot relative to ink");
+                const auto pixels = hintPixels(44 * k, hint, k, {});
+                test(alpha(pixels, 44 * k, 22 * k, 22 * k) > 200, "visible divider backing");
+            }
+    vector<uint8_t> m(32 * 32);
+    for (int i = 0; i < 32; ++i)
+        m[16 * 32 + i] = m[i * 32 + 16] = 1;
+    test(!dividerShape(m, 32, 32, {16, 16}).split(), "crosshair is not a split handle");
+    for (int i = 0; i < 32; ++i)
+        m[i * 32 + 16] = 0;
+    test(!dividerShape(m, 32, 32, {16, 16}).split(), "text or line is not a split handle");
+    test(!dividerShape({}, 32, 32, {16, 16}).split(), "empty pointer");
+}
+void fixture(const wchar_t *path, Arrow expected) {
+    for (int size : {32, 40, 48, 64, 96}) {
+        HCURSOR c = HCURSOR(LoadImageW(nullptr, path, IMAGE_CURSOR, size, size, LR_LOADFROMFILE));
+        test(bool(c), "open the cursor sample");
+        auto hint = clientCursor(c);
+        DestroyCursor(c);
+        std::printf("Sample %d role %d, glyph %d by %d, center offset %d %d\n", size, int(hint.shape),
+                    hint.wide, hint.high, hint.dx, hint.dy);
+        test(hint.shape == expected, "recognize the application splitter");
+    }
+}
+// Optional private test resources from the browsers' public resource trees.
+// No application, document or desktop cursor is opened to exercise them.
+void viewers(const wstring &dir) {
+    using A = Arrow;
+    const std::pair<const wchar_t *, A> samples[] = {{L"ref/zoom_in", A::ZoomIn},
+                                                     {L"ref/zoom_out", A::ZoomOut},
+                                                     {L"ref/hand_grab", A::Grab},
+                                                     {L"ref/hand_grabbing", A::Grabbing},
+                                                     {L"ref/copy", A::Copy},
+                                                     {L"ref/aliasb", A::Alias},
+                                                     {L"ref/col_resize", A::Column},
+                                                     {L"ref/row_resize", A::Row},
+                                                     {L"ref/vertical_text", A::VerticalText},
+                                                     {L"ref/cell", A::Cell},
+                                                     {L"ref/pan_middle", A::Pan},
+                                                     {L"ref/pan_north_east", A::Pan},
+                                                     {L"other/zoom_in", A::ZoomIn},
+                                                     {L"other/zoom_out", A::ZoomOut},
+                                                     {L"other/grab", A::Grab},
+                                                     {L"other/grabbing", A::Grabbing},
+                                                     {L"other/copy", A::Copy},
+                                                     {L"other/aliasb", A::Alias},
+                                                     {L"other/col_resize", A::Column},
+                                                     {L"other/row_resize", A::Row},
+                                                     {L"other/vertical_text", A::VerticalText},
+                                                     {L"other/cell", A::Cell},
+                                                     {L"other/select", A::Link},
+                                                     {L"other/none", A::None},
+                                                     {L"ref/pan_middle_horizontal", A::Pan},
+                                                     {L"ref/pan_middle_vertical", A::Pan},
+                                                     {L"ref/pan_east", A::Pan},
+                                                     {L"ref/pan_north", A::Pan},
+                                                     {L"ref/pan_north_west", A::Pan},
+                                                     {L"ref/pan_west", A::Pan},
+                                                     {L"ref/pan_south_west", A::Pan},
+                                                     {L"ref/pan_south", A::Pan},
+                                                     {L"ref/pan_south_east", A::Pan}};
+    int tested = 0, misses = 0;
+    for (auto [name, kind] : samples)
+        for (int side : {32, 36, 40, 48, 56, 64, 72, 80, 96, 128}) {
+            const auto file = dir + L"/" + name + L".cur";
+            auto cursor =
+                HCURSOR(LoadImageW(nullptr, file.c_str(), IMAGE_CURSOR, side, side, LR_LOADFROMFILE));
+            test(cursor != nullptr, "load viewer cursor");
+            auto hint = clientCursor(cursor, true);
+            const bool viewer =
+                kind == A::ZoomIn || kind == A::ZoomOut || kind == A::Grab || kind == A::Grabbing;
+            const auto strict = viewer ? clientCursor(cursor).shape : kind;
+            if (hint.shape != kind || strict != kind) {
+                std::printf("Cursor %s at %d expected %d got %d (strict %d, %d by %d, offsets %d %d)\n",
+                            narrow(name).c_str(), side, int(kind), int(hint.shape), int(strict),
+                            hint.wide, hint.high, hint.dx, hint.dy);
+                ++misses;
+                DestroyCursor(cursor);
+                continue;
+            }
+            test(hint.shape == kind, "recognise client role");
+            if (viewer)
+                test(strict == kind, "viewer tool independent of process name");
+            DestroyCursor(cursor);
+            if (kind == A::None)
+                continue;
+            const auto unit = hint.unit(side / 32.);
+            const int n = 2 * int(std::ceil(22 * unit));
+            auto accent = hintPixels(n, hint, unit, {});
+            test(accent.size() == size_t(n * n * 4) && alpha(accent, n, 0, 0) == 0 &&
+                     alpha(accent, n, n - 1, n - 1) == 0,
+                 "padded cursor accent");
+            if (hint.outline) {
+                // Some of the accent must be visible AFTER the original cursor
+                // covers the glyph. Also check the outline stays clear of tile edges.
+                int visible = 0;
+                for (int j = 0; j < n; ++j)
+                    for (int i = 0; i < n; ++i) {
+                        if (alpha(accent, n, i, j) < 190)
+                            continue;
+                        const int x = i - (n - hint.wide) / 2, y = j - (n - hint.high) / 2;
+                        if (x < 0 || x >= hint.wide || y < 0 || y >= hint.high ||
+                            !(*hint.outline)[y * hint.wide + x])
+                            ++visible;
+                    }
+                test(visible >= int(12 * unit * unit),
+                     "visible themed surround after hardware cursor composition");
+            }
+            ++tested;
+        }
+    test(misses == 0, "all viewer tool roles at all scales");
+    std::printf("Viewer resources passed at 10 scales, %d visible and 10 invisible\n", tested);
+}
+} // namespace
+int wmain(int argc, wchar_t **argv) {
+    try {
+        mapping();
+        rolesAndColors();
+        std::puts("Five role mappings, 13 sizes, both styles, three lengths, dye, selection and "
+                  "composition passed");
+        tools();
+        splitters();
+        std::puts("Color-independent split controls and negative checks passed");
+        if (argc == 3 && wstring(argv[1]) == L"--viewers")
+            viewers(argv[2]);
+        else if (argc == 3) {
+            fixture(argv[1], Arrow::Column);
+            fixture(argv[2], Arrow::Row);
+        }
+        std::printf("PASS %d cursor checks\n", checks);
+        return 0;
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "FAIL after %d: %s\n", checks, e.what());
+        return 1;
+    }
+}

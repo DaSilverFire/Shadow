@@ -300,6 +300,51 @@ struct Expression {
                 g.pupil = 1.37*g.widen - .42;
                 g.joy = beat(.698,.781,.87,.963);
                 break;
+            case SCFlourishBamboo:
+                g.tilt = -.45;
+                g.joy = g.shine = beat(.158,.256,.835,.946);
+                g.pupil = .69;
+                g.articulation = -.39;
+                break;
+            case SCFlourishBee:
+                g.widen = beat(.164,.289,.617,.761);
+                g.pupil = .86 - 1.69*g.widen;
+                g.ears = -.55*g.widen;
+                g.shine = g.joy = beat(.651,.751,.851,.961);
+                break;
+            case SCFlourishSushi:
+                g.widen = beat(.274,.357,.555,.683);
+                g.pupil = -.41 + .91*g.widen;
+                g.tilt = .86*g.widen;
+                g.joy = g.shine = beat(.629,.742,.827,.966);
+                break;
+            case SCFlourishLantern:
+                g.tilt = .37;
+                g.shine = g.pupil = beat(.166,.257,.874,.971);
+                g.joy = .76*g.shine;
+                g.wink[side<0 ? 1 : 0] = beat(.66,.74,.78,.887);
+                break;
+            case SCFlourishBin:
+                g.pupil = g.widen = beat(.315,.44,.621,.732);
+                g.tilt = .81;
+                g.shine = g.joy = beat(.477,.563,.899,.967);
+                break;
+            case SCFlourishCookie:
+                g.squint = .32*beat(.024,.107,.215,.326);
+                g.pupil = g.shine = beat(.233,.328,.771,.892);
+                g.widen = beat(.226,.405,.537,.65);
+                g.joy = beat(.51,.603,.75,.927);
+                break;
+            case SCFlourishSplash:
+                g.joy = g.shine = .88;
+                g.widen = beat(.499,.642,.702,.768);
+                g.pupil = .89 - .79*g.widen;
+                break;
+            case SCFlourishSleuth:
+                g.wink[0] = beat(.18,.244,.584,.725);
+                g.widen = g.pupil = beat(.43,.531,.729,.839);
+                g.joy = g.shine = beat(.61,.765,.855,.951);
+                break;
             case SCFlourishPeek:
             case SCFlourishHook:
                 g.widen = .91;

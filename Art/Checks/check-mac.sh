@@ -27,5 +27,8 @@ xcrun swiftc -Onone -enable-testing -parse-as-library -target "$(uname -m)-apple
   -I "$area/ShadowCore" -I "$products" -o "$app/Contents/MacOS/check" \
   Art/Checks/PetMac.swift Art/Checks/EdgeChecks.swift Art/Checks/ZoomChecks.swift Art/Checks/DreamChecks.swift \
   Art/Checks/LookChecks.swift Art/Checks/MouthChecks.swift Art/Checks/UpdateChecks.swift Art/Checks/FamilyChecks.swift \
+  Art/Checks/GameModeChecks.swift Art/Checks/ExchangeChecks.swift Art/Checks/LoadingChecks.swift \
+  Art/Checks/ArrowChecks.swift Art/Checks/PaperChecks.swift Art/Checks/ShakeChecks.swift \
+  Art/Checks/ClickChecks.swift Art/Checks/SpaceChecks.swift Art/Checks/PlayChecks.swift Art/Checks/FreeRoamChecks.swift Art/Checks/VideoChecks.swift \
   "$products"/ExecutableModules/ShadowMac-*-testable.o "$products/ShadowCore.o" -lc++
 "$app/Contents/MacOS/check"

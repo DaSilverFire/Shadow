@@ -38,7 +38,7 @@ struct Type {
 };
 enum class Side { Left, Middle, Right };
 enum class Icon {
-    None, Pause, Play, Check, Plus, Minus, Cross, Bin, Never, Grid, Up, Down, Flake, Sound, Mute, Half, Undo, Redo, Question, Paw, Sliders, CatHead, DogHead, Hand, Sparkle,
+    None, Pause, Play, Check, Plus, Minus, Cross, Bin, Never, Grid, Up, Down, Flake, Sound, Mute, Half, Undo, Redo, Question, Paw, Sliders, CatHead, DogHead, FoxHead, RabbitHead, Hand, Sparkle,
     Smaller, Larger, Restore, Close
 };
 
@@ -107,6 +107,7 @@ class Ui {
 
     // ---- One picture ----------------------------------------------------------------------------
     void feed(const Event &);
+    static bool copyText(const wstring &);
     bool hasNews() const { return !events.empty(); }
     void begin(Studio::Canvas &, double scale, double now, const Look &);
     /// False if the graphics device is gone.
@@ -121,6 +122,7 @@ class Ui {
     void forget(); // focus, and whatever is held down. For another page, or another window
 
     Studio &studio;
+    std::shared_ptr<struct ToyArt> playArt; // tied to this drawing device
     Studio::Canvas *page = nullptr;
     Look look;
     double k = 1, now = 0, elapsed = 0, wait = 1e9;

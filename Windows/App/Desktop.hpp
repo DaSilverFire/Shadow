@@ -8,6 +8,7 @@
 #include "Stage.hpp"
 #include "Voice.hpp"
 #include "World.hpp"
+#include "ScreenSurvey.hpp"
 #include "Writing.hpp"
 #include <set>
 
@@ -23,6 +24,9 @@ struct Hand {
     /// What has the keyboard, and whether the pointer is the one for text.
     virtual WritingSpace::Look field() { return Field::asker(); }
     virtual bool overText();
+    virtual bool busy();
+    virtual vector<Display> screens() { return Display::all(); }
+    virtual vector<Surface> view(SCDisplay work, HWND game) { return real() ? surfaces(work, game) : vector<Surface>{}; }
     /// Called after every picture.
     virtual void shown(const Stage &, const SCOutput &, double) {}
     virtual void add(Senses::Heard &, SCGesture &, SCWorld &, double) {}
@@ -47,14 +51,54 @@ struct CostumeRequest {
 
 class Desktop {
   public:
-    enum Reason { Active, Disabled, Game, Screen, Excluded, OwnCursor, Crosshair };
+    enum Reason { Active, Disabled, Game, Screen, Excluded, OwnCursor, Crosshair, FullScreen, Video };
+    struct Route {
+        Reason reason = Active;
+        GameMode follower = GameMode::Away;
+        bool inGame = false;
+        bool follows() const { return follower == GameMode::Beside || follower == GameMode::Dot; }
+        int pointerMode(const Prefs &p) const {
+            if (reason != Active || follower == GameMode::Beside)
+                return 0;
+            return follower == GameMode::Dot ? (p.pinned ? 1 : 2) : p.mode();
+        }
+        static Route choose(const Prefs &p, bool sleeping, const wstring &exe, bool detected,
+                            bool custom, const wstring &identity = {}, bool full = false,
+                            bool video = false, bool paused = false) {
+            if (!p.enabled)
+                return {Disabled};
+            if (sleeping)
+                return {Screen};
+            if (video)
+                return {Video};
+            if (exe.empty())
+                return {};
+            if (p.excluded.contains(exe))
+                return {Excluded};
+            const bool game = detected || p.sight.games.contains(exe);
+            if (!identity.empty())
+                if (auto it = p.followed.find(identity); it != p.followed.end())
+                    return {Active, it->second.cursor, game};
+            if (game)
+                return {p.sight.enabled ? Crosshair : Game, GameMode::Away, true};
+            if (paused)
+                return {};
+            if (full && p.sight.roam.fullscreen)
+                return {FullScreen};
+            return {custom ? OwnCursor : Active};
+        }
+        bool operator==(const Route &) const = default;
+    };
     struct State {
+        GameMode follower = GameMode::Away;
+        bool inGame = false;
         Reason reason = Disabled;
         bool watching = false, reduced = false;
+        Wander::Move activity = Wander::Watch;
         bool cursorAvailable = true; // or the arrow can't be changed on this computer
         bool drawing = true;         // or there is no way to draw him
         bool operator==(const State &o) const {
-            return reason == o.reason && watching == o.watching && reduced == o.reduced && cursorAvailable == o.cursorAvailable && drawing == o.drawing;
+            return follower == o.follower && inGame == o.inGame && reason == o.reason && activity == o.activity && watching == o.watching && reduced == o.reduced && cursorAvailable == o.cursorAvailable && drawing == o.drawing;
         }
         const wchar_t *words() const;
     };
@@ -84,7 +128,7 @@ class Desktop {
     void run();
     void hear();
     void consider(bool sure);
-    void enter(Reason, const Program &);
+    void enter(Route, const Program &);
     double tick();
     double roam();
     double listen();
@@ -93,6 +137,7 @@ class Desktop {
     SCErrand errand(SCPoint eye) const;
     void goAway();
     void comeBack();
+    void leaveSpare();
     void vanish();
     void change();
     void ride(POINT mouse, double t);
@@ -124,8 +169,10 @@ class Desktop {
     std::unique_ptr<Stage> stage;
     Pointer pointer;
     TextMouse textMouse;
+    ArrowSensor arrowSensor;
     EdgePlay edges;
     SpareRun spare;
+    Wander outingPet;
     bool reduced = false;
     Battery battery;
     Menus menus;
@@ -141,6 +188,12 @@ class Desktop {
     Reason reason = Disabled;
     Outing outing = Outing::None;
     Retreat retreat;
+    std::unique_ptr<ScreenSurvey> survey;
+    ScreenMap scene;
+    std::set<int> blocked;
+    int movieDisplay = -1, pointerScreen = -1;
+    Program frontApp;
+    bool toolsVisible = false, surveying = false;
     HWND game = nullptr;
     int gameDisplay = -1;
     SCPoint departure{};
@@ -151,6 +204,9 @@ class Desktop {
     CostumeRequest pendingCostume;
     int pending = -1, display = 0, mode = -1, failed = 0, saidClip = -1;
     bool saidMenu = false;
+    Route route{Disabled};
+    LoadWatch loads;
+    Launches launches;
     bool dotted = false, suppressed = false, moving = false, available = true;
     bool riding = false; // he is in the picture of the pointer
     double underAt = -10, askedAt = -10, wornAt = -10;

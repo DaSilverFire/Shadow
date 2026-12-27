@@ -1,4 +1,6 @@
 #include "Studio.hpp"
+#include "LoadingLiquid.hpp"
+#include "PaperLight.hpp"
 #include "Cloth.hpp"
 #include <d3dcompiler.h>
 #include <wincodec.h>
@@ -7,16 +9,16 @@ namespace win {
 namespace {
 // Colours are used as they are stored, the way they appear on screen.
 constexpr char pose[] = R"(
-cbuffer View : register(b0) { float4 turn, place, area, line_, origin, shape, feeling; };
+cbuffer View : register(b0) { float4 turn, place, area, line_, origin, shape, feeling, lidL, lidR; };
 cbuffer Skin : register(b1) { float4 skin[192]; };
-cbuffer Paint : register(b2) { float4 colour; uint kind; uint picture; uint2 room; uint2 extra; uint partHint; };
+cbuffer Paint : register(b2) { float4 colour; uint kind; uint picture; uint2 room; uint2 extra; uint partHint; float muzzleTone; };
 cbuffer Pools : register(b3) { float4 poolAt[16]; float4 poolWeight[16]; };
 cbuffer Sign : register(b4) { float4 signAt, signLook; };
 SamplerState smooth_ : register(s0);
 Texture2D<float4> image : register(t0);
 Texture2DArray<float4> signs : register(t1);
 
-struct Rest { float3 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD;
+struct Rest { float3 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD; float2 mapped : TEXCOORD1;
               uint4 bones : BLENDINDICES; float4 weights : BLENDWEIGHT; };
 struct Posed { float4 position : SV_Position; float3 normal : NORMAL; float2 uv : TEXCOORD0; float3 dye : COLOR0; float3 rest : TEXCOORD1; float tail : TEXCOORD2; };
 
@@ -31,6 +33,11 @@ Posed poseVertex(Rest v) {
     // Another shape for his head, his ears and his tail, before he moves.
     float3 fitted = v.position;
     const uint bone = v.bones.x;
+    if (bone >= 43 && bone <= 47 && dot(a.xyz, a.xyz) < .0004) {
+        Posed hidden = (Posed)0;
+        hidden.position = float4(2, 2, 0, 1);
+        return hidden;
+    }
     if ((bone >= 5 && bone <= 16) || bone >= 48) {
         fitted.x *= shape.y;
         if (origin.w > 0 && (bone == 5 || (bone >= 48 && bone <= 50))) {
@@ -52,7 +59,58 @@ Posed poseVertex(Rest v) {
         fitted += normalize(v.normal) * amount;
     }
     const float4 rest = float4(fitted, 1);
-    const float3 p = float3(dot(a, rest), dot(b, rest), dot(c, rest));
+    float3 p = float3(dot(a, rest), dot(b, rest), dot(c, rest));
+    float2 tex=float2(v.uv.x,1.-v.uv.y);
+    float closing=0.;
+    bool lens=bone==8 || bone==9 || bone==13 || bone==14;
+    if (lidL.x>0. && lens) {
+        // Compare the Eye and Head vertical axes. Body squash and the
+        // balloon trick scale both, while a wink closes only one lens.
+        uint k=v.position.x>0. ? 24 : 39;
+        float3 hx=float3(skin[15].x,skin[16].x,skin[17].x);
+        float3 hy=float3(skin[15].y,skin[16].y,skin[17].y);
+        float3 hz=float3(skin[15].z,skin[16].z,skin[17].z);
+        float h=length(float3(skin[k].z,skin[k+1].z,skin[k+2].z))/max(1.e-6,length(hz));
+        bool bunny=lidL.x>1.5;
+        float3 axis=sign(v.position.x)*(bunny ? .515 : .390)*normalize(hx)-(bunny ? .857 : .921)*normalize(hy);
+        float3 camera=float3(-turn.yx*turn.z,turn.w);
+        float facing=dot(axis,camera);
+        if (h<.96) {
+            float opening=smoothstep(.37,.977,h);
+            float tuck=1.-opening;
+            closing=1.-smoothstep(.409,.711,h);
+            float2 uv=(v.position.xz-float2(sign(v.position.x)*(bunny ? .323 : .262),1.429))
+                      /float2(bunny ? .1406 : .146,.148);
+            float x=uv.x;
+            float v0=v.position.z-1.429;
+            float crown=.025-.052*saturate(x*x);
+            // Follow the sockets as each amber disk narrows into the
+            // crescent. The rim and glints close on the same frame.
+            float3 q=fitted;
+            q.x-=shape.y*.0185*x*tuck;
+            q.z=1.429+v0*(.122+.878*opening)+crown*tuck;
+            float radius=length(uv);
+            float depth=.039-.027*radius*radius-.023*smoothstep(.98,1.12,radius);
+            q.y+=tuck*(depth-.031+.105*v0-.77*v0*v0-.008*x*sign(q.x));
+            float3 onFace=hx*q.x+hy*q.y+hz*q.z+float3(skin[15].w,skin[16].w,skin[17].w);
+            p=lerp(p,onFace,1.-smoothstep(.535,.96,h));
+            tex.y=.5+(tex.y-.5)*lerp(1.,opening,.14);
+        }
+        // The far socket faces sideways before the cheek hides it. Narrow
+        // both iris and rim along the curved cheek during that interval.
+        // Keep the rear tuck when the whole head turns away.
+        float front=smoothstep(.04,.34,-dot(normalize(hy),camera));
+        float edge=front*(1.-smoothstep(.02,.55,facing));
+        float side=sign(v.position.x);
+        float across=v.position.x-side*(bunny ? .323 : .262);
+        float3 tangent=hx*shape.y+hy*side*(bunny ? .36 : .30);
+        p-=edge*(tangent*(.43*across)+hx*(shape.y*side*.060));
+        // A running head pitches down, reducing the view cosine even
+        // on a shallow turn. Use the head up axis to account for that.
+        float pitch=smoothstep(.24,.585,abs(dot(normalize(hz),camera)));
+        float tuck=1.-smoothstep(.07,.462,facing+(.33+.11*pitch)*front);
+        p+=hy*(.016*(1.-pitch)*edge+.142*tuck);
+    }
     const float3 n = float3(dot(cross(b.xyz, c.xyz), v.normal), dot(cross(c.xyz, a.xyz), v.normal),
                             dot(cross(a.xyz, b.xyz), v.normal));
     const float2 q = float2(p.x * turn.x - p.y * turn.y, p.x * turn.y + p.y * turn.x);
@@ -66,9 +124,13 @@ Posed poseVertex(Rest v) {
     o.rest = v.position;
     // Weighted position along the skinned tail, including pets with a short tail.
     o.tail = shape.w > 0 ? saturate((dot(float4(v.bones), v.weights) - 30.8) / max(1., shape.w - .82)) : 0;
-    o.uv = float2(v.uv.x, 1 - v.uv.y);
+    o.uv = shape.w < 0 ? v.mapped : tex;
     const float red = floor(v.uv.x / 256);
     o.dye = float3(red, v.uv.x - red * 256, v.uv.y) / 255;
+    if (lidL.x > 0 && lens) {
+        o.dye = v.position.x > 0 ? lidL.yzw : lidR.yzw;
+        o.tail = closing;
+    }
     return o;
 }
 // Another colour for his coat. Which of his markings stay as they are goes by what he is painted like.
@@ -95,6 +157,64 @@ float3 dyedFur(float3 original, float3 pigment, float3 tint, float3 n, uint grou
 }
 )";
 constexpr char surface[] = R"(
+// One soft cleft that stays put while the lower lip opens. The
+// unposed cheek coordinates move with the same skin as the eyes.
+float3 kitten(float3 fur, float3 at, float facing) {
+    float x=abs(at.x), z=at.z;
+    if (x>.17 || at.y>-.93 || z<1.01 || z>1.34) return fur;
+    float grin=smoothstep(.20,.81,feeling.z);
+    bool bunny=partHint==6;
+    float accent=bunny ? 1. : max(grin,smoothstep(.083,.29,feeling.w));
+    float seen=accent*smoothstep(.074,.377,facing);
+    if(seen<.001) return fur;
+
+    float call=max(0.,area.w);
+    float lick=max(0.,-area.w);
+    float gap=smoothstep(.11,.99,feeling.w);
+    float w=(bunny ? .073 : .085)+.010*grin-.011*call*gap;
+    float u=min(x/w,1.);
+    float pad=4.*(sqrt(u*u+.011)-.1049)*(1.-u);
+    float sniff=bunny ? smoothstep(.0,.037,feeling.w)*(1.-gap) : 0.;
+    // The rabbit's two cheek pads turn sharply into the chin.
+    // Keep the opening and the tongue on their front hemisphere.
+    float crest=bunny ? 1.254+.010*sniff : 1.226;
+    float top=crest-(.016+.007*grin-.006*gap)*pad+(.004+.007*grin-.008*gap)*u*u;
+    float width=.0105-.005*u*u*u*u;
+    float aa=clamp(.49*fwidth(z)+.08*fwidth(at.x),.002,.029);
+    float edge=max(0.,x-w);
+    float lip=length(float2(edge,z-top))-width;
+    float curve=pow(max(0.,1.-u*u),.67);
+    float depthAtCentre=bunny ? .072+.005*call : .106+.012*call;
+    float lower=lerp(top,crest+.004-(depthAtCentre+.004)*curve,gap);
+    float bowl=max(z-top,lower-z);
+    float dist=min(lip,max(x-w,bowl-.004));
+
+    // A small rounded triangular nose with a short centre seam.
+    float y=z-(crest+.037+.004*sniff);
+    if (bunny) y*=.78;
+    float nostril=max(y-.011+6.*x*x,.724*x-.767*y-.014);
+    if (bunny) nostril-=.007+.003*sniff;
+    nostril=max(nostril,length(float2(x*.56,y))-.018);
+    float bridge=length(float2(x,max(0.,abs(z-crest-.014)-.014)))-.007;
+    dist=min(dist,min(nostril,bridge));
+    // A single contrast choice for the whole mouth. Following each
+    // texel of a split coat can make one lip vanish on a turn.
+    float dark=muzzleTone<.42 ? 1. : 0.;
+    float3 lipInk=lerp(float3(.156,.071,.117),float3(.96,.747,.586),dark);
+    float3 nose=lerp(float3(.435,.189,.248),float3(1.,.584,.548),dark);
+    float3 color=lerp(lipInk,nose,1.-smoothstep(-aa,aa,nostril));
+    float cavity=smoothstep(.026,.25,gap)*(1.-smoothstep(-aa,aa,bowl+.003));
+    float3 depth=lerp(float3(.158,.067,.112),float3(.329,.088,.158),dark);
+    float h=.014+.047*gap;
+    float tip=crest-(bunny ? .041 : .069)*gap+.017*lick-.008*call;
+    float tongue=length(float2(x/(w*.62),(z-tip+h*.69)/(h*.69)))-1.;
+    float soft=clamp(aa/h,.055,1.);
+    float blush=(1.-smoothstep(-soft,soft,tongue))*smoothstep(.13,.46,gap);
+    float3 pink=lerp(float3(.935,.357,.426),float3(1.,.633,.635),smoothstep(0.,.05,tip-z));
+    color=lerp(color,depth,smoothstep(.005,.03,top-z)*gap);
+    color=lerp(color,lerp(depth,pink,blush),cavity);
+    return lerp(fur,color,seen*(1.-smoothstep(-aa,aa,dist)));
+}
 // One opening on the skinned head. The upper edge curls around the
 // cheek pads and the lower edge drops with the animated Jaw. Even in
 // profile, the tongue and the mouth share the same depth sample.
@@ -147,11 +267,18 @@ float3 muzzle(float3 fur, float3 at, float3 dye, float facing, bool dressed) {
 float4 painted(Posed i, bool dressed) {
     const float3 n = normalize(i.normal);
     if (kind == 2)
-        return float4(colour.rgb, 1);
-    if (kind == 9) {
+        return float4(partHint == 3 ? lerp(colour.rgb, i.dye, i.tail) : colour.rgb, 1);
+    if (kind == 9 || kind == 10) {
         float lit = saturate(dot(n, float3(-.44, .65, .64)) * .68 + .36);
         float rim = pow(saturate(1 - n.z), 2.3);
-        return float4(saturate(i.dye * (.69 + .37 * lit) + .083 * rim + .15 * pow(lit, 18)), 1);
+        float3 ink = i.dye;
+        if (kind == 10) {
+            float2 uv = float2(room.x ? saturate(i.uv.x) : frac(i.uv.x), room.y ? saturate(i.uv.y) : frac(i.uv.y));
+            float4 base = image.Sample(smooth_, uv);
+            clip(base.a - .5);
+            ink *= base.rgb / max(.5, base.a);
+        }
+        return float4(saturate(ink * (.69 + .37 * lit) + .083 * rim + .15 * pow(lit, 18)), 1);
     }
     if (kind == 7) { // toe beans
         const float2 v = i.uv - 0.5, w = (v + float2(0.14, 0.18)) * float2(7, 9);
@@ -168,6 +295,7 @@ float4 painted(Posed i, bool dressed) {
     if (kind == 6) {
         const float2 lens = (i.uv - .5) * 2;
         float2 irisPoint = lens;
+        if (partHint == 3) irisPoint.y *= 1 - .69 * i.tail;
         // Keep the socket fixed as the pupils respond to movement. The dog's pupils stay round.
         if (partHint >= 3) {
             const float opening = feeling.x * saturate(1 - dot(lens, lens));
@@ -198,6 +326,11 @@ float4 painted(Posed i, bool dressed) {
             const float flash = partHint == 3 ? 1 - smoothstep(.148 - aa, .148 + aa, glint) : 0.;
             const float gleam = max(flash, .86 * (1 - smoothstep(.078 - aa, .078 + aa, second)));
             eye = lerp(eye, float3(1., .981, .891), gleam * feeling.y);
+        }
+        if (partHint == 3 && i.tail > 0) {
+            float border = abs(lens.y + .108 * i.tail);
+            float cover = smoothstep(.83, 1.15, border + 1.18 * i.tail);
+            eye = lerp(eye, i.dye, cover);
         }
         return float4(eye, 1);
     }
@@ -230,7 +363,9 @@ float4 painted(Posed i, bool dressed) {
         float t = smoothstep(1.191, 1.207, z) * (1 - smoothstep(1.256, 1.276, z));
         float groove = (.59 * crease + .19 * shade) * t * smoothstep(1.28, 1.375, -i.rest.y);
         fur = lerp(fur, float3(.103, .058, .083), groove);
-    } else if (partHint == 1 || partHint == 2)
+    } else if (partHint == 1 || partHint == 6)
+        fur = kitten(fur, i.rest, n.z);
+    else if (partHint == 2)
         fur = muzzle(fur, i.rest, i.dye, n.z, dressed);
     return float4(saturate(fur), 1);
 }
@@ -353,12 +488,14 @@ struct View {
     float origin[4]; // where on the page all this begins
     float shape[4];  // his ears, how wide his head is, and his tail
     float feeling[4]; // pupil opening, gleam, smile and jaw opening
+    float lidL[4], lidR[4];
 };
 struct Paint {
     float colour[4];
     uint32_t kind, picture, room[2];
     uint32_t extra[2]; // clothes and markings with their colours, or those of glasses and what is on his back
-    uint32_t partHint = 0; // cat and dog muzzles (1–2) and irises (3–4)
+    uint32_t partHint = 0; // heads (1–2, 6), irises (3–4), fitted canine nose (5)
+    float muzzleTone = 0;
 };
 struct Pools {
     float at[16][4], weight[16][4];
@@ -389,8 +526,15 @@ Code compile(const char *entry, const char *profile) {
         return nullptr;
     }
     static const std::string source = std::string(pose) + cloth + surface;
-    const HRESULT r = run(source.data(), source.size(), "cat", nullptr, nullptr, entry, profile,
-                          D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, code.put(), words.put());
+    const bool liquid = !std::strcmp(entry, "separate");
+    const bool paper = !std::strcmp(entry, "paperLight");
+    const char *program = paper ? paperShader : liquid ? loadingShader : source.c_str();
+    const HRESULT r = run(program, std::strlen(program),
+                          paper    ? "wallpaper"
+                          : liquid ? "loading"
+                                   : "cat",
+                          nullptr, nullptr, entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
+                          code.put(), words.put());
     if (FAILED(r))
         note("shader %s: %08lx %s", entry, r, words ? static_cast<const char *>(words->GetBufferPointer()) : "");
     if (code) {
@@ -488,9 +632,11 @@ vector<uint8_t> encode(const uint8_t *pixels, int wide, int high) {
 struct Studio::Coat {
     uint64_t serial = 0, body = 0;
     int design = 0, dye = -1;
-    Ref<ID3D11Buffer> vertices, indices, trimVertices, trimIndices;
+    Ref<ID3D11Buffer> vertices, indices, mapUV, trimVertices, trimIndices;
     Ref<ID3D11Buffer> jawV, jawI, kitV, kitI;
     Paint headPaint{};
+    std::array<float, 3> faceValues{};
+    std::array<float, 4> lidL{}, lidR{};
     SCMemeFit kit{};
     SCSnout fit{};
     UINT headCount = 0, mouthCount = 0, kitCount = 0;
@@ -604,10 +750,11 @@ bool Studio::build() {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 1, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"BLENDINDICES", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"BLENDWEIGHT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
-    if (FAILED(d3d->CreateInputLayout(rows, 5, pose->data(), pose->size(), layout.put())))
+    if (FAILED(d3d->CreateInputLayout(rows, UINT(std::size(rows)), pose->data(), pose->size(), layout.put())))
         return false;
     viewData = constants(d3d.get(), sizeof(View));
     skinData = constants(d3d.get(), sizeof(float) * 12 * SCBoneLimit);
@@ -641,6 +788,93 @@ bool Studio::build() {
     return viewData && skinData && paintData && poolData && signData && linear && nearer && flat && both && over && solid;
 }
 /// Whoever is about to choose some clothes shouldn't have to wait for their shader.
+void Studio::warmLoading() {
+    static std::atomic<bool> started{false};
+    if (started.exchange(true))
+        return;
+    if (const HANDLE thread = CreateThread(
+            nullptr, 0,
+            [](void *) -> DWORD {
+                const bool loading = bool(compile("separate", "ps_4_0"));
+                return compile("paperLight", "ps_4_0") && loading ? 0 : 1;
+            },
+            nullptr, 0, nullptr))
+        CloseHandle(thread);
+}
+bool Studio::liquid(Canvas &dest, const Drops &data, ID3D11ShaderResourceView *const (&pictures)[6]) {
+    if (!std::exchange(triedLoading, true)) {
+        if (const auto code = compile("separate", "ps_4_0"))
+            d3d->CreatePixelShader(code->data(), code->size(), nullptr, separation.put());
+        dropData = constants(d3d.get(), sizeof data);
+        D3D11_SAMPLER_DESC s{};
+        linear->GetDesc(&s);
+        s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+        d3d->CreateSamplerState(&s, transparent.put());
+    }
+    if (!dropData || !separation || !transparent)
+        return false;
+    auto *d = context.get();
+    pour(d, dropData.get(), &data, sizeof data);
+    d->IASetInputLayout(nullptr);
+    d->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    d->VSSetShader(wholeVertex.get(), nullptr, 0);
+    d->PSSetShader(separation.get(), nullptr, 0);
+    d->PSSetConstantBuffers(0, 1, dropData.list());
+    d->PSSetSamplers(0, 1, transparent.list());
+    d->PSSetShaderResources(0, 6, pictures);
+    d->OMSetDepthStencilState(flat.get(), 0);
+    d->OMSetRenderTargets(1, dest.target.list(), nullptr);
+    d->OMSetBlendState(over.get(), nullptr, 0xffffffff);
+    d->RSSetState(both.get());
+    const float r = .64f / data.bounds[2];
+    const float x = data.bounds[0], y = data.bounds[1];
+    const D3D11_VIEWPORT view{0, 0, float(dest.size.wide), float(dest.size.high), 0, 1};
+    const RECT region{LONG(std::floor(x-r)), LONG(std::floor(y-r)), LONG(std::ceil(x+r)), LONG(std::ceil(y+r))};
+    d->RSSetViewports(1, &view);
+    d->RSSetScissorRects(1, &region);
+    d->Draw(3, 0);
+    ID3D11ShaderResourceView *none[6]{};
+    d->PSSetShaderResources(0, 6, none);
+    d->OMSetRenderTargets(0, nullptr, nullptr);
+    return true;
+}
+
+bool Studio::paper(Canvas &dest, const Paper &data, const RECT &clip) {
+    if (!std::exchange(triedPaper, true)) {
+        if (const auto code = compile("paperLight", "ps_4_0"))
+            d3d->CreatePixelShader(code->data(), code->size(), nullptr, paperLight.put());
+        paperData = constants(d3d.get(), sizeof data);
+    }
+    if (!paperLight || !paperData || !dest.target)
+        return false;
+    // Restrict the pass to the patch of paper covering this pose, even in a
+    // maximized settings preview. No desktop image is bound to the shader.
+    const float x = data.center[0], y = data.center[1], s = data.center[2];
+    const RECT area{std::max(clip.left, LONG(std::floor(x - 1.21f * s))),
+                    std::max(clip.top, LONG(std::floor(y - 1.41f * s))),
+                    std::min(clip.right, LONG(std::ceil(x + 1.21f * s))),
+                    std::min(clip.bottom, LONG(std::ceil(y + .91f * s)))};
+    if (area.right <= area.left || area.bottom <= area.top)
+        return true;
+    auto *d = context.get();
+    pour(d, paperData.get(), &data, sizeof data);
+    d->IASetInputLayout(nullptr);
+    d->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    d->VSSetShader(wholeVertex.get(), nullptr, 0);
+    d->PSSetShader(paperLight.get(), nullptr, 0);
+    d->PSSetConstantBuffers(0, 1, paperData.list());
+    d->OMSetDepthStencilState(flat.get(), 0);
+    d->OMSetRenderTargets(1, dest.target.list(), nullptr);
+    d->OMSetBlendState(over.get(), nullptr, 0xffffffff);
+    d->RSSetState(both.get());
+    const D3D11_VIEWPORT view{0, 0, float(dest.size.wide), float(dest.size.high), 0, 1};
+    d->RSSetViewports(1, &view);
+    d->RSSetScissorRects(1, &area);
+    d->Draw(3, 0);
+    d->OMSetRenderTargets(0, nullptr, nullptr);
+    return true;
+}
+
 void Studio::foresee() {
     static std::atomic<bool> begun{false};
     if (begun.exchange(true))
@@ -709,12 +943,49 @@ void tint(float to[4], uint32_t dye, float a = 1) {
     const auto c = Finish::rgb(dye);
     to[0] = c[0], to[1] = c[1], to[2] = c[2], to[3] = a;
 }
+float luma(const float *rgb) { return rgb[0] * .32f + rgb[1] * .56f + rgb[2] * .12f; }
+// Sample the fitted vertices once, before copying them to video memory. A
+// two-tone coat often needs a different ink on each side of the face.
+std::array<float, 3> furValues(const SCMesh &m, const SCVertex *rest, float eye) {
+    std::array<float, 3> total{}, count{};
+    if (m.partCount <= 2 || m.paints[m.parts[2].paint].kind != SCPaintDyed)
+        return total;
+    const auto &head = m.parts[2];
+    for (uint32_t i = 0; i < head.count; i += 5) {
+        const auto &v = rest[m.indices[head.first + i]];
+        const auto &at = v.position;
+        if (at[1] > -1.045f)
+            continue;
+        int region;
+        if (std::abs(at[2] - 1.439f) < .046f && std::abs(std::abs(at[0]) - eye) < .087f)
+            region = at[0] > 0 ? 0 : 1;
+        else if (std::abs(at[0]) < .068f && std::abs(at[2] - 1.215f) < .054f)
+            region = 2;
+        else
+            continue;
+        if (!(v.uv[0] >= 0 && v.uv[0] <= 65535 && v.uv[1] >= 0 && v.uv[1] <= 255))
+            continue;
+        const auto packed = uint32_t(v.uv[0]);
+        total[region] += ((packed >> 8) * .32f + (packed & 255) * .56f + v.uv[1] * .12f) / 255;
+        count[region]++;
+    }
+    for (int i = 0; i < 3; ++i)
+        total[i] /= std::max(count[i], 1.f);
+    return total;
+}
+std::array<float, 4> eyelid(const float *rgb, float coat) {
+    if (std::abs(luma(rgb) - coat) >= .27f)
+        return {1, rgb[0], rgb[1], rgb[2]};
+    if (coat < .42f)
+        return {1, 1, .86f, .65f};
+    return {1, .13f, .085f, .16f};
+}
 } // namespace
 Studio::Coat *Studio::coat(const Cat &cat) {
     for (const auto &c : coats)
         if (c->serial == cat.serial)
             return c.get();
-    const auto f = cat.finish.appearance(cat.dog);
+    const auto f = cat.finish.appearance(cat.family);
     const auto *look = f.design(cat.name);
     const int index = look ? look->index : 0;
     const int dye = look && f.coat ? int(*f.coat & 0xffffff) : -1;
@@ -733,9 +1004,51 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         const D3D11_SUBRESOURCE_DATA d{from, 0, 0};
         return SUCCEEDED(d3d->CreateBuffer(&b, &d, to.put()));
     };
+    if (cat.imported) {
+        // Imported geometry owns the entire visible surface. Do not draw
+        // the guide's eyes, jaws, clothing or markings through it.
+        const auto &bound = *cat.imported;
+        const auto &data = *bound.source;
+        if (!buffer(bound.vertices.data(), bound.vertices.size() * sizeof(SCVertex), D3D11_BIND_VERTEX_BUFFER, c->vertices) ||
+            !buffer(data.triangles.data(), data.triangles.size() * sizeof(uint32_t), D3D11_BIND_INDEX_BUFFER, c->indices))
+            return nullptr;
+        const float ink[] = {.19f, .14f, .23f, .94f};
+        std::copy_n(ink, 4, c->line);
+        if (data.uv.empty()) {
+            Paint paint{};
+            paint.kind = 9;
+            c->parts.push_back({0, UINT(data.triangles.size()), paint});
+        } else {
+            c->shape[3] = -1;
+            if (!buffer(data.uv.data(), data.uv.size() * sizeof(data.uv[0]), D3D11_BIND_VERTEX_BUFFER, c->mapUV))
+                return nullptr;
+            for (const auto &pic : data.images) {
+                D3D11_SUBRESOURCE_DATA p{pic.rgba.data(), UINT(pic.width * 4), 0};
+                auto t = texture(d3d.get(), {pic.width, pic.height}, DXGI_FORMAT_R8G8B8A8_UNORM, 1,
+                                 D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_IMMUTABLE, &p);
+                Ref<ID3D11ShaderResourceView> view;
+                if (!t || FAILED(d3d->CreateShaderResourceView(t.get(), nullptr, view.put())))
+                    return nullptr;
+                c->pictures.push_back(view);
+            }
+            for (const auto &section : data.sections) {
+                Paint paint{};
+                paint.kind = section.image >= 0 ? 10 : 9;
+                paint.picture = UINT(std::max(0, section.image));
+                paint.room[0] = section.clampU;
+                paint.room[1] = section.clampV;
+                c->parts.push_back({section.first, section.count, paint});
+            }
+        }
+        if (coats.size() > 1)
+            coats.erase(coats.begin(), coats.end() - 1);
+        coats.push_back(std::move(c));
+        return coats.back().get();
+    }
     // A design changes only the rest mesh. Indices, texture maps and animation stay shared.
     if (shape) {
         c->vertices = shape->vertices;
+        c->faceValues = shape->faceValues;
         c->jawV = shape->jawV, c->jawI = shape->jawI, c->fit = shape->fit;
         c->mouthCount = shape->mouthCount, c->headCount = shape->headCount;
         c->kitV = shape->kitV, c->kitI = shape->kitI, c->kit = shape->kit, c->kitCount = shape->kitCount;
@@ -753,6 +1066,8 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         if (!buffer(look ? styled.data() : m.vertices, size_t(m.vertexCount) * sizeof(SCVertex), D3D11_BIND_VERTEX_BUFFER, c->vertices))
             return nullptr;
         const auto *rest = look ? styled.data() : m.vertices;
+        if (!cat.dog)
+            c->faceValues = furValues(m, rest, cat.family == SCSpeciesRabbit ? .323f : .262f);
         if (cat.dog) {
             SCMuzzleMesh head{};
             if (auto *life = sc_muzzle_make(cat.model, rest, m.vertexCount, &head)) {
@@ -808,6 +1123,17 @@ Studio::Coat *Studio::coat(const Cat &cat) {
     for (int i = 0; i < m.paintCount; i++)
         if (m.paints[i].kind == SCPaintOutline)
             std::copy_n(m.paints[i].colour, 4, c->line);
+    auto contrast = c->faceValues;
+    if (f.coat) {
+        const float value = luma(Finish::rgb(*f.coat).data());
+        if ((f.meme == SCFlourishGnarp && !f.ownMemeCoat) || (!look && cat.name == L"Shadow"))
+            contrast.fill(value);
+        else if (!look && (cat.name == L"Mochi" || cat.name == L"Pebble"))
+            for (float &v : contrast)
+                v = (.36f + .64f * v) * value;
+    }
+    if (f.marks == Finish::Blaze)
+        contrast[2] = luma(Finish::rgb(f.markDye.value_or(Finish::cream)).data());
     for (int i = 0; i < m.partCount; i++) {
         const auto &part = m.parts[i];
         const auto &p = m.paints[part.paint];
@@ -816,10 +1142,27 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         if (p.kind == SCPaintFlat && part.count && m.vertices[m.indices[part.first]].bones[0] == 6)
             continue;
         Paint paint{{p.colour[0], p.colour[1], p.colour[2], p.colour[3]}, p.kind, p.picture, {}, {}};
+        if (!cat.dog && p.kind == SCPaintFlat && part.count) {
+            const auto joint = m.vertices[m.indices[part.first]].bones[0];
+            if (joint == 11 || joint == 16) {
+                // Closing the iris and rim together prevents gaps in a wink.
+                if (joint == 11)
+                    c->lidL = eyelid(p.colour, contrast[0]);
+                else
+                    c->lidR = eyelid(p.colour, contrast[1]);
+                if (cat.family == SCSpeciesRabbit)
+                    c->lidL[0] = 2;
+                continue;
+            }
+            if (joint == 8 || joint == 13)
+                paint.partHint = 3;
+        }
         if (p.kind == SCPaintDyed || p.kind == SCPaintByAngle) {
             // A dog's nose is the first small part after his trunk, tail and head, and stays as it is.
-            if (i == 2)
-                paint.partHint = cat.dog ? 2 : 1;
+            if (i == 2) {
+                paint.partHint = cat.dog ? 2 : cat.family == SCSpeciesRabbit ? 6 : 1;
+                paint.muzzleTone = contrast[2];
+            }
             if (!look && f.coat && !(cat.dog && i == 3)) {
                 tint(paint.colour, *f.coat);
                 paint.room[0] = markings(cat.name);
@@ -944,7 +1287,7 @@ void Studio::clear(Canvas &c, Colour k) {
     const float v[] = {k.r * k.a, k.g * k.a, k.b * k.a, k.a};
     context->ClearRenderTargetView(c.target.get(), v);
 }
-bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y, bool outline, bool body, const RECT *within) {
+bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y, bool outline, bool body, const RECT *within, bool mouthInk) {
     Coat *c = coat(cat);
     if (!c || p.boneCount <= 0)
         return false;
@@ -966,6 +1309,8 @@ bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, dou
     v.area[0] = float(easel.size.wide), v.area[1] = float(easel.size.high);
     std::copy_n(c->line, 4, v.line);
     std::copy_n(c->shape, 4, v.shape);
+    std::copy_n(c->lidL.data(), 4, v.lidL);
+    std::copy_n(c->lidR.data(), 4, v.lidR);
     v.area[3] = p.face.articulation;
     v.feeling[0] = p.face.pupil, v.feeling[1] = p.face.glint, v.feeling[2] = p.face.joy, v.feeling[3] = p.face.jaw;
 
@@ -1007,6 +1352,8 @@ bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, dou
     d->IASetInputLayout(layout.get());
     d->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     const UINT stride = sizeof(SCVertex), offset = 0;
+    const UINT mapStride = c->mapUV ? 2 * sizeof(float) : 0;
+    d->IASetVertexBuffers(1, 1, c->mapUV ? c->mapUV.list() : c->vertices.list(), &mapStride, &offset);
     d->IASetVertexBuffers(0, 1, c->vertices.list(), &stride, &offset);
     d->IASetIndexBuffer(c->indices.get(), DXGI_FORMAT_R32_UINT, 0);
     d->VSSetShader(poseVertex.get(), nullptr, 0);
@@ -1014,7 +1361,10 @@ bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, dou
     for (const auto &run : c->parts) {
         if (!body)
             break;
-        pour(d, paintData.get(), &run.paint, sizeof run.paint);
+        Paint paint = run.paint;
+        if (!mouthInk && (paint.partHint == 1 || paint.partHint == 6))
+            paint.partHint = 0;
+        pour(d, paintData.get(), &paint, sizeof paint);
         if (!c->pictures.empty())
             d->PSSetShaderResources(0, 1, c->pictures[std::min(c->pictures.size() - 1, size_t(run.paint.picture))].list());
         d->DrawIndexed(run.count, run.first, 0);
@@ -1124,7 +1474,7 @@ std::shared_ptr<Studio::Canvas> Studio::still(const Cat &cat, int clip, double p
     clear(*c);
     // A little smaller than a cell would allow, or a flung tail would not fit.
     SCPortrait p{};
-    sc_model_portrait(cat.model, clip, phase, yaw, side / 1.54 * .9, &p);
+    sc_model_portrait(cat.motion(), clip, phase, yaw, side / 1.54 * .9, &p);
     return draw(cat, p, *c, side / 2., side * sc_pivot_y(), outline) ? c : nullptr;
 }
 std::shared_ptr<Studio::Canvas> Studio::bust(const Cat &cat, double brow, int side) {
@@ -1135,7 +1485,11 @@ std::shared_ptr<Studio::Canvas> Studio::bust(const Cat &cat, double brow, int si
     // There has to be room for a hat.
     const bool tall = cat.finish.tall();
     SCPortrait p{};
-    sc_model_portrait(cat.model, SCSit, .02, -.42, side * (cat.finish.meme ? 1.21 : tall ? 1.34 : 1.62), &p);
+    if (cat.imported) {
+        sc_model_portrait(cat.motion(), SCSit, .02, -.42, side * .99, &p);
+        return draw(cat, p, *c, side * .54, side * .83) ? c : nullptr;
+    }
+    sc_model_portrait(cat.motion(), SCSit, .02, -.42, side * (cat.finish.meme ? 1.21 : tall ? 1.34 : 1.62), &p);
     return draw(cat, p, *c, side * .5 - p.head.x, side * (tall ? .64 : brow) - p.head.y) ? c : nullptr;
 }
 std::shared_ptr<Studio::Canvas> Studio::load(const Cat &cat, double yaw, int side) {
@@ -1144,7 +1498,7 @@ std::shared_ptr<Studio::Canvas> Studio::load(const Cat &cat, double yaw, int sid
         return nullptr;
     clear(*c);
     SCPortrait p{};
-    sc_model_portrait(cat.model, SCIdle, .052, yaw, side * 188 / 164., &p);
+    sc_model_portrait(cat.motion(), SCIdle, .052, yaw, side * 188 / 164., &p);
     const double high = cat.name == L"Frankie" ? 1.26 : 1.41;
     return draw(cat, p, *c, side * .5 + std::sin(yaw) * .18 * p.span, side * .5 + (high * std::cos(p.elevation) + .18 * std::cos(yaw) * std::sin(p.elevation)) * p.span)
                ? c : nullptr;

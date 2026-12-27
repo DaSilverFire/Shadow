@@ -1,4 +1,6 @@
-# Shadow Studio 3.7
+# Shadow Studio 3.8
+
+[Fourteen new woodland pets](../../Preview/Woodland.png) · [Family models and markings](../Animals/README.md) · [Mac tour](../../Preview/Shadow.mp4) · [Import a model](../../Creator/README.md)
 
 [Five more dogs, four foxes and four rabbits](../Animals/README.md) · [Twelve new costume shots](../../Preview/Memes37.mp4) · [The new pets in motion](../../Preview/NewPets.mp4)
 
@@ -6,7 +8,7 @@
 
 ## Edit a performance
 
-Open a pet from **Shadow Studio 3.7** or build a scene with the commands below. The 17 original pets and [16 creator looks](../../Preview/CreatorLooks.png) have independent Blender scenes with packed colour maps, a painted `Coat` layer and the same 48-bone rig. The 59 original Actions remain available. In the Action Editor, search for **Bright Eyes** for the 21 extra takes sampled from the current live engine. These include two edge gestures, eight greetings, five enhanced movements and six costume performances. Set the timeline to the range of your chosen take. Both endpoints are included at 60 fps.
+Open a pet from [Blender](../../Blender) or build a scene with the commands below. The 17 original pets and [16 creator looks](../../Preview/CreatorLooks.png) have independent Blender scenes with packed colour maps, a painted `Coat` layer and the same 48-bone rig. The 59 original Actions remain available. In the Action Editor, search for **Bright Eyes** for the 21 extra takes sampled from the current live engine. These include two edge gestures, eight greetings, five enhanced movements and six costume performances. Set the timeline to the range of your chosen take. Both endpoints are included at 60 fps.
 
 | Cats | Dogs | Cat frames | Dog frames |
 | --- | --- | ---: | ---: |
@@ -40,6 +42,14 @@ The last four rows above are the body takes. For a complete shot, open **Costume
 | Doge | Shiba Inu | A hand-lettered WOW badge springs up |
 | No Take Only Throw | Biscuit | The ball comes forward, then pulls away |
 | Long Nose | Koda | The nose stretches, sniffs and returns with a chip |
+| Bamboo Buffet | Jun | A bamboo shoot bends and the cut tip comes away |
+| Very Fierce | Saffron | A sunflower and a bee with separate wings |
+| On a Roll | Cedar | A plate tips and a piece of sushi flips |
+| Lantern Walk | Jun | A glowing lantern rocks among three fireflies |
+| Trash Panda | Bandit | A lid pops up from a tin |
+| Snack Bandit | Nutmeg | A cookie bursts into crumbs |
+| Wash Day | Ash | Four bubbles rise from the basin |
+| Night Shift | Bandit | A lens follows paw prints to a jewel |
 
 These are editable studies with a chosen cast. In the app, the gear fits every eligible original and custom pet. The costume scenes paint the fabrics onto the rest mesh. The desktop draws fine stitches, expression marks, highlights, a second layer of ear motion that responds to pointer input and the optional sound cues. The [balloon shot](../../Preview/Pop.blend) has its own [recipe](../../README.md#balloon-pop).
 
@@ -53,7 +63,7 @@ Art/Pipeline/Looks/export.sh scenes staging/all
 Art/Pipeline/Looks/export.sh gallery staging/illustrations
 ```
 
-Set `BLENDER` to the executable if Blender lives outside Applications. The first command makes three pet files plus the Gnarp Gnarp and Doge shots. The full export writes 46 puppets to **Blender** and 20 shots to **Costumes**. It reopens the results. Inspect the 219 views under **Proof** and the 80 views under **CostumeProof**. Review embedded paths in any new files before sharing them.
+Set `BLENDER` to the executable if Blender lives outside Applications. The first command makes three pet files plus the Gnarp Gnarp and Doge shots. The full export writes 60 puppets to **Blender** and 28 shots to **Costumes**. It reopens the results. Inspect the views under **Proof** and the four angles of each shot under **CostumeProof**. Review embedded paths in any new files before sharing them.
 
 The gallery uses the actual Mac renderer for the creator atlas, thumbnails and film frames. With FFmpeg it also writes the reels at 60 fps, including audio on the purr and meme reels. Review the atlas before replacing `Looks.png` in [Assets/Cats](../../../Assets/Cats).
 

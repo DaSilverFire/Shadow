@@ -38,6 +38,30 @@ void beats(const SCModel &m, double side) {
     const auto sneeze = at(SCFlourishSneeze, .452);
     const auto later = at(SCFlourishSneeze, .671);
     assert(at(SCFlourishSneeze, .343).head.z - sneeze.head.z > .42);
+    if (forest::active(m)) {
+        const bool panda = m.species == SCSpeciesRedPanda;
+        assert(sneeze.blink[0] > .96 && sneeze.blink[1] > .96 && sneeze.jaw > .61);
+        assert(later.blink[0] > .91 && later.legs[lead].paw.z > .62);
+        const auto glint = at(SCFlourishCatch, .407);
+        const auto turn = at(SCFlourishShow, .56);
+        assert(glint.offset.z > .15);
+        assert(turn.turn.z * side > 36 && !flourishLifted(SCFlourishShow, .56, side));
+        assert(at(SCFlourishKiss, .46).blink[0] > .98);
+        if (panda) {
+            assert(glint.legs[0].paw.z > 1.7 && glint.legs[1].paw.z > 1.7);
+            assert(glint.legs[0].toe.x < -80 && glint.legs[1].toe.x < -80);
+            const int tip = m.tailLength - 1;
+            assert(at(SCFlourishSnuggle, .47).tail[tip].y < -.25);
+            assert(turn.tail[tip].z > m.standing.tail[tip].z + .57);
+        } else {
+            assert(length(glint.legs[0].paw - glint.legs[1].paw) < .54);
+            const auto out = at(SCFlourishCatch, .75);
+            assert(length(out.legs[0].paw - out.legs[1].paw) > 1.18);
+            const auto kiss = at(SCFlourishKiss, .469), send = at(SCFlourishKiss, .7);
+            assert(side * (send.legs[lead].paw.x - kiss.legs[lead].paw.x) > .47);
+        }
+        return;
+    }
     assert(sneeze.blink[0] > .96 && sneeze.blink[1] > .96 && sneeze.jaw > .8);
     assert(at(SCFlourishCatch, .407).offset.z > .15);
     const auto show = at(SCFlourishShow, .55);
@@ -111,7 +135,7 @@ void sample(const SCModel &m, int kind, int hz, double side) {
 }
 
 void check(const SCModel &m) {
-    const bool wild = m.species == SCSpeciesFox || m.species == SCSpeciesRabbit;
+    const bool wild = forest::active(m) || m.species == SCSpeciesFox || m.species == SCSpeciesRabbit;
     const auto ignore = [&](int kind, double t, double side) {
         auto p = m.standing;
         assert(!wildGreeting(p, m, kind, t, side));

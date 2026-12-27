@@ -4,14 +4,29 @@
 // The counterpart of AppWindow.swift and MenuPanel.swift.
 #include "Desktop.hpp"
 #include "Pages.hpp"
+#include <future>
 
 namespace win {
+// The cursor can belong to another app while Shadow's pages are visible.
+struct PageTiming {
+    static bool covered(RECT page, RECT above) {
+        return !IsRectEmpty(&page) && above.left <= page.left && above.top <= page.top &&
+               above.right >= page.right && above.bottom >= page.bottom;
+    }
+    static double delay(double requested, Desktop::Reason reason, HRESULT shown, bool cloaked, bool covered) {
+        if (shown == DXGI_STATUS_OCCLUDED || reason == Desktop::Screen || cloaked || covered)
+            return std::max(requested, .5);
+        return requested;
+    }
+};
+
 class Front {
   public:
     /// `changed` is called when a setting has been, `closed` when the window is, and `quit` for
     /// the button in the panel.
     struct Program {
         std::function<void()> changed, closed, quit;
+        updates::Manager *updates = nullptr;
     };
     Front(Prefs &, Desktop &, Program);
     ~Front();
@@ -23,6 +38,9 @@ class Front {
     void close();
     /// The window, and in it what can be made of him.
     void customize(bool fresh = false);
+    void showUpdates(bool check);
+    void showGames(int tab);
+    void petFile(bool save, wstring path = {});
     /// Another light, or something about the desktop that the pages show.
     void refresh();
     /// Draws what is due. Gives back how many seconds that is good for.
@@ -37,11 +55,16 @@ class Front {
         std::shared_ptr<Studio::Canvas> canvas;
         Size size;
         double k = 1;
-        double due = 0;
+        double due = 0, checkCoverAt = 0;
     };
     static LRESULT CALLBACK procedure(HWND, UINT, WPARAM, LPARAM);
     LRESULT event(Pane &, UINT, WPARAM, LPARAM);
     LRESULT touch(Pane &, LPARAM screen); // which part of the window is there
+    std::optional<updates::Action> pendingUpdate;
+    void updateTick();
+    std::future<PetDraft> importing;
+    wstring issue;
+    void finishImport();
     bool wake();
     void sleep();
     bool prepare(Pane &);
@@ -55,7 +78,7 @@ class Front {
     void shown(Pane &, bool);
     void remember();
     void feedMouse(Pane &, Event::Kind, LPARAM client, uint32_t button = 0);
-    int choose(const vector<wstring> &); // from a menu
+    int choose(const vector<wstring> &, bool redraw = true); // from a menu
     vector<std::pair<wstring, wstring>> choosePrograms();
     double frame(const Pane &) const; // of the window, in pixels, where it can be made larger
 

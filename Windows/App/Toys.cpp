@@ -34,6 +34,30 @@ void Yarn::resize(const Box &area, bool reset) {
     prior = thread;
     quiet = 0;
 }
+void Yarn::put(Spot p) {
+    const auto old = spot;
+    spot = within({p.x, p.y - radius * .951});
+    for (auto &k : thread)
+        k = within(k + (spot - old));
+    prior = thread;
+    held = false;
+    hop = rising = quiet = 0;
+    pace = {};
+}
+void Yarn::aim(Spot p, bool gently) {
+    if (held)
+        return;
+    const double x = p.x - spot.x, y = (p.y - spot.y - radius * .951) / tilt;
+    const double distance = std::max(1., std::hypot(x, y));
+    const double seconds = (gently ? .84 : .52) + std::clamp((distance - 520.) / 1600., 0., .78);
+    // Invert the rolling friction in step() so an accessible toss reaches
+    // the other side even in an ultra-wide window. Hand flicks stay capped.
+    const double speed =
+        (distance + 46. / 1.05 * seconds) * 1.05 / (1 - std::exp(-1.05 * seconds)) - 46. / 1.05;
+    pace = {x / distance * speed, y / distance * speed};
+    rising = std::max(rising, gently ? 0. : 104.);
+    quiet = 0;
+}
 void Yarn::pickUp(Spot p) {
     held = true;
     heldFor = hop = rising = quiet = 0;
@@ -193,11 +217,11 @@ void Ball::resize(double wide, double high, bool reset) {
     ready = true;
 }
 void Ball::suit(const Cat &pet) {
-    lip = pet.dog ? mouthRest(pet) : std::array<double, 4>{};
-    if (dog == pet.dog)
+    lip = canine(pet.movement()) ? mouthRest(pet) : std::array<double, 4>{};
+    if (dog == canine(pet.movement()))
         return;
     stop();
-    dog = pet.dog;
+    dog = canine(pet.movement());
     resize(w, h, true);
 }
 void Ball::stop() {
@@ -206,6 +230,27 @@ void Ball::stop() {
     yarn.release(true);
     chaseUntil = leaveAloneUntil = 0;
     carriedSince = releasedAt = -1;
+}
+void Ball::give(const Spot *at, double now, bool gently) {
+    if (!ready || pressing)
+        return;
+    stop();
+    if (at) {
+        yarn.put(*at);
+    } else {
+        if (!gently)
+            yarn.swat(yarn.foot(), {yarn.foot().x < w * .5 ? 1. : -1., .11}, 1., false);
+        chaseUntil = now + 9;
+        said = dog ? L"Fetch!" : L"Yarn tossed";
+    }
+}
+void Ball::toss(Spot target, double now, bool gently) {
+    if (!ready || pressing)
+        return;
+    stop();
+    yarn.aim(target, gently);
+    leaveAloneUntil = now + (gently ? 1.66 : 1.34);
+    chaseUntil = now + 5;
 }
 void Ball::grip(SCPortrait &p, double now) {
     if (!dog || (!carrying() && releasedAt < 0))
@@ -294,7 +339,7 @@ bool Ball::animate(const SCOutput &f, const SCPortrait &p, const Floor &room, do
     const Spot paw = room.up(f.paws), foot = yarn.foot(), at = room.up(f.anchor);
     const Spot ahead{(f.paws.x - f.anchor.x) / room.k, (f.anchor.y - f.paws.y) / room.k};
     const bool landed = f.clip == SCPounce && f.phase >= .5 && f.phase <= .84 && std::hypot(paw.x - foot.x, paw.y - foot.y) < Yarn::radius + 30 * unit;
-    if (chasing && landed) {
+    if (chasing && landed && now > leaveAloneUntil) {
         chaseUntil = 0;
         if (dog) {
             caughtAt = yarn.middle();
@@ -317,7 +362,7 @@ bool Ball::animate(const SCOutput &f, const SCPortrait &p, const Floor &room, do
     }
     lastRoot = f.anchor;
     known = true;
-    if (!landed)
+    if (!landed && now > leaveAloneUntil)
         for (const auto &r : f.rings)
             if (r.age == 0 && yarn.swat(room.up(r.at), {r.way.x, -r.way.y}, unit, r.reach > 1.2)) {
                 if (dog)
@@ -341,33 +386,48 @@ void Ball::above(Ui &ui, const Floor &f, const Art &tennis) const {
 
 // ---- The toys --------------------------------------------------------------------------------------------------
 Toys::Toys() : dice(std::random_device{}()) {}
-const wchar_t *Toys::name(Toy t, bool dog) {
+const wchar_t *Toys::name(Toy t, SCSpecies family) {
     static const wchar_t *const names[] = {L"Fish", L"Laser dot", L"Butterfly", L"Cardboard box"};
-    return dog && t == Toy::Fish ? L"Biscuit" : names[int(t)];
+    static constexpr const wchar_t *treats[] = {L"Fish", L"Biscuit", L"Strawberry", L"Carrot", L"Bamboo shoot", L"Apple"};
+    return t == Toy::Fish ? treats[family] : names[int(t)];
 }
-const wchar_t *Toys::help(Toy t, bool dog) {
+const wchar_t *Toys::help(Toy t, SCSpecies family) {
     static const wchar_t *const words[] = {L"Drop a fish", L"Switch the laser dot on or off", L"Let a butterfly in or out", L"Put a box down, or take it away"};
-    return dog && t == Toy::Fish ? L"Give a biscuit" : words[int(t)];
+    static constexpr const wchar_t *treats[] = {L"Give a fish", L"Give a biscuit", L"Give a strawberry", L"Give a carrot", L"Give a bamboo shoot", L"Give an apple"};
+    return t == Toy::Fish ? treats[family] : words[int(t)];
 }
-void Toys::unpack(Ui &ui) {
-    if (!arts.empty())
-        return;
+ToyArt &ToyArt::get(Ui &ui) {
+    if (!ui.playArt)
+        ui.playArt = std::make_shared<ToyArt>(ui);
+    return *ui.playArt;
+}
+ToyArt::ToyArt(Ui &ui) {
     // One above the other in a picture, made by the Mac's own drawing of them. See Signs.swift.
     struct Cut {
         int w, h;
         double ax, ay;
     };
-    static constexpr Cut cuts[pieces] = {{240, 96, .5, .5},       {162, 84, .5, .5},     {162, 84, .5, .5},     {162, 84, .5, .5}, {96, 96, .5, .5},
+    static constexpr Cut cuts[Berry0] = {{240, 96, .5, .5},       {162, 84, .5, .5},     {162, 84, .5, .5},     {162, 84, .5, .5}, {96, 96, .5, .5},
                                          {66, 93, 3. / 22, 16. / 31}, {42, 72, .5, 13. / 24}, {492, 312, .5, 70. / 104}, {336, 150, .5, 34. / 50},
                                          {138, 138, .5, .5},      {186, 126, .5, .5},     {186, 126, .5, .5},     {186, 126, .5, .5}};
     int wide = 0, high = 0, top = 0;
     const auto all = decode(Resource::find(L"TOYS", L"PNG"), wide, high);
-    arts.resize(pieces);
-    for (int i = 0; i < pieces; i++) {
+    for (int i = 0; i < Berry0; i++) {
         const auto &c = cuts[i];
         if (!all.empty() && c.w <= wide && top + c.h <= high)
             arts[size_t(i)] = ui.art(&all[size_t(top) * wide * 4], c.w, c.h, wide * 4, 3, c.ax, c.ay);
         top += c.h;
+    }
+    const auto garden = decode(Resource::find(L"GARDEN", L"PNG"), wide, high);
+    if (!garden.empty() && wide == 168 && high == (YarnBall - Berry0) * 144)
+        for (int row = 0; row < YarnBall - Berry0; row++)
+            arts[Berry0 + row] = ui.art(garden.data() + row * 144 * wide * 4, wide, 144, wide * 4, 3, .5, .5);
+    const wchar_t *const loose[] = {L"BALL",         L"PLAY_BUBBLE", L"PLAY_MOUSE",
+                                    L"PLAY_FEATHER", L"PLAY_SPARK",  L"PLAY_TARGET"};
+    for (int i = YarnBall; i < pieces; ++i) {
+        const auto px = decode(Resource::find(loose[i - YarnBall], L"PNG"), wide, high);
+        if (!px.empty())
+            arts[i] = ui.art(px.data(), wide, high, wide * 4, i == YarnBall ? wide / 48. : 3., .5, .5);
     }
 }
 void Toys::resize(double wide, double high) {
@@ -383,8 +443,25 @@ void Toys::resize(double wide, double high) {
 void Toys::reset() {
     fish.clear();
     eaten = 0;
+    wasInside = false;
+    rock = 0;
+    boxAge = 9;
+    said.clear();
     std::fill(std::begin(out), std::end(out), false);
     letGo();
+}
+void Toys::putAway(Toy t) {
+    if (picked == int(t))
+        letGo();
+    if (t == Toy::Fish)
+        fish.clear(), eaten = 0;
+    if (t == Toy::Box)
+        wasInside = false;
+    out[int(t)] = false;
+}
+Item Toys::heldItem() const {
+    constexpr Item items[] = {SCRoamFood, SCRoamLaser, SCRoamButterfly, SCRoamBox};
+    return picked < 0 ? SCRoamNone : items[picked];
 }
 /// Somewhere in the room, not right where he is.
 Spot Toys::spot(Spot p, double by, double margin) {
@@ -407,7 +484,8 @@ void Toys::give(Toy t, Spot pointer, const Spot *at, bool gently) {
         f.turned = random(0, 1) < .5;
         f.high = gently ? 0 : at ? 35 : 300;
         fish.push_back(f);
-        said = dog ? L"A biscuit!" : L"A fish!";
+        static constexpr const wchar_t *treats[] = {L"A fish!", L"A biscuit!", L"A strawberry!", L"A carrot!", L"A bamboo shoot!", L"An apple!"};
+        said = treats[family];
         return;
     }
     bool &there = out[int(t)];
@@ -594,7 +672,7 @@ void Toys::runButterfly(const SCOutput &f, Spot crown, Spot him, double dt) {
         said = L"Shh. Don’t move.";
     }
 }
-SCLure Toys::animate(const SCOutput &f, const Floor &room, double dt) {
+SCLure Toys::animate(const SCOutput &f, const Floor &room, double dt, Item focus) {
     unit = f.tile / sc_tile_for_size(108) / room.k;
     clock += dt;
     his = room.up(f.anchor);
@@ -628,6 +706,12 @@ SCLure Toys::animate(const SCOutput &f, const Floor &room, double dt) {
     if (picked >= 0)
         return {};
     const auto want = [&](SCLureKind kind, Spot p, double high = 0) { return SCLure{kind, room.down(p), high * room.k}; };
+    if (focus == SCRoamLaser && isOut(Toy::Laser) && dark <= 0)
+        return want(SCLurePrey, dot);
+    if (focus == SCRoamButterfly && isOut(Toy::Butterfly) && perched <= 0)
+        return want(SCLureWings, fly, height);
+    if (focus == SCRoamBox && isOut(Toy::Box))
+        return want(SCLureBox, box);
     if (!fish.empty() && fish[0].bounces > 0)
         return want(SCLureFood, fish[0].at);
     if (isOut(Toy::Laser) && dark <= 0)
@@ -644,19 +728,21 @@ bool Toys::needsFrame() const {
 }
 void Toys::boxPart(Ui &ui, const Floor &room, bool front) const {
     const double t = std::min(1., boxAge / .32), pop = ui.reduced ? 1 : 1 + .16 * std::sin(pi * t) * (1 - t) - .45 * std::pow(1 - t, 3);
-    ui.place(arts[front ? BoxFront : BoxBack], room.page(box), unit * pop, 1, -.035 * rock * std::sin(clock * 24));
+    ui.place(ToyArt::get(ui)[front ? ToyArt::BoxFront : ToyArt::BoxBack], room.page(box), unit * pop, 1,
+             -.035 * rock * std::sin(clock * 24));
 }
 void Toys::below(Ui &ui, const Floor &room) const {
-    if (arts.empty())
-        return;
+    const auto &arts = ToyArt::get(ui);
+    using enum ToyArt::Piece;
     // Fish. The one he is at gets less with every round.
     for (size_t i = 0; i < fish.size(); i++) {
         const auto &one = fish[i];
         const int part = i == 0 ? std::min(2, int(eaten / meal * 3)) : 0;
         const double nibble = i == 0 && eaten > 0 ? .6 * std::sin(eaten * 14) : 0;
         ui.place(arts[Shade], room.page(one.at), unit * (.36 + one.high / 900), 1, 0, .9 / (1 + one.high / 60));
-        ui.place(arts[size_t((dog ? Biscuit0 : Fish0) + part)], room.page({one.at.x + nibble, one.at.y + 5 * unit + one.high * .927}), unit, one.turned ? -1 : 1,
-                 one.resting() ? 0 : -one.high / 160);
+        ui.place(arts[size_t(ToyArt::treat(family) + part)],
+                 room.page({one.at.x + nibble, one.at.y + 5 * unit + one.high * .927}), unit,
+                 one.turned ? -1 : 1, one.resting() ? 0 : -one.high / 160);
     }
     // The dot of light lies flat on the floor, on top of the box if it runs over it.
     if (isOut(Toy::Laser) && dark <= 0)
@@ -674,8 +760,8 @@ void Toys::below(Ui &ui, const Floor &room) const {
     }
 }
 void Toys::above(Ui &ui, const Floor &room) const {
-    if (arts.empty())
-        return;
+    const auto &arts = ToyArt::get(ui);
+    using enum ToyArt::Piece;
     if (isOut(Toy::Box)) {
         const bool behind = his.y > box.y + 2;
         if (!wasInside && behind)
@@ -693,20 +779,41 @@ void Toys::above(Ui &ui, const Floor &room) const {
         ui.place(arts[Body], p, unit, 1, lean);
     }
 }
-void Toys::button(Ui &ui, Toy t, Spot at, double scale) const {
-    if (arts.empty())
-        return;
+void ToyArt::button(Ui &ui, Item t, Spot at, double scale, SCSpecies family) const {
+    const auto icon = [&](Piece a, double fraction, double dx = 0, double dy = 0) {
+        ui.place(arts[a], at + Spot{dx * scale, dy * scale}, scale * fraction);
+    };
     switch (t) {
-    case Toy::Fish: ui.place(arts[dog ? Biscuit0 : Fish0], at, scale); break;
-    case Toy::Laser: ui.place(arts[Dot], at, scale); break;
-    case Toy::Butterfly:
-        ui.place(arts[Wing], at, scale, -.9);
-        ui.place(arts[Wing], at, scale, .9);
-        ui.place(arts[Body], at, scale);
+    case SCRoamBall:
+        icon(ball(family), .93);
         break;
-    case Toy::Box:
-        ui.place(arts[BoxBack], at, scale);
-        ui.place(arts[BoxFront], at, scale);
+    case SCRoamFood:
+        icon(treat(family), family == SCSpeciesDog ? .79 : .9);
+        break;
+    case SCRoamBubbles:
+        icon(Bubble, .65, -6, 4);
+        icon(Bubble, .43, 9, -10);
+        icon(Bubble, .24, 13, 9);
+        break;
+    case SCRoamMouse:
+        icon(Mouse, .68);
+        break;
+    case SCRoamFeather:
+        icon(Feather, .67);
+        break;
+    case SCRoamLaser:
+        icon(Dot, 1.32);
+        break;
+    case SCRoamButterfly:
+        ui.place(arts[Wing], at, scale, -.93);
+        ui.place(arts[Wing], at, scale, .93);
+        icon(Body, 1);
+        break;
+    case SCRoamBox:
+        icon(BoxBack, .355, 0, 5);
+        icon(BoxFront, .355, 0, 5);
+        break;
+    default:
         break;
     }
 }

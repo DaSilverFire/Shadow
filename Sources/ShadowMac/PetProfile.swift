@@ -38,6 +38,8 @@ struct PetProfile: Equatable, Codable {
     var motion: PetMotion?
     var template: String?
     var created: Date?
+    var movement: PetSpecies?
+    var fit: ModelFit?
     var favorite: Greeting?
     var welcome: Greeting {
         get { favorite ?? .surprise }
@@ -51,6 +53,7 @@ struct PetProfile: Equatable, Codable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         profile.nickname = name == id ? "" : String(name.prefix(Self.nameLimit))
         profile.motion = motion?.safe
+        if let fit, !fit.valid { profile.fit = ModelFit() }
         return profile
     }
 
@@ -69,8 +72,10 @@ extension CatModel {
     func faceImage() -> CGImage? {
         let side = 144
         let tall = longEars || meme != nil || finish.wardrobe.hat != .none || finish.wardrobe.ears == .tall
-        let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * (meme != nil ? 1.21 : tall ? 1.34 : 1.62))
-        let root = CGPoint(x: Double(side) * 0.5 - p.head.x, y: Double(side) * (tall ? 0.64 : faceCenter) - p.head.y)
+        let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * (imported != nil ? 0.99 : meme != nil ? 1.21 : tall ? 1.34 : 1.62))
+        let root = imported == nil
+            ? CGPoint(x: Double(side) * 0.5 - p.head.x, y: Double(side) * (tall ? 0.64 : faceCenter) - p.head.y)
+            : CGPoint(x: Double(side) * 0.54, y: Double(side) * 0.83)
         guard let studio = CatRenderer.shared, let canvas = studio.canvas(wide: side, high: side),
             studio.draw(self, p, on: canvas, root: root, pixels: 1),
             let image = CatRenderer.image(canvas)

@@ -1,6 +1,7 @@
 // The program: one copy of it, his head in the notification area, and what belongs to the whole
 // session. A second copy only waits for this one to end. See Pointer.hpp.
 #include "Front.hpp"
+#include "PetFiles.hpp"
 #include <shellapi.h>
 #include <wtsapi32.h>
 
@@ -9,10 +10,28 @@ namespace {
 constexpr UINT trayMessage = WM_APP + 1, stateMessage = WM_APP + 2, openMessage = WM_APP + 3;
 constexpr wchar_t className[] = L"ShadowApp";
 enum Command : UINT {
-    Toggle = 100, UseCursor, Pin, Window, Customize, SoundOn, Games, Quit, Crosshair, Edges, PlayCostume,
-    CatFrom = 2000, SizeFrom = 3000, SpeedFrom = 3100, SenseFrom = 3200, SitFrom = 3300, SleepFrom = 3400
+    Toggle = 100,
+    UseCursor,
+    Pin,
+    Window,
+    Customize,
+    SoundOn,
+    Quit,
+    Edges,
+    PlayCostume,
+    ImportPet,
+    ExportPet,
+    Updates,
+    GameFrom = 200,
+    DotFrom = 220,
+    CatFrom = 2000,
+    SizeFrom = 3000,
+    SpeedFrom = 3100,
+    SenseFrom = 3200,
+    SitFrom = 3300,
+    SleepFrom = 3400
 };
-constexpr double sizes[] = {40, 54, 72, 96, 108, 132}, speeds[] = {.5, .75, 1, 1.25, 1.5, 2}, senses[] = {.5, .75, 1, 1.25, 1.5, 2},
+constexpr double speeds[] = {.5, .75, 1, 1.25, 1.5, 2}, senses[] = {.5, .75, 1, 1.25, 1.5, 2},
                  sits[] = {1, 2, 5, 10, 15, 30, 60}, sleeps[] = {15, 30, 45, 60, 90, 120, 180, 240, 300};
 /// What a second copy can ask of the first.
 enum Wish : WPARAM { Show, Go, Pop };
@@ -44,16 +63,18 @@ void darkMenus(bool again) {
 class App {
     HWND window = nullptr;
     Prefs prefs = Prefs::load();
+    updates::Manager updater;
     std::unique_ptr<Desktop> desktop;
     std::unique_ptr<Front> front;
     NOTIFYICONDATAW tray{};
     HICON head = nullptr;
     const UINT taskbarMade = RegisterWindowMessageW(L"TaskbarCreated");
-    bool inTray = false, dog = false; // whose head it is
+    bool inTray = false;
+    SCSpecies trayFamily = SCSpeciesCat;
     vector<wstring> listed; // everybody in the menu, in this order
 
   public:
-    int run(bool quiet) {
+    int run(bool quiet, int argc, wchar_t **argv) {
         WNDCLASSW c{};
         c.lpfnWndProc = procedure;
         c.hInstance = GetModuleHandleW(nullptr);
@@ -67,9 +88,19 @@ class App {
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         RegisterPowerSettingNotification(window, &consoleDisplay, DEVICE_NOTIFY_WINDOW_HANDLE);
         desktop = std::make_unique<Desktop>(prefs, [w = window] { PostMessageW(w, stateMessage, 0, 0); });
-        front = std::make_unique<Front>(prefs, *desktop, Front::Program{[this] { changed(); }, [this] { stillHere(); }, [w = window] { PostMessageW(w, WM_CLOSE, 0, 0); }});
+        front = std::make_unique<Front>(prefs, *desktop, Front::Program{[this] { changed(); }, [this] { stillHere(); }, [w = window] { PostMessageW(w, WM_CLOSE, 0, 0); }, &updater});
         moveIn();
-        if (!quiet)
+        const bool restored = argc == 2 && !std::wcscmp(argv[1], L"--shadow-update-restored");
+        const bool updated = argc == 3 && !std::wcscmp(argv[1], L"--updated-shadow");
+        if (updated || restored) {
+            updater.relaunched(restored);
+            if (!front->open()) {
+                DestroyWindow(window);
+                return 1;
+            }
+            front->showUpdates(false);
+            updates::signalReady(argc, argv);
+        } else if (!quiet)
             front->open();
         for (MSG m{};;) {
             while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
@@ -83,7 +114,8 @@ class App {
             }
             // The pages are drawn in between, and the clock says when the next picture is due.
             const HANDLE clock = front->clock();
-            const double wait = front->tick();
+            const double nextFrame = front->tick();
+            const double wait = std::min(nextFrame, updater.wait());
             MsgWaitForMultipleObjectsEx(1, &clock, wait > 1000 ? INFINITE : DWORD(std::ceil(wait * 1000)) + 1, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         }
     }
@@ -195,8 +227,8 @@ class App {
                      RRF_RT_REG_DWORD, nullptr, &light, &size);
         const UINT dpi = GetDpiForSystem();
         const int side = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
-        dog = prefs.isDog();
-        const HICON fresh = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW((light ? 3 : 2) + (dog ? 2 : 0)), IMAGE_ICON, side, side, 0));
+        trayFamily = prefs.family();
+        const HICON fresh = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW((light ? 3 : 2) + 2 * int(trayFamily)), IMAGE_ICON, side, side, 0));
         tray.cbSize = sizeof tray;
         tray.hWnd = window;
         tray.uID = 1;
@@ -222,7 +254,7 @@ class App {
     void changed() {
         prefs.save();
         desktop->use(prefs);
-        dog != prefs.isDog() ? moveIn() : label();
+        trayFamily != prefs.family() ? moveIn() : label();
         if (front)
             front->refresh();
     }
@@ -296,7 +328,12 @@ class App {
         const auto state = desktop->state();
         const HMENU m = CreatePopupMenu(), who = CreatePopupMenu();
         const auto sub = [&](HMENU s, const wstring &text) { AppendMenuW(m, MF_POPUP, reinterpret_cast<UINT_PTR>(s), inMenu(text).c_str()); };
-        const auto points = [](double v) { return number(v) + L" px"; };
+        const auto sizeMenu = [&](UINT from, const SizeGuide &guide, double value, const wchar_t *title) {
+            const HMENU group = CreatePopupMenu();
+            for (int i = 0; i < 5; ++i)
+                row(group, from + UINT(i), guide.label(guide.stops[i]), guide.nearest(value) == i);
+            sub(group, wstring(title) + L" · " + guide.label(value));
+        };
         const auto times = [](double v) { return number(v) + L"×"; };
         const auto percent = [](double v) { return number(std::round(v * 100)) + L"%"; };
         const auto seconds = [](double v) { return number(v) + L" sec"; };
@@ -312,24 +349,27 @@ class App {
         vector<HBITMAP> faces;
         listed.clear();
         const int side = GetSystemMetrics(SM_CYMENUSIZE);
-        for (const bool dogs : {false, true}) {
-            const auto some = prefs.everyone(dogs);
+        for (auto family : families) {
+            const auto some = prefs.everyone(family);
             if (some.empty())
                 continue;
-            if (dogs)
-                line(who);
-            row(who, 0, dogs ? L"Dogs" : L"Cats", false, false);
+            const HMENU familyMenu = CreatePopupMenu();
+            AppendMenuW(who, MF_POPUP | (prefs.family() == family ? MF_CHECKED : 0), reinterpret_cast<UINT_PTR>(familyMenu), speciesInfo(family).title);
+            MENUINFO style{};
+            style.cbSize = sizeof style;
+            style.fMask = MIM_STYLE;
+            SetMenuInfo(familyMenu, &style);
             for (const auto &pet : some) {
                 if (listed.size() >= SizeFrom - CatFrom)
                     break;
                 const UINT id = CatFrom + UINT(listed.size());
                 listed.push_back(pet);
-                row(who, id, prefs.label(pet), pet == prefs.cat);
+                row(familyMenu, id, prefs.label(pet), pet == prefs.cat);
                 if (const HBITMAP one = face(pet, side)) {
                     faces.push_back(one);
                     MENUITEMINFOW about{};
                     about.cbSize = sizeof about, about.fMask = MIIM_BITMAP, about.hbmpItem = one;
-                    SetMenuItemInfoW(who, id, FALSE, &about);
+                    SetMenuItemInfoW(familyMenu, id, FALSE, &about);
                 }
             }
         }
@@ -339,10 +379,13 @@ class App {
         SetMenuInfo(who, &style);
         sub(who, L"Pet · " + name);
         row(m, Customize, L"Customize…");
-        if (const auto *outfit = costume(prefs.profile().finish.meme, prefs.isDog()))
+        row(m, ImportPet, L"Import pet…");
+        row(m, ExportPet, L"Export pet…");
+        if (const auto *outfit = costume(prefs.profile().finish.meme, prefs.family()); outfit && !prefs.profile().movement && !prefs.profile().fit)
             row(m, PlayCostume, wstring(L"Play ") + outfit->action, false,
                 state.reason == Desktop::Active && !state.reduced);
-        sub(presets(SizeFrom, sizes, prefs.size, points), L"Size · " + points(prefs.size));
+        sizeMenu(SizeFrom, petSize, prefs.size, L"Pet size");
+        sizeMenu(DotFrom, dotSize, prefs.dot.diameter, L"Dot size");
         sub(presets(SpeedFrom, speeds, now_.speed, times), L"Animation speed · " + times(now_.speed));
         sub(presets(SenseFrom, senses, now_.sensitivity, percent), L"Mouse sensitivity · " + percent(now_.sensitivity));
         sub(presets(SitFrom, sits, now_.sit, seconds), L"Sit after · " + seconds(now_.sit));
@@ -353,10 +396,18 @@ class App {
         sub(naps, L"Sleep after · " + Pages::wait(now_.sleep));
         line(m);
         row(m, SoundOn, L"Sounds", prefs.sound);
-        row(m, Games, L"Make way for games", prefs.games);
-        row(m, Crosshair, L"Game crosshair", prefs.sight.enabled);
+        const HMENU games = CreatePopupMenu();
+        row(games, GameFrom, L"Free Roam", !prefs.sight.enabled);
+        row(games, GameFrom + 1, L"Crosshair", prefs.sight.enabled);
+        line(games);
+        row(games, GameFrom + 2, L"Behavior…");
+        row(games, GameFrom + 3, L"Free Roam settings…");
+        row(games, GameFrom + 4, L"Follow apps…");
+        row(games, GameFrom + 5, L"Game list…");
+        sub(games, L"Games & Apps");
         row(m, Edges, L"Play at screen edges", prefs.edges.enabled);
         line(m);
+        row(m, Updates, updater.view().badge() ? L"Update available…" : L"Check for updates…");
         row(m, Quit, L"Quit Shadow");
         POINT p{};
         GetCursorPos(&p);
@@ -380,9 +431,16 @@ class App {
         else if (c >= SpeedFrom)
             m.speed = speeds[c - SpeedFrom];
         else if (c >= SizeFrom)
-            prefs.size = sizes[c - SizeFrom];
+            prefs.size = petSize.stops[c - SizeFrom];
         else if (c >= CatFrom)
             prefs.choose(c - CatFrom < listed.size() ? listed[c - CatFrom] : prefs.cat);
+        else if (c >= DotFrom && c < DotFrom + 5)
+            prefs.dot.diameter = dotSize.stops[c - DotFrom];
+        else if (c >= GameFrom + 2 && c < GameFrom + 6) {
+            front->showGames(int(c - GameFrom - 2));
+            return;
+        } else if (c == GameFrom || c == GameFrom + 1)
+            prefs.sight.enabled = c == GameFrom + 1;
         else
             switch (c) {
             case Toggle: prefs.enabled = !prefs.enabled; break;
@@ -390,11 +448,12 @@ class App {
             case Pin: prefs.pinned = !prefs.pinned; break;
             case Window: front->open(); return;
             case Customize: front->customize(); return;
+            case ImportPet: front->petFile(false); return;
+            case ExportPet: front->petFile(true); return;
             case PlayCostume: desktop->playCostume(prefs.cat, prefs.profile().finish.meme); return;
             case SoundOn: prefs.sound = !prefs.sound; break;
-            case Games: prefs.games = !prefs.games; break;
-            case Crosshair: prefs.sight.enabled = !prefs.sight.enabled; break;
             case Edges: prefs.edges.enabled = !prefs.edges.enabled; break;
+            case Updates: front->showUpdates(true); return;
             case Quit: DestroyWindow(window); return;
             }
         if (c >= SpeedFrom)
@@ -411,6 +470,10 @@ int start(int count, wchar_t **words) {
                 return i;
         return 0;
     };
+    if (count > 1 && !std::wcscmp(words[1], L"--apply-shadow-update"))
+        return updates::apply(count, words);
+    if (count > 1 && (!std::wcscmp(words[1], L"--pet-guide") || !std::wcscmp(words[1], L"--check-pet")))
+        return exchange::command(count - 1, words + 1);
     if (const int i = has(L"--guard"); i && i + 1 < count)
         return Pointer::guard(DWORD(_wtoi(words[i + 1])), has(L"--stay") != 0);
     if (has(L"--restore")) { // for when a blank pointer or a dot is left over
@@ -419,7 +482,7 @@ int start(int count, wchar_t **words) {
     }
     taking_notes = has(L"--log") != 0;
     if (const auto v = version(); taking_notes)
-        note("Shadow 3.6.1, build 29, Windows %lu.%lu.%lu", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber);
+        note("Shadow %s, build %d, Windows %lu.%lu.%lu", updates::version, updates::build, v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber);
     const HANDLE one = CreateMutexW(nullptr, TRUE, L"Local\\ShadowCatCompanion");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         // He is here already. Ask him to show himself, or to go.
@@ -439,7 +502,7 @@ int start(int count, wchar_t **words) {
     int result;
     {
         App app;
-        result = app.run(has(L"--quiet") != 0);
+        result = app.run(has(L"--quiet") != 0, count, words);
     }
     OleUninitialize();
     ReleaseMutex(one);

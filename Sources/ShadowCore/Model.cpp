@@ -3,6 +3,7 @@
 #include "Packed.hpp"
 #include "Voice.hpp"
 #include "WildMotion.hpp"
+#include "PetFit.hpp"
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -206,6 +207,8 @@ bool SCModel::parse() {
     const auto family = rows[SCIdle].spare[1];
     if (dog && family == SCSpeciesFox) species = SCSpeciesFox;
     if (!dog && family == SCSpeciesRabbit) species = SCSpeciesRabbit;
+    if (dog && family == SCSpeciesRedPanda) species = SCSpeciesRedPanda;
+    if (dog && family == SCSpeciesRaccoon) species = SCSpeciesRaccoon;
     speciesVersion = family != 0 && family == static_cast<uint32_t>(species);
     for (int i = 0; i < SCClipCount; i++) {
         const auto &r = rows[i];
@@ -323,6 +326,15 @@ void SCModel::study() {
 
 SCModel *sc_model_open(const char *path) {
     return SCModel::open(path).release();
+}
+SCModel *sc_model_actor(const char *path, int32_t links) {
+    if (links < 0 || links > tailJoints) return nullptr;
+    auto model = SCModel::open(path);
+    if (model && model->tailLength != links) {
+        model->tailLength = links;
+        model->standing = model->at(SCIdle, 0);
+    }
+    return model.release();
 }
 int32_t sc_tail_joints(const SCModel *model) { return model ? model->tailLength : 0; }
 SCSpecies sc_model_species(const SCModel *model) {

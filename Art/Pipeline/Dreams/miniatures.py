@@ -5,7 +5,7 @@ from random import Random
 
 from shapes import NIGHT, Set, V, curve, tilt
 
-SUBJECTS = ("fish", "yarn", "mouse", "butterfly", "bone", "ball", "disc", "carrot", "berry")
+SUBJECTS = ("fish", "yarn", "mouse", "butterfly", "bone", "ball", "disc", "carrot", "berry", "bamboo", "apple")
 
 
 def bead(s, x, y, z, r, name="Bright eye"):
@@ -721,6 +721,71 @@ def berry(s, detail):
     for _,v,*_ in s.pieces:
         c,d=cos(.23),sin(.23)
         v[:,0],v[:,2]=c*v[:,0]+d*v[:,2],-d*v[:,0]+c*v[:,2]
+
+
+def bamboo(s, detail):
+    """Young culm with ridged nodes, a cut rim and a spray of tender leaves."""
+    # The light and dark bands retain their silhouette at the scale of a bite.
+    section = [(-1.57,.313),(-1.56,.392),(-1.51,.406),(-1.45,.408),
+               (-.78,.386),(-.72,.414),(-.69,.448),(-.63,.444),(-.60,.418),
+               (-.56,.389),(.12,.356),(.195,.375),(.23,.405),(.29,.404),
+               (.327,.375),(.35,.353),(1.016,.313),(1.06,.308),(1.09,.272),
+               (1.09,.238),(1.075,.218),(.935,.198),(.909,.161)]
+    rings = []
+    for k,(z,r) in enumerate(section):
+        ring = []
+        for i in range(60):
+            a = tau*i/60
+            x = r*cos(a)
+            ring.append((x, r*sin(a), z + ((-.44*x+.19*r*sin(a)) if k>=16 else 0)))
+        rings.append(ring)
+    def shade(j,i,n):
+        if j in (4,10,15): return "386E35"
+        if j in (5,6,7,11,12,13): return "DBEE6A"
+        if j in (17,18,19): return "E9F793"
+        if j in (20,21,-1): return "719938"
+        return "78BD37" if i%20 not in (0,1) else "95D943"
+    s.lathe("Hollow bamboo",rings,shade,rough=.42)
+    s.tube("Twig",list(curve((-.26,0,.211),(-.54,-.11,.49),(-.58,-.06,.97),
+                              (-.76,0,1.14))),lambda u: .085-.047*u,"629F2D",side=14)
+    tip = len(s.pieces)
+    leaves(s,.941,[(2.78,.712,.26,.226),(1.37,.387,.644,.246),
+                   (-2.47,.615,-.378,.199)])
+    for _,v,*_ in s.pieces[tip:]:
+        v[:,0] -= .638
+    for _,v,*_ in s.pieces:
+        c,d = cos(.55),sin(.55)
+        v[:,0],v[:,2] = c*v[:,0]+d*v[:,2]+.124, -d*v[:,0]+c*v[:,2]-.031
+
+
+def apple(s, detail):
+    """A polished orchard apple with five subtle lobes and a recessed stem."""
+    rings = []
+    for j in range(89):
+        a = pi*j/88
+        t, r = -cos(a), sin(a)
+        n = 1 if j in (0,88) else 96
+        ring = []
+        for i in range(n):
+            phi = tau*i/n
+            f = cos(5*phi+.19)
+            u = 1.282*r*(1+.113*t+.026*f)
+            z = 1.246*t - .235 + (r*t)*(.056*f+.057*cos(phi))
+            z += .205*((1-t)*.5)**21 - .371*((1+t)*.5)**19
+            ring.append((u*cos(phi), .97*u*sin(phi), z))
+        rings.append(ring)
+    s.lathe("Crisp apple", rings, "EF3038", rough=.242, glint=.415)
+    s.tube("Apple stem",list(curve((0,0,.55),(.01,.063,1.02),(-.161,.12,1.359),
+                                   (-.32,.139,1.554))), lambda u: .095-.027*sin(pi*u),
+           "724426",side=18)
+    start = len(s.pieces)
+    leaves(s,1.194,[(-.49,1.118,.285,.442)])
+    for _,v,*_ in s.pieces[start:]:
+        v[:,0] -= .104
+        v[:,1] += .117
+    for _,v,*_ in s.pieces:
+        c,d = cos(.182),sin(.182)
+        v[:,1],v[:,2] = c*v[:,1]-d*v[:,2], d*v[:,1]+c*v[:,2]
 
 
 def make(name, detail=True):

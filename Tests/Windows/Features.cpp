@@ -2,6 +2,8 @@
 #include "Desktop.hpp"
 #include "Show.hpp"
 #include "Encode.hpp"
+#include "RenderComparison.hpp"
+#include "Updates.hpp"
 #include <set>
 #include <stdexcept>
 
@@ -12,6 +14,8 @@ static void check(bool ok, const char *what) {
         throw std::runtime_error(what);
     checked++;
 }
+
+#include "TapChecks.hpp"
 
 static void watchingDisplay() {
     auto screen = [](double x, double y, double w, double h, double scale = 1.) {
@@ -116,12 +120,19 @@ static void tallTextCursors() {
 }
 static void designs() {
     Prefs prefs;
-    const auto cats = prefs.everyone(false), dogs = prefs.everyone(true);
-    check(!cats.empty() && !dogs.empty(), "both kinds of pets packed");
-    for (const auto &kind : {dogs, cats}) {
-        const bool dog = kind == dogs;
+    constexpr size_t expected[] = {11, 11, 8, 8, 3, 3};
+    static_assert(std::size(expected) == std::size(families));
+    for (auto family : families) {
+        const auto kind = prefs.everyone(family);
+        check(kind.size() == expected[family], "correct number of pets in each family");
+        for (const auto &id : kind) {
+            const auto pet = prefs.file(id)->open();
+            check(pet && pet->family == family && sc_model_species(pet->model) == family && pet->dog == canine(family), "model, picker and head rig agree");
+        }
+        prefs.chooseKind(family);
+        check(prefs.cat == speciesInfo(family).favorite, "first choice for each family");
         prefs.choose(kind[0]);
-        check(prefs.newName() == (dog ? L"My dog" : L"My cat"), "default name");
+        check(prefs.newName() == wstring(L"My ") + speciesInfo(family).noun, "default name");
         const wstring id = Prefs::newId();
         Profile created;
         created.base = kind[0];
@@ -133,15 +144,15 @@ static void designs() {
         created.favorite = Greeting::Play;
         prefs.keep(id, created);
         prefs.choose(id);
-        check(prefs.isDog() == dog && prefs.everyone(dog).back() == id, "custom design belongs to its species");
-        check(prefs.label(id).find(dog ? L"Custom dog" : L"Custom cat") != wstring::npos, "correct species label");
+        check(prefs.family() == family && prefs.everyone(family).back() == id, "custom design belongs to its species");
+        check(prefs.label(id).find(wstring(L"Custom ") + speciesInfo(family).noun) != wstring::npos, "correct species label");
         check(prefs.newName() == created.nickname + L" 2", "unique default name");
         check(!created.finish.plain(), "features require a custom thumbnail");
-        prefs.chooseKind(!dog);
-        prefs.chooseKind(dog);
+        prefs.chooseKind(family == SCSpeciesCat ? SCSpeciesDog : SCSpeciesCat);
+        prefs.chooseKind(family);
         check(prefs.cat == id && prefs.profile() == created, "return to last custom pet");
         prefs.remove(id);
-        check(prefs.cat == kind[0] && prefs.everyone(dog) == kind, "return to original when removed");
+        check(prefs.cat == kind[0] && prefs.everyone(family) == kind, "return to original when removed");
     }
     check(prefs.pets.empty(), "no orphaned pets");
     SCPortrait pose{};
@@ -168,7 +179,7 @@ static void designs() {
 
 static void creatorDesigns() {
     Prefs p;
-    const auto cats = p.everyone(false), dogs = p.everyone(true);
+    const auto cats = p.everyone(SCSpeciesCat), dogs = p.everyone(SCSpeciesDog);
     std::set<wstring> keys;
     int kittens = 0, puppies = 0;
     for (const auto &d : PetDesign::all()) {
@@ -176,7 +187,7 @@ static void creatorDesigns() {
         const auto *file = CatFile::named(d.base);
         if (!file || file->name != d.base)
             continue; // a reduced fixture may ship just one rig
-        file->dog ? ++puppies : ++kittens;
+        file->family == SCSpeciesDog ? ++puppies : ++kittens;
         const auto cat = file->open();
         check(cat && cat->dog == bool(d.info.dog), "design matches the rig and species");
         Profile q;
@@ -193,9 +204,9 @@ static void creatorDesigns() {
         const auto id = Prefs::newId();
         p.keep(id, q);
         p.choose(id);
-        check(p.label(id) == L"Juno · " + d.title && p.isDog() == file->dog, "custom label and species");
+        check(p.label(id) == L"Juno · " + d.title && p.family() == file->family, "custom label and species");
         p.remove(id);
-        check(p.everyone(false) == cats && p.everyone(true) == dogs, "styles do not expand the original pet lists");
+        check(p.everyone(SCSpeciesCat) == cats && p.everyone(SCSpeciesDog) == dogs, "styles do not expand the original pet lists");
         f.selectLook(nullptr);
         check(f.plain(), "choosing an original clears only the design and its default second eye");
         f.coat = 0x123456;
@@ -265,6 +276,14 @@ static void cues() {
             {SCFlourishToast, .669, Noise::Land}, {SCFlourishWow, .48, Noise::Boop},
             {SCFlourishFetch, .62, Noise::Paws}, {SCFlourishSnoop, .522, Noise::Sniff},
             {SCFlourishSnoop, .632, Noise::Sniff},
+            {SCFlourishBamboo, .253, Noise::Nibble}, {SCFlourishBamboo, .442, Noise::Crunch}, {SCFlourishBamboo, .651, Noise::Nibble},
+            {SCFlourishBee, .121, Noise::Buzz}, {SCFlourishBee, .373, Noise::Squeak}, {SCFlourishBee, .735, Noise::Paws},
+            {SCFlourishSushi, .293, Noise::Flip}, {SCFlourishSushi, .630, Noise::Dough},
+            {SCFlourishLantern, .230, Noise::Third}, {SCFlourishLantern, .421, Noise::Fifth}, {SCFlourishLantern, .719, Noise::Twinkle},
+            {SCFlourishBin, .211, Noise::Tin}, {SCFlourishBin, .330, Noise::Tin}, {SCFlourishBin, .532, Noise::Pop},
+            {SCFlourishCookie, .232, Noise::Rustle}, {SCFlourishCookie, .519, Noise::Paws}, {SCFlourishCookie, .668, Noise::Crunch},
+            {SCFlourishSplash, .225, Noise::Bubble}, {SCFlourishSplash, .423, Noise::Bubble}, {SCFlourishSplash, .622, Noise::Bubble}, {SCFlourishSplash, .760, Noise::Bubble},
+            {SCFlourishSleuth, .192, Noise::Rustle}, {SCFlourishSleuth, .401, Noise::Rustle}, {SCFlourishSleuth, .644, Noise::Twinkle},
             {SCSlideFinish, .30, Noise::Roll}, {SCBounceFinish, .55, Noise::Land}}) {
         check(h.accent(kind, time - .001) == Noise::None, "no sound before contact");
         check(h.accent(kind, time) == noise, "sound at contact");
@@ -278,8 +297,8 @@ static void costumesAndActions() {
     std::set<wstring> keys;
     for (const auto &style : costumes) {
         check(kinds.insert(style.kind).second && keys.insert(style.key).second, "unique costume ID and key");
-        check(costume(style.key) == &style && costume(style.kind, style.dog) == &style &&
-              !costume(style.kind, !style.dog), "stable species-specific key");
+        check(costume(style.key) == &style && costume(style.kind, style.family) == &style &&
+              sc_meme_species(style.kind) == int(style.family), "stable species-specific key");
         check(std::find(std::begin(surprises), std::end(surprises), style.kind) == std::end(surprises),
               "costumes do not become random greetings");
         Finish plain;
@@ -291,15 +310,17 @@ static void costumesAndActions() {
         plain.tip = Finish::Rings;
         Finish f = plain;
         f.wearMeme(&style);
-        auto painted = f.appearance(style.dog);
-        check(painted.coat == style.coat && painted.hat == Hat::none && f.hat == Hat::crown &&
+        auto painted = f.appearance(style.family);
+        check(painted.coat == (style.coat ? Finish::Dye(style.coat) : std::nullopt) && painted.hat == Hat::none && f.hat == Hat::crown &&
               painted.tip == plain.tip, "costume applies without changing the underlying outfit");
-        check(f.appearance(!style.dog) == plain, "wrong species has no costume or dye");
+        for (auto family : families)
+            if (family != style.family)
+                check(!costume(style.kind, family) && f.appearance(family) == plain, "wrong species has no costume or dye");
         if (style.high())
             check(painted.eyes == painted.otherEye && painted.glint == Finish::Star, "alien eyes");
         f.ownMemeCoat = true;
         f.regularReaction = true;
-        painted = f.appearance(style.dog);
+        painted = f.appearance(style.family);
         check(painted.coat == plain.coat && painted.eyes == plain.eyes && painted.otherEye == plain.otherEye &&
               painted.glint == plain.glint, "both eye colours and coat restored with My colors");
         f.wearMeme(nullptr);
@@ -324,8 +345,250 @@ static void costumesAndActions() {
                   && !pending.kind, "expiry, click, wheel, pet and costume change cancel a tray action");
         }
     }
-    check(keys.size() == 8 && !costume(L"future") && !costume(0), "eight costumes and a safe fallback");
-    std::puts("8 costumes, colours, species and tray cancellation checked");
+    check(keys.size() == 28 && !costume(L"future") && !costume(0), "twenty-eight costumes and a safe fallback");
+    std::puts("28 costumes, colours, species and tray cancellation checked");
+}
+
+static void gameOptions() {
+    Prefs p;
+    using Route = Desktop::Route;
+    auto pick = [&](bool game, bool custom = false) { return Route::choose(p, false, L"trial.exe", game, custom); };
+    check(pick(true).reason == Desktop::Game && pick(false, true).reason == Desktop::OwnCursor, "step aside by default");
+    for (auto &guide : {petSize, dotSize, insideSize, sightSize, beamSize, penWeight}) {
+        for (int i = 0; i < 5; ++i) {
+            check(guide.nearest(guide.stops[i]) == i, "named size preset");
+            if (i) {
+                const double split = (guide.stops[i] + guide.stops[i - 1]) / 2;
+                check(guide.nearest(split) == i && guide.nearest(split - .0001) == i - 1, "named size threshold");
+            }
+        }
+    }
+    const wstring player = Program::fileId(L"C:\\Games\\Roblox\\RobloxPlayerBeta.exe");
+    const wstring studio = Program::fileId(L"C:\\Games\\Roblox\\RobloxStudioBeta.exe");
+    check(!player.empty() && player == Program::fileId(L"c:/games/roblox/robloxplayerbeta.exe"),
+          "Windows identity case and separator normalization");
+    check(Program::fileId(L"trial.exe").empty() && Program::fileId(L"C:\\*\\game.exe").empty(),
+          "no file names or wildcards as follow keys");
+    check(!Program::validId(L"app:Chrome") && Program::validId(L"app:studio_org!viewer"),
+          "package identity");
+    p.follow(L"trial.exe", L"Trial");
+    check(p.followed.empty(), "reject imprecise follow rule");
+    for (int desktop = 0; desktop < 3; ++desktop) {
+        p.mode(desktop);
+        for (bool cross : {false, true})
+            for (bool full : {false, true}) {
+                p.sight.enabled = cross;
+                p.sight.roam.fullscreen = full;
+                p.sight.games.clear();
+                auto screen = [&](const wstring &id, bool game, bool custom, bool fullscreen,
+                                  bool video = false, bool paused = false) {
+                    return Route::choose(p, false, L"trial.exe", game, custom, id, fullscreen, video,
+                                         paused);
+                };
+                const auto normalGame = cross ? Desktop::Crosshair : Desktop::Game;
+                check(pick(true, true).reason == normalGame, "only games get a fixed crosshair");
+                check(screen(studio, false, false, true).reason ==
+                          (full ? Desktop::FullScreen : Desktop::Active),
+                      "full-screen app preference");
+                check(screen(studio, false, true, true).reason ==
+                          (full ? Desktop::FullScreen : Desktop::OwnCursor),
+                      "custom cursor fallback");
+                check(screen(studio, false, true, true, false, true).reason == Desktop::Active,
+                      "confirmed pause returns ordinary pointer");
+                for (auto cursor : {GameMode::Beside, GameMode::Dot}) {
+                    p.follow(player, L"Roblox Player");
+                    p.followed.at(player).cursor = cursor;
+                    p.follow(player, L"Added twice");
+                    check(p.followed.size() == 1 && p.followed.at(player).cursor == cursor,
+                          "adding twice keeps cursor choice");
+                    for (bool game : {false, true})
+                        for (bool custom : {false, true}) {
+                            auto r = screen(player, game, custom, true);
+                            check(r.follows() && r.reason == Desktop::Active && r.inGame == game,
+                                  "follow selected application only");
+                            check(r.pointerMode(p) == (cursor == GameMode::Dot ? (p.pinned ? 1 : 2) : 0),
+                                  "explicit cursor choice including pinned");
+                            auto hidden = screen(player, game, custom, true, true);
+                            check(hidden.reason == Desktop::Video && !hidden.follows() &&
+                                      !hidden.inGame && !hidden.pointerMode(p),
+                                  "video before any player rule");
+                            check(!screen(studio, game, custom, false).follows(),
+                                  "a similar program is not opted in");
+                            check(screen(L"file:d:\\games\\roblox\\robloxplayerbeta.exe", true, custom,
+                                         false)
+                                          .reason == normalGame,
+                                  "same basename in another location");
+                        }
+                    p.sight.games[L"trial.exe"] = L"Trial";
+                    check(pick(false).reason == normalGame && !pick(false).follows(),
+                          "game list identifies only");
+                    check(screen(player, false, false, false).follows(),
+                          "game list does not cancel a follow rule");
+                    p.excluded[L"trial.exe"] = L"Trial";
+                    check(screen(player, true, true, true).reason == Desktop::Excluded,
+                          "make way precedes follow");
+                    check(screen(player, true, true, true, true).reason == Desktop::Video,
+                          "movies precede exclusions");
+                    check(Route::choose(p, true, L"trial.exe", true, true, player, true, true).reason ==
+                              Desktop::Screen,
+                          "screen lock wins");
+                    p.enabled = false;
+                    check(pick(true).reason == Desktop::Disabled, "pause wins");
+                    p.enabled = true;
+                    p.excluded.clear();
+                    p.sight.place(.1, .8);
+                    p.sight.resetDesign();
+                    check(p.sight.enabled == cross && p.sight.roam.fullscreen == full &&
+                              p.sight.games.size() == 1 && p.sight.x == .5 && p.followed.size() == 1,
+                          "reset preserves rules");
+                    p.followed.erase(player);
+                    p.sight.games.clear();
+                    check(!screen(player, true, true, true).follows(), "stop following immediately");
+                    check(pick(false).pointerMode(p) == desktop && p.mode() == desktop,
+                          "desktop restored");
+                }
+            }
+    }
+    std::puts("Per-app choices, full screen, custom cursors, exclusions and restoration checked");
+}
+
+static void movies() {
+    constexpr auto playing = Playback::Playing, paused = Playback::Paused, unknown = Playback::Unknown;
+    for (const auto *app : {L"msedge.exe", L"chrome.exe", L"vlc.exe", L"firefox.exe", L"mpv.exe",
+                            L"mediaplayer.exe", L"video.ui.exe"})
+        check(ScreenMap::player(app), "known full-screen player");
+    for (const auto *app : {L"chrome.exe.bak", L"robloxplayerbeta.exe", L"robloxstudiobeta.exe",
+                            L"spotify.exe", L"launcher-vlc.exe"})
+        check(!ScreenMap::player(app), "not a video application");
+    const SCDisplay d{-1440, -240, 1440, 2560};
+    check(ScreenMap::covers({-1440, -240, 0, 2320}, d), "negative full-screen coordinates");
+    check(!ScreenMap::covers({-1440, -240, 0, 2280}, d), "maximized below taskbar is not full screen");
+    const FullWindow a{1, 23, 0, L"chrome.exe"}, b{2, 41, 1, L"vlc.exe"}, third{3, 23, 1, L"chrome.exe"};
+    VideoGuard guard;
+    auto sample = [&](Playback p, double t) { return guard.apply({{a, p, 92}, {b, playing, 44}}, t); };
+    check(sample(unknown, 0).blocked == std::set<int>{0, 1}, "unknown playback protects both screens");
+    check(sample(paused, 1).paused.empty() && sample(paused, 3).paused.empty(),
+          "stale pause cannot release a movie");
+    check(sample(playing, 4).blocked.size() == 2, "observed playing");
+    check(sample(paused, 5).paused.empty() && sample(paused, 5.2).paused.empty(), "delayed release");
+    auto ready = sample(paused, 5.4);
+    check(ready.blocked == std::set<int>{1} && ready.paused == std::set<int>{0},
+          "only the correctly paused screen returns");
+    check(ready.movie(23, 0) < 0 && ready.movie(23, 1) == 1 && ready.movie(41, 0) == 1 &&
+              ready.movie(42, 0) < 0,
+          "pointer and foreground both matter");
+    check(ready.confirmedPause({HWND(1), 23}) && !ready.confirmedPause({HWND(2), 23}),
+          "only the same window");
+    check(sample(playing, 5.41).blocked.size() == 2, "resume immediately");
+    check(sample(paused, 6).paused.empty() && sample(paused, 7).paused.size() == 1,
+          "pause after resume");
+    check(sample(unknown, 8).paused.empty(), "loss of playback evidence");
+    for (int i = 0; i < 4; ++i) {
+        auto same = guard.apply({{a, i == 0 ? playing : paused, 92}, {third, paused, 92}}, 9 + i);
+        check(same.blocked.size() == 2 && same.paused.empty(),
+              "two full-screen players in same process");
+    }
+    check(guard.apply({}, 13) == ScreenMap{}, "leaving full screen clears history");
+    sample(playing, 14);
+    const vector<VideoGuard::Reading> replacement{{a, paused, 99}};
+    const auto switched = guard.apply(replacement, 15);
+    check(switched.paused.empty() && guard.apply(replacement, 16).paused.empty(),
+          "new tab cannot inherit old playback");
+    sample(playing, 17);
+    auto replaced = a;
+    replaced.window = 11;
+    guard.apply({{replaced, paused, 92}}, 18);
+    check(guard.apply({{replaced, paused, 92}}, 19).blocked.size() == 1,
+          "window replacement cannot inherit old pause");
+    const vector<VideoGuard::Reading> moviePlaying{{a, playing, 92}}, moviePaused{{a, paused, 92}};
+    guard.apply(moviePlaying, 20);
+    guard.apply(moviePaused, 20.1);
+    check(guard.apply(moviePaused, 20.5, 20.4).paused.contains(0), "matching pause is accepted");
+    const auto deadline = guard.deadline();
+    check(std::abs(deadline - 21.06) < .0001, "deadline is relative to query start");
+    check(std::abs(VideoGuard::delay(3600, deadline, 20.55) - .51) < .0001,
+          "sleeping pet wakes for pause expiry");
+    check(VideoGuard::delay(.016, deadline, 20.55) == .016, "expiry never delays an animation");
+    check(VideoGuard::delay(1, deadline, 21.07) == 0, "expired guard wakes immediately");
+    check(guard.apply(moviePaused, 21.83, 20.6).blocked.contains(0),
+          "delayed reply cannot revive protection exception");
+    check(guard.apply(moviePaused, 22).blocked.contains(0) &&
+              guard.apply(moviePaused, 22.5).blocked.contains(0),
+          "a new pause without a new playing observation cannot release the screen");
+    guard.apply(moviePlaying, 22.6);
+    guard.apply(moviePaused, 22.7);
+    check(guard.apply(moviePaused, 23.1).paused.contains(0), "fresh play and pause can release again");
+    check(guard.apply(moviePaused, 24.1, 24.0).blocked.contains(0),
+          "even a fresh report after a missed deadline needs a new play");
+    guard.apply(moviePlaying, 25, 24.1);
+    guard.apply(moviePaused, 25.1);
+    check(guard.apply(moviePaused, 25.5).blocked.contains(0) && guard.deadline() == 0,
+          "late play is also unreliable");
+    const vector<Display> all{{{0, 0, 1500, 1000}, {0, 0, 1500, 956}},
+                              {{1500, 0, 1600, 1000}, {1500, 0, 1600, 952}},
+                              {{-1200, 0, 1200, 1000}, {-1200, 0, 1200, 956}}};
+    check(Retreat::plan({1499, 300}, 100, 0, all, {1}).seat == 2, "skip nearer movie display");
+    check(Retreat::plan({1499, 300}, 100, 0, all, {1, 2}).seat < 0,
+          "occupied displays leave no landing place");
+    std::puts("Full-screen geometry, other monitors, player identity, pause, resume, stale and missing "
+              "playback checked");
+}
+
+static void loading() {
+    Launches launches;
+    static bool first = true, second = true;
+    const auto starting = [](DWORD pid) { return pid == 1 ? first : second; };
+    launches.foreground(1, 0, starting);
+    launches.foreground(2, .1, starting);
+    launches.foreground(1, .2, starting);
+    first = false;
+    check(launches.waiting(.3, starting) && launches.active.size() == 1, "overlapping app starts stay coalesced");
+    second = false;
+    check(!launches.waiting(.4, starting), "last window ready ends the startup reaction");
+    first = true;
+    launches.foreground(0, .5, starting);
+    launches.foreground(1, .7, starting);
+    check(!launches.waiting(91, starting), "stale launches expire");
+    LoadWatch load;
+    auto step = [&](double t, bool cursor = true, bool allowed = true, bool pressed = false, bool less = false) {
+        return load.step(t, cursor, allowed, pressed, less);
+    };
+    check(step(0) == SCWaitOff && step(.065) == SCWaitOff && step(.09) == SCWaitChase, "ignore a short wait");
+    check(step(.16, false) == SCWaitChase && step(.17) == SCWaitChase, "merge brief interruptions");
+    check(step(.27, false) == SCWaitOff && !load.pending(), "clear after loading");
+    check(step(.5) == SCWaitOff && step(.6) == SCWaitSpinner, "alternating busy cursor");
+    check(step(.62, true, true, true) == SCWaitOff && step(.95) == SCWaitOff && !load.pending(), "input cancels the whole load");
+    step(1.1, false);
+    check(step(2, true, false) == SCWaitOff && step(2.2) == SCWaitOff, "game suppression");
+    load.reset();
+    step(3);
+    check(step(3.1, true, true, false, true) == SCWaitSpinner, "reduced motion chooses spinner");
+    LoadingChase interrupted;
+    for (int i = 0; i < 60; ++i)
+        interrupted.advance(1. / 60, true, .8);
+    for (int i = 0; i < 9; ++i)
+        interrupted.advance(1. / 60, false, .8, i == 0);
+    check(!interrupted.active(), "input quickly collects all five runners");
+    for (const int hz : {30, 60, 120}) {
+        for (double pace : {.5, 1., 2.}) {
+            LoadingChase a;
+            for (int n = 0; n < hz * 9; ++n) {
+                const auto old = a;
+                a.advance(1. / hz, n < 7.9 * hz, pace);
+                if (a.extension() < 0 || a.extension() > 1 || a.scale() <= 0 || a.squash() <= -.1 || a.squash() >= .2)
+                    throw std::runtime_error("unbounded loading transition");
+                for (int i = 0; i < a.count; i++) {
+                    const auto p = a.runner(i), before = old.runner(i);
+                    if (p.pull < 0 || p.pull > 1 || (i && p.pull > a.runner(i - 1).pull + 1e-10))
+                        throw std::runtime_error("out of order loading contacts");
+                    if (p.frame < 0 || p.frame >= a.frames || std::hypot(p.x, p.y) + .55 * p.scale >= .62 ||
+                        std::hypot(p.x - before.x, p.y - before.y) > 5.4 / hz)
+                        throw std::runtime_error("loading runner jump or out of bounds");
+                }
+            }
+            check(!a.active() && a.opacity() == 1 && a.scale() == 1, "precise merge and stop");
+        }
+    }
 }
 
 static void crosshair() {
@@ -462,13 +725,20 @@ static void edgeTrips() {
 static void naps() {
     std::mt19937 rng(154);
     DreamPicker picker;
-    for (bool dog : {false, true, false, true}) {
+    const std::set<Dream> pool[] = {{Dream::Fish, Dream::Yarn, Dream::Mouse, Dream::Butterfly},
+                                    {Dream::Bone, Dream::Ball, Dream::Disc, Dream::Butterfly},
+                                    {Dream::Berry, Dream::Mouse, Dream::Ball, Dream::Butterfly},
+                                    {Dream::Carrot, Dream::Butterfly, Dream::Yarn, Dream::Ball},
+                                    {Dream::Bamboo, Dream::Butterfly, Dream::Ball, Dream::Mouse},
+                                    {Dream::Apple, Dream::Yarn, Dream::Disc, Dream::Ball}};
+    static_assert(std::size(pool) == std::size(families));
+    for (auto family : families) {
         std::optional<Dream> prev;
         for (int n = 0; n < 25; n++) {
             std::set<Dream> bag;
             for (int i = 0; i < 4; i++) {
-                const auto next = picker.next(dog, rng);
-                check(next != prev && (next == Dream::Butterfly || (next >= Dream::Bone) == dog), "no repeated or wrong-species dreams");
+                const auto next = picker.next(family, rng);
+                check(next != prev && pool[family].count(next), "no repeated or wrong-species dreams");
                 bag.insert(next);
                 prev = next;
             }
@@ -488,7 +758,7 @@ static void naps() {
                       (std::abs(l->center.x) > dx || std::abs(l->center.y) > dy), "dream onscreen without covering face");
             }
     }
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i <= int(Dream::Apple); i++) {
         const Dream kind = Dream(i);
         const int n = kind == Dream::Fish || kind == Dream::Butterfly ? 6 : 1;
         std::set<int> frames;
@@ -629,22 +899,94 @@ class ScratchSettings {
         }
     }
 };
+static void updatePreferences() {
+    using namespace updates;
+    bool quit = false;
+    {
+        Manager manual;
+        check(!manual.view().daily && manual.view().checked == L"Never" && manual.wait() > 1000, "manual update default");
+        manual.tick(true, true, quit);
+        check(!quit && !manual.view().busy(), "opening Shadow never starts a first-run lookup");
+        manual.perform(Action::Install);
+        manual.perform(Action::Download);
+        check(!manual.view().busy(), "no download or restart without a verified update");
+        manual.perform(Action::Daily);
+        check(manual.view().daily && manual.wait() > 35 && manual.wait() <= 45, "opt in with a startup delay");
+    }
+    Manager second;
+    check(second.view().daily, "keep the daily choice");
+    second.perform(Action::Daily);
+    check(!second.view().daily && second.wait() > 1000, "opt out cancels schedule");
+    second.perform(Action::Local, L"missing");
+    second.perform(Action::Cancel);
+    const double limit = now() + 5;
+    while (second.view().busy() && now() < limit) {
+        second.tick(true, true, quit);
+        Sleep(1);
+    }
+    check(!quit && !second.view().busy() && !second.view().badge() && second.view().checked == L"Never", "cancelled local check");
+    check(!Manager{}.view().daily, "opt out persists");
+    std::puts("Updater defaults, opt in, cancellation and restart guards passed");
+}
 static void settings() {
     ScratchSettings isolated;
+    updatePreferences();
     constexpr auto key = L"Software\\ShadowCat\\Companion";
     const DWORD outer = 0x203b65, radius = 17;
     RegSetKeyValueW(HKEY_CURRENT_USER, key, L"DotOuter", REG_DWORD, &outer, sizeof outer);
     RegSetKeyValueW(HKEY_CURRENT_USER, key, L"DotSize", REG_DWORD, &radius, sizeof radius);
     Prefs p = Prefs::load();
     check(p.dot.outer == outer && p.dot.diameter == radius && p.dot.text.kind == TextPointer::Dot, "3.2 settings load with the default text dot");
+    check(p.dot.arrows == ArrowStyle{}, "older profiles gain directional arrows and move handles");
     check(p.edges.enabled && !p.sight.enabled && !p.sound && p.pets.empty(), "new controls have safe defaults");
+    check(p.sight.roam == RoamSettings{} && p.sight.roam.enabled, "old profiles can explore a spare display");
+    const DWORD off = 0, on = 1;
+    RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Games", REG_DWORD, &off, sizeof off);
+    for (const auto cursor : {off, on}) {
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, L"CatCursor", REG_DWORD, &cursor, sizeof cursor);
+        const auto old = Prefs::load();
+        check(old.sight.mode() == GameMode::Away && old.followed.empty(),
+              "legacy global follow has no application identity");
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, L"GamePointer", REG_DWORD, &on, sizeof on);
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, L"FollowCustom", REG_DWORD, &on, sizeof on);
+        check(Prefs::load().followed.empty(), "never infer an opt-in from the old game pointer");
+    }
+    {
+        const auto id = Prefs::newId();
+        Profile model;
+        model.base = L"Jun";
+        model.movement = SCSpeciesRaccoon;
+        model.fit = ModelFit{SCBindAuto, 3, .82, true};
+        model.nickname = L"Acorn";
+        model.face = {1, 2, 3, 4};
+        model.motion = curious;
+        p.keep(id, model);
+        p.choose(id);
+        p.save();
+        const auto reopened = Prefs::load();
+        check(reopened.profile() == model && reopened.profile().face == model.face && reopened.family() == SCSpeciesRedPanda &&
+              reopened.movement() == SCSpeciesRaccoon, "model metadata, motion and thumbnail survive reload");
+        p.remove(id);
+        p.choose(L"Shadow");
+    }
     std::mt19937 random(14);
     const auto dye = [&]() -> Finish::Dye { return random() % 2 ? std::optional<uint32_t>(random() & 0xffffff) : std::nullopt; };
     for (int trial = 0; trial < 40; trial++) {
         p.pets.clear();
         p.dot.text = {TextPointer::Kind(trial % 5), dye(), 14. + trial % 19, 1. + (trial % 5) * .5};
+        p.dot.arrows = {20. + trial % 9, bool(trial & 1), bool(trial & 2)};
         p.sight = {};
         p.sight.enabled = trial % 2;
+        p.sight.roam = {bool(trial & 1), bool(trial & 2), bool(trial & 4), bool(trial & 8)};
+        p.sight.roam.fullscreen = trial % 4 != 0;
+        p.playScene = trial % 3;
+        p.independentPlay = trial % 2;
+        p.playInverted = trial % 4 == 1;
+        p.followed.clear();
+        if (trial % 4)
+            p.follow(L"file:c:\\games\\demo.exe", L"Demo");
+        if (trial % 3)
+            p.followed[L"app:test_app!studio"] = {L"Studio", GameMode::Dot};
         p.sight.right = trial % 3;
         p.sight.color = dye();
         p.sight.opacity = 25 + 5 * (trial % 16);
@@ -679,7 +1021,11 @@ static void settings() {
                 }
             }
             if (const auto *file = CatFile::named(q.base); file && (i + trial) % 3) {
-                f.wearMeme(&costumes[(file->dog ? 4 : 0) + (i + trial) % 4]);
+                vector<const Costume *> looks;
+                for (const auto &style : costumes)
+                    if (style.family == file->family)
+                        looks.push_back(&style);
+                f.wearMeme(looks[(i + trial) % looks.size()]);
                 f.ownMemeCoat = bool(i % 2);
                 f.regularReaction = bool(trial % 2);
             }
@@ -693,6 +1039,11 @@ static void settings() {
         check(copy.cat == p.cat && copy.dot == p.dot && copy.edges == p.edges, "text settings, edges and selected pet round trip");
         check(std::abs(copy.sight.x - p.sight.x) < 1e-6 && std::abs(copy.sight.y - p.sight.y) < 1e-6, "crosshair placement precision");
         copy.sight.x = p.sight.x, copy.sight.y = p.sight.y;
+        check(copy.followed == p.followed,
+              "per-app additions, cursor choices and removals survive reopening");
+        check(copy.playScene == p.playScene && copy.playInverted == p.playInverted &&
+                  copy.independentPlay == p.independentPlay,
+              "play settings survive reopening");
         check(copy.sight == p.sight && copy.made() == p.made(), "crosshair style and pet order round trip");
         for (const auto &[id, profile] : p.pets) {
             const auto &saved = copy.profile(id);
@@ -733,11 +1084,12 @@ static void settings() {
     std::puts("3.4 profile compatibility and unavailable designs passed");
     for (const auto &style : costumes) {
         Profile worn;
-        worn.base = style.dog ? L"Koda" : L"Latte";
+        worn.base = style.family == SCSpeciesDog ? L"Koda" : style.family == SCSpeciesCat ? L"Latte" : speciesInfo(style.family).favorite;
         worn.nickname = L"Comet";
         worn.made = 5757;
         worn.favorite = Greeting::Kiss;
-        worn.finish.selectLook(PetDesign::find(style.dog ? L"shiba" : L"snowshoe"));
+        if (style.family == SCSpeciesDog || style.family == SCSpeciesCat)
+            worn.finish.selectLook(PetDesign::find(style.family == SCSpeciesDog ? L"shiba" : L"snowshoe"));
         worn.finish.coat = 0x4c81ca;
         worn.finish.hat = Hat::crown;
         worn.finish.eyes = 0x226789;
@@ -757,7 +1109,7 @@ static void settings() {
         DWORD length = sizeof keyName;
         check(RegGetValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme", RRF_RT_REG_SZ, nullptr, keyName, &length) == ERROR_SUCCESS
               && wstring(keyName) == style.key, "costume uses its stable key");
-        for (const auto *unknown : {L"unavailable", style.dog ? L"gnarp" : L"snoop"}) {
+        for (const auto *unknown : {L"unavailable", style.family == SCSpeciesCat ? L"snoop" : L"gnarp"}) {
             const DWORD bytes = DWORD((std::wcslen(unknown) + 1) * sizeof(wchar_t));
             check(RegSetKeyValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme", REG_SZ, unknown, bytes) == ERROR_SUCCESS,
                   "stage unavailable or wrong species costume");
@@ -774,36 +1126,16 @@ static void settings() {
         check(Prefs::load().profile() == regular && RegGetValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme",
               RRF_RT_REG_SZ, nullptr, nullptr, &length) == ERROR_FILE_NOT_FOUND, "taking off clears the key after relaunch");
     }
-    std::puts("8 saved costumes, unavailable keys, species mismatch and removal passed");
+    std::puts("28 saved costumes, unavailable keys, species mismatch and removal passed");
 }
 
-// Compare 128 px thumbnails. Native D3D11 hardware can round a few colours differently
-// even across two draws of the very same vertex buffer. Keep coverage exact, bound each
-// outlier and the total, and require a substantial visible change when applying a dye.
-struct ThumbnailDifference {
-    int alpha = 0, peak = 0, total = 0, aboveOne = 0, distinct = 0;
-    ThumbnailDifference(const vector<uint8_t> &a, const vector<uint8_t> &b) {
-        if (a.size() != 128 * 128 * 4 || a.size() != b.size())
-            throw std::runtime_error("thumbnail dimensions");
-        for (size_t i = 0; i < a.size(); i += 4) {
-            const int d = std::max({std::abs(int(a[i]) - b[i]), std::abs(int(a[i + 1]) - b[i + 1]),
-                                    std::abs(int(a[i + 2]) - b[i + 2])});
-            alpha += a[i + 3] != b[i + 3];
-            peak = std::max(peak, d);
-            total += d;
-            aboveOne += d > 1;
-            distinct += d > 24;
-        }
-    }
-    bool matches() const { return !alpha && peak <= 20 && aboveOne <= 10 && total <= 128; }
-    bool recoloured() const { return distinct >= 164; } // at least 1% of the thumbnail
-};
 static void comparisonLimits() {
     vector<uint8_t> original(128 * 128 * 4, 0);
     auto changed = original;
     changed[0] = 1;
     check(ThumbnailDifference(original, changed).matches() && !ThumbnailDifference(original, changed).recoloured(),
           "rounding alone never counts as applying a dye");
+    check(!ThumbnailDifference(original, changed).matches(true), "software draws must match byte for byte");
     changed[3] = 1;
     check(!ThumbnailDifference(original, changed).matches(), "reject any change in coverage");
     changed[3] = 0;
@@ -819,13 +1151,66 @@ static void comparisonLimits() {
         changed[4 * i] = 25;
     check(!ThumbnailDifference(original, changed).matches() && ThumbnailDifference(original, changed).recoloured(),
           "distinguish a real change of coat");
+    CoatDraws draws;
+    draws.fill(original);
+    draws[0] = changed;
+    check(steadyCoat(draws).empty(), "reject even a single frame with a different dye");
+    draws[0] = original;
+    draws[0][3] = 1;
+    check(steadyCoat(draws).empty(), "never filter a change in coverage");
+    draws[0][3] = 0;
+    draws[0][0] = draws[1][0] = draws[2][0] = 44;
+    check(steadyCoat(draws) == original, "isolate transient colour variation on the same geometry");
+    draws[3][0] = 44;
+    check(!ThumbnailDifference(original, steadyCoat(draws)).matches(), "reject a persistent one-pixel error");
 }
 
 // Direct3D and Direct2D share the real render target. No screen is captured or touched.
-static void render(const wstring &out) {
+static void render(const wstring &out, bool warp) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    auto studio = Studio::open();
+    auto studio = Studio::open(warp);
     check(bool(studio), "Direct3D and Direct2D");
+    // Check real run-pose compositing and cache reuse with every family.
+    {
+        constexpr int side = 176, cols = 6;
+        auto tile = studio->canvas({side, side});
+        check(bool(tile), "loading surface");
+        vector<uint8_t> pixels(side * side * 4), sheet(pixels.size() * cols * std::size(families));
+        LoadingArt art;
+        for (auto family : families) {
+            const auto pet = CatFile::named(speciesInfo(family).favorite)->open();
+            SCPortrait p{};
+            sc_model_portrait(pet->model, SCSit, .1, -.2, 100, &p);
+            p.markCount = 0;
+            LoadingChase chase;
+            int cell = 0;
+            for (int i = 0; i <= 112; ++i) {
+                chase.advance(1. / 60, i < 76, 1);
+                if (i == 75)
+                    check(art.cached() == 16, "only sixteen shared run poses");
+                if (!chase.active()) {
+                    art.clear();
+                    continue;
+                }
+                studio->clear(*tile);
+                check(art.draw(*studio, *tile, *pet, p, {88, 117}, chase), "render split or merge");
+                check(art.liquid() == (chase.spread < .99), "GPU split active only during the transition");
+                if (i != 1 && i != 10 && i != 19 && i != 32 && i != 64 && i != 91)
+                    continue;
+                check(studio->read(*tile, tile->size, pixels.data(), side * 4), "read split or merge");
+                int ink = 0;
+                for (size_t n = 3; n < pixels.size(); n += 4)
+                    ink += pixels[n] > 90;
+                check(ink > 65, "visible pet throughout split");
+                for (int y = 0; y < side; ++y)
+                    std::memcpy(sheet.data() + ((int(family) * side + y) * cols * side + cell * side) * 4,
+                                pixels.data() + y * side * 4, 4 * side);
+                ++cell;
+            }
+            check(cell == cols && !art.cached() && !chase.active(), "all loading frames and cleanup");
+        }
+        check(encode(out + L"\\loading.png", sheet.data(), side * cols, side * int(std::size(families))), "loading sample sheet");
+    }
     constexpr int thumb = 128;
     const int across = 4 * thumb, down = (sc_look_count() + 3) / 4 * thumb;
     vector<uint8_t> faces(size_t(across) * down * 4);
@@ -836,9 +1221,17 @@ static void render(const wstring &out) {
         const auto base = file->open();
         const auto read = [&](const Finish &f) {
             const auto pet = dressed(base, f);
-            const auto bust = studio->bust(*pet, file->brow, thumb);
-            vector<uint8_t> pixels(thumb * thumb * 4);
-            check(bust && studio->read(*bust, bust->size, pixels.data(), thumb * 4), "read a design face");
+            CoatDraws draws;
+            for (auto &frame : draws) {
+                const auto bust = studio->bust(*pet, file->brow, thumb);
+                frame.resize(thumb * thumb * 4);
+                if (!bust || !studio->read(*bust, bust->size, frame.data(), thumb * 4))
+                    throw std::runtime_error("read a design face");
+                if (warp)
+                    break;
+            }
+            auto pixels = warp ? std::move(draws.front()) : steadyCoat(draws);
+            check(!pixels.empty(), "stable colour and coverage on identical draws");
             return pixels;
         };
         Finish f;
@@ -851,10 +1244,10 @@ static void render(const wstring &out) {
         check(ThumbnailDifference(read(f), exact).recoloured(), "recolour the designed coat");
         const auto restored = [&](const vector<uint8_t> &reference, const char *message) {
             const ThumbnailDifference diff(read(f), reference);
-            if (!diff.matches())
+            if (!diff.matches(warp))
                 std::fprintf(stderr, "%s %s: alpha %d, peak %d, total %d, over one %d\n",
                              narrow(d.key).c_str(), message, diff.alpha, diff.peak, diff.total, diff.aboveOne);
-            check(diff.matches(), message);
+            check(diff.matches(warp), message);
         };
         f.coat.reset();
         check(f == selected, "restore the exact design and all saved dyes");
@@ -866,6 +1259,7 @@ static void render(const wstring &out) {
         for (int j = 0; j < thumb; j++)
             std::memcpy(faces.data() + ((y + j) * across + x) * 4, exact.data() + j * thumb * 4, thumb * 4);
     }
+    std::puts(warp ? "Coat restoration matched byte for byte on WARP" : "Coat restoration matched over seven fixed-pose draws per state");
     const auto png = encode(faces.data(), across, down);
     const auto name = out + L"\\Looks.png";
     FILE *output = _wfopen(name.c_str(), L"wb");
@@ -895,13 +1289,13 @@ static void render(const wstring &out) {
             }
     }
     std::printf("%d crosshair renders read back\n", sights);
-    constexpr int side = 264, columns = 5, rows = 7;
+    constexpr int side = 264, columns = 5, rows = int(Dream::Apple) + 1;
     auto page = studio->canvas({side, side});
     check(bool(page), "dream canvas");
     vector<uint8_t> sheet(side * side * rows * columns * 4, 0);
     vector<uint8_t> px(side * side * 4);
     std::set<Dream> all;
-    for (const auto *name : {L"Shadow", L"Biscuit"}) {
+    for (const auto *name : {L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit"}) {
         auto pet = CatFile::named(name)->open();
         Dreams dream(88);
         SCOutput f{};
@@ -948,11 +1342,19 @@ static void render(const wstring &out) {
             step(dream.until() + .05, 0);
         }
     }
-    check(all.size() == 7, "all dream subjects drawn");
+    check(all.size() == rows, "all dream subjects drawn");
     check(encode(out + L"\\dreams.png", sheet.data(), columns * side, rows * side), "write render sheet");
 }
 int wmain(int argc, wchar_t **argv) {
     try {
+        tapChecks();
+        gameOptions();
+        movies();
+        if (argc > 1 && !std::wcscmp(argv[1], L"--routes")) {
+            std::printf("PASS %d routing checks\n", checked);
+            return 0;
+        }
+        loading();
         watchingDisplay();
         textCursors();
         comparisonLimits();
@@ -968,8 +1370,12 @@ int wmain(int argc, wchar_t **argv) {
         settledNaps();
         if (argc > 1 && !std::wcscmp(argv[1], L"--settings"))
             settings();
-        else if (argc > 1)
-            render(argv[1]);
+        else if (argc > 1 && !std::wcscmp(argv[1], L"--warp")) {
+            if (argc != 3)
+                throw std::runtime_error("use Features.exe --warp output-directory");
+            render(argv[2], true);
+        } else if (argc > 1)
+            render(argv[1], false);
         std::printf("PASS %d feature checks\n", checked);
         return 0;
     } catch (const std::exception &e) {

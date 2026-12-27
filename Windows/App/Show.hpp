@@ -4,7 +4,7 @@
 // desktop. The counterpart of Playground.swift.
 #include "Prefs.hpp"
 #include "Dreams.hpp"
-#include "Toys.hpp"
+#include "PlayRounds.hpp"
 #include "Voice.hpp"
 
 namespace win {
@@ -111,13 +111,15 @@ class Room {
     void draw(Ui &, const Box &area, const Company &, Voice &, int pointerMode, double volume, bool outline);
     void ask(int clip);
     /// To anywhere in the room, or to this place on the page.
-    void give(Toy, const Spot *at = nullptr, bool gently = false);
+    void give(Item, const Spot *at = nullptr);
+    void start(RoomGame);
+    void assist(int i = 0) { rounds.assist(i); }
+    const PlayRounds &games() const { return rounds; }
     void resetToys();
     void stop();
-    void unpack(Ui &);
+    void scenery(Ui &, const Box &, int scene);
     /// What there is to tell since the last time, or nothing.
     wstring news();
-    const Toys &things() const { return toys; }
     bool isIn() const { return inside; } // the mouse, and the pointer is his
 
   private:
@@ -130,7 +132,9 @@ class Room {
     EdgePlay edges;
     Ball ball;
     Toys toys;
-    Art wool;
+    PlayRounds rounds{ball, toys};
+    Ref<ID2D1Bitmap1> backdrop;
+    int backdropKey = -1;
     bool live = false, inside = false, onFloor = false;
     int mode = -1;
     double lastMoved = -10;

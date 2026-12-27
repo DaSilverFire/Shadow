@@ -3,14 +3,21 @@ import ShadowCore
 import simd
 
 enum DreamKind: String, CaseIterable {
-    case fish, yarn, mouse, butterfly, bone, ball, disc, carrot, berry
-    var food: Bool { self == .fish || self == .bone || self == .carrot || self == .berry }
+    case fish, yarn, mouse, butterfly, bone, ball, disc, carrot, berry, bamboo, apple
+    var food: Bool {
+        switch self {
+        case .fish, .bone, .carrot, .berry, .bamboo, .apple: return true
+        default: return false
+        }
+    }
     static func subjects(for family: PetSpecies) -> [Self] {
         switch family {
         case .cat: return [.fish, .yarn, .mouse, .butterfly]
         case .dog: return [.bone, .ball, .disc, .butterfly]
         case .fox: return [.berry, .mouse, .ball, .butterfly]
         case .rabbit: return [.carrot, .butterfly, .yarn, .ball]
+        case .redPanda: return [.bamboo, .butterfly, .ball, .mouse]
+        case .raccoon: return [.apple, .yarn, .disc, .ball]
         }
     }
 }
@@ -292,6 +299,17 @@ struct DreamMotion {
                 angle = 0.21 * sin(1.7*w)
                 sx = 1 + 0.072 * sin(3.2*w)
                 sy = 2 - sx
+            case .bamboo:
+                // A springy stem leans over, then flicks back.
+                let bend = sin(2.4*w)
+                angle = -0.08 + 0.21 * bend
+                dx = -3.2 * bend
+                dy = 1.3 + 2.2 * cos(4.8*w)
+            case .apple:
+                let roll = sin(1.8*w)
+                dx = 6 * roll
+                dy = 1.75 - 2.15 * roll * roll
+                angle = -0.32 * roll
             case .bone:
                 angle = 0.32 + 0.11 * sin(2.4 * w)
                 dy = 1.7 + 2.8 * cos(2.4 * w)

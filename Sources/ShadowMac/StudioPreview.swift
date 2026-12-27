@@ -48,7 +48,7 @@ struct StudioPreview: NSViewRepresentable {
                     }
                 }
             }
-            let cap = model.meme != nil ? 0.70 : samples == 1 ? 1.10 : 0.83
+            let cap = model.imported != nil ? 0.68 : model.meme != nil ? 0.70 : samples == 1 ? 1.10 : 0.83
             scale = min(cap, 0.92 / max(0.001, left + right, up + down))
             center = CGPoint(x: 0.5 + (left - right) * scale * 0.5, y: 0.5 + (up - down) * scale * 0.5)
         }
@@ -67,11 +67,11 @@ struct StudioPreview: NSViewRepresentable {
         }
     }
 
-    static func image(_ pet: CatModel, clip: Clip, yaw: Double, pixels: Int) -> CGImage? {
+    static func image(_ pet: CatModel, clip: Clip, yaw: Double, pixels: Int, onDark: Bool = false, phase: Double? = nil) -> CGImage? {
         let frame = Framing(pet, clip, yaw)
-        let (p, root) = frame.pose(pet, clip, yaw, Double(pixels), first(clip))
+        let (p, root) = frame.pose(pet, clip, yaw, Double(pixels), phase ?? first(clip))
         guard let studio = CatRenderer.shared, let canvas = studio.canvas(wide: pixels, high: pixels),
-            studio.draw(pet, p, on: canvas, root: root, pixels: 1, outline: !pet.hasPaleLine)
+            studio.draw(pet, p, on: canvas, root: root, pixels: 1, outline: onDark || !pet.hasPaleLine)
         else { return nil }
         return CatRenderer.image(canvas)
     }
@@ -121,8 +121,8 @@ struct StudioPreview: NSViewRepresentable {
             }
             if !next.play || !next.audible { accents.quiet() }
             if showing?.clip != next.clip { phase = StudioPreview.first(next.clip) }
-            if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.handle != next.model.handle
-                || showing?.model.meme != next.model.meme
+            if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.motionHandle != next.model.motionHandle
+                || showing?.model.imported !== next.model.imported || showing?.model.meme != next.model.meme
                 || showing?.model.finish.wardrobe.hat != next.model.finish.wardrobe.hat
                 || showing?.model.finish.wardrobe.ears != next.model.finish.wardrobe.ears {
                 framing = Framing(next.model, next.clip, next.yaw)
@@ -163,7 +163,7 @@ struct StudioPreview: NSViewRepresentable {
             let side = min(bounds.width, bounds.height)
             var (p, root) = framing.pose(view.model, view.clip, view.yaw, side, phase)
             if gesturePhase < 1 && view.reaction != 0 && view.clip == .idle {
-                sc_model_flourish(view.model.handle,view.reaction,gesturePhase,-1,phase,
+                sc_model_flourish(view.model.motionHandle,view.reaction,gesturePhase,-1,phase,
                                   view.yaw,framing.scale*side,&p)
             }
             cat.show(view.model, p, at: CGPoint(x: root.x, y: side - root.y), outline: !view.model.hasPaleLine)

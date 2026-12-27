@@ -5,6 +5,24 @@
 #include "Base.hpp"
 
 namespace win {
+// The engine treats a rising held bit as a click. An asynchronous poll
+// can precede or follow Raw Input by a frame, so only an actual down event
+// starts a press. A poll may end a missed release. Keep a second real tap
+// when two down/up pairs arrive in one slow refresh.
+struct ButtonEdges {
+    uint32_t held = 0, fresh = 0, pressed = 0, queued = 0;
+    void event(uint32_t down, uint32_t up) {
+        const auto begin = down & ~held;
+        queued |= pressed & begin;
+        held = (held | begin) & ~up;
+        pressed |= begin;
+        fresh |= begin;
+    }
+    std::pair<uint32_t, uint32_t> sample(uint32_t polled) {
+        held &= polled | std::exchange(fresh, 0u);
+        return {held, std::exchange(pressed, std::exchange(queued, 0u))};
+    }
+};
 class Senses {
   public:
     struct Wanted {
@@ -18,10 +36,10 @@ class Senses {
     /// Everything since the last time this was asked.
     struct Heard {
         vector<SCSample> trail; // oldest first
-        uint32_t pressed = 0;
+        uint32_t pressed = 0, held = 0;
         double scroll = 0;
     };
-    Heard take();
+    Heard take(uint32_t polled = 0);
     SCGesture gesture() const;
 
     /// Set when something happens, for one who is resting.
@@ -41,6 +59,8 @@ class Senses {
     mutable std::mutex lock;
     Wanted wanted, given;
     Heard heard;
+    ButtonEdges buttons;
+    bool mouseReady = false;
     SCFingers *fingers = sc_fingers_create();
     struct Glass;
     std::map<HANDLE, std::unique_ptr<Glass>> glasses; // by device

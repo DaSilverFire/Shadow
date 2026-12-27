@@ -57,7 +57,7 @@ struct AppPages: View {
         guard activity.visible else { return false }
         switch prefs.suspension {
         case .active, .disabled: return true
-        case .game, .excluded, .ownCursor, .screen: return false
+        case .game, .excluded, .ownCursor, .fullscreen, .video, .screen: return false
         }
     }
     var body: some View {
@@ -65,11 +65,15 @@ struct AppPages: View {
             Group {
                 switch place {
                 case .window:
-                    if prefs.customizing {
-                        PetStudio(prefs: prefs, model: album.model, running: running).id(album.model.url)
-                    } else {
-                        window
+                    Group {
+                        if prefs.customizing {
+                            PetStudio(prefs: prefs, model: album.model, running: running)
+                                .id(prefs.incoming?.id.uuidString ?? prefs.cat + (prefs.creating ? "/new":"/edit"))
+                        } else {
+                            window
+                        }
                     }
+                    .modifier(FileDropArea(prefs:prefs))
                 case .panel: panel
                 }
             }
@@ -236,9 +240,11 @@ struct CatsPage: View {
         }
         init(panel size: CGSize, twoRows: Bool = false) {
             self.size = size
-            let diameter = twoRows ? 206.0 : 242.0
-            moon = CGRect(x: 205 - diameter / 2, y: 163, width: diameter, height: diameter)
-            cat = twoRows ? 172 : 205
+            // Keep the family chooser still when switching between a short
+            // list of pets and a long one with two rows of portraits.
+            let diameter = 192.0
+            moon = CGRect(x: 205 - diameter / 2, y: 158, width: diameter, height: diameter)
+            cat = 162
             paws = CGPoint(x: moon.midX - Stance.middle * cat, y: moon.maxY - 14)
             type = 56
             left = 22
@@ -249,10 +255,13 @@ struct CatsPage: View {
             var plan = self
             var room: Double
             switch id {
+            case "Imported": room = 0.72
             case "Frankie": room = 0.82
             case "Sunny", "Ranger", "Dash", "Fifi": room = 0.825
-            case "Ember", "Frost", "Cinder", "Cloud", "Clover", "Button": room = 0.85
-            case "Dune": room = 0.805
+            case "Ember", "Frost", "Cinder", "Sage", "Birch", "Rowan", "Cloud", "Clover", "Button",
+                 "Freckles", "Truffle", "Thistle", "Bandit", "Nutmeg", "Ash": room = 0.85
+            case "Dune", "Radar", "Jun", "Cedar", "Saffron": room = 0.805
+            case "Pip": room = 0.92
             case "Yuzu", "Maple": room = 0.94
             case "Pepper", "Miso", "Dumpling", "Pebble": room = 0.87
             case "Mochi", "Bruno", "Chai", "Mango", "Poppy", "Atlas": room = 0.91
@@ -267,7 +276,7 @@ struct CatsPage: View {
             if outfit.hat != .none || outfit.ears == .tall { room = min(room, 0.96) }
             if let meme {
                 switch meme {
-                case .gnarp, .geeble, .huh, .bonk, .magic, .pancake: room = min(room, 0.78)
+                case .gnarp, .geeble, .huh, .bonk, .magic, .pancake, .sushi, .fierce, .lantern, .sleuth: room = min(room, 0.78)
                 default: room = min(room, 0.857)
                 }
             }
@@ -278,6 +287,8 @@ struct CatsPage: View {
             // the forepaws. Fit once, so the page stays still through a wag.
             let reach: Double
             switch id {
+            case "Jun", "Cedar", "Saffron": reach = 1.16
+            case "Bandit", "Nutmeg", "Ash", "Sage", "Birch", "Radar", "Rowan": reach = 1.065
             case "Sunny", "Dash", "Fifi", "Ranger", "Cinder", "Frost", "Ember", "Dune": reach = 1.04
             case "Miso", "Pepper", "Dumpling", "Pebble": reach = 0.988
             case "Bruno", "Atlas", "Mango", "Chai", "Poppy", "Mochi": reach = 0.956
@@ -294,8 +305,8 @@ struct CatsPage: View {
         GeometryReader { g in
             let size = CGSize(width: max(1, g.size.width), height: max(1, g.size.height))
             let plan = (place == .window ? Plan(window: size) : Plan(panel: size, twoRows: twoRows))
-                .framing(prefs.base, outfit: prefs.profile.finish.wardrobe,
-                         meme: prefs.profile.finish.meme(for: prefs.family))
+                .framing(album.model.imported == nil ? prefs.base : "Imported", outfit: prefs.profile.finish.wardrobe,
+                         meme: album.model.meme)
             ZStack(alignment: .topLeading) {
                 look.page
                 Circle().fill(look.moon).frame(width: plan.moon.width, height: plan.moon.height)
@@ -337,9 +348,15 @@ struct CatsPage: View {
                     .padding(.trailing, window ? 0 : 48)
             }.opacity(texts ? 1 : 0).accessibilityHidden(!texts)
             if window {
-                HStack(spacing: 10) {
-                    PauseButton(prefs: prefs)
-                    customize(icon: false)
+                HStack(spacing: plan.words < 385 ? 7 : 10) {
+                    PauseButton(prefs:prefs,height:plan.words < 385 ? 46 : 52)
+                    customize(icon:false,compact:plan.words < 385)
+                    Button { PetExchange.choose(prefs) } label: {
+                        Image(systemName:"tray.and.arrow.down")
+                    }
+                    .press(.disc(44,size:17)).accessibilityLabel("Import pet")
+                    .keyboardShortcut("o",modifiers:.command)
+                    .help("Import a Shadow pet, GLB or OBJ")
                 }.padding(.top, 24 * plan.grown).padding(.leading, 4)
                     .opacity(texts ? 0 : 1).disabled(texts).accessibilityHidden(texts)
             }
@@ -350,8 +367,9 @@ struct CatsPage: View {
         .allowsHitTesting(!texts)
     }
     private var status: String {
-        if beingPetted && prefs.enabled { return prefs.family.affection }
+        if beingPetted && prefs.enabled { return prefs.movement.affection }
         if let design = prefs.profile.finish.look { return design.title + "  ·  " + prefs.status }
+        if prefs.profile.fit != nil { return "Moves like a " + prefs.movement.rawValue + "  ·  " + prefs.status }
         if prefs.profile.template != nil { return "Custom " + prefs.family.rawValue + "  ·  " + prefs.status }
         if let breed = CatModel.breeds[prefs.cat] { return breed + "  ·  " + prefs.status }
         return prefs.status
@@ -359,14 +377,14 @@ struct CatsPage: View {
     private var twoRows: Bool {
         place == .panel && Faces.count(in: prefs.family) + prefs.designs(in: prefs.family).count > 6
     }
-    private func customize(icon: Bool) -> some View {
+    private func customize(icon: Bool, compact: Bool = false) -> some View {
         Button { prefs.customize() } label: {
             HStack(spacing: 8) {
-                Image(systemName: "slider.horizontal.3")
+                if !compact { Image(systemName: "slider.horizontal.3") }
                 if !icon { Text("Customize") }
             }
         }
-        .press(icon ? .disc(44) : .pale(52))
+        .press(icon ? .disc(44) : compact ? Press(height:46,side:15,size:16) : .pale(52))
         .accessibilityLabel("Customize").help("Customize " + prefs.displayName)
     }
     /// They end where the moon comes down to them, and how near that is depends on how large they are.
@@ -384,21 +402,35 @@ struct CatsPage: View {
     }
     @ViewBuilder private func faces(_ plan: Plan) -> some View {
         let window = place == .window
-        let y = window ? plan.size.height - 65 * plan.grown : twoRows ? 469 : 492
-        let shortRow = prefs.family == .fox || prefs.family == .rabbit
+        let y = window ? plan.size.height - 62 * plan.grown : 474
+        let shortRow = Faces.count(in: prefs.family) < 6
         let gap = window ? (shortRow ? 9 : plan.size.width < 818 ? 4.0 : 5.5) * plan.grown : 7
         // Keep all eleven built-in faces and the add button in view at the
         // minimum window width. A longer row of saved designs still scrolls.
-        let sides = window ? 28...(58 * max(1, plan.type / 104)) : 43...43
+        let sides = window ? 28...(58 * max(1, plan.type / 104)) : (twoRows ? 43...43 : 43...58)
         let room = room(plan, y: y, gap: gap, sides: sides)
         if Faces.families.count > 1 {
             let width = min(window ? min(404.0, max(plan.words, 312)) : 336.0, room)
-            PetSegments(title: "Pets", items: Faces.families,
-                        selection: Binding(get: { prefs.family }, set: { prefs.choose($0) }),
-                        label: { $0.title }, icon: { width >= 376 ? $0.symbol + ".fill" : nil })
-                .frame(width: width)
-                .position(x: window ? plan.left + width / 2 : plan.size.width / 2,
-                          y: window ? y - 68 * max(1, plan.type / 104) : twoRows ? 395 : 436)
+            Choice(name: "Pet family", items: Faces.families,
+                   chosen: Binding(get: { prefs.family }, set: { prefs.choose($0) }),
+                   gap: 3, columns: 3, words: { $0.title }) { family, on, lit, focused in
+                HStack(spacing: 4) {
+                    if let face = Faces.example(family) {
+                        Image(nsImage: face).resizable().scaledToFit().frame(width: 21, height: 21)
+                            .background(Circle().fill(Color.white.opacity(0.86)))
+                            .clipShape(Circle()).accessibilityHidden(true)
+                    }
+                    Text(family.title).font(.round(13.5, .bold)).lineLimit(1).minimumScaleFactor(0.82)
+                }
+                .padding(.horizontal, 3).frame(maxWidth: .infinity).frame(height: window ? 30 : 27)
+                .foregroundStyle(on ? look.onStrong : look.ink)
+                .background(Capsule().fill(on ? look.strong : lit ? look.paleLit : .clear))
+                .overlay(FocusRing(on: focused, gap: 1))
+            }
+            .padding(4).background(RoundedRectangle(cornerRadius: 19, style: .continuous).fill(look.pale))
+            .frame(width: width)
+            .position(x: window ? plan.left + width / 2 : plan.size.width / 2,
+                      y: window ? y - 87 * max(1, plan.type / 104) : 387)
         }
         Faces(
             prefs: prefs, sides: sides, gap: gap, room: room, twoRows: twoRows
@@ -428,6 +460,9 @@ struct Faces: View {
         Cat(name: CatModel.name($0), face: CatModel.face($0), eye: Look.eye(of: $0))
     }
     static let families = PetSpecies.allCases.filter { count(in: $0) > 0 }
+    static func example(_ family: PetSpecies) -> NSImage? {
+        catalog.first { $0.name == family.favorite }?.face
+    }
     static func count(in family: PetSpecies) -> Int {
         catalog.filter { CatModel.family(named: $0.name) == family }.count
     }
@@ -444,7 +479,7 @@ struct Faces: View {
         let originals = Self.catalog.filter { CatModel.family(named: $0.name) == prefs.family }
         return originals + prefs.designs(in: prefs.family).compactMap { id in
             let base = prefs.profile(for: id).template
-            guard let pet = originals.first(where: { $0.name == base }) else { return nil }
+            guard let pet = Self.catalog.first(where: { $0.name == base }) else { return nil }
             return Cat(name: id, face: pet.face, eye: pet.eye)
         }
     }

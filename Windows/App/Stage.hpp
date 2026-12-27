@@ -4,6 +4,9 @@
 #include "Marks.hpp"
 #include "Dreams.hpp"
 #include "Sight.hpp"
+#include "Loading.hpp"
+#include "WanderArt.hpp"
+#include "CursorArrows.hpp"
 
 namespace win {
 /// One such window, with a picture of its own.
@@ -39,11 +42,15 @@ class Stage {
   public:
     explicit Stage(Studio &);
     Dreams dreams;
+    LoadingChase chase;
+    void protect(const vector<Display> &, const std::set<int> &);
     void marker(const Cat &, const GameSight &, HWND game, const vector<Display> &);
     void unmark();
+    void showGrip(ArrowHint, POINT, UINT dpi, const DotStyle &);
+    void clearGrip();
     /// With `aside` he is only drawn, for the pointer to wear. The window stays as it is.
     bool show(const Cat &, const SCPortrait &, const SCOutput &, double scale, const SCDisplay &display, bool aside = false,
-              bool confined = false, double repeatY = 0);
+              bool confined = false, double repeatY = 0, const Wander::Frame *adventure = nullptr);
     void hide();
     /// Only his window, as he can be seen elsewhere. A ring that is still spreading stays.
     void withdraw() { him.hide(); }
@@ -59,12 +66,19 @@ class Stage {
     const uint8_t *pixels(Size &, POINT &, size_t &row) const;
 
   private:
+    vector<RECT> protectedScreens;
+    bool protectedArea(RECT) const;
     void leaveBehind(const SCOutput &, double scale, double unit, uint32_t which);
     Studio &studio;
     Marks marks;
+    LoadingArt runners;
+    std::unique_ptr<Ui> paints;
     Glass him;
     std::unique_ptr<Glass> wrap;
-    std::unique_ptr<Glass> markerGlass;
+    std::unique_ptr<Glass> markerGlass, gripGlass;
+    ArrowHint grip;
+    DotStyle gripStyle;
+    UINT gripDpi = 0;
     SightArt artwork;
     const Studio::Canvas *lastStill = nullptr;
     RECT lastGame{};

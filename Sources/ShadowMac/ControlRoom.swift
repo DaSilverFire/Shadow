@@ -14,11 +14,12 @@ struct CompanionSettings: View {
     @State private var editingSight = false
     @State private var editingEdges = false
     @State private var editingUpdates = false
-    private var editing: Bool { editingDot || editingSight || editingEdges || editingUpdates }
+    @State private var editingGames = false
+    private var editing: Bool { editingDot || editingSight || editingEdges || editingUpdates || editingGames }
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
 
-    static let sizes = 38.0...132.0
+    static let sizes = SizeGuide.pet.range
 
     /// Where everything goes in a window of this size. The rows of both sides are on one line.
     struct Plan {
@@ -57,7 +58,13 @@ struct CompanionSettings: View {
         .opacity(editing ? 0 : 1)
         .background(look.page)
         .overlay {
-            if editingUpdates {
+            if editingGames {
+                GameSettings(prefs: prefs, model: album.model, panel: place == .panel, running: running,
+                    crosshair: {
+                        editingGames = false
+                        editingSight = true
+                    }, close: { editingGames = false })
+            } else if editingUpdates {
                 UpdatePage(panel: place == .panel, close: { editingUpdates = false })
             } else if editingEdges {
                 EdgeEditor(prefs:prefs, model:album.model, panel:place == .panel,
@@ -191,7 +198,7 @@ struct CompanionSettings: View {
     }
     @ViewBuilder private func motion(height: Double) -> some View {
         Bar(
-            name: "Size", said: "\(Int(prefs.size)) pt", spoken: "\(Int(prefs.size)) points",
+            name: "Pet size", said: SizeGuide.pet.label(prefs.size),
             value: $prefs.size, range: Self.sizes, step: 2, height: height)
         Bar(
             name: "Animation speed", said: Self.rate(prefs.activeSpeed), value: $prefs.activeSpeed, range: 0.5...2,
@@ -272,12 +279,22 @@ struct CompanionSettings: View {
                         "Goes along with your fingers when you pinch, twist or swipe on the trackpad."
                     )
                 Toggle("Sounds", isOn: $prefs.sound).help(
-                    prefs.family.sounds)
+                    prefs.movement.sounds)
             }
-            Toggle("Make way for games", isOn: $prefs.gamePause)
-                .help(
-                    "Your pet runs off the screen while you play, or while an app shows a cursor of its own. With another display, your pet watches from there."
-                )
+            Button { editingGames = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "display.2").accessibilityHidden(true)
+                    Text("Games & Apps")
+                    Spacer(minLength: 4)
+                    Text(prefs.gameMode.title).foregroundStyle(look.soft)
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                        .accessibilityHidden(true)
+                }.lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .press(Press(height: height, side: 18, size: 16, weight: .semibold, wide: true,
+                         corner: min(18, height * 0.45)))
+            .accessibilityLabel("Games & Apps").accessibilityValue(prefs.gameMode.title)
+            .help("Set up Free Roam, follow a pointer or stay still as a crosshair.")
         }.toggleStyle(Tile(height: height))
     }
     private var makeWay: some View { Button("Make way in apps…") { apps = true }.press(.pale()) }
@@ -336,7 +353,7 @@ private struct AppList: View {
     var body: some View {
         Card(title: "Make way in apps", place: place, width: 420, close: close) {
             Text(
-                "While one of these apps is in front, your pet leaves the pointer alone, as in a game. This works even with games switched off."
+                "Your pet leaves the pointer alone in these apps. This takes priority over the setting in games."
             )
             .font(.round(14, .medium)).opacity(0.85).fixedSize(horizontal: false, vertical: true)
             ScrollView {

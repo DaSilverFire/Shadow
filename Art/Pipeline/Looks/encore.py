@@ -1,7 +1,7 @@
 """Cast, beat markers and attachment points for the second set of costumes."""
 
 # First pose appears when opening the scene. The second marker is the
-# follow-through pose. Use --families to include these twelve in the export.
+# follow-through pose. A suffix casts one actor in a second role.
 SHOW = {
     "Domino": (22,"Bongo Beat",.418,.826),
     "Latte": (23,"Huh",.513,.643),
@@ -14,7 +14,15 @@ SHOW = {
     "Cloud": (30,"Pancake Bun",.457,.616),
     "Button": (31,"Carrot Tax",.281,.549),
     "Clover": (32,"Hat Trick",.487,.621),
-    "Maple": (33,"Moon Bunny",.787,.487)
+    "Maple": (33,"Moon Bunny",.787,.487),
+    "Jun": (34,"Bamboo Buffet",.462,.712),
+    "Saffron": (35,"Very Fierce",.482,.705),
+    "Cedar": (36,"On a Roll",.416,.63),
+    "Jun@lantern": (37,"Lantern Walk",.537,.724),
+    "Bandit": (38,"Trash Panda",.573,.692),
+    "Nutmeg": (39,"Snack Bandit",.532,.668),
+    "Ash": (40,"Wash Day",.485,.736),
+    "Bandit@sleuth": (41,"Night Shift",.585,.778)
 }
 
 PIECES = {
@@ -29,8 +37,16 @@ PIECES = {
     30:{5:"Stack",43:"Pancake",44:"Butter"},
     31:{5:"Carrot pin",43:"Snack",44:"Crumb one",45:"Crumb two",46:"Crumb three"},
     32:{5:"Ribbon",43:"Magic hat",44:"Gold star",45:"Mint star",46:"Yellow star",47:"Sky star"},
-    33:{5:"Moon pin",43:"Rice bowl",44:"Mochi",45:"Star left",46:"Star right"}
+    33:{5:"Moon pin",43:"Rice bowl",44:"Mochi",45:"Star left",46:"Star right"},
+    34:{5:"Sprig",43:"Leafy stem",44:"Short stem",45:"Bud",46:"Tip",47:"Leaf"},
+    35:{5:"Sunflower",43:"Bee",44:"Left wing",45:"Right wing"},
+    36:{5:"Plate",43:"Nigiri",44:"Star left",45:"Star right"},
+    37:{5:"Blossom",43:"Perch",44:"Lantern",45:"Firefly one",46:"Firefly two",47:"Firefly three"},
+    38:{5:"Lid",43:"Tin",44:"Sparkle left",45:"Sparkle right"},
+    39:{5:"Beanie",43:"Jar",44:"Cookie",45:"Chip",46:"Crumb",47:"Chocolate"},
+    40:{5:"Duckling",43:"Basin",44:"Bubble one",45:"Bubble two",46:"Bubble three",47:"Bubble four"},
+    41:{5:"Deerstalker",43:"Lens",44:"Pawprint one",45:"Pawprint two",46:"Pawprint three",47:"Jewel"}
 }
 
 # Instruments and set pieces stay in the root space. The rest follow Head.
-FLOOR = {15,22,24,26,27,28,29,31,32,33}
+FLOOR = {15,22,24,26,27,28,29,31,32,33,34,35,37,38,39,40,41}

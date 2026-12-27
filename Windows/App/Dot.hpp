@@ -36,6 +36,13 @@ class TextMouse {
     }
 };
 
+struct ArrowStyle {
+    double length = 24;
+    bool open = false, titleBars = true;
+    bool operator==(const ArrowStyle &) const = default;
+    double span() const { return std::clamp(length, 20., 28.); }
+};
+
 struct DotStyle {
     using Dye = std::optional<uint32_t>;
     static constexpr uint32_t cream = 0xfff7e6, ink = 0x1a141f, gold = 0xffba40;
@@ -44,6 +51,7 @@ struct DotStyle {
     double diameter = 9, innerPercent = 80; // at 96 dots to the inch
 
     TextPointer text;
+    ArrowStyle arrows;
     double textScale(bool selecting) const {
         return std::clamp(1.44 * radius(), 6., 9.) * (selecting ? .68 : 1.) / (2 * radius());
     }

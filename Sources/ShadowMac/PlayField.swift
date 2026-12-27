@@ -11,6 +11,10 @@ struct PlayControls {
     var gift = Gift()
     var toysChanged: (Set<Toy>) -> Void = { _ in }
     var napAfter = PetMotion.standard.napAfter
+    var action: RoomAction?
+    var autoplay = false
+    var liveToys: (Set<PlayItem>) -> Void = { _ in }
+    var progress: (RoundProgress?) -> Void = { _ in }
     struct Gift: Equatable {
         var toy = Toy.fish
         var count = 0
@@ -19,17 +23,17 @@ struct PlayControls {
 }
 
 #if DEBUG
-/// Reference clips for the engine's reaction checks.
-enum Reactions {
-    static let all: [(name: String, clip: Clip)] = [
-        ("Paws", .both), ("Roll", .roll), ("Spin", .spin), ("Meow", .meow), ("Nap", .sleep),
-        ("Yawn", .yawn),
-        ("Scratch", .scratch), ("Chase tail", .tail), ("Biscuits", .knead), ("Pounce", .pounce),
-        ("Perk up", .perk),
-    ]
-    /// In the narrow panel, in lines of about one width.
-    static let lines = [all[0..<5], all[5..<8], all[8..<11]]
-}
+    /// Reference clips for the engine's reaction checks.
+    enum Reactions {
+        static let all: [(name: String, clip: Clip)] = [
+            ("Paws", .both), ("Roll", .roll), ("Spin", .spin), ("Meow", .meow), ("Nap", .sleep),
+            ("Yawn", .yawn),
+            ("Scratch", .scratch), ("Chase tail", .tail), ("Biscuits", .knead), ("Pounce", .pounce),
+            ("Perk up", .perk),
+        ]
+        /// In the narrow panel, in lines of about one width.
+        static let lines = [all[0..<5], all[5..<8], all[8..<11]]
+    }
 #endif
 
 extension Clip {
@@ -37,17 +41,15 @@ extension Clip {
     var name: String { title.replacingOccurrences(of: " his ", with: " ") }
 }
 
-/// Life-size mouse interaction. The desktop instance stands down over this
-/// window. This room and the independent overlay share their motion engine.
+/// Toys and games share the play surface. Only the controls below it
+/// change when a round starts, so the pet never blinks out of the room.
 struct PlayField: View {
     let place: AppPages.Place
     @ObservedObject var prefs: Preferences
     let album: CatAlbum
     let sounds: Soundboard
     let running: Bool
-    /// The pointer is on the names of the pages, which lie over the top of the room.
     let atHead: Bool
-    /// The room has the other light than the page.
     @Binding var switched: Bool
     @Binding var volume: Double
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -55,167 +57,327 @@ struct PlayField: View {
     @State private var reset = 0
     @State private var call = 0
     @State private var help = false
+    @State private var games = false
+    @State private var soundOpen = false
     @State private var status = ""
     @State private var notice = 0
-    @State private var gift = PlayControls.Gift()
-    @State private var toys: Set<Toy> = []
+    @State private var action: RoomAction?
+    @State private var classic: Set<Toy> = []
+    @State private var special: Set<PlayItem> = []
+    @State private var score: RoundProgress?
     @State private var floor = CGSize.zero
-    @GestureState private var dragging: (toy: Toy, point: CGPoint)?
-    private var window: Bool { place == .window }
+    @GestureState private var dragging: (item: PlayItem, point: CGPoint)?
+    private var wide: Bool { place == .window }
     private var pointerMode: Int32 { atHead || help ? 0 : prefs.pointerMode }
-    private var hint: String {
-        if !status.isEmpty { return status }
-        return prefs.isDog ? "Throw the ball to play fetch" : "Flick the yarn across the room"
-    }
-    private func event(_ message: String) {
+    private var family: PetSpecies { prefs.movement }
+    private var solo: Bool { prefs.independentPlay && !reduced }
+
+    private func event(_ text: String) {
         notice += 1
-        status = message
+        status = text
+    }
+    private func doAction(_ kind: RoomAction.Kind) {
+        status = ""
+        action = RoomAction(kind)
     }
     var body: some View {
         VStack(spacing: 0) {
-            room.lightSwitched(switched).frame(height: window ? nil : 402)
+            stage.frame(height: wide ? nil : 402)
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { floor = $0 }
-            if window { strip } else { narrowStrip }
-        }
-        .disabled(help)
-        .onChange(of: prefs.cat) { _, _ in
-            status = ""
-            notice += 1
+            shelf
+            if !wide { Spacer(minLength: 0) }
         }
         .background(look.page)
         .coordinateSpace(name: "playroom")
+        .disabled(help)
         .overlay(alignment: .topLeading) {
             if let dragging {
-                ToyThing(toy: dragging.toy, family: prefs.family, scale: dragging.toy == .box ? 0.77 : 1.12)
-                    .shadow(color: .black.opacity(0.18), radius: 4, y: 5)
-                    .position(dragging.point)
-                    .allowsHitTesting(false).accessibilityHidden(true)
+                ShelfIcon(item: dragging.item, family: family, side: 49)
+                    .shadow(color: .black.opacity(0.2), radius: 6, y: 5)
+                    .position(dragging.point).allowsHitTesting(false)
             }
         }
         .overlay {
-            if help {
-                HowToPlay(cat: prefs.displayName, family: prefs.family, place: place) { help = false }
-            }
+            if help { HowToPlay(cat: prefs.displayName, family: family, place: place) { help = false } }
+        }
+        .onChange(of: prefs.cat) { _, _ in
+            notice += 1
+            score = nil
+            status = ""
+            reset += 1
         }
         .task(id: notice) {
-            if status.isEmpty { return }
-            try? await Task.sleep(for: .milliseconds(1300))
+            guard !status.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(1350))
             if !Task.isCancelled { status = "" }
         }
     }
-
-    private var room: some View {
-        Room(message: hint) { dark in
-            Playground(
-                album: album, sounds: sounds, options: prefs.options, audible: prefs.sound,
-                running: running, command: nil, reducedMotion: reduced, pointerMode: pointerMode,
-                reaction: { _ in }, dotStyle: prefs.dotStyle, edges: prefs.edges, dreams: prefs.tricks,
-                room: PlayControls(
-                    reset: reset, call: call, volume: volume, event: event, gift: gift,
-                    toysChanged: { toys = $0 }, napAfter: prefs.activeNap),
-                outline: dark)
-        }
-    }
-
-    private var strip: some View {
-        HStack(spacing: 18) {
-            sound(height: 54).frame(maxWidth: 238)
-            pads(width: 74, height: 58)
-            discs(side: 48)
-        }
-        .frame(maxWidth: 940).padding(.horizontal, 30).padding(.top, 16).padding(.bottom, 21)
-    }
-    private var narrowStrip: some View {
-        VStack(spacing: 13) {
-            pads(width: nil, height: 52)
-            HStack(spacing: 10) {
-                sound(height: 46)
-                discs(side: 46)
+    private var stage: some View {
+        ZStack(alignment: .bottom) {
+            PlayScenery(scene: prefs.playScene, night: look.dark != switched).equatable()
+            LiveCat(
+                ground: Playground(
+                    album: album, sounds: sounds, options: prefs.options, audible: prefs.sound,
+                    running: running && !help, command: nil, reducedMotion: reduced,
+                    pointerMode: pointerMode,
+                    reaction: { _ in }, dotStyle: prefs.dotStyle, edges: prefs.edges, dreams: prefs.tricks,
+                    room: PlayControls(
+                        reset: reset, call: call, volume: volume, event: event,
+                        toysChanged: { classic = $0 }, napAfter: prefs.activeNap, action: action,
+                        autoplay: solo,
+                        liveToys: { special = $0 }, progress: { score = $0 }),
+                    outline: true))
+            if !status.isEmpty && score == nil {
+                Text(status).font(.round(14, .bold)).lineLimit(1).foregroundStyle(look.ink)
+                    .padding(.horizontal, 13).padding(.vertical, 7).background(look.card, in: Capsule())
+                    .padding(.bottom, 10).allowsHitTesting(false)
             }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 18).padding(.top, 13).frame(maxHeight: .infinity)
+        }.clipped()
     }
-    private func sound(height: Double) -> some View {
-        HStack(spacing: 6) {
-            Button {
+    private var shelf: some View {
+        VStack(spacing: wide ? 7 : 10) {
+            if let score {
+                progress(score)
+            } else {
+                tools
+                if games { gameChoices } else { toyChoices }
+            }
+        }
+        .frame(maxWidth: 966)
+        .padding(.horizontal, wide ? 20 : 12)
+        .frame(maxWidth: .infinity)
+        .frame(height: wide ? 132 : 139)
+        .background(look.card)
+        .environment(\.look, look.onCard)
+    }
+
+    private var tools: some View {
+        HStack(spacing: wide ? 8 : 4) {
+            if soundOpen && !wide {
+                sound
+                Button("Done") { soundOpen = false }.press(.strong(32))
+            } else {
+                HStack(spacing: 2) {
+                    tab("Toys", false)
+                    tab("Games", true)
+                }.padding(3).background(look.pale, in: Capsule()).fixedSize()
+                Spacer(minLength: 0)
+                Button {
+                    prefs.playScene = prefs.playScene.next
+                    event(prefs.playScene.name)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: prefs.playScene.icon)
+                        if wide {
+                            Text(prefs.playScene.name)
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                        }
+                    }
+                }
+                .press(Press(height: 33, side: wide ? 12 : 0, size: 14, circle: !wide))
+                .accessibilityLabel("Change room").accessibilityValue(prefs.playScene.name)
+                .help("Change room · " + prefs.playScene.name)
+                tool(look.dark != switched ? "sun.max.fill" : "moon.stars.fill", "Switch backdrop") {
+                    switched.toggle()
+                }
+                Button {
+                    prefs.independentPlay.toggle()
+                    event(prefs.independentPlay ? "Your pet can choose a toy" : "You choose the toys")
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: solo ? "pawprint.fill" : "pawprint")
+                        if wide { Text("Solo play") }
+                        if wide {
+                            Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
+                                .opacity(solo ? 1 : 0)
+                        }
+                    }
+                }
+                .press(Press(height: 33, side: wide ? 12 : 0, size: 14, circle: !wide, on: solo))
+                .disabled(reduced)
+                .help(
+                    reduced
+                        ? "Solo play pauses with Reduce Motion"
+                        : "Let your pet choose toys during quiet moments"
+                )
+                .accessibilityLabel("Solo play").accessibilityValue(solo ? "On" : "Off")
+                Spacer(minLength: 0)
+                if wide {
+                    sound.frame(maxWidth: 171)
+                } else {
+                    tool(prefs.sound ? "speaker.wave.2.fill" : "speaker.slash.fill", "Play sound") {
+                        if !prefs.sound {
+                            prefs.sound = true
+                            call += 1
+                        }
+                        soundOpen = true
+                    }
+                }
+                tool("arrow.counterclockwise", "Reset toys") {
+                    reset += 1
+                    event("Toys put away")
+                }
+                tool("questionmark", "What to try") { help = true }
+            }
+        }.frame(height: 38)
+    }
+    private func tab(_ name: String, _ selected: Bool) -> some View {
+        Button(name) { games = selected }
+            .press(
+                Press(
+                    kind: games == selected ? .strong : .bare, height: 31, side: wide ? 13 : 10,
+                    size: wide ? 14 : 13)
+            )
+            .accessibilityAddTraits(games == selected ? .isSelected : [])
+    }
+    private func tool(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .press(Press(kind: .bare, height: 33, size: 15, circle: true))
+            .help(label).accessibilityLabel(label)
+    }
+    private var sound: some View {
+        HStack(spacing: 4) {
+            tool(
+                prefs.sound ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                (prefs.sound ? "Mute " : "Unmute ") + prefs.displayName
+            ) {
                 prefs.sound.toggle()
                 if prefs.sound { call += 1 }
-            } label: {
-                Image(systemName: prefs.sound ? "speaker.wave.2.fill" : "speaker.slash.fill")
             }
-            .press(Press(kind: .bare, height: 38, size: 16, circle: true))
-            .help(prefs.sound ? "Mute \(prefs.displayName)" : "Unmute \(prefs.displayName)")
-            .accessibilityLabel(prefs.sound ? "Mute \(prefs.displayName)" : "Unmute \(prefs.displayName)")
             Slide(
-                name: "Play volume", said: "\(Int((volume * 100).rounded()))%", value: $volume,
-                range: 0...1, step: 0.01,
-                stride: 5, quiet: !prefs.sound
+                name: "Play volume", said: "\(Int((volume*100).rounded()))%", value: $volume,
+                range: 0...1, step: 0.01, stride: 5, quiet: !prefs.sound
             ) { call += 1 }
-            .help("Adjust the sound in Play. There is no sound while muted.")
-        }
-        .padding(.leading, 10).padding(.trailing, 18).frame(height: height)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(look.pale))
+        }.padding(.trailing, 8)
     }
-    private func pads(width: Double?, height: Double) -> some View {
-        HStack(spacing: 10) {
-            ForEach(Toy.allCases) { toy in
+    private var toyChoices: some View {
+        HStack(spacing: wide ? 6 : 2) {
+            ForEach(PlayItem.allCases) { item in
+                let selected = special.contains(item) || item.classic.map { classic.contains($0) } == true
                 Button {
-                    gift = PlayControls.Gift(toy: toy, count: gift.count + 1)
+                    doAction(.place(item, nil))
                 } label: {
-                    ToyThing(toy: toy, family: prefs.family, scale: toy == .box ? 0.44 : toy == .laser ? 1.15 : 1.04)
-                        .offset(y: toy == .box ? 10 : 0).frame(width: width.map { CGFloat($0) })
+                    VStack(spacing: 2) {
+                        ShelfIcon(item: item, family: family, side: wide ? 38 : 32)
+                        if wide {
+                            Text(item.title(family)).font(.round(12.5, .semibold)).minimumScaleFactor(0.84)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: wide ? 14 : 11, weight: .bold))
+                                .padding(.trailing, wide ? 6 : 2)
+                                .offset(y: wide ? -1 : -7)
+                        }
+                    }
                 }
                 .press(
-                    Press(height: height, side: 0, wide: width == nil, on: toys.contains(toy), corner: 18)
+                    Press(
+                        kind: .bare, height: wide ? 67 : 49, side: 0, wide: true, on: selected, corner: 14)
                 )
-                .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("playroom"))
-                    .updating($dragging) { value, state, _ in state = (toy, value.location) }
-                    .onEnded { value in
-                        guard CGRect(origin: .zero, size: floor).contains(value.location) else { return }
-                        let point = CGPoint(x: value.location.x, y: floor.height - value.location.y)
-                        gift = PlayControls.Gift(toy: toy, count: gift.count + 1, at: point)
-                    })
-                .help(toy == .fish ? "Give a " + prefs.family.treat.lowercased() : toy.help)
-                .accessibilityLabel(toy == .fish ? prefs.family.treat : toy.name)
-                .accessibilityAddTraits(toys.contains(toy) ? .isSelected : [])
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 6, coordinateSpace: .named("playroom"))
+                        .updating($dragging) { value, state, _ in state = (item, value.location) }
+                        .onEnded { value in
+                            guard CGRect(origin: .zero, size: floor).contains(value.location) else {
+                                return
+                            }
+                            doAction(
+                                .place(
+                                    item, CGPoint(x: value.location.x, y: floor.height - value.location.y)))
+                        }
+                )
+                .help(item.hint(family))
+                .accessibilityLabel(item == .food ? family.treat : item.classic?.name ?? item.title(family))
+                .accessibilityHint(item.hint(family))
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }
-    private func discs(side: Double) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                switched.toggle()
-            } label: {
-                Image(systemName: "circle.lefthalf.filled")
-            }.press(.disc(side)).help("Switch backdrop").accessibilityLabel("Switch backdrop")
-            Button {
-                reset += 1
-                event("Toys reset")
-            } label: {
-                Image(systemName: "arrow.counterclockwise")
-            }.press(.disc(side)).help("Reset toys").accessibilityLabel("Reset toys")
-            Button {
-                help = true
-            } label: {
-                Image(systemName: "questionmark")
-            }.press(.disc(side)).help("What to try").accessibilityLabel("What to try")
+    private var gameChoices: some View {
+        HStack(spacing: wide ? 10 : 6) {
+            ForEach(RoomGame.allCases) { game in
+                Button {
+                    doAction(.start(game))
+                } label: {
+                    Group {
+                        if wide {
+                            HStack(spacing: 9) {
+                                ShelfIcon(item: game.symbol, family: family, side: 40)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(game.title).font(.round(15, .bold))
+                                    Text(game.prompt).font(.round(12)).foregroundStyle(look.soft)
+                                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                Spacer(minLength: 0)
+                            }.padding(.horizontal, 12)
+                        } else {
+                            VStack(spacing: 1) {
+                                ShelfIcon(item: game.symbol, family: family, side: 30)
+                                Text(game.title).font(.round(12, .bold))
+                            }
+                        }
+                    }
+                }
+                .press(Press(height: wide ? 67 : 58, side: 0, wide: true, corner: 16))
+                .accessibilityLabel(game.title).accessibilityHint(game.prompt).help(game.prompt)
+            }
         }
     }
-}
-
-private struct Room: View {
-    let message: String
-    let ground: (Bool) -> Playground
-    @Environment(\.look) private var look
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            look.room
-            Text(message).font(.round(15)).foregroundStyle(look.soft).lineLimit(1)
-                .padding(.bottom, 12).allowsHitTesting(false)
-            LiveCat(ground: ground(look.dark))
+    @ViewBuilder private func progress(_ result: RoundProgress) -> some View {
+        let title = result.game.title
+        let won = result.finished
+        HStack(spacing: 10) {
+            Button {
+                doAction(.finish)
+            } label: {
+                Image(systemName: "chevron.left").fontWeight(.bold)
+            }
+            .press(.disc(32, size: 14)).help("Leave game").accessibilityLabel("Leave game")
+            Text(title).font(.round(17, .bold))
+            Spacer(minLength: 4)
+            HStack(spacing: 5) {
+                Image(systemName: won ? "star.fill" : "flag.fill")
+                Text("\(result.score) / \(result.game.goal)").monospacedDigit()
+            }.font(.round(15, .bold)).accessibilityElement(children: .combine)
+        }.frame(height: 39)
+        HStack(spacing: 8) {
+            if won {
+                Text("You did it!").font(.round(16, .bold))
+                Spacer()
+                Button("Play again") { doAction(.start(result.game)) }.press(.strong(42))
+            } else if result.game == .find {
+                if wide {
+                    Text(findHint(result)).font(.round(15, .semibold))
+                    Spacer(minLength: 0)
+                }
+                ForEach(0..<3, id: \.self) { i in
+                    Button(["Left", "Middle", "Right"][i]) { doAction(.assist(i)) }
+                        .press(.pale(40, wide: !wide)).disabled(!result.picking)
+                }
+            } else {
+                Text(
+                    result.game == .toss && !family.canine
+                        ? "Flick the yarn through the target" : result.game.prompt
+                )
+                .font(.round(wide ? 15 : 13, .semibold)).lineLimit(2).fixedSize(
+                    horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(result.game == .toss ? "Aim & toss" : "Pop one") { doAction(.assist(0)) }
+                    .press(.strong(41))
+            }
+        }.frame(height: wide ? 60 : 50)
+        if !wide && result.game == .find && !won {
+            Text(findHint(result)).font(.round(12, .semibold)).lineLimit(1)
         }
-        .clipped()
+    }
+    private func findHint(_ result: RoundProgress) -> String {
+        if result.picking { return "Which box?" }
+        if let hit = result.found { return hit ? "Found it!" : "Nearly! Watch again." }
+        return "Watch where the mouse hides"
     }
 }
 
@@ -260,15 +422,21 @@ private struct HowToPlay: View {
     var body: some View {
         Card(title: "Playing with " + cat, place: place, width: 452, close: close) {
             VStack(alignment: .leading, spacing: 18) {
-                idea("hand.draw.fill", dog ? "Play fetch" : "Toss the yarn",
-                     dog ? "Drag the ball and let go with a flick. Keep still while \(cat) brings it back."
-                         : "Grab the yarn, throw it and wait. A click beside the ball bats it away.")
-                idea("pawprint.fill", "Play together",
-                     "Click for a paw. Wiggle gently for a " + family.greeting + ", shake faster for a tumble, or scroll to roll over.")
-                idea("sparkles", "Try the toys",
-                     "Drag a toy into the room or click to drop it. Move the dot to start a chase. Leave the box out and watch.")
-                idea("rectangle.leadinghalf.inset.filled", "Play at the edges",
-                     "Rest your pointer at a side. Slide along it for a paw, or watch for a surprise sprint.")
+                idea(
+                    "hand.draw.fill", "Toys",
+                    "Click to drop a toy, or drag it where you like. Flick the ball or yarn and let \(cat) chase it."
+                )
+                idea(
+                    "gamecontroller.fill", "Games",
+                    "Pop bubbles, land a throw on the target or find the mouse. Use the arrow to leave a round."
+                )
+                idea(
+                    "pawprint.fill", "Solo play",
+                    "Your pet chooses a toy after a few quiet seconds. Tap the paw to turn this on or off.")
+                idea(
+                    "sun.max.fill", "Change the room",
+                    "Use the scene button to visit the sunroom, orchard or beach. Tap the moon or sun to switch the light."
+                )
             }.padding(.vertical, 5)
         }
     }
@@ -277,7 +445,8 @@ private struct HowToPlay: View {
             Image(systemName: icon).frame(width: 24, height: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.round(16, .bold))
-                Text(words).font(.round(14, .medium)).opacity(0.84).fixedSize(horizontal: false, vertical: true)
+                Text(words).font(.round(14, .medium)).opacity(0.84).fixedSize(
+                    horizontal: false, vertical: true)
             }
         }
     }

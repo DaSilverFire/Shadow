@@ -9,12 +9,12 @@ import ShadowCore
         let store = UserDefaults(suiteName:name)!
         defer { store.removePersistentDomain(forName: name) }
         let prefs = Preferences(store:store)
-        let sizes:[PetSpecies:Int] = [.cat:6,.dog:6,.fox:4,.rabbit:4]
+        let sizes:[PetSpecies:Int] = [.cat:6,.dog:6,.fox:4,.rabbit:4,.redPanda:4,.raccoon:4]
         var designs:[PetSpecies:String] = [:]
         let base = Dictionary(uniqueKeysWithValues: files.map { (CatModel.name($0),$0) })
-        precondition(PetMeme.allCases.count == 20)
-        precondition(Set(PetMeme.allCases.map(\.kind)) == Set(Int32(14)...33))
-        precondition(Set(PetMeme.allCases.map(\.action)).count == 20)
+        precondition(PetMeme.allCases.count == 28)
+        precondition(Set(PetMeme.allCases.map(\.kind)) == Set(Int32(14)...41))
+        precondition(Set(PetMeme.allCases.map(\.action)).count == 28)
         for family in PetSpecies.allCases {
             prefs.choose(family)
             precondition(prefs.base == family.favorite)
@@ -64,7 +64,7 @@ import ShadowCore
             precondition(saved.profile.finish.keepMemeCoat == true)
             precondition(saved.profile.finish.useRegularReaction == true && saved.profile.welcome == .wave)
             precondition(saved.thumbnail(for:saved.cat) != nil)
-            precondition(Set(PetSpecies.allCases.filter{!saved.designs(in:$0).isEmpty}).count == 4)
+            precondition(Set(PetSpecies.allCases.filter{!saved.designs(in:$0).isEmpty}).count == 6)
         }
         for (family,id) in designs {
             saved.choose(family)
@@ -72,6 +72,6 @@ import ShadowCore
             precondition(saved.cat==family.favorite && saved.designs(in: family).isEmpty)
         }
         precondition(Preferences(store:store).customIDs.isEmpty)
-        print("Verified four independent profiles, 20 reaction IDs, family isolation, three-stage treats and removal")
+        print("Verified six independent profiles, 28 reaction IDs, family isolation, three-stage treats and removal")
     }
 }

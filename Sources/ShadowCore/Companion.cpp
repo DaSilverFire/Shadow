@@ -62,8 +62,10 @@ struct SCCompanion {
     const SCModel *model = nullptr;
     bool dogBubbles = false;
     bool dog() const { return model && model->dog; }
-    bool wild() const { return model && (model->species == SCSpeciesFox || model->species == SCSpeciesRabbit); }
+    bool wild() const { return model && model->species != SCSpeciesCat && model->species != SCSpeciesDog; }
     int affection() const {
+        if (model && model->species == SCSpeciesRedPanda) return SCVoiceTrill;
+        if (model && model->species == SCSpeciesRaccoon) return SCVoicePatter;
         if (wild()) return dog() ? SCVoiceChuckle : SCVoiceThump;
         return dog() ? SCVoicePant : SCVoicePurr;
     }
@@ -105,6 +107,8 @@ struct SCCompanion {
     unsigned fallsDone = 0;
     int wantedFall = -1;
     double loadUntil = -10;
+    int liveWait = SCWaitOff;
+    bool loadingNow() const { return liveWait != SCWaitOff || now < loadUntil; }
     Wheel tumble;
     Posture posture;
     Attention attention;
@@ -604,7 +608,9 @@ struct SCCompanion {
         if (!quietVoice)
             still();
         meow = 0;
-        cue = wild() ? (dog() ? SCVoiceYip : SCVoiceSniff) : (dog() ? SCVoiceBark : SCVoiceMeow);
+        if (model && model->species == SCSpeciesRedPanda) cue = SCVoiceTwitter;
+        else if (model && model->species == SCSpeciesRaccoon) cue = SCVoiceChitter;
+        else cue = wild() ? (dog() ? SCVoiceYip : SCVoiceSniff) : (dog() ? SCVoiceBark : SCVoiceMeow);
         // Nobody should miss it, so he turns round if his back is to the viewer.
         if (mode == Mode::Stand && gait == Still && !body.orbit.active && std::cos(body.yaw) < .45)
             body.orbit = {comfortable(), 7.9, true};
@@ -1179,7 +1185,7 @@ struct SCCompanion {
                                              : mode == Mode::Sit                      ? 3.5
                                                                                       : 2.5);
         const bool moved = strayed > least;
-        const bool loading = now < loadUntil;
+        const bool loading = loadingNow();
         quiet += dt;
         if (now - shookAt > .35) {
             shake = {};
@@ -1610,7 +1616,7 @@ struct SCCompanion {
         aim = goal;
         const bool idle = mode == Mode::Stand && gait == Still && !holding && grasp <= 0 && !strike.on &&
                           !queued && !swats && !body.dash.active && held <= 0;
-        if (idle && !greeting.active && !called && !body.orbit.active && meow < 0 && quiet > (now < loadUntil || watching() ? .2 : .5)) {
+        if (idle && !greeting.active && !called && !body.orbit.active && meow < 0 && quiet > (loadingNow() || watching() ? .2 : .5)) {
             const double to = !watching() ? comfortable() : plan >= 0 ? stage() : vantage();
             if (std::abs(wrap(to - body.yaw)) > (watching() ? .10 : .25))
                 body.orbit = {to, watching() ? 4.2 : 2.27, true};
@@ -1859,7 +1865,7 @@ struct SCCompanion {
         if (grasp < .01 && !holding)
             grasp = 0;
         startle = std::max(0., startle - dt / .3);
-        const bool loading = now < loadUntil;
+        const bool loading = loadingNow();
         waiting += ((loading ? 1. : 0.) - waiting) * closing(dt, .06);
         if (waiting < .004)
             waiting = waitTurn = 0;
@@ -2834,6 +2840,8 @@ void reactionMarks(SCPortrait &out, const SCModel &m, const Bones &bones, int ac
     const double u = out.span, sign = side < 0 ? -1. : 1.;
     const auto point = [&](int bone) { return seen(bones[bone < 0 ? m.rig.head : bone].at, out.yaw, u); };
     const SCPoint nose = point(m.rig.jaw), head = point(m.rig.head);
+    // The two dexterous families use their hands even on the longer muzzle rig.
+    const bool usesNose = m.species == SCSpeciesDog || m.species == SCSpeciesFox;
     const auto drift = [&](SCPoint start, int symbol, double at, double length,
                            double x, double y, double radius, double tilt) {
         const double a = (t - at) / length;
@@ -2918,8 +2926,33 @@ void reactionMarks(SCPortrait &out, const SCModel &m, const Bones &bones, int ac
     case SCFlourishMoon:
         drift(point(m.rig.hand[0]),SCMarkRipple,.668,.258,.633,-.375,.352,.611);
         break;
+    case SCFlourishBamboo:
+        drift(nose,SCMarkHeart,.717,.249,-.82,-.72,.296,-.76);
+        break;
+    case SCFlourishBee:
+        drift(head,SCMarkBolt,.29,.241,-.94,-.42,.355,-.63);
+        break;
+    case SCFlourishSushi:
+        drift(head,SCMarkStar,.631,.247,.887,-.51,.289,2.42);
+        break;
+    case SCFlourishLantern:
+        drift(head,SCMarkNote,.385,.279,-.91,-.663,.294,-.72);
+        break;
+    case SCFlourishBin:
+        drift(head,SCMarkQuestion,.43,.248,.912,-.578,.347,.62);
+        break;
+    case SCFlourishCookie:
+        drift(nose,SCMarkHeart,.639,.26,-.831,-.61,.295,-.58);
+        break;
+    case SCFlourishSplash:
+        for (int i=0; i<2; ++i)
+            drift(point(m.rig.hand[i]),SCMarkRipple,.618+i*.093,.196,i ? -.45 : .45,-.374,.35,.52);
+        break;
+    case SCFlourishSleuth:
+        drift(head,SCMarkBolt,.628,.237,.895,-.612,.33,.519);
+        break;
     case SCFlourishSneeze:
-        for (int n = 0; n < (m.dog ? 2:1); ++n) {
+        for (int n = 0; n < (usesNose ? 2:1); ++n) {
             const double when = n ? .674 : .452;
             const double away = nose.x < head.x ? -1. : 1.;
             for (int i = 0; i < 3; ++i)
@@ -2929,7 +2962,7 @@ void reactionMarks(SCPortrait &out, const SCModel &m, const Bones &bones, int ac
         break;
     case SCFlourishCatch: {
         const auto left = point(m.rig.hand[0]), right = point(m.rig.hand[1]);
-        const SCPoint target = m.dog ? nose : SCPoint{(left.x+right.x)*.5, (left.y+right.y)*.5};
+        const SCPoint target = usesNose ? nose : SCPoint{(left.x+right.x)*.5, (left.y+right.y)*.5};
         if (t < .448) {
             const double fly = ramp(.22,.431,t);
             const double k = ramp(.02,.092,t)*(1-ramp(.398,.446,t));
@@ -2938,20 +2971,24 @@ void reactionMarks(SCPortrait &out, const SCModel &m, const Bones &bones, int ac
             const SCPoint spot{mix(head.x+u*dx,target.x,fly), mix(head.y+u*dy,target.y,fly)};
             add(out,SCMarkStar,spot,u*(.201+.031*std::cos(49*t)),k,6*t);
         }
-        if (m.dog)
+        if (usesNose)
             drift(nose,SCMarkStar,.615,.24,-sign*.813,-.783,.225,1.14);
         else
             drift(target,SCMarkStar,.694,.26,-sign*1.12,-1.36,.23,2.49);
         break;
     }
     case SCFlourishKiss:
-        drift(m.dog ? nose : point(m.rig.hand[side < 0 ? 1 : 0]),SCMarkHeart,
-              m.dog ? .449:.516,.317,sign*.747,-.947,.391,-.67*sign);
-        if (m.dog)
+        drift(usesNose ? nose : point(m.rig.hand[side < 0 ? 1 : 0]),SCMarkHeart,
+              usesNose ? .449:.516,.317,sign*.747,-.947,.391,-.67*sign);
+        if (usesNose)
             drift(nose,SCMarkHeart,.69,.267,-sign*.664,-.83,.293,.52*sign);
         break;
     case SCFlourishShow:
-        if (m.dog) {
+        if (m.species == SCSpeciesRedPanda) {
+            const auto tip = point(m.rig.tail[std::clamp(m.tailLength, 1, tailJoints) - 1]);
+            drift(tip,SCMarkStar,.287,.28,.27*sign,-.44,.241,.94);
+            drift(tip,SCMarkStar,.563,.31,-.21*sign,-.42,.171,-.71);
+        } else if (usesNose) {
             drift(nose,SCMarkNote,.368,.348,sign*.76,-.96,.341,.75*sign);
             drift(nose,SCMarkNote,.55,.314,-sign*.63,-.90,.292,-.66*sign);
         } else {
@@ -3293,7 +3330,7 @@ void SCCompanion::marks(SCPortrait &out) const {
     out.desk = desk;
     for (int i = 0; i < 2; i++)
         out.keys[i] = std::clamp(1 - lift[i] * 5, 0., 1.);
-    if (waiting > 0)
+    if (waiting > 0 && liveWait != SCWaitChase)
         waitAbove(out, head, tile, waitTurn, waiting);
 }
 
@@ -3376,6 +3413,14 @@ void sc_retarget(SCCompanion *c, int mode, double) {
     // the lead changes. Position, direction and any reaction carry straight on.
     if (c)
         c->pointerMode = std::clamp(mode, 0, 2);
+}
+void sc_loading(SCCompanion *c, int32_t style) {
+    if (!c) return;
+    const int next = style == SCWaitSpinner || style == SCWaitChase ? style : SCWaitOff;
+    if (next == c->liveWait) return;
+    // Never leave a fading wheel floating over the returning pet.
+    if (c->liveWait == SCWaitChase) c->waiting = c->waitTurn = 0;
+    c->liveWait = next;
 }
 void sc_request(SCCompanion *c, int32_t id) {
     if (c && (id == SCLoading || id == SCPurr || id == SCMeow || id == SCListen || id == SCRoll ||

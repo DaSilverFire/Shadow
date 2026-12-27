@@ -4,10 +4,13 @@
 #include <shellapi.h>
 #include <shellscalingapi.h>
 #include <shobjidl.h>
+#include <shlobj.h>
+#include <knownfolders.h>
 
 namespace win {
 namespace {
 constexpr wchar_t className[] = L"ShadowWindow";
+constexpr UINT petDialog = WM_APP + 40, petIssue = WM_APP + 41;
 constexpr double usualWide = 862, usualHigh = 541, leastWide = 762, leastHigh = 500, margin = 12;
 constexpr auto home = L"Software\\ShadowCat\\Companion";
 
@@ -20,6 +23,25 @@ bool movesLess() {
     BOOL moves = TRUE;
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0);
     return !moves;
+}
+// Flip-model chains need not report DXGI_STATUS_OCCLUDED. Only a
+// foreground client covering the whole page can justify slowing it down.
+// A second monitor, a partly visible window and unknown bounds stay live.
+bool behindForeground(HWND page) {
+    const HWND other = GetForegroundWindow();
+    if (!other || other == page || !IsWindowVisible(other) || IsIconic(other) ||
+        (GetWindowLongPtrW(page, GWL_EXSTYLE) & WS_EX_TOPMOST) ||
+        (GetWindowLongPtrW(other, GWL_EXSTYLE) & (WS_EX_LAYERED | WS_EX_TRANSPARENT)))
+        return false;
+    const auto bounds = [](HWND w, RECT &r) {
+        POINT origin{};
+        return GetClientRect(w, &r) && ClientToScreen(w, &origin) && OffsetRect(&r, origin.x, origin.y);
+    };
+    RECT view{}, above{};
+    if (!bounds(page, view) || !bounds(other, above) || !PageTiming::covered(view, above))
+        return false;
+    DWORD hidden = 0;
+    return !(SUCCEEDED(DwmGetWindowAttribute(other, DWMWA_CLOAKED, &hidden, sizeof hidden)) && hidden);
 }
 /// What a program calls itself, or its file.
 wstring nameOf(const wstring &path) {
@@ -119,11 +141,25 @@ bool Front::wake() {
     if (!studio)
         return false;
     House h;
+    if (program.updates) {
+        h.updateView = [this] { return program.updates->view(); };
+        h.update = [this](updates::Action action) { pendingUpdate = action; };
+    }
     h.changed = program.changed;
     h.quit = program.quit;
     h.status = [this] { return desktop.state().words(); };
     h.cursorAvailable = [this] { return desktop.state().cursorAvailable; };
     h.touch = [this] { return prefs.gestures ? desktop.gesture() : SCGesture{}; };
+    h.petFile = [this](bool save) {
+        if (window.handle)
+            PostMessageW(window.handle, petDialog, save, 0);
+    };
+    h.issue = [this](const wstring &message) {
+        issue = message;
+        if (window.handle)
+            PostMessageW(window.handle, petIssue, 0, 0);
+    };
+    h.audition = [this](const auto &rows) { return choose(rows, false); };
     h.programs = [this] { return choosePrograms(); };
     h.customize = [this](bool fresh) { customize(fresh); };
     pages = std::make_unique<Pages>(*studio, prefs, h);
@@ -251,13 +287,21 @@ void Front::paint(Pane &p, bool hidden) {
         p.due = t + .3;
         return;
     }
-    p.due = t + wait;
-    // Behind a game, on another desktop or behind the lock nobody sees him move.
-    DWORD cloaked = 0;
-    const auto reason = desktop.state().reason;
-    if (shown_ == DXGI_STATUS_OCCLUDED || (reason != Desktop::Active && reason != Desktop::Disabled) ||
-        (SUCCEEDED(DwmGetWindowAttribute(p.handle, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked))
-        p.due = std::max(p.due, t + .5);
+    DWORD cloak = 0;
+    const bool cloaked = SUCCEEDED(DwmGetWindowAttribute(p.handle, DWMWA_CLOAKED, &cloak, sizeof cloak)) && cloak;
+    const auto state = desktop.state();
+    const auto reason = state.reason;
+    bool covered = false;
+    // Check geometry at most four times a second while visible. A covered
+    // page is rechecked on its next paint, including input and activation.
+    if (p.where == Where::Window && !hidden && !cloaked && t >= p.checkCoverAt &&
+        (state.inGame || state.follower != GameMode::Away || reason == Desktop::Game ||
+         reason == Desktop::OwnCursor || reason == Desktop::Excluded || reason == Desktop::FullScreen ||
+         reason == Desktop::Video || reason == Desktop::Crosshair)) {
+        covered = behindForeground(p.handle);
+        p.checkCoverAt = covered ? 0 : t + .25;
+    }
+    p.due = t + PageTiming::delay(wait, reason, shown_, cloaked, covered);
     if (page != pages->page) {
         page = pages->page;
         if (p.where == Where::Panel)
@@ -270,18 +314,24 @@ void Front::paint(Pane &p, bool hidden) {
         PostMessageW(p.handle, WM_CLOSE, 0, 0);
 }
 double Front::tick() {
+    if (program.updates && !busy && !painting)
+        updateTick();
+    if (!painting && !busy && importing.valid() && importing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        finishImport();
     const double t = now();
     for (Pane *p : {&window, &panel}) {
         if (!p->handle || !IsWindowVisible(p->handle) || IsIconic(p->handle))
             continue;
         if (t >= p->due || (pages && pages->ui.hasNews()))
             paint(*p);
-        const double wait = std::clamp(p->due - now(), 0., 3600.);
+        const double wait = std::clamp(p->due - now(), 0., importing.valid() ? .04 : 3600.);
         LARGE_INTEGER l;
         l.QuadPart = -LONGLONG(wait * 1e7) - 1;
         SetWaitableTimer(timer, &l, 0, nullptr, nullptr, FALSE);
         return wait;
     }
+    if (importing.valid())
+        return .08;
     if (studio && t - closedAt > 60 && !busy)
         sleep();
     return studio ? 15 : 3600;
@@ -291,7 +341,7 @@ void Front::refresh() {
     if (pages)
         pages->ui.reduced = movesLess();
     for (Pane *p : {&window, &panel}) {
-        p->due = 0;
+        p->due = p->checkCoverAt = 0;
         if (p->handle)
             light(p->handle);
     }
@@ -340,6 +390,7 @@ void Front::makeWindow() {
     window.handle = CreateWindowExW(0, className, L"Shadow", style, about.rcWork.left + 40, about.rcWork.top + 40, 400, 300, nullptr, nullptr, self, this);
     if (!window.handle)
         return;
+    DragAcceptFiles(window.handle, TRUE);
     window.k = GetDpiForWindow(window.handle) / 96.;
     light(window.handle);
     const double f = frame(window);
@@ -391,7 +442,7 @@ void Front::remember() {
 /// He is on the page himself there, so the one on the desktop keeps away.
 void Front::shown(Pane &p, bool there) {
     desktop.home(p.handle, there);
-    p.due = 0;
+    p.due = p.checkCoverAt = 0;
     if (there)
         return;
     if (pages)
@@ -612,7 +663,7 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         }
         return 0;
     case WM_SIZE:
-        p.due = 0;
+        p.due = p.checkCoverAt = 0;
         if (a == SIZE_MINIMIZED) {
             if (pages)
                 pages->ui.forget();
@@ -640,7 +691,10 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         if (LOWORD(b) == HTCLIENT) {
             // In his room he is the pointer, also while the rest of Windows has its arrow.
             HCURSOR c = LoadCursorW(nullptr, pages && pages->ui.overWords() ? IDC_IBEAM : IDC_ARROW);
-            if (pages && pages->wantsDot() && !desktop.hasDot()) {
+            POINT point{};
+            if (pages && GetCursorPos(&point) && ScreenToClient(w, &point) && pages->onDivider({point.x / p.k, point.y / p.k}))
+                c = LoadCursorW(nullptr, IDC_SIZEWE);
+            else if (pages && pages->wantsDot() && !desktop.hasDot()) {
                 const UINT dpi = UINT(std::lround(p.k * 96));
                 if (!dot || dotFor != dpi || !(dotLike == prefs.dot)) {
                     if (dot)
@@ -704,7 +758,38 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
             p.due = 0;
         }
         return 0;
+    case petDialog:
+        if (isWindow)
+            petFile(a != 0);
+        return 0;
+    case petIssue:
+        if (isWindow && !issue.empty()) {
+            const auto message = std::exchange(issue, {});
+            MessageBoxW(w, message.c_str(), L"Shadow", MB_OK | MB_ICONINFORMATION);
+        }
+        return 0;
+    case WM_DROPFILES: {
+        const HDROP drop = reinterpret_cast<HDROP>(a);
+        const UINT count = DragQueryFileW(drop, 0xffffffff, nullptr, 0);
+        const UINT n = count == 1 ? DragQueryFileW(drop, 0, nullptr, 0) : 0;
+        wstring path;
+        if (n && n < 32768) {
+            path.resize(n + 1);
+            path.resize(DragQueryFileW(drop, 0, path.data(), n + 1));
+        }
+        DragFinish(drop);
+        if (isWindow && !path.empty())
+            petFile(false, path);
+        else if (isWindow)
+            MessageBoxW(w, L"Drop one .shadowpet, .glb or .obj file at a time.", L"Import a pet", MB_OK);
+        return 0;
+    }
     case WM_KEYDOWN:
+        if (isWindow && (a == 'O' || a == 'S') && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) {
+            if (!(b & (1LL << 30)))
+                PostMessageW(w, petDialog, a == 'S', 0);
+            return 0;
+        }
         if (pages) {
             Event e;
             e.kind = Event::Key;
@@ -738,7 +823,7 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         break;
     case WM_GETDLGCODE: return DLGC_WANTALLKEYS;
     case WM_ACTIVATE:
-        p.due = 0;
+        p.due = p.checkCoverAt = 0;
         if (isWindow) {
             if (pages)
                 pages->buttons.active = LOWORD(a) != WA_INACTIVE;
@@ -757,7 +842,7 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
 }
 
 // ---- Choosing ---------------------------------------------------------------------------------------------------
-int Front::choose(const vector<wstring> &rows) {
+int Front::choose(const vector<wstring> &rows, bool redraw) {
     const HWND owner = panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
     const HMENU m = CreatePopupMenu();
     for (size_t i = 0; i < rows.size(); i++)
@@ -766,52 +851,148 @@ int Front::choose(const vector<wstring> &rows) {
     GetCursorPos(&p);
     // He goes on moving behind it.
     busy = true;
-    const bool was = std::exchange(painting, false);
+    const bool was = std::exchange(painting, !redraw);
     const int chosen = int(TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, owner, nullptr));
     painting = was;
     busy = false;
     DestroyMenu(m);
     return chosen - 1;
 }
-/// One that is open right now, or any other by its file.
-vector<std::pair<wstring, wstring>> Front::choosePrograms() {
-    std::map<wstring, wstring> open_; // by .exe
+void Front::showGames(int tab) {
+    if (busy || importing.valid() || (pages && pages->isCustomizing()) || !open())
+        return;
+    pages->leave();
+    pages->page = page = Page::Settings;
+    pages->gamesPage(tab);
+    window.due = 0;
+}
+
+namespace {
+using AppMap = std::map<wstring, wstring>;
+AppMap runningPrograms(bool follow) {
+    struct Scan {
+        bool follow;
+        AppMap apps;
+    } found{follow};
     EnumWindows(
-        [](HWND w, LPARAM to) -> BOOL {
-            DWORD process = 0, cloaked = 0;
-            GetWindowThreadProcessId(w, &process);
-            if (!IsWindowVisible(w) || GetWindow(w, GW_OWNER) || !GetWindowTextLengthW(w) || process == GetCurrentProcessId() ||
+        [](HWND w, LPARAM data) -> BOOL {
+            auto &scan = *reinterpret_cast<Scan *>(data);
+            DWORD cloaked = 0;
+            if (!IsWindowVisible(w) || GetWindow(w, GW_OWNER) ||
                 (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) ||
-                (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked))
+                (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) &&
+                 cloaked))
                 return TRUE;
-            if (const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process)) {
-                wchar_t path[2048];
-                DWORD n = 2048;
-                if (QueryFullProcessImageNameW(h, 0, path, &n)) {
-                    const wstring exe = small(wstring(path, n).substr(wstring(path, n).find_last_of(L'\\') + 1));
-                    auto &all = *reinterpret_cast<std::map<wstring, wstring> *>(to);
-                    if (exe != L"explorer.exe" && exe != L"applicationframehost.exe" && exe != L"textinputhost.exe" && !all.count(exe))
-                        all[exe] = nameOf(path);
-                }
-                CloseHandle(h);
-            }
+            auto p = win::Program::from(w);
+            if (p.exe.empty() || p.process == GetCurrentProcessId() || p.exe == L"explorer.exe" ||
+                p.exe == L"applicationframehost.exe" || p.exe == L"textinputhost.exe")
+                return TRUE;
+            const auto key = scan.follow ? p.identity() : p.exe;
+            if (!key.empty() && !scan.apps.contains(key))
+                scan.apps[key] = nameOf(p.path);
             return TRUE;
         },
-        reinterpret_cast<LPARAM>(&open_));
+        reinterpret_cast<LPARAM>(&found));
+    return std::move(found.apps);
+}
+// The Start menu's installed application list includes Store and classic
+// programs. Only read an application's own name and launch identity, and
+// only when the user has opened this picker.
+AppMap installedPrograms() {
+    AppMap result;
+    Ref<IShellItem> folder;
+    Ref<IEnumShellItems> list;
+    if (FAILED(SHGetKnownFolderItem(FOLDERID_AppsFolder, KF_FLAG_DEFAULT, nullptr, IID_IShellItem,
+                                    folder.any())) ||
+        FAILED(folder->BindToHandler(nullptr, BHID_EnumItems, IID_IEnumShellItems, list.any())))
+        return result;
+    const PROPERTYKEY target{
+        {0xb9b4b3fc, 0x2b51, 0x4a42, {0xb5, 0xd8, 0x32, 0x41, 0x46, 0xaf, 0xcf, 0x25}}, 2};
+    const PROPERTYKEY aumid{
+        {0x9f4c2855, 0x9f79, 0x4b39, {0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 5};
+    for (;;) {
+        Ref<IShellItem> item;
+        ULONG count = 0;
+        if (list->Next(1, item.put(), &count) != S_OK || !count || !item)
+            break;
+        auto object = item.as<IShellItem2>();
+        if (!object)
+            continue;
+        auto property = [&](const PROPERTYKEY &key) {
+            wchar_t *p = nullptr;
+            wstring value;
+            if (SUCCEEDED(object->GetString(key, &p)) && p)
+                value = small(p);
+            CoTaskMemFree(p);
+            return value;
+        };
+        auto app = property(aumid);
+        wstring id;
+        if (!app.empty() && win::Program::validId(L"app:" + app))
+            id = L"app:" + app;
+        else
+            id = win::Program::fileId(property(target));
+        if (id.empty())
+            continue;
+        wchar_t *name = nullptr;
+        if (SUCCEEDED(object->GetDisplayName(SIGDN_NORMALDISPLAY, &name)) && name && *name)
+            result[id] = name;
+        CoTaskMemFree(name);
+    }
+    return result;
+}
+} // namespace
+vector<std::pair<wstring, wstring>> Front::choosePrograms() {
+    const bool follow = pages && pages->pickingFollow();
+    const bool installed = follow && pages->pickingInstalled;
+    auto programs = installed ? installedPrograms() : runningPrograms(follow);
+    const auto self = win::Program::fileId(thisFile());
     vector<std::pair<wstring, wstring>> all;
-    for (const auto &one : open_)
-        if (!prefs.excluded.count(one.first) && (!(pages && pages->aiming) || !prefs.sight.games.count(one.first)))
-            all.push_back(one);
-    std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return CompareStringOrdinal(a.second.c_str(), -1, b.second.c_str(), -1, TRUE) == CSTR_LESS_THAN; });
-    if (all.size() > 24)
-        all.resize(24);
+    for (const auto &[key, name] : programs) {
+        if (follow ? key == self || prefs.followed.contains(key)
+                   : prefs.excluded.contains(key) ||
+                         (pages && pages->aiming && prefs.sight.games.contains(key)))
+            continue;
+        all.emplace_back(key, name);
+    }
+    std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) {
+        return CompareStringOrdinal(a.second.c_str(), -1, b.second.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+    });
     vector<wstring> rows;
-    for (const auto &one : all)
-        rows.push_back(one.second);
+    // Disambiguate two installations with identical file descriptions.
+    for (size_t i = 0; i < all.size(); ++i) {
+        const auto &[key, name] = all[i];
+        const bool same =
+            (i > 0 && all[i - 1].second == name) || (i + 1 < all.size() && all[i + 1].second == name);
+        rows.push_back(same ? name + L" · " + key.substr(follow ? key.find(L':') + 1 : 0) : name);
+    }
     if (!rows.empty())
         rows.push_back({});
-    rows.push_back(L"Choose a file…");
-    const int chosen = rows.size() > 1 ? choose(rows) : 0;
+    rows.push_back(L"Choose an .exe file…");
+    int chosen = 0;
+    if (rows.size() > 29) {
+        vector<wstring> groups;
+        for (size_t i = 0; i < all.size(); i += 22) {
+            const auto last = std::min(i + 21, all.size() - 1);
+            groups.push_back(all[i].second.substr(0, 18) + L"  –  " + all[last].second.substr(0, 18));
+        }
+        const auto file = groups.size();
+        groups.push_back(rows.back());
+        const int group = choose(groups);
+        if (group < 0)
+            return {};
+        if (size_t(group) == file)
+            chosen = int(rows.size() - 1);
+        else {
+            const auto begin = rows.begin() + 22 * group;
+            const int i =
+                choose(vector<wstring>(begin, begin + std::min<size_t>(22, all.size() - 22 * group)));
+            if (i < 0)
+                return {};
+            chosen = 22 * group + i;
+        }
+    } else if (rows.size() > 1)
+        chosen = choose(rows);
     if (chosen < 0)
         return {};
     if (chosen < int(all.size()))
@@ -824,14 +1005,19 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms() {
         return out;
     const COMDLG_FILTERSPEC kinds[] = {{L"Programs", L"*.exe"}};
     dialog->SetFileTypes(1, kinds);
-    dialog->SetTitle(pages && pages->aiming ? L"Add a game" : L"Make way in this app");
+    dialog->SetTitle(follow                   ? L"Follow this app"
+                     : pages && pages->aiming ? L"Add a game"
+                                              : L"Make way in this app");
     dialog->SetOkButtonLabel(L"Add");
     const HWND owner = panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
     busy = true;
     const bool was = std::exchange(painting, false);
     if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
         const wstring file = path;
-        out.push_back({small(file.substr(file.find_last_of(L'\\') + 1)), nameOf(file)});
+        const auto id = win::Program::fileId(file);
+        if (!id.empty() && id != self)
+            out.emplace_back(follow ? id : small(file.substr(file.find_last_of(L'\\') + 1)),
+                             nameOf(file));
         CoTaskMemFree(path);
     }
     painting = was;

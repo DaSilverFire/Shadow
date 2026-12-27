@@ -54,13 +54,13 @@ def costume(code, points, fur):
             thread = stripe(edge - .039, .013)
         fabric = tint(cloth, cream, .9 * thread)
     else:
-        cuff = z - (.445 if code == 16 else .392)
+        cuff = z - (.445 if code in (16,38) else .392)
         end = .45 - y + .102 * (z - .9)
         hem = np.minimum(end, cuff + (z - .71 - cuff) * ramp(.18, .42, y))
         neck = .146 - slope
         edge = np.minimum(hem, neck)
         front = ramp(.60, .87, -y)
-        if code in (14,33):
+        if code in (14,33,37):
             # Alternating rows of warm and ivory five-point stars.
             v = (z + .81 * x) * 3.21
             u = (y - .28 * z) * 3.38 + .5 * np.floor(v)
@@ -68,11 +68,11 @@ def costume(code, points, fur):
             radius = .24 + .079 * np.cos(5 * np.arctan2(a, b))
             star = 1 - ramp(radius - .038, radius + .044, np.hypot(a, b))
             thread = tint(cream, rgb(0xffce63), np.floor(v) % 2)
-            fabric = tint(rgb(0x6347cc if code==14 else 0x4f5ca6), thread, star)
+            fabric = tint(rgb({14:0x6347cc,33:0x4f5ca6,37:0x374d87}[code]), thread, star)
             fabric = tint(fabric, cream, np.maximum(stripe(neck - .045, .022), stripe(hem - .046, .024)))
-        elif code in (24,27,30):
+        elif code in (24,27,30,36):
             # Diamonds, sweater snowflakes or a gingham table pattern.
-            cloth=rgb({24:0x307d79,27:0xc83342,30:0xbe3a34}[code])
+            cloth=rgb({24:0x307d79,27:0xc83342,30:0xbe3a34,36:0xd34a37}[code])
             a,b=3.61*y+.34*x,4.23*z+3.51*x
             if code == 24:
                 diamonds=((a-b)%2 < 1)!=((a+b)%2 < 1)
@@ -87,8 +87,8 @@ def costume(code, points, fur):
             else:
                 amount=(np.sin(a*6.28)>0)*.36+(np.sin(b*6.28)>0)*.44
                 fabric=tint(cloth,cream,amount)
-        elif code in (26,28,31,32):
-            cloth=rgb({26:0x513aa3,28:0x4f598d,31:0x508e60,32:0x282040}[code])
+        elif code in (26,28,31,32,34,41):
+            cloth=rgb({26:0x513aa3,28:0x4f598d,31:0x508e60,32:0x282040,34:0x357953,41:0x9a643e}[code])
             edge=np.minimum(hem,neck)
             collar=(1-ramp(.072,.12,x-.47*(z-.534)))*front
             if code in (26,32):
@@ -100,13 +100,16 @@ def costume(code, points, fur):
                 fabric=tint(cloth,cream,.79*piping)
                 studs=front*ramp(.049,.022,np.hypot(x-.215,z-.617))
                 fabric=tint(fabric,rgb(0xf5c44b),studs)
-        elif code == 15:
+        elif code in (15,39,35,40):
             stripe_y = np.sin(20 * (-y + z * .50) + .8)
-            knit = rgb(0x38bddf)
-            fabric = tint(knit, cream, .91 * ramp(.33, .63, stripe_y))
+            knit = rgb({15:0x38bddf,35:0xffb729,39:0x293953,40:0x3e93cb}[code])
+            thread = rgb(0x282035) if code==35 else cream
+            fabric = tint(knit, thread, .91 * ramp(.33, .63, stripe_y))
+            if code==40:
+                fabric=tint(fabric, rgb(0xe84149), front*stripe(x-.162*(z-.426),.032))
             fabric = tint(.85 * knit, fabric, ramp(.09, .113, edge))
-        elif code == 16:
-            yellow = rgb(0xffce29)
+        elif code in (16,38):
+            yellow = rgb(0xffce29 if code==16 else 0x2c887d)
             fabric = tint(yellow, .64 * yellow, front * stripe(x, .018))
             piping = np.maximum(stripe(end - .13, .045), stripe(cuff - .10, .027) * ramp(.26, .53, -y))
             fabric = tint(fabric, cream, piping)

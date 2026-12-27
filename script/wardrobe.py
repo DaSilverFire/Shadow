@@ -215,8 +215,8 @@ def shapes():
         if name == 'make': # all of it, from what he has been given
             for x, y in [(r'return (nil|meshwork(\.indices\.isEmpty \? nil : meshwork)?)\b(?!\.)', 'return'), (r'\n\s*(var meshwork = PetTrim\(\)|let style = outfit\.wardrobe|let mesh = sc_model_mesh\(pet\.handle\))', ''),
                          (r'\bmeshwork\.', ''), (r'\b(outfit|style)\.', 'f.'), (r'var joint: UInt8\?', 'var joint = -1'), (r'guard let joint else', 'guard joint >= 0 else'),
-                         (r'pet\.name == ("\w+")', r'who == L\1'), (r'\n\s*return\s*$', '\n')]: inside = re.sub(x, y, inside)
-            args, takes = ['const Finish &f', 'const SCMesh &mesh', 'const wstring &who'], []
+                         (r'pet\.name == ("\w+")', r'who == L\1'), (r'pet\.isDog\b', 'canine'), (r'\n\s*return\s*$', '\n')]: inside = re.sub(x, y, inside)
+            args, takes = ['const Finish &f', 'const SCMesh &mesh', 'const wstring &who', 'bool canine'], []
         for t in takes:
             label, inner, type_ = re.match(r'(\w+)(?:\s+(\w+))?\s*:\s*([\w.]+)', t).groups(); inner = inner or label
             c = TYPES[type_]; args.append(c + ('' if c.endswith('&') else ' ') + ('small_' if inner == 'small' else inner)) # Windows has a type of that name
@@ -314,9 +314,9 @@ struct Gear : Trim {
 ''' + shapes() + '''
 };
 } // namespace
-Trim Trim::make(const Finish &f, const SCMesh &mesh, const wstring &who) {
+Trim Trim::make(const Finish &f, const SCMesh &mesh, const wstring &who, bool canine) {
     Gear g;
-    g.make(f, mesh, who);
+    g.make(f, mesh, who, canine);
     return g;
 }
 /// A whole set at once. All of it can be changed or taken off again afterwards.

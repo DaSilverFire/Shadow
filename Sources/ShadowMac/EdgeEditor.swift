@@ -143,10 +143,10 @@ struct EdgeEditor: View {
             Text("On the way back").font(.round(15, .bold))
             Choice(
                 name: "Return greeting", items: Greeting.allCases, chosen: $prefs.edges.greeting,
-                gap: 4, columns: 5, words: { $0.label(for: model.family) }
+                gap: 4, columns: 5, words: { $0.label(for: model.movement) }
             ) { item, on, lit, focused in
                 let shape = Capsule()
-                Text(item.label(for: model.family)).font(.round(13, .bold))
+                Text(item.label(for: model.movement)).font(.round(13, .bold))
                     .lineLimit(1).minimumScaleFactor(0.76).padding(.horizontal, 3)
                     .frame(maxWidth: .infinity).frame(height: panel ? 29 : 32)
                     .foregroundStyle(on ? look.onStrong : look.ink)
@@ -223,7 +223,7 @@ private struct SprintExample: NSViewRepresentable {
             let sample = run.sample(o.active ? elapsed + 0.57 : 1.08)
             var pose = SCPortrait()
             sc_model_sprint(
-                o.model.handle, sample.phase, sample.intensity, sample.yaw, run.size,
+                o.model.motionHandle, sample.phase, sample.intensity, sample.yaw, run.size,
                 sample.end, sample.endPhase, &pose)
             cat.show(
                 o.model, pose, at: CGPoint(x: sample.anchor.x, y: bounds.height - sample.anchor.y),
@@ -284,7 +284,7 @@ private struct EdgeExample: NSViewRepresentable {
         func update(_ next: EdgeExample) {
             if owner?.model !== next.model || owner?.settings != next.settings {
                 edges.stop(engine)
-                sc_use_model(engine, next.model.handle)
+                sc_use_model(engine, next.model.motionHandle)
                 sc_reset(engine)
                 edges = EdgePlay()
                 clock = 0

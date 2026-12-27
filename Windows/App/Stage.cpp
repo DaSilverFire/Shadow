@@ -1,4 +1,5 @@
 #include "Stage.hpp"
+#include "Pointer.hpp"
 #include <dwmapi.h>
 
 namespace win {
@@ -101,6 +102,30 @@ void Glass::hide() {
 
 // ---- Him ----------------------------------------------------------------------------------------------
 Stage::Stage(Studio &s) : studio(s), marks(s), him(s, L"ShadowOnDesktop") {}
+bool Stage::protectedArea(RECT r) const {
+    for (const auto &s : protectedScreens) {
+        RECT shared{};
+        if (IntersectRect(&shared, &r, &s))
+            return true;
+    }
+    return false;
+}
+void Stage::protect(const vector<Display> &displays, const std::set<int> &blocked) {
+    vector<RECT> screens;
+    for (int i : blocked)
+        if (i >= 0 && i < int(displays.size())) {
+            const auto &b = displays[i].limits;
+            screens.push_back(
+                {LONG(b.left), LONG(b.top), LONG(b.left + b.width), LONG(b.top + b.height)});
+        }
+    if (screens.size() == protectedScreens.size() &&
+        std::equal(screens.begin(), screens.end(), protectedScreens.begin(),
+                   [](auto &a, auto &b) { return EqualRect(&a, &b); }))
+        return;
+    protectedScreens = std::move(screens);
+    hide();
+    unmark();
+}
 void Stage::unmark() {
     if (markerGlass)
         markerGlass->hide();
@@ -111,7 +136,7 @@ void Stage::marker(const Cat &cat, const GameSight &style, HWND game, const vect
         return unmark();
     MapWindowPoints(game, nullptr, reinterpret_cast<POINT *>(&client), 2);
     const auto aim = style.target(client, displays);
-    if (!aim)
+    if (!aim || protectedArea(aim->viewport))
         return unmark();
     if (!markerGlass)
         markerGlass = std::make_unique<Glass>(studio, L"ShadowGameSight");
@@ -135,13 +160,41 @@ void Stage::marker(const Cat &cat, const GameSight &style, HWND game, const vect
     if (game != GetForegroundWindow() || !g.part(g, lastGame, 0, lastOpacity / 100))
         unmark();
 }
-bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display, bool aside, bool confined, double repeatY) {
+bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display, bool aside, bool confined, double repeatY, const Wander::Frame *adventure) {
     drawn = false;
+    if (!protectedScreens.empty()) {
+        // A trailing paw or tail must not cross the monitor seam either.
+        confined = true;
+        if (protectedArea({LONG(display.left), LONG(display.top), LONG(display.left + display.width),
+                           LONG(display.top + display.height)})) {
+            hide();
+            return true;
+        }
+    }
     if (!him.window || p.boneCount <= 0 || (refuse > 0 && refuse--))
         return false;
     // He himself, with ears, tail, a hop and the little signs over his head.
     const double tile = p.span * 4.76;
     double left = f.anchor.x - .64 * tile, top = f.anchor.y - .88 * tile, right = f.anchor.x + .64 * tile, bottom = f.anchor.y + .42 * tile;
+    if (adventure) {
+        const auto &a = *adventure;
+        if (a.underground()) {
+            left = std::min(left, a.anchor.x - 1.18 * a.size);
+            right = std::max(right, a.anchor.x + 1.18 * a.size);
+            top = std::min(top, a.anchor.y - 1.45 * a.size);
+            bottom = std::max(bottom, a.anchor.y + .96 * a.size);
+        }
+        if (a.play > 0) {
+            const double extra = (a.item == SCRoamBubbles ? 1.01
+                                  : a.item == SCRoamBox   ? .88
+                                                          : .72) *
+                                 a.size;
+            left = std::min(left, a.toy.x - extra);
+            right = std::max(right, a.toy.x + extra);
+            top = std::min(top, a.toy.y - extra);
+            bottom = std::max(bottom, a.toy.y + extra + a.arc);
+        }
+    }
     const double unit = f.tile / sc_tile_for_size(108);
     // The ring around a click is in his picture, too. But he may have run away from it since, and
     // a picture that reaches back to it could be as wide as the display.
@@ -188,14 +241,24 @@ bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double 
         pen->EndDraw();
         pen->SetTarget(nullptr);
     }
-    if (!studio.draw(cat, p, *him.canvas, root.x, root.y))
+    if (!chase.active())
+        runners.clear();
+    const bool split = chase.active() && runners.draw(studio, *him.canvas, cat, p, root, chase);
+    if (adventure && (adventure->underground() || adventure->play > 0 || adventure->move == Wander::Jump)) {
+        if (!paints)
+            paints = std::make_unique<Ui>(studio);
+        paints->begin(*him.canvas, 1, adventure->age, {});
+        const bool ok = drawWander(*paints, cat, p, *adventure, {root.x, root.y}, {0, 0, double(need.wide), double(need.high)});
+        if (!paints->end() || !ok)
+            return false;
+    } else if (!split && !studio.draw(cat, p, *him.canvas, root.x, root.y))
         return false;
     if (aloud || dreams.active()) {
         pen->SetTarget(him.canvas->page.get());
         pen->BeginDraw();
         dreams.draw(studio, place);
         if (aloud)
-            marks.bubble(f, {words.left - float(corner.x), words.top - float(corner.y), words.right - float(corner.x), words.bottom - float(corner.y)}, cat.dog);
+            marks.bubble(f, {words.left - float(corner.x), words.top - float(corner.y), words.right - float(corner.x), words.bottom - float(corner.y)}, canine(cat.movement()));
         pen->EndDraw();
         pen->SetTarget(nullptr);
     }
@@ -232,6 +295,10 @@ void Stage::leaveBehind(const SCOutput &f, double scale, double unit, uint32_t w
         const double k = unit * r.reach;
         const POINT corner{LONG(std::floor(r.at.x - 48 * k)), LONG(std::floor(r.at.y - 30 * k))};
         const Size need{int(std::ceil(96 * k)) + 2, int(std::ceil(60 * k)) + 2};
+        if (protectedArea({corner.x, corner.y, corner.x + need.wide, corner.y + need.high})) {
+            g->hide();
+            continue;
+        }
         if (need.wide > 2000 || !g->window || !g->prepare(need))
             continue;
         studio.clear(*g->canvas);
@@ -272,8 +339,64 @@ void Stage::raise() {
     tried = t;
     SetWindowPos(him.window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);
 }
+// The hardware cursor is always the click target. This cached, transparent
+// layer follows its hot spot when the system gives us an ordinary arrow
+// on a caption or the app owns a tool such as zoom, grab or split.
+void Stage::clearGrip() {
+    if (gripGlass)
+        gripGlass->hide();
+    gripDpi = 0;
+}
+void Stage::showGrip(ArrowHint hint, POINT p, UINT dpi, const DotStyle &style) {
+    if (hint.shape == Arrow::None) {
+        clearGrip();
+        return;
+    }
+    if (!gripGlass)
+        gripGlass = std::make_unique<Glass>(studio, L"ShadowGrip");
+    auto &glass = *gripGlass;
+    if (!glass.window)
+        return;
+    const bool rebuild = grip != hint || gripStyle != style || gripDpi != dpi;
+    if (rebuild) {
+        const double unit = hint.unit(Pointer::cursorSide(dpi) / 32.);
+        const int side = int(std::ceil(22 * unit)) * 2;
+        if (!glass.prepare({side, side}) || !glass.bits) {
+            clearGrip();
+            return;
+        }
+        const auto pixels = hintPixels(side, hint, unit, style);
+        GdiFlush();
+        for (int y = 0; y < side; ++y) {
+            const auto *src = pixels.data() + size_t(y) * side * 4;
+            auto *dst = glass.bits + size_t(y) * glass.size.wide * 4;
+            for (int x = 0; x < side; ++x, src += 4, dst += 4) {
+                for (int c = 0; c < 3; ++c)
+                    dst[c] = uint8_t((src[c] * src[3] + 127) / 255);
+                dst[3] = src[3];
+            }
+        }
+        glass.used = {side, side};
+        grip = hint;
+        gripStyle = style;
+        gripDpi = dpi;
+    }
+    const POINT at{p.x + hint.dx - glass.used.wide / 2, p.y + hint.dy - glass.used.high / 2};
+    if (protectedArea({at.x, at.y, at.x + glass.used.wide, at.y + glass.used.high})) {
+        glass.hide();
+        return;
+    }
+    if (!rebuild && glass.shown && glass.at.x == at.x && glass.at.y == at.y)
+        return;
+    glass.at = at;
+    if (!glass.put(1))
+        clearGrip();
+}
 void Stage::hide() {
+    clearGrip();
     dreams.stop();
+    chase = {};
+    runners.clear();
     him.hide();
     if (wrap)
         wrap->hide();

@@ -1,4 +1,5 @@
 #include "Desktop.hpp"
+#include "PetFiles.hpp"
 #include <dwmapi.h>
 
 namespace win {
@@ -107,6 +108,28 @@ uint32_t Hand::held() {
         h = (h & 4u) | ((h & 1u) << 1) | ((h & 2u) >> 1);
     return h;
 }
+// The foreground notification arrives before some windows finish starting.
+// Probe once with a zero timeout. The ordinary wait cursor covers later loads.
+static bool starting(DWORD process) {
+    if (!process || process == GetCurrentProcessId())
+        return false;
+    HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, process);
+    if (!handle)
+        return false;
+    FILETIME made{}, exit{}, kernel{}, user{}, clock{};
+    GetSystemTimeAsFileTime(&clock);
+    const auto ticks = [](FILETIME t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+    const bool result = GetProcessTimes(handle, &made, &exit, &kernel, &user) &&
+                        ticks(clock) >= ticks(made) && ticks(clock) - ticks(made) < 900000000ull &&
+                        WaitForSingleObject(handle, 0) == WAIT_TIMEOUT && WaitForInputIdle(handle, 0) == WAIT_TIMEOUT;
+    CloseHandle(handle);
+    return result;
+}
+bool Hand::busy() {
+    CURSORINFO c{sizeof(CURSORINFO)};
+    return real() && GetCursorInfo(&c) && (c.flags & CURSOR_SHOWING) && c.hCursor &&
+           (c.hCursor == LoadCursorW(nullptr, IDC_WAIT) || c.hCursor == LoadCursorW(nullptr, IDC_APPSTARTING));
+}
 bool Hand::overText() {
     CURSORINFO c{};
     c.cbSize = sizeof c;
@@ -115,10 +138,32 @@ bool Hand::overText() {
 const wchar_t *Desktop::State::words() const {
     if (!drawing)
         return L"Can’t be drawn on this computer";
-    if (watching)
-        return reason == Game ? L"Watching you play" : L"Watching from over there";
+    if (watching) {
+        switch (activity) {
+        case Wander::Jump: return L"Leaping across the spare screen";
+        case Wander::Perch: return L"Perched on a window";
+        case Wander::Chase:
+            return L"Playing with a toy";
+        case Wander::Toss: return L"Playing ball";
+        case Wander::Nap: return L"Taking a nap";
+        case Wander::Dive:
+        case Wander::Under:
+        case Wander::Emerge: return L"Behind the wallpaper";
+        case Wander::Walk: return L"Exploring the spare screen";
+        default: return reason == Game ? L"Watching you play" : L"Watching from over there";
+        }
+    }
     switch (reason) {
-    case Active: return L"On your desktop";
+    case Active:
+        if (follower == GameMode::Beside)
+            return inGame ? L"Following the game cursor" : L"Following the app cursor";
+        if (follower == GameMode::Dot)
+            return inGame ? L"Using your dot in game" : L"Following your dot";
+        return L"On your desktop";
+    case Video:
+        return L"Keeping a video clear";
+    case FullScreen:
+        return L"Making way for full screen";
     case Disabled: return L"Paused";
     case Crosshair: return L"Game crosshair";
     case Game: return L"Away while you play";
@@ -231,8 +276,12 @@ struct Tally {
 void Desktop::run() {
     studio = Studio::open();
     if (studio)
+        Studio::warmLoading();
+    if (studio)
         stage = std::make_unique<Stage>(*studio);
     ears = std::make_unique<Ears>(senses->stir);
+    if (hand->real())
+        survey = std::make_unique<ScreenSurvey>(senses->stir);
     writing = std::make_unique<WritingSpace>(hand->field());
     engine = sc_create(uint64_t(GetTickCount64()) * 2654435761u + GetCurrentProcessId());
     sc_dog_bubbles(engine, 1);
@@ -245,7 +294,11 @@ void Desktop::run() {
         hear();
         if (coming)
             change();
-        const double t = now(), wait = std::min(tick(), coming ? .008 : 1e9);
+        const double t = now();
+        const double requested = std::min(tick(), coming ? .008 : 1e9);
+        // Wake for expiry even if the pet is asleep and the media service
+        // hasn't returned. The next hear() revokes the old permission.
+        const double wait = survey ? survey->delay(requested) : requested;
         isDotted = pointer.taken();
         if (taking_notes && stage && (stage->visible() || riding))
             tally.add(t, moving && wait <= .022);
@@ -261,9 +314,11 @@ void Desktop::run() {
             if (seat >= 0 && seat < int(displays.size()))
                 if (beat.follow(displays[size_t(seat)].limits))
                     tally.tell(); // each has a rhythm of its own
-            beat.wait(moving, battery.saving);
+            beat.wait(moving && !outingPet.active(), battery.saving);
         } else {
-            MsgWaitForMultipleObjects(1, &senses->stir, FALSE, wait > 60 ? INFINITE : DWORD(std::lround(wait * 1000)), QS_ALLINPUT);
+            // Continuous game mouse reports need not redraw a sleeping pet.
+            const DWORD count = outingPet.active() ? 0 : 1;
+            MsgWaitForMultipleObjects(count, &senses->stir, FALSE, wait > 60 ? INFINITE : DWORD(std::lround(wait * 1000)), QS_ALLINPUT);
             beat.rested();
         }
         if (studio->lost() || failed > 12) {
@@ -292,6 +347,7 @@ void Desktop::run() {
     voice.quiet();
     stage.reset();
     studio.reset();
+    survey.reset();
     ears.reset();
     writing.reset();
     sc_destroy(std::exchange(engine, nullptr));
@@ -300,15 +356,18 @@ void Desktop::run() {
 void Desktop::hear() {
     const uint32_t what = news.exchange(0);
     if (what & (Displays | Settings | Pointers)) {
+        arrowSensor.reset();
+        if (stage) stage->clearGrip();
         BOOL moves = TRUE;
         SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0);
         reduced = !moves;
     }
     if (what & Displays) {
+        leaveSpare();
         spare.reset(engine);
         edges.stop(engine);
         writing->clear();
-        displays = Display::all();
+        displays = hand->screens();
         gameDisplay = -1; // display indices may have changed
         for (const auto &d : displays)
             note("display at %.0f,%.0f, %.0f by %.0f, scaled %.0f%%", d.limits.left, d.limits.top, d.limits.width, d.limits.height, d.scale * 100);
@@ -324,16 +383,16 @@ void Desktop::hear() {
             const std::lock_guard<std::mutex> hold(lock);
             prefs = asked;
         }
+        if (outingPet.active() && (before.sight.roam != prefs.sight.roam || before.tricks != prefs.tricks)) {
+            leaveSpare();
+            setOutAt = now();
+        }
         change();
         if (cat)
             voice.match(cat, prefs.motion().speed);
         sc_nap_after(engine, prefs.motion().sleep);
         if (!prefs.sound)
             voice.quiet();
-        if (!prefs.cursorOnly && pointer.taken()) {
-            pointer.giveBack();
-            dotted = false;
-        }
         pointer.style(prefs.dot, dpiAt(display));
         retryAt = 0;
         mode = -1;
@@ -365,7 +424,25 @@ void Desktop::hear() {
         textMouse = {};
         pointer.readable(TextMouse::Phase::Plain, false, dpiAt(display));
     }
-    consider(what || f != front);
+    bool sceneChanged = false;
+    if (survey) {
+        const bool enabled = prefs.enabled && !isAway && !displays.empty();
+        if ((what & Displays) || enabled != surveying) {
+            surveying = enabled;
+            survey->watch(displays, enabled);
+        } else if (f != front)
+            survey->refresh();
+        sceneChanged = survey->take(scene);
+        if (!blocked.empty()) {
+            POINT p{};
+            if (hand->pointer(p)) {
+                const int screen = Display::at(displays, {double(p.x), double(p.y)});
+                if (screen != pointerScreen)
+                    sceneChanged = true;
+            }
+        }
+    }
+    consider(what || f != front || sceneChanged);
     front = f;
 }
 /// Another one takes over, in the very same place, or the same one in other clothes. That takes a
@@ -378,14 +455,15 @@ void Desktop::change() {
     coming = !next && file->opens();
     if (!next)
         return;
-    next = dressed(next, prefs.profile().finish);
+    next = forProfile(next, prefs.profile(), prefs.cat, prefs.modelDirectory);
     if (next == cat)
         return;
     edges.stop(engine);
+    leaveSpare();
     spare.reset(engine);
     const bool other = cat && cat->body != next->body;
     // The engine first, as it looks at the old one until it is told not to.
-    sc_use_model(engine, next->model);
+    sc_use_model(engine, next->motion());
     cat = next;
     voice.match(cat, prefs.motion().speed);
     if (other)
@@ -396,51 +474,89 @@ UINT Desktop::dpiAt(int i) const { return i >= 0 && i < int(displays.size()) ? U
 /// Whose turn is it with the pointer?
 void Desktop::consider(bool sure) {
     const double t = now();
-    if (!sure && t - considered < .5)
+    if (!sure && t - considered < (scene.paused.empty() ? .5 : .15))
         return;
     considered = t;
-    const Program p = hand->front();
-    manners.enter(p.exe);
-    Reason next = Active;
-    if (!prefs.enabled)
-        next = Disabled;
-    else if (isAway || displays.empty())
-        next = Screen;
-    else if (p.process != GetCurrentProcessId()) {
-        if (prefs.excluded.count(p.exe))
-            next = Excluded;
-        else if (prefs.sight.enabled && (prefs.sight.games.count(p.exe) || hand->plays(p)))
-            next = Crosshair;
-        else if (prefs.games)
-            next = hand->plays(p) ? Game : manners.makingWay ? OwnCursor : Active;
+    frontApp = hand->front();
+    const auto &p = frontApp;
+    manners.enter(p.path.empty() ? p.exe : p.path);
+    toolsVisible = desktopTools(p.exe);
+    const bool external = p.process != GetCurrentProcessId() && !p.exe.empty();
+    const bool sleeping = isAway || displays.empty();
+    const bool detected = external && prefs.enabled && !sleeping && !prefs.excluded.count(p.exe) && hand->plays(p);
+    const bool full = external && !sleeping && prefs.enabled && hand->real() && p.fills(displays);
+    const bool paused = full && scene.confirmedPause(p);
+    blocked = scene.blocked;
+    // Protect a player as soon as it fills the foreground monitor, even
+    // before the asynchronous survey has had time to publish its first row.
+    if (full && ScreenMap::player(p.exe) && !paused) {
+        const int i = displayOf(p.window, displays);
+        if (i >= 0)
+            blocked.insert(i);
     }
-    enter(next, p);
+    POINT mouse{};
+    pointerScreen = !blocked.empty() && hand->pointer(mouse)
+                        ? Display::at(displays, {double(mouse.x), double(mouse.y)})
+                        : -1;
+    movieDisplay = scene.movie(p.process, pointerScreen);
+    if (blocked.contains(pointerScreen))
+        movieDisplay = pointerScreen;
+    else if (movieDisplay < 0 && full && ScreenMap::player(p.exe) && !paused)
+        movieDisplay = displayOf(p.window, displays);
+    stage->protect(displays, blocked);
+    const auto proposed =
+        Route::choose(prefs, sleeping, external ? p.exe : wstring{}, detected, manners.makingWay,
+                      external ? p.identity() : wstring{}, full, movieDisplay >= 0, paused);
+    enter(proposed, p);
+    if (hand->real() && proposed.reason == Active && !proposed.follows())
+        launches.foreground(external ? p.process : 0, t, starting);
+    else
+        launches = {};
 }
-void Desktop::enter(Reason next, const Program &p) {
-    const bool other = next != reason;
+void Desktop::enter(Route proposed, const Program &p) {
+    const bool other = proposed != route;
+    route = proposed;
+    const Reason next = route.reason;
     reason = next;
-    if (next != Active)
+    if (next != Active || route.follows())
         pendingCostume = {};
     if (other) {
+        arrowSensor.reset();
+        stage->clearGrip();
         edges.stop(engine);
+        leaveSpare();
         spare.reset(engine);
         stage->dreams.stop();
+        stage->chase = {};
+        loads.reset();
+        sc_loading(engine, SCWaitOff);
         textMouse = {};
         writing->clear();
-        static const char *const names[] = {"on the desktop", "paused", "away from a game", "away from the display", "away from a program", "away from a cursor", "game crosshair"};
+        static const char *const names[] = {"on the desktop",      "paused",
+                                            "away from a game",    "away from the display",
+                                            "away from a program", "away from a cursor",
+                                            "game crosshair",      "full screen",
+                                            "full-screen video"};
         note("%s, with %s in front", names[next], narrow(p.exe).c_str());
     }
-    const bool making = next == Game || next == Excluded || next == OwnCursor;
+    const bool making =
+        next == Game || next == Excluded || next == OwnCursor || next == FullScreen || next == Video;
     if (next != Crosshair)
         stage->unmark();
     if (next == Active) {
-        senses->listen({hand->real(), hand->real() && prefs.typing, hand->real() && prefs.gestures});
+        if (route.inGame || route.follows())
+            manners.forget();
+        if (!route.pointerMode(prefs) && pointer.taken()) {
+            pointer.giveBack();
+            dotted = false;
+        }
+        senses->listen({hand->real(), hand->real() && !route.follows() && prefs.typing, hand->real() && prefs.gestures});
         ears->listen(prefs.music);
         if (outing != Outing::None)
             comeBack();
         else if (other)
             sc_reset(engine);
-        const int m = dotted ? prefs.mode() : 0;
+        const int m = dotted ? route.pointerMode(prefs) : 0;
         if (m != mode) {
             mode = m;
             sc_retarget(engine, mode, prefs.size);
@@ -471,8 +587,12 @@ void Desktop::enter(Reason next, const Program &p) {
 void Desktop::publish() {
     State s;
     s.reason = reason;
+    s.follower = route.follower;
+    s.inGame = route.inGame;
     s.reduced = reduced;
     s.watching = outing == Outing::Watching;
+    if (s.watching && outingPet.active())
+        s.activity = Wander::Move(outingPet.frame().move);
     s.cursorAvailable = available;
     s.drawing = studio != nullptr;
     {
@@ -485,6 +605,7 @@ void Desktop::publish() {
         changed();
 }
 void Desktop::vanish() {
+    outingPet.stop();
     pendingCostume = {};
     popWanted = false;
     edges.stop(engine);
@@ -513,7 +634,7 @@ void Desktop::makeWay(const Program &p) {
     // Repeated foreground checks must not send him to a different monitor
     // as he runs, follows the pointer with his eyes or plays on the spare.
     const bool watching = outing == Outing::Watching && game == p.window && gameDisplay >= 0;
-    int show = displayOf(p.window, displays);
+    int show = movieDisplay >= 0 ? movieDisplay : displayOf(p.window, displays);
     if (show < 0)
         show = watching ? gameDisplay : Display::at(displays, cursor);
     if (!watching || show != gameDisplay)
@@ -522,8 +643,21 @@ void Desktop::makeWay(const Program &p) {
     gameDisplay = show;
     foundGameAt = t;
     const double size = prefs.size * (show >= 0 ? displays[size_t(show)].scale : 1);
-    const auto next = Retreat::plan(departure, size, show, displays);
+    auto occupied = scene.occupied();
+    occupied.insert(blocked.begin(), blocked.end());
+    if (reason == Video) {
+        const int foreground = displayOf(p.window, displays);
+        if (foreground >= 0 && (prefs.sight.games.contains(p.exe) || hand->plays(p)))
+            occupied.insert(foreground);
+    }
+    const auto next = Retreat::plan(departure, size, show, displays, occupied);
     if (next.seat < 0) {
+        if (reason == Video || !blocked.empty() || reduced) {
+            ears->listen(false);
+            if (outing != Outing::Gone)
+                goAway();
+            return;
+        }
         if (outing == Outing::Leaving || outing == Outing::Gone)
             return;
         if (!there) {
@@ -537,7 +671,7 @@ void Desktop::makeWay(const Program &p) {
     }
     if (outing == Outing::Watching && retreat == next)
         return;
-    if (!there) {
+    if (!there || reason == Video || reduced || !blocked.empty()) {
         sc_reset(engine);
         const auto &destination = displays[size_t(next.seat)];
         sc_enter(engine, Retreat::outside(next.at, destination.limits, prefs.size * destination.scale));
@@ -547,8 +681,9 @@ void Desktop::makeWay(const Program &p) {
     setOut(next, t);
 }
 void Desktop::setOut(const Retreat &next, double t) {
+    leaveSpare();
     spare.reset(engine);
-    if (next.seat >= 0 && prefs.edges.enabled && !reduced)
+    if (next.seat >= 0 && prefs.sight.roam.enabled && prefs.edges.enabled && !reduced)
         spare.consider(prefs.edges.zoom);
     retreat = next;
     setOutAt = t;
@@ -569,14 +704,28 @@ SCErrand Desktop::errand(SCPoint eye) const {
 void Desktop::goAway() {
     outing = Outing::Gone;
     vanish();
-    senses->listen({reason == OwnCursor && hand->real(), false, false});
+    senses->listen({(reason == OwnCursor || (reason == Video && displays.size() > 1)) && hand->real(),
+                    false, false});
     publish();
+}
+// sc_act leaves the pose at its current feet. Rejoin normal movement
+// from there on any interruption, including a change of monitor or pet.
+void Desktop::leaveSpare() {
+    if (!outingPet.active())
+        return;
+    const auto at = outingPet.frame().anchor;
+    outingPet.stop();
+    if (stage)
+        stage->dreams.stop();
+    sc_lure(engine, {});
+    sc_enter(engine, at);
 }
 /// The pointer is his again. He runs up to it from wherever he is.
 void Desktop::comeBack() {
+    leaveSpare();
     const auto was = std::exchange(outing, Outing::None);
     spare.reset(engine);
-    if (prefs.edges.enabled && !reduced)
+    if (!route.follows() && prefs.edges.enabled && !reduced)
         edges.welcome(was == Outing::Gone);
     sc_send(engine, SCErrand{});
     sc_lure(engine, SCLure{});
@@ -593,7 +742,7 @@ void Desktop::comeBack() {
 bool Desktop::mind(POINT p, bool moved, double elapsed) {
     const uint32_t count = senses->reports, fresh = std::min<uint32_t>(count - reports, 60);
     reports = count;
-    if (!prefs.games || !hand->real())
+    if (route.inGame || route.follows() || !hand->real())
         return false;
     bool edge = true;
     if (const int i = Display::at(displays, {double(p.x), double(p.y)}); i >= 0) {
@@ -602,10 +751,12 @@ bool Desktop::mind(POINT p, bool moved, double elapsed) {
     }
     if (!moved && !fresh)
         return false;
-    const Program front_ = hand->front();
-    if (front_.process == GetCurrentProcessId())
+    // Foreground changes wake hear(). Reuse that identity between changes.
+    // Opening the same process and resolving its package on every pointer
+    // report is unnecessary, especially on a high-refresh display.
+    if (frontApp.process == GetCurrentProcessId())
         return false;
-    return manners.look(shapeOf(front_), moved, int(fresh), edge, hand->held() != 0, elapsed);
+    return manners.look(shapeOf(frontApp), moved, int(fresh), edge, hand->held() != 0, elapsed);
 }
 /// On his way, or watching. The mouse is only something to look at.
 double Desktop::roam() {
@@ -640,10 +791,49 @@ double Desktop::roam() {
         // An arrow that comes over is fair game.
         const bool over = Display::at(displays, at) == seat;
         const bool near_ = over && t - arrowMovedAt < 2.5 && std::hypot(at.x - portrait.anchor.x, at.y - portrait.anchor.y) < 3 * prefs.size * scale;
-        const bool allowed = prefs.edges.enabled && prefs.edges.zoom.spare && prefs.edges.zoom.frequency != ZoomSettings::Off &&
-                             !reduced && !near_ && pending < 0;
-        if (!spare.prepare(engine, t, t - setOutAt, elapsed, displays[size_t(seat)].limits, portrait.anchor, retreat.at,
-                           prefs.size * scale, prefs.motion().speed, allowed)) {
+        const auto &settings = prefs.sight.roam;
+        const auto &monitor = displays[size_t(seat)];
+        const auto work = monitor.open;
+        const auto size = Wander::fitSize(work, prefs.size * scale);
+        const auto speed = prefs.motion().speed;
+        const bool explore = settings.enabled && !reduced && Wander::enough(work, size);
+        if (outingPet.active() && (!explore || !outingPet.fits(work, size) || pending >= 0)) {
+            leaveSpare();
+            setOutAt = t;
+        }
+        const bool sprint = explore && prefs.edges.enabled && prefs.edges.zoom.spare &&
+                            prefs.edges.zoom.frequency != ZoomSettings::Off && !near_ && pending < 0;
+        const bool zooming = !outingPet.active() && spare.prepare(engine, t, t - setOutAt, elapsed, monitor.limits,
+                                                                 portrait.anchor, retreat.at, size, speed, sprint);
+        if (!zooming && !outingPet.active() && explore && pending < 0 && !near_ && t - setOutAt > 2.85 &&
+            (std::hypot(portrait.anchor.x - retreat.at.x, portrait.anchor.y - retreat.at.y) < 1.8 * size || t - setOutAt > 8.)) {
+            sc_lure(engine, {});
+            outingPet.setPet(prefs.cat);
+            outingPet.start(work, size, portrait.anchor, portrait.yaw);
+        }
+        if (outingPet.active()) {
+            if (outingPet.asks(t))
+                outingPet.observe(settings.windows || (settings.wallpaper && prefs.tricks) ? hand->view(work, game) : vector<Surface>{}, t);
+            const auto aim = t - arrowMovedAt < 1.5 && !over ? at : retreat.look;
+            const auto before = outingPet.frame().move;
+            const auto frame = outingPet.advance(elapsed, speed, aim, settings, prefs.tricks,
+                                                  near_ ? std::optional<SCPoint>(at) : std::nullopt);
+            if (before != frame.move)
+                publish();
+            senses->take();
+            const auto f = poseWander(engine, frame, prefs.options(), t, portrait);
+            noted(f);
+            voice.react(f, engine, prefs.sound, .26);
+            stage->dreams.update(*cat, portrait, f, work, scale, t, prefs.tricks && frame.move == Wander::Nap);
+            const bool ok = stage->show(*cat, portrait, f, scale, work, false, true, 0, &frame);
+            failed = ok ? 0 : failed + 1;
+            if (ok)
+                stage->raise();
+            hand->shown(*stage, f, t);
+            moving = frame.move != Wander::Watch && frame.move != Wander::Perch && frame.move != Wander::Nap;
+            return moving ? 0. : (frame.clip == SCSleep ? 1. / 15 : 1. / 30);
+        }
+        if (!zooming) {
             sc_lure(engine, near_ ? SCLure{SCLurePrey, at, 0} : SCLure{});
             sc_send(engine, errand(t - arrowMovedAt < 1.5 && !over ? at : retreat.look));
         }
@@ -729,7 +919,7 @@ void Desktop::tell(SCWorld w) {
     if (!writing->secret())
         typed += w.typed - typedSoFar;
     typedSoFar = w.typed;
-    w.typed = prefs.typing ? typed : 0u;
+    w.typed = prefs.typing && !route.follows() ? typed : 0u;
     sc_tell(engine, w);
 }
 /// What he is doing, for the notes.
@@ -793,7 +983,8 @@ double Desktop::tick() {
         suppressed = false;
         stature = nearlyGone;
     }
-    if (prefs.cursorOnly && !pointer.taken() && t >= retryAt) {
+    const int desired = route.pointerMode(prefs);
+    if (desired && !pointer.taken() && t >= retryAt) {
         dotted = pointer.take(dpiAt(index));
         note(dotted ? "the pointer is the dot" : "the pointer stays the arrow");
         if (!dotted)
@@ -803,15 +994,24 @@ double Desktop::tick() {
             publish();
         }
     }
-    dotted = prefs.cursorOnly && pointer.taken();
-    if (const int m = dotted ? prefs.mode() : 0; m != mode) {
+    dotted = desired && pointer.taken();
+    if (const int m = dotted ? route.pointerMode(prefs) : 0; m != mode) {
         mode = m;
         sc_retarget(engine, mode, prefs.size);
     }
     if (home_) {
+        loads.reset();
+        stage->chase = {};
+        sc_loading(engine, SCWaitOff);
         edges.stop(engine);
         writing->clear();
     }
+    const bool canMark = dotted && hand->real() && (!route.follows() || (toolsVisible && !route.inGame));
+    const auto hint = canMark ? arrowSensor.look(mouse, prefs.dot.arrows.titleBars,
+                                                 (hand->held() & SCPrimary) != 0, t, toolsVisible)
+                              : ArrowHint{};
+    if (!canMark)
+        arrowSensor.reset();
     if (home_ && (suppressed || stature <= nearlyGone)) {
         if (!suppressed) {
             suppressed = true;
@@ -820,10 +1020,11 @@ double Desktop::tick() {
         }
         const auto events = senses->take();
         if (dotted) {
-            const bool over = hand->overText();
+            const bool over = !route.follows() && hand->overText();
             pointer.readable(textMouse.sample(mouse, over, over && prefs.typing ? std::optional(senses->keys.load()) : std::nullopt,
                                               hand->held(), events.pressed, events.scroll != 0 || !events.trail.empty()), false, dpiAt(index));
         }
+        stage->showGrip(hint, mouse, dpiAt(index), prefs.dot);
         reports = senses->reports;
         last = mouse;
         return .1;
@@ -839,7 +1040,8 @@ double Desktop::tick() {
     }
     // Make himself small on a menu, so that it can be read.
     menus.update(t, senses->pressedAt);
-    if (home_ || !dotted) // on his own page, or while the pointer is the arrow and stays it
+    if (home_ || !dotted ||
+        !blocked.empty()) // on his own page, or while the pointer is the arrow and stays it
         riding = false;
     else
         ride(mouse, t);
@@ -859,7 +1061,7 @@ double Desktop::tick() {
     vector<SCDisplay> limits;
     for (const auto &d : displays)
         limits.push_back(d.limits);
-    auto heard = senses->take();
+    auto heard = senses->take(hand->held());
     SCGesture touch = prefs.gestures ? senses->gesture() : SCGesture{};
     SCWorld about = world();
     hand->add(heard, touch, about, t);
@@ -870,25 +1072,35 @@ double Desktop::tick() {
     in.pointer = at;
     in.screen = limits.size() > 1 ? sc_cursor_bounds(at, limits[size_t(index)], limits.data(), int32_t(limits.size())) : limits[size_t(index)];
     in.scale = scale;
-    in.held = hand->held();
+    in.held = heard.held;
     in.pressed = heard.pressed;
     in.scroll = heard.scroll / scale;
     in.trail = heard.trail.data();
     in.trailCount = int32_t(heard.trail.size());
     // Somebody writes, and he is in the way. So he walks out of it, for as long as the mouse rests.
-    if (prefs.typing && goal == 1 && !menus.isOpen() && WritingSpace::isFree(touch, t)) {
+    if (!route.follows() && prefs.typing && goal == 1 && !menus.isOpen() && WritingSpace::isFree(touch, t)) {
         if (const auto seat = writing->step(in, about.typed, portrait.anchor, o.size, displays[size_t(index)].open, [&] { return hand->overText(); }))
             sc_make_room(engine, *seat);
     } else
         writing->clear();
-    const bool reading = hand->overText() || writing->movedAside();
-    const bool allowed = !home_ && !riding && goal == 1 && !menus.isOpen() && !reading && !reduced && !touch.live;
+    const bool reading = !route.follows() && (hand->overText() || writing->movedAside());
+    const bool free = !home_ && !riding && !route.inGame && !route.follows() && goal == 1 && !menus.isOpen() && !reading;
+    const bool interrupt = in.pressed || in.held || in.scroll != 0 || touch.live;
+    const bool boot = launches.waiting(t, starting);
+    const auto wait = loads.step(t, free && (boot || hand->busy()), free && !edges.traveling(), interrupt, reduced);
+    sc_loading(engine, wait);
+    const bool allowed = free && !reduced && !touch.live && wait == SCWaitOff && !stage->chase.active();
     const auto was = edges.step();
     const int gesture = pendingCostume.ready(prefs.cat, cat->finish.meme, in, allowed && !edges.traveling(), t - lastMoved);
     if (gesture)
         sc_flourish(engine, gesture, -1);
     edges.prepare(engine, in, o, limits[size_t(index)], limits, prefs.edges, allowed && !pendingCostume.kind);
     SCOutput f = sc_step(engine, o, in);
+    const bool orbit = wait == SCWaitChase && (stage->chase.active() || LoadingChase::canStart(f.clip));
+    if (reduced || !free)
+        stage->chase = {};
+    else
+        stage->chase.advance(elapsed, orbit, prefs.motion().speed, interrupt);
     if (gesture && sc_flourish_active(engine) == gesture) {
         note("costume reaction %d", gesture);
         pendingCostume = {};
@@ -903,7 +1115,9 @@ double Desktop::tick() {
     const bool overText = !riding && dotted && reading;
     const auto phase = textMouse.sample(mouse, overText, prefs.typing ? std::optional(about.typed) : std::nullopt,
                                         in.held, in.pressed, in.scroll != 0 || in.trailCount > 0);
-    pointer.readable(riding ? TextMouse::Phase::Plain : phase, f.clip == SCType && f.marker > .8 && !riding, dpiAt(index));
+    const bool plain = riding || hint.shape != Arrow::None;
+    pointer.readable(plain ? TextMouse::Phase::Plain : phase, f.clip == SCType && f.marker > .8 && !plain, dpiAt(index));
+    stage->showGrip(riding ? ArrowHint{} : hint, mouse, dpiAt(index), prefs.dot);
     // In the pointer the two never miss each other. A new picture is only for what he does, and
     // 125 of them a second are plenty.
     const bool due = !riding || t - wornAt > .0078;
@@ -934,6 +1148,8 @@ double Desktop::tick() {
         delay = 0;
     if (menus.isOpen() || menus.expecting(t) || riding)
         delay = std::min(delay, .05);
+    if (loads.pending() || stage->chase.active())
+        delay = std::min(delay, 1. / 60);
     if (pendingCostume.kind)
         delay = std::min(delay, 1. / 30);
     moving = edges.traveling() || t - lastMoved < .35 || f.velocity > 8 || stature != goal;

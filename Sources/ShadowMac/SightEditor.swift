@@ -16,7 +16,6 @@ struct SightEditor: View {
     let close: () -> Void
     @Environment(\.look) private var look
     @State private var page = Page.design
-    @State private var error = ""
     @State private var art: CGImage?
     @State private var touched = false
     @FocusState private var mapFocus: Bool
@@ -138,7 +137,7 @@ struct SightEditor: View {
             .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
             .contentShape(Rectangle())
             .overlay {
-                SightPad { point, bounds, down in
+                LocalDragSurface { point, bounds, down in
                     touched = down
                     if down && !mapFocus { mapFocus = true }
                     var next = sight
@@ -182,8 +181,8 @@ struct SightEditor: View {
                     )
                     .frame(height: panel ? 32 : 38)
                     Bar(
-                        name: "Size", said: "\(Int(sight.size)) pt", value: $prefs.gameSight.size,
-                        range: 14...54, step: 1, height: panel ? 32 : 40)
+                        name: "Size", said: SizeGuide.sight.label(sight.size), value: $prefs.gameSight.size,
+                        range: SizeGuide.sight.range, step: 1, height: panel ? 32 : 40)
                     Bar(
                         name: "Opacity", said: "\(Int(sight.opacity))%", value: $prefs.gameSight.opacity,
                         range: 25...100, step: 5, height: panel ? 32 : 40)
@@ -206,42 +205,60 @@ struct SightEditor: View {
                         .font(.round(13, .medium)).frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 case .games:
-                    gameList
+                    GameList(prefs: prefs, panel: panel)
                 }
             }
             if !panel && page != .games {
                 Button("Reset crosshair") {
-                    var next = GameSight()
-                    next.enabled = sight.enabled
-                    next.games = sight.games
-                    prefs.gameSight = next
+                    prefs.gameSight.resetDesign()
                 }.press(Press(height: 34, side: 14, size: 14))
             }
         }
         .frame(maxWidth: .infinity, minHeight: panel ? 192 : 268, alignment: .top)
     }
-    private var gameList: some View {
+}
+
+/// Detection only. A follow rule is an explicit separate selection.
+struct GameList: View {
+    @ObservedObject var prefs: Preferences
+    let panel: Bool
+    var expanded = false
+    @State private var error = ""
+    private var sight: GameSight { prefs.gameSight }
+    private var identifiers: [String] {
+        sight.games.keys.sorted {
+            (sight.games[$0] ?? $0).localizedStandardCompare(sight.games[$1] ?? $1) == .orderedAscending
+        }
+    }
+
+    var body: some View {
         VStack(spacing: 6) {
             Text(
                 error.isEmpty
-                    ? "Most games are detected automatically. Add a game here if it’s missed. Excluded apps stay hidden."
+                    ? "Add a game if Shadow misses it. Use Follow apps to follow its cursor."
                     : error
             )
             .font(.round(13, .medium)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(
                 horizontal: false, vertical: true)
             ScrollView {
-                ForEach(sight.games.keys.sorted(), id: \.self) { id in
-                    HStack {
-                        Text(sight.games[id] ?? id).font(.round(14, .bold)).lineLimit(1)
-                        Spacer()
-                        Button {
-                            prefs.gameSight.games.removeValue(forKey: id)
-                        } label: {
-                            Image(systemName: "xmark")
-                        }.press(.disc(24, size: 11)).accessibilityLabel("Remove \(sight.games[id] ?? id)")
+                VStack(alignment: .leading, spacing: 7) {
+                    if sight.games.isEmpty {
+                        Text("No extra games").font(.round(14, .medium))
+                            .frame(maxWidth: .infinity, minHeight: expanded ? 84 : 32)
+                    }
+                    ForEach(identifiers, id: \.self) { id in
+                        HStack {
+                            Text(sight.games[id] ?? id).font(.round(14, .bold)).lineLimit(1)
+                            Spacer()
+                            Button {
+                                prefs.gameSight.games.removeValue(forKey: id)
+                            } label: {
+                                Image(systemName: "xmark")
+                            }.press(.disc(24, size: 11)).accessibilityLabel("Remove \(sight.games[id] ?? id)")
+                        }
                     }
                 }
-            }.frame(height: panel ? 47 : 96).scrollBounceBehavior(.basedOnSize)
+            }.frame(height: expanded ? (panel ? 196 : 152) : (panel ? 47 : 96)).scrollBounceBehavior(.basedOnSize)
             Button("Add game…", action: choose).press(Press(height: 34, side: 15, size: 14))
         }
     }
@@ -263,33 +280,8 @@ struct SightEditor: View {
     }
 }
 
-/// Limit event handling to this rectangle. Both the floating menu panel
-/// and the movable settings window need to accept the first drag.
-private struct SightPad: NSViewRepresentable {
-    var change: (CGPoint, CGSize, Bool) -> Void
-    func makeNSView(context: Context) -> Pad {
-        let view = Pad(frame: .zero)
-        view.setAccessibilityElement(false)
-        return view
-    }
-    func updateNSView(_ view: Pad, context: Context) { view.change = change }
-    static func dismantleNSView(_ view: Pad, coordinator: ()) { view.change = nil }
-    final class Pad: NSView {
-        var change: ((CGPoint, CGSize, Bool) -> Void)?
-        override var isFlipped: Bool { true }
-        override var mouseDownCanMoveWindow: Bool { false }
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        private func send(_ event: NSEvent) {
-            change?(convert(event.locationInWindow, from: nil), bounds.size, event.type != .leftMouseUp)
-        }
-        override func mouseDown(with event: NSEvent) { send(event) }
-        override func mouseDragged(with event: NSEvent) { send(event) }
-        override func mouseUp(with event: NSEvent) { send(event) }
-    }
-}
-
 /// Quiet, high-contrast calibration field. Drawn once at the current size.
-private struct SightField: View {
+struct SightField: View {
     var body: some View {
         Canvas { c, size in
             let w = size.width

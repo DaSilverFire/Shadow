@@ -1,6 +1,6 @@
 // Offscreen input tests. Feed the app's own controls without a desktop window, SendInput,
 // screenshots, or access to anyone's profile. The regular bitmap tests are in Features.
-#include "Pages.hpp"
+#include "Front.hpp"
 #include <cstdarg>
 #include <stdexcept>
 
@@ -39,11 +39,21 @@ class Scene {
     House house() {
         House h;
         h.customize = [&](bool fresh) { pages.customize(fresh); };
+        h.updateView = [&] { return update; };
+        h.programs = [&] {
+            ++picks;
+            return vector<std::pair<wstring, wstring>>{{pickedId, pickedName}};
+        };
+        h.update = [&](updates::Action action) { actions.push_back(action); };
         return h;
     }
 
   public:
     Prefs prefs;
+    int picks = 0;
+    wstring pickedId, pickedName;
+    updates::View update;
+    vector<updates::Action> actions;
     Pages pages;
     Scene(Studio &s, bool dog, Where place = Where::Window, bool night = false)
         : studio(s), where(place), dark(night),
@@ -55,15 +65,17 @@ class Scene {
         bytes.resize(size_t(canvas->size.wide) * canvas->size.high * 4);
         pages.ui.reduced = false;
     }
-    void frame(double dt = 1. / 60) {
-        pages.draw(*canvas, 1, t, where, dark);
+    double frame(double dt = 1. / 60) {
+        const double requested = pages.draw(*canvas, 1, t, where, dark);
         t += dt;
         if (!pages.isFine())
             throw std::runtime_error("drawing a page");
         // Bound the outstanding GPU work when the toolkit runs without a display clock.
         if (!studio.read(*canvas, canvas->size, bytes.data(), size_t(canvas->size.wide) * 4))
             throw std::runtime_error("reading an offscreen page");
+        return requested;
     }
+    void skip(double dt) { t += dt; }
     void settle() {
         for (int i = 0; i < 37; ++i)
             frame();
@@ -94,6 +106,64 @@ class Scene {
         frame();
     }
 };
+
+#include "PlayChecks.hpp"
+
+// Replay the same preview requests with a synthetic display clock. No HWND,
+// real mouse events, monitor changes or game process are needed.
+void pageTiming(Studio &studio) {
+    const RECT game{0, 0, 3840, 2160}, left{-1700, 50, -838, 591}, right{3870, 150, 4500, 820};
+    const RECT inside{130, 100, 992, 641}, partial{-2, 50, 860, 591};
+    const auto rate = [&](Desktop::Reason reason, RECT page, bool cloaked, HRESULT status) {
+        Scene s(studio, false);
+        int drawn = 0;
+        double due = 0;
+        for (int tick = 0; tick < 60; ++tick) {
+            const double t = tick / 60.;
+            if (t + 1.e-7 < due) {
+                s.skip(1. / 60);
+                continue;
+            }
+            s.pages.ui.anywhere = {1100. + tick * 4., 260};
+            const double requested = s.frame();
+            due = t + PageTiming::delay(requested, reason, status, cloaked, PageTiming::covered(page, game));
+            ++drawn;
+        }
+        return drawn;
+    };
+    const int normal = rate(Desktop::Active, left, false, S_OK);
+    const int visible = rate(Desktop::Game, left, false, S_OK);
+    const int hidden = rate(Desktop::Game, inside, false, S_OK);
+    std::printf("Pets page, 60 simulated refreshes: normal %d, visible beside game %d, covered %d\n", normal, visible, hidden);
+    expect(normal == 60 && visible == normal, "a game on the other monitor must not slow the visible Pets page");
+    expect(hidden == 2, "keep the half-second check when fully covered");
+    // Games can lock the pointer at their centre. This still has to animate,
+    // even without any pointer events to wake the page.
+    Scene locked(studio, false);
+    locked.pages.ui.anywhere = {1920, 1080};
+    bool matched = true;
+    for (int i = 0; i < 60; ++i) {
+        const auto request = locked.frame();
+        matched &= PageTiming::delay(request, Desktop::Game, S_OK, false, false) == request && request <= .05;
+    }
+    expect(matched, "no artificial delay on a stationary game cursor");
+    expect(PageTiming::covered(inside, game) && PageTiming::covered(game, game), "completely covered window");
+    expect(!PageTiming::covered(partial, game) && !PageTiming::covered(right, game) &&
+           !PageTiming::covered(left, game), "both spare monitors and partial visibility");
+    expect(!PageTiming::covered({}, game) && !PageTiming::covered(inside, {}), "unknown bounds never prove occlusion");
+    for (auto reason : {Desktop::Game, Desktop::Crosshair, Desktop::OwnCursor, Desktop::Excluded, Desktop::Active, Desktop::Disabled}) {
+        for (double requested : {0., 1. / 240, 1. / 165, 1. / 60, .05, 1.5}) {
+            expect(PageTiming::delay(requested, reason, S_OK, false, false) == requested, "visible page keeps its animation deadline");
+            const double idle = std::max(requested, .5);
+            expect(PageTiming::delay(requested, reason, DXGI_STATUS_OCCLUDED, false, false) == idle, "presentation reported occlusion");
+            expect(PageTiming::delay(requested, reason, S_OK, true, false) == idle, "cloaked page");
+            expect(PageTiming::delay(requested, reason, S_OK, false, true) == idle, "covered page preserves longer waits");
+        }
+    }
+    expect(PageTiming::delay(0, Desktop::Screen, S_OK, false, false) == .5, "asleep or locked display");
+    expect(PageTiming::delay(0, Desktop::Game, S_OK, false, true) == .5 &&
+           PageTiming::delay(0, Desktop::Game, S_OK, false, false) == 0, "uncover without leaving the game");
+}
 
 void nose(Studio &studio, bool dog) {
     const Spot nose = dog ? Spot{530, 328} : Spot{526, 320};
@@ -149,10 +219,185 @@ void greetingsOn(Studio &studio, bool dog, Where place) {
     expect(reactionSeen == 0, "reduced motion suppresses double-click tricks");
 }
 
-// Simulate the real controls in their normal window and tray layouts. The
-// costume lives in the draft until Done, independently of the saved greeting.
-void wearAndRemove(Studio &studio, bool dog) {
+void gameChooser(Studio &studio) {
+    for (const auto place : {Where::Window, Where::Panel}) {
+        const bool panel = place == Where::Panel;
+        Scene s(studio, false, place, panel);
+        s.pages.turn(Page::Settings);
+        s.pages.gamesPage(0);
+        s.frame();
+        const auto tab = [&](int i) {
+            s.click({(panel ? 16. : 28.) + (i + .5) * (panel ? 87. : 201.5), panel ? 125. : 149.});
+            expect(s.pages.gamesTab == i, "switch Games & Apps section");
+        };
+        const double right = panel ? 180 : 650;
+        s.click({right, panel ? 358. : 280.});
+        expect(s.prefs.sight.enabled && s.prefs.mode() == 2, "crosshair leaves desktop alone");
+        s.click({right, panel ? 412. : 342.});
+        expect(s.pages.sightPage == 0 && s.pages.aiming, "edit crosshair from Behavior");
+        s.key(VK_ESCAPE);
+        expect(s.pages.sightPage == -1 && s.pages.aiming, "back returns to Games & Apps");
+        s.click({right, panel ? 299. : 209.});
+        expect(!s.prefs.sight.enabled, "switch back to Free Roam");
+        tab(2);
+        const wstring a = L"file:c:\\games\\player.exe", b = L"app:example_abc!studio";
+        s.pickedId = a;
+        s.pickedName = L"Cloud Climber";
+        s.click({panel ? 100. : 588., panel ? 314. : 201.});
+        expect(s.picks == 1 && s.prefs.followed.at(a).cursor == GameMode::Beside,
+               "installed app defaults to App cursor");
+        s.pickedId = b;
+        s.pickedName = L"Star Garden";
+        s.click({panel ? 300. : 765., panel ? 314. : 201.});
+        expect(s.picks == 2 && s.prefs.followed.size() == 2 &&
+                   s.prefs.followed.at(b).cursor == GameMode::Beside,
+               "open apps picker");
+        s.click({panel ? 290. : 729., panel ? 397. : 284.});
+        expect(s.prefs.followed.at(a).cursor == GameMode::Dot &&
+                   s.prefs.followed.at(b).cursor == GameMode::Beside,
+               "per-row change is isolated");
+        tab(3);
+        s.pickedId = L"flight.exe";
+        s.pickedName = L"Mountain Flight";
+        s.click({panel ? 80. : 250., panel ? 508. : 490.});
+        expect(s.prefs.sight.games.count(L"flight.exe") && s.prefs.followed.size() == 2,
+               "game list is independent");
+        tab(2);
+        s.click({panel ? 342. : 813., panel ? 361. : 247.});
+        expect(!s.prefs.followed.contains(a) && s.prefs.followed.contains(b), "remove one rule");
+        s.key(VK_ESCAPE);
+        expect(!s.pages.aiming && s.prefs.mode() == 2, "return to settings");
+    }
+}
+
+void arrows(Studio &studio) {
+    for (const auto place : {Where::Window, Where::Panel}) {
+        const bool panel = place == Where::Panel;
+        Scene s(studio, false, place, panel);
+        s.pages.page = Page::Settings;
+        s.pages.editing = true;
+        auto &mark = s.prefs.dot;
+        mark.inner = 0x478bcc;
+        mark.text.kind = TextPointer::Slim;
+        s.frame();
+        const double x = panel ? 149 : 373, y = panel ? 424 : 425;
+        const Spot grip{x,y};
+        expect(!s.pages.onDivider(grip), "no invisible divider in the main dot tab");
+        s.click({panel ? 300. : 590.,panel ? 132. : 154.});
+        expect(s.pages.onDivider(grip), "arrows tab exposes a real divider");
+        s.click({panel ? 280. : 535.,panel ? 277. : 284.});
+        expect(mark.arrows.open, "open tips");
+        s.click({panel ? 197. : 393.,panel ? 320. : 326.});
+        expect(mark.arrows.length < 24 && mark.arrows.length >= 20, "resize the arrows");
+        s.click({panel ? 113. : 333.,panel ? 367. : 370.});
+        expect(!mark.arrows.titleBars, "disable movement over captions");
+        const Spot next{x+67,y};
+        s.event(Event::Move,grip);
+        s.event(Event::Down,grip);
+        s.event(Event::Move,next);
+        expect(s.pages.onDivider({0,0}), "divider drag retains capture");
+        s.event(Event::Up,next);
+        s.frame();
+        expect(!s.pages.onDivider(grip) && s.pages.onDivider(next), "sample panes follow a real drag");
+        s.click({panel ? 231. : 550.,panel ? 87. : 112.});
+        expect(mark.arrows == ArrowStyle{} && mark.inner == 0x478bcc && mark.text.kind == TextPointer::Slim,
+               "reset just the arrows");
+        s.click({panel ? 313. : 629.,panel ? 87. : 112.});
+        expect(!s.pages.editing && !s.pages.onDivider(next), "leave the demo with no stale cursor");
+    }
+    std::puts("Directional arrow preview, size, title bars, divider and reset passed in both layouts");
+}
+void spareControls(Studio &studio) {
+    for (const auto place : {Where::Window, Where::Panel}) {
+        const bool panel = place == Where::Panel;
+        Scene s(studio, false, place, panel);
+        s.pages.page = Page::Settings;
+        s.pages.aiming = true;
+        s.pages.sightPage = -1;
+        auto &game = s.prefs.sight;
+        s.frame();
+        s.click({panel ? 141. : 336., panel ? 126. : 148.});
+        expect(s.pages.gamesTab == 1 && game.mode() == GameMode::Away, "open free roam");
+        auto &options = game.roam;
+        const auto toggle = [&](int n) {
+            s.click({panel ? 135. : 650., (panel ? 342. : 208.) + (panel ? 29.5 : 43.2) * n});
+        };
+        const RoamSettings prior = options;
+        expect(prior.enabled && prior.play && prior.windows && prior.wallpaper, "activities default on");
+        const int demos[]{Wander::Jump, Wander::Chase, Wander::Toss, Wander::Dive};
+        for (int i = 0; i < 4; ++i) {
+            s.click({(panel ? 56. : 86.) + i * (panel ? 88. : 122.), panel ? 301. : 401.});
+            expect((s.pages.spareDemo == demos[i] || (i == 1 && s.pages.spareDemo == Wander::Toss)) &&
+                       options == prior && s.prefs.cat == L"Shadow",
+                   "preview independent of desktop settings");
+        }
+        toggle(0);
+        expect(!options.fullscreen && options.enabled, "full screen independent of roaming");
+        toggle(1);
+        toggle(3);
+        expect(!options.enabled && options.play, "watch preserves disabled choices");
+        toggle(1);
+        toggle(2);
+        expect(!options.windows && options.play && options.wallpaper, "disable jumps only");
+        toggle(3);
+        toggle(4);
+        expect(options.enabled && !options.play && !options.wallpaper, "roam with quiet activities");
+        game.resetDesign();
+        expect(!options.fullscreen && !options.windows && !options.play && !options.wallpaper,
+               "crosshair reset leaves spare settings alone");
+        s.key(VK_ESCAPE);
+        expect(!s.pages.aiming && s.pages.page == Page::Settings, "return to normal settings");
+    }
+    std::puts("Spare screen previews, controls, opt-outs and navigation passed on both pages");
+}
+void updateControls(Studio &studio) {
+    using namespace updates;
+    for (const auto place : {Where::Window, Where::Panel}) {
+        const bool panel = place == Where::Panel;
+        Scene s(studio, false, place, panel);
+        s.pages.page = Page::Settings;
+        s.frame();
+        const Spot open{panel ? 184. : 643., panel ? 522. : 469.};
+        const Spot main{panel ? 180. : 245., panel ? 296. : 316.};
+        const Spot second{panel ? 180. : 536., panel ? 338. : 316.};
+        const Spot daily{panel ? 86. : 168., panel ? 394. : 386.};
+        s.click(open);
+        expect(s.pages.updatesOpen && s.actions.empty(), "opening Updates does not contact GitHub");
+        const auto clicked = [&](Spot point, Action expected) {
+            s.actions.clear();
+            s.frame();
+            s.click(point);
+            expect(s.actions.size() == 1 && s.actions.front() == expected, "update action fired once");
+        };
+        clicked(daily, Action::Daily);
+        clicked(main, Action::Check);
+        clicked(second, Action::Local);
+        s.update.phase = Phase::Checking;
+        clicked(main, Action::Cancel);
+        s.update.phase = Phase::Available;
+        s.update.latest = L"3.8.3";
+        s.update.bytes = 159000000;
+        clicked(main, Action::Download);
+        clicked(second, Action::Cancel);
+        s.update.phase = Phase::Downloading;
+        clicked(main, Action::Cancel);
+        s.update.phase = Phase::Ready;
+        clicked(main, Action::Install);
+        clicked(second, Action::Cancel);
+        s.key(VK_ESCAPE);
+        expect(!s.pages.updatesOpen && s.prefs.cat == L"Shadow" && !s.prefs.sound, "leave Updates without changing a pet");
+        s.click(open);
+        expect(s.pages.updatesOpen, "open from availability badge");
+        s.pages.turn(Page::Cats);
+        expect(!s.pages.updatesOpen, "page change closes updates");
+    }
+    std::puts("Updates controls passed in the main window and tray panel");
+}
+
+void wearAndRemove(Studio &studio, SCSpecies family) {
+    const bool dog = canine(family);
     Scene s(studio, dog, Where::Window, !dog);
+    s.prefs.chooseKind(family);
     const auto id = s.prefs.cat;
     Profile original;
     original.finish.hat = Hat::crown;
@@ -180,12 +425,18 @@ void wearAndRemove(Studio &studio, bool dog) {
     s.click({530, 254});
     s.key(VK_ESCAPE);
     expect(s.prefs.profile() == original && !s.pages.isCustomizing(), "Escape discards a costume");
-    for (int i = 0; i < 4; ++i) {
-        const auto &style = costumes[(dog ? 4 : 0) + i];
+    vector<const Costume *> choices;
+    for (const auto &choice : costumes)
+        if (choice.family == family)
+            choices.push_back(&choice);
+    const int columns = woodland(family) ? 2 : 3;
+    expect(choices.size() == size_t(2 * columns), "complete costume grid for this family");
+    for (int i = 0; i < int(choices.size()); ++i) {
+        const auto &style = *choices[size_t(i)];
         const auto before = s.prefs.profile();
         open(720);
         previewSeen = 0;
-        s.click({530. + (i % 2) * 193, 254. + (i / 2) * 130});
+        s.click({437. + (i % columns + .5) * (379. / columns), 254. + (i / columns) * 130});
         expect(previewSeen == style.kind, "a card previews the right costume");
         previewSeen = 0;
         s.click({776, 476});
@@ -201,10 +452,11 @@ void wearAndRemove(Studio &studio, bool dog) {
                profile.finish.coat == original.finish.coat && !profile.face.empty(), "saved outfit, greeting and thumbnail");
         gesture(style.kind);
         Scene panel(studio, dog, Where::Panel, dog);
+        panel.prefs.chooseKind(family);
         panel.prefs.keep(id, profile);
         panel.settle();
         reactionSeen = 0;
-        panel.click({201, 249}, 2);
+        panel.click({201, columns == 2 ? 280. : 249.}, 2);
         expect(reactionSeen == style.kind, "tray panel uses the same double-click");
     }
     open(595);
@@ -257,7 +509,7 @@ void createInCostume(Studio &studio, bool dog) {
     s.key(VK_RIGHT);
     expect(previewSeen == (dog ? SCFlourishWow : SCFlourishKeys), "arrow after click selects the next costume");
     s.key(VK_DOWN);
-    expect(previewSeen == (dog ? SCFlourishSnoop : SCFlourishToast), "down moves a row");
+    expect(previewSeen == (dog ? SCFlourishSip : SCFlourishBongo), "down moves a row");
     s.key(VK_UP);
     expect(previewSeen == (dog ? SCFlourishWow : SCFlourishKeys), "up moves back a row");
     s.click({665, 30});
@@ -274,12 +526,58 @@ void createInCostume(Studio &studio, bool dog) {
            "removing a saved costume retains the creator design");
 }
 
+void wildCreator(Studio &studio, SCSpecies species) {
+    const Spot selector{95. + 125. * (int(species) % 3), species < SCSpeciesRabbit ? 375. : 408.};
+    const auto templates = CatFile::kind(species);
+    const bool longRow = templates.size() == 8;
+    const int first = species == SCSpeciesFox ? SCFlourishSong : species == SCSpeciesRabbit ? SCFlourishStack :
+                      species == SCSpeciesRedPanda ? SCFlourishBamboo : SCFlourishBin;
+    const int last = first + 3;
+    Scene s(studio, false, Where::Window, longRow);
+    s.frame();
+    s.click(selector);
+    expect(s.prefs.family() == species && s.prefs.cat == speciesInfo(species).favorite, "picker opens on the default pet");
+    s.settle();
+    s.click({longRow ? 436. : 266., 479});
+    expect(s.pages.isCustomizing(), "plus on the short row opens the creator");
+    s.click({525, 224}); // first breed
+    if (longRow)
+        s.key(VK_RIGHT);
+    s.key(VK_DOWN);
+    s.click({732, 160});
+    previewSeen = 0;
+    s.click({525, 250});
+    expect(previewSeen == first, "first wild card");
+    s.key(VK_RIGHT);
+    s.key(VK_DOWN);
+    expect(previewSeen == last, "keyboard reaches the last card of the two-column grid");
+    s.click({665, 30});
+    const auto id = s.prefs.cat;
+    const auto saved = s.prefs.profile();
+    expect(saved.isMade() && saved.base == templates[longRow ? 3 : 2]->name && saved.finish.lookKey.empty(), "unique wild breed retained");
+    expect(s.prefs.family() == species && s.prefs.called() == (wstring(L"My ") + speciesInfo(species).noun) && saved.finish.meme == last && !saved.face.empty(),
+           "wild name, costume and portrait saved");
+    s.click({91, 375});
+    expect(s.prefs.cat == L"Shadow" && !s.prefs.profile().finish.meme, "switching back leaves the original cat intact");
+    s.click(selector);
+    expect(s.prefs.cat == id && s.prefs.profile() == saved, "last custom wild pet remembered");
+    s.settle();
+    reactionSeen = 0;
+    s.click({626, 247}, 2);
+    expect(reactionSeen == last, "custom wild pet plays the saved action");
+    s.pages.customize();
+    s.frame();
+    s.click({425, 30});
+    s.click({557, 330});
+    expect(s.prefs.cat == saved.base && !s.prefs.pets.count(id) && s.prefs.everyone(species).size() == CatFile::kind(species).size(), "remove one wild design only");
+}
+
 void make(Studio &studio, bool dog) {
     Scene s(studio, dog, Where::Window, !dog);
     s.frame();
     const auto original = s.prefs.cat;
-    const auto originalCount = s.prefs.everyone(dog).size();
-    const Spot add{dog ? 432. : 446., 476};
+    const auto originalCount = s.prefs.everyone(dog ? SCSpeciesDog : SCSpeciesCat).size();
+    const Spot add{446., 476};
     s.click(add);
     expect(s.pages.isCustomizing(), "the plus opens the creator");
     s.click({481, 232});
@@ -296,7 +594,7 @@ void make(Studio &studio, bool dog) {
         const auto &p = s.prefs.profile();
         expect(p.isMade() && p.finish.lookKey == (dog ? L"shiba" : L"snowshoe"), "select a style with pointer and keyboard");
         expect(p.base == (dog ? L"Koda" : L"Latte") && !p.face.empty(), "the correct base and custom face were saved");
-        expect(s.prefs.everyone(dog).size() == originalCount + copy + 1, "only Create adds to the rail");
+        expect(s.prefs.everyone(dog ? SCSpeciesDog : SCSpeciesCat).size() == originalCount + copy + 1, "only Create adds to the rail");
         made.push_back(s.prefs.cat);
     }
     expect(made[0] != made[1] && s.prefs.called(made[0]) != s.prefs.called(made[1]), "duplicates have separate IDs and default names");
@@ -316,12 +614,49 @@ void make(Studio &studio, bool dog) {
 }
 } // namespace
 
-int wmain() {
+int wmain(int argc, wchar_t **argv) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     try {
-        auto studio = Studio::open();
+        auto studio = Studio::open(argc > 1 && !std::wcscmp(argv[1], L"--warp"));
         expect(bool(studio), "graphics device");
-        expect(CatFile::all().size() == 17 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "16 styles do not add premade pets");
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--divider")) {
+            arrows(*studio);
+            std::printf("PASS %d divider controls\n", checks);
+            return 0;
+        }
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--play")) {
+            playChecks(*studio);
+            return 0;
+        }
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--games")) {
+            gameChooser(*studio);
+            spareControls(*studio);
+            std::printf("PASS %d Games & Apps controls\n", checks);
+            return 0;
+        }
+        pageTiming(*studio);
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--timing")) {
+            std::printf("PASS %d page timing checks\n", checks);
+            return 0;
+        }
+        updateControls(*studio);
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--updates")) {
+            std::printf("PASS %d updates controls\n", checks);
+            return 0;
+        }
+        spareControls(*studio);
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--spare")) {
+            std::printf("PASS %d spare, updates and timing checks\n", checks);
+            return 0;
+        }
+        arrows(*studio);
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--arrows")) {
+            std::printf("PASS %d arrow, spare, update and timing checks\n", checks);
+            return 0;
+        }
+        playChecks(*studio);
+        gameChooser(*studio);
+        expect(CatFile::all().size() == 44 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "16 styles do not add premade pets");
         const auto atlas = Resource::find(L"LOOKS", L"FACE");
         int width = 0, height = 0;
         expect(atlas && !decode(atlas, width, height).empty() && width == 576 && height == 576, "all 16 thumbnails embedded");
@@ -330,12 +665,18 @@ int wmain() {
             std::printf("Costumes\n");
             std::fflush(stdout);
             createInCostume(*studio, dog);
-            wearAndRemove(*studio, dog);
+            wearAndRemove(*studio, dog ? SCSpeciesDog : SCSpeciesCat);
             std::puts("Gestures and original designs");
             nose(*studio, dog);
             make(*studio, dog);
             for (Where w : {Where::Window, Where::Panel})
                 greetingsOn(*studio, dog, w);
+        }
+        for (auto family : {SCSpeciesFox, SCSpeciesRabbit, SCSpeciesRedPanda, SCSpeciesRaccoon}) {
+            std::printf("Testing %s\n", narrow(speciesInfo(family).title).c_str());
+            std::fflush(stdout);
+            wildCreator(*studio, family);
+            wearAndRemove(*studio, family);
         }
         std::printf("PASS %d creator, gesture and cancellation checks\n", checks);
     } catch (const std::exception &e) {

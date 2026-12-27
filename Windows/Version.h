@@ -1,0 +1,18 @@
+#pragma once
+// Keep the manifest version and the first line of Readme.txt in sync.
+// The app, its Windows version resources and the updater all use this file.
+#define SHADOW_MAJOR 3
+#define SHADOW_MINOR 8
+#define SHADOW_PATCH 4
+#define SHADOW_BUILD 38
+#define SHADOW_STR_IMPL(x) #x
+#define SHADOW_STR(x) SHADOW_STR_IMPL(x)
+#define SHADOW_NUMBER SHADOW_MAJOR,SHADOW_MINOR,SHADOW_PATCH,SHADOW_BUILD
+#if defined(SHADOW_FOURTH)
+#define SHADOW_VERSION SHADOW_STR(SHADOW_MAJOR) "." SHADOW_STR(SHADOW_MINOR) "." SHADOW_STR(SHADOW_PATCH) "." SHADOW_STR(SHADOW_FOURTH)
+#elif SHADOW_PATCH || SHADOW_MAJOR == 0
+#define SHADOW_VERSION SHADOW_STR(SHADOW_MAJOR) "." SHADOW_STR(SHADOW_MINOR) "." SHADOW_STR(SHADOW_PATCH)
+#else
+#define SHADOW_VERSION SHADOW_STR(SHADOW_MAJOR) "." SHADOW_STR(SHADOW_MINOR)
+#endif
+#define SHADOW_LABEL SHADOW_VERSION " (" SHADOW_STR(SHADOW_BUILD) ")"

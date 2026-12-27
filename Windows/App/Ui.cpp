@@ -390,6 +390,17 @@ const Ui::Glyph &Ui::glyph(Icon i) {
         solid.move(6.5, 3.2).curve(3, 2.4, .7, 6.4, .7, 11).curve(.7, 13.7, 1.6, 15.1, 3.1, 15.1).curve(4.6, 15.1, 5, 13.1, 5.4, 11).curve(5.8, 8.4, 6.4, 6, 6.5, 3.2);
         solid.move(13.5, 3.2).curve(17, 2.4, 19.3, 6.4, 19.3, 11).curve(19.3, 13.7, 18.4, 15.1, 16.9, 15.1).curve(15.4, 15.1, 15, 13.1, 14.6, 11).curve(14.2, 8.4, 13.6, 6, 13.5, 3.2);
         break;
+    case Icon::FoxHead:
+        solid.move(1.8, 1.8).to(7.8, 6.5).to(12.2, 6.5).to(18.2, 1.8).to(17.1, 10.8).to(19.4, 12.4)
+            .curve(14.3, 13.9, 13.4, 18.4, 10, 18.8).curve(6.6, 18.4, 5.7, 13.9, .6, 12.4).to(2.9, 10.8);
+        solid.oval(6.6, 11.3, 1.25, 1.45).oval(13.4, 11.3, 1.25, 1.45).oval(10, 15.9, 1.5, 1);
+        break;
+    case Icon::RabbitHead:
+        solid.move(5.3, 9.3).curve(1.4, -1.2, 7.2, -2.5, 8.8, 7.7).to(11.2, 7.7)
+            .curve(12.8, -2.5, 18.6, -1.2, 14.7, 9.3).curve(20.2, 16.3, 15.4, 19, 10, 19)
+            .curve(4.6, 19, -.2, 16.3, 5.3, 9.3);
+        solid.oval(7, 13.5, 1.3, 1.55).oval(13, 13.5, 1.3, 1.55).oval(10, 16.3, 1, .7);
+        break;
     case Icon::Hand:
         solid.move(7.2, 11.6).to(7.2, 3.6).curve(7.2, 1.2, 10.4, 1.2, 10.4, 3.6).to(10.4, 8.4).curve(12.4, 7.6, 16.8, 8.2, 16.8, 11).to(16.8, 13.4);
         solid.curve(16.8, 16.8, 14.8, 18.8, 11.6, 18.8).curve(8.2, 18.8, 6.8, 17.2, 5.4, 15).to(3, 11.4).curve(1.9, 9.6, 4.2, 8.2, 5.6, 9.8);
@@ -822,20 +833,25 @@ wstring pasted() {
     CloseClipboard();
     return out;
 }
-void copied(const wstring &s) {
-    if (s.empty() || !OpenClipboard(nullptr))
-        return;
-    EmptyClipboard();
-    if (const HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, (s.size() + 1) * sizeof(wchar_t))) {
-        if (void *p = GlobalLock(h)) {
-            std::memcpy(p, s.c_str(), (s.size() + 1) * sizeof(wchar_t));
-            GlobalUnlock(h);
-            if (!SetClipboardData(CF_UNICODETEXT, h))
-                GlobalFree(h);
-        } else
-            GlobalFree(h);
+bool copied(const wstring &s) {
+    if (s.empty())
+        return false;
+    const size_t bytes = (s.size() + 1) * sizeof(wchar_t);
+    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (!h)
+        return false;
+    bool ok = false;
+    if (void *p = GlobalLock(h)) {
+        std::memcpy(p, s.c_str(), bytes);
+        GlobalUnlock(h);
+        if (OpenClipboard(GetActiveWindow())) {
+            ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, h);
+            CloseClipboard();
+        }
     }
-    CloseClipboard();
+    if (!ok)
+        GlobalFree(h);
+    return ok;
 }
 /// One letter further, and never into the middle of one that takes two.
 size_t along(const wstring &s, size_t at, int way, bool word) {
@@ -856,6 +872,8 @@ size_t along(const wstring &s, size_t at, int way, bool word) {
     return at;
 }
 } // namespace
+bool Ui::copyText(const wstring &s) { return copied(s); }
+
 Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, const Type &t, size_t longest) {
     Wrote w;
     if (enabled)

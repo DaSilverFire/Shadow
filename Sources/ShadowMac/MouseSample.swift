@@ -11,24 +11,34 @@ struct MouseSample {
         .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel,
     ]
     private(set) var held: UInt32 = 0
+    private var newHolds: UInt32 = 0
     private var controlClick = false
     private var presses: UInt32 = 0
+    private var nextPresses: UInt32 = 0
     private var wheel = 0.0
     private var trail: [SCSample] = []
+
+    private mutating func press(_ button: UInt32, control: Bool = false) {
+        guard held & button == 0 else { return }
+        if button == 1 { controlClick = control }
+        let logical: UInt32 = control ? 2 : button
+        // Two real down/up pairs can arrive in a single slow refresh.
+        // The engine takes one edge per button per step.
+        if newHolds & button != 0 { nextPresses |= presses & logical }
+        held |= button
+        newHolds |= button
+        presses |= logical
+    }
 
     mutating func note(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
             // Control-click is a right click everywhere else on the Mac.
-            controlClick = event.modifierFlags.contains(.control)
-            presses |= controlClick ? 2 : 1
-            held |= 1
+            press(1, control: event.modifierFlags.contains(.control))
         case .rightMouseDown:
-            presses |= 2
-            held |= 2
+            press(2)
         case .otherMouseDown where event.buttonNumber == 2:
-            presses |= 4
-            held |= 4
+            press(4)
         case .leftMouseUp: held &= ~1
         case .rightMouseUp: held &= ~2
         case .otherMouseUp where event.buttonNumber == 2: held &= ~4
@@ -74,9 +84,11 @@ struct MouseSample {
         now: Double, pointer: SCPoint, screen: SCDisplay, scale: Double,
         hardwareButtons: UInt32? = nil, hold: SCHold = SCHoldNothing
     ) -> SCInput {
-        // Correct for button-up events delivered elsewhere after a desktop or
-        // foreground app switch. A complete click between ticks is still kept.
-        if let hardwareButtons { held = hardwareButtons & 7 }
+        // The engine also treats a rising held bit as a click. Only a down event
+        // can start a hold. The poll can end an older one if we missed its up,
+        // but may be a refresh ahead of or behind a new press.
+        if let hardwareButtons { held &= hardwareButtons | newHolds }
+        newHolds = 0
         // A held Control-click still reports the physical left button. Keep its
         // logical button consistent with the edge until release. Otherwise the
         // engine sees a left and a right press together and raises both paws.
@@ -86,7 +98,8 @@ struct MouseSample {
             now: now, pointer: pointer, screen: screen, scale: scale,
             held: down, pressed: presses, scroll: wheel, hold: Int32(hold.rawValue), trail: nil,
             trailCount: 0)
-        presses = 0
+        presses = nextPresses
+        nextPresses = 0
         wheel = 0
         return result
     }

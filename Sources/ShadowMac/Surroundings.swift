@@ -90,6 +90,8 @@ final class Surroundings {
     /// The window that would take a click here.
     private(set) var number = 0
     private(set) var level = 0
+    /// WindowServer coordinates. Used only while confirming a title-bar drag.
+    private(set) var frame: CGRect?
     private(set) var belongsToDock = false
     /// It lies over everything, from edge to edge, and high above menus. That is the screenshot
     /// tool or something like it, which needs the pointer for itself. A prompt is only a small
@@ -101,6 +103,23 @@ final class Surroundings {
     private(set) var overDialog = false
     private var nextOrderCheck = 0.0
     private var lastOrderRequest = -Double.infinity
+    /// Only AppKit's hit test needs the main thread. WindowServer can take
+    /// hundreds of milliseconds to describe the window during a Space change.
+    struct Reading {
+        var level = 0
+        var dock = false
+        var dialog = false
+        var covers = false
+        var frame: CGRect?
+    }
+    typealias Inspect = (Int, Int, [CGRect]) -> Reading
+    private let inspect: Inspect
+    private let worker = DispatchQueue(label: "local.shadowcat.window", qos: .userInitiated)
+    private var revision: UInt64 = 0
+    private var checking = false
+    private var requested = false
+    private var requestedAt = -Double.infinity
+    var changed: (() -> Void)?
     /// Everything up to here is an ordinary part of the desktop: windows, the Dock and menus.
     static let ordinary = Int(CGWindowLevelForKey(.popUpMenuWindow)) + 2
     static func takesOver(level: Int, box: CGRect, displays: [CGRect]) -> Bool {
@@ -111,7 +130,8 @@ final class Surroundings {
         }
     }
 
-    init() {
+    init(inspect: @escaping Inspect = Surroundings.describe) {
+        self.inspect = inspect
         let process = dlopen(nil, RTLD_LAZY)
         connection = dlsym(process, "CGSMainConnectionID").map { unsafeBitCast($0, to: Connection.self) }
         readDock = dlsym(process, "SLSGetDockRectWithOrientation").map {
@@ -124,6 +144,7 @@ final class Surroundings {
         menus = MenuWatch()
         number = 0
         level = 0
+        frame = nil
         belongsToDock = false
         takesOver = false
         overDialog = false
@@ -147,6 +168,9 @@ final class Surroundings {
     private var asked = 0
     /// Another app came to the front, and may have brought a window that belongs on top.
     func lookAgain() {
+        revision &+= 1
+        requested = false
+        requestedAt = -.infinity
         askedWindow = -.infinity
         nextOrderCheck = -.infinity
     }
@@ -156,8 +180,9 @@ final class Surroundings {
         guard overDialog, takesOver, panel.isVisible, now - lastOrderRequest > 0.75 else { return }
         lastOrderRequest = now
         panel.orderFrontRegardless()
-        takesOver = !Self.above(number, pet: panel.windowNumber)
-        nextOrderCheck = now + 0.075
+        // Keep the real arrow until the new order has been confirmed.
+        lookAgain()
+        check(window: number, pet: panel.windowNumber, now: now)
     }
     /// Whether the pointer is at the Dock or on its way there.
     func isAtDock(_ point: CGPoint, display: CGRect, now: Double) -> Bool {
@@ -199,38 +224,108 @@ final class Surroundings {
     /// Look at the window under the pointer. Often enough to notice one arriving
     /// above Shadow, seldom enough to cost nothing.
     func look(at mouse: NSPoint, now: Double, closely: Bool, him: Int = 0) {
-        let due = overDialog || takesOver ? 0.08 : now - movedAt < 1 ? 0.12 : 0.4
-        guard closely || now - askedWindow > due else { return }
+        // A display tick and a burst of motion events can all ask whether a
+        // Dock menu has closed. One hit test is enough for the same refresh.
+        let due = closely ? 1.0 / 60 : overDialog || takesOver ? 0.08 : now - movedAt < 1 ? 0.12 : 0.4
+        guard now - askedWindow > due else { return }
         askedWindow = now
         let found = NSWindow.windowNumber(at: mouse, belowWindowWithWindowNumber: 0)
+        check(window: found, pet: him, now: now)
+    }
+
+    func check(window found: Int, pet him: Int, now: Double) {
         guard found != number || him != asked || now >= nextOrderCheck else { return }
-        if found != number || him != asked { lastOrderRequest = -.infinity }
+        if found != number || him != asked {
+            lastOrderRequest = -.infinity
+            level = 0
+            frame = nil
+            belongsToDock = false
+            takesOver = false
+            overDialog = false
+        }
+        revision &+= 1
         nextOrderCheck = now + 2
         asked = him
         number = found
-        level = 0
-        belongsToDock = false
-        takesOver = false
-        overDialog = false
-        guard found > 0 else { return }
+        requested = found > 0
+        requestedAt = requested ? now : -.infinity
+        startCheck()
+    }
+
+    /// Ask for another frame only until we know if this is an actual move.
+    /// Keep a slow reply alive. Asking again must never invalidate it.
+    private var lastDragQuery = -Double.infinity
+    func followTitleBar(now: Double) {
+        guard number > 0, !checking, !requested, now - lastDragQuery >= 1.0 / 30 else { return }
+        lastDragQuery = now
+        nextOrderCheck = -.infinity
+        check(window: number, pet: asked, now: now)
+    }
+
+    /// Give a check of a departing Dock menu one moment to finish. A slow
+    /// reply must never reserve the pointer indefinitely.
+    func keepDock(now: Double) -> Bool {
+        belongsToDock || (checking && now - requestedAt < 0.05)
+    }
+
+    /// One running query and at most one replacement. Never apply a reply
+    /// from an older window, Space, panel or display layout.
+    private func startCheck() {
+        guard requested, !checking else { return }
+        requested = false
+        checking = true
+        let stamp = revision
+        worker.async { [weak self, inspect, number, asked, displays] in
+            let reading = inspect(number, asked, displays)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.checking = false
+                guard self.revision == stamp else {
+                    self.startCheck()
+                    return
+                }
+                self.requestedAt = -.infinity
+                let different = self.level != reading.level || self.belongsToDock != reading.dock
+                    || self.takesOver != reading.covers || self.overDialog != reading.dialog
+                    || self.frame != reading.frame
+                self.level = reading.level
+                self.frame = reading.frame
+                self.belongsToDock = reading.dock
+                self.takesOver = reading.covers
+                self.overDialog = reading.dialog
+                if reading.covers || reading.dialog {
+                    self.nextOrderCheck = ProcessInfo.processInfo.systemUptime + (reading.covers ? 0.075 : 0.16)
+                }
+                if different { self.changed?() }
+            }
+        }
+    }
+
+    private static func describe(_ found: Int, _ him: Int, _ displays: [CGRect]) -> Reading {
         var ids: [UnsafeRawPointer?] = [UnsafeRawPointer(bitPattern: found)]
         guard let list = CFArrayCreate(nil, &ids, 1, nil),
-            let about = (CGWindowListCreateDescriptionFromArray(list) as? [[String: Any]])?.first
-        else { return }
-        level = about[kCGWindowLayer as String] as? Int ?? 0
+            let about = (CGWindowListCreateDescriptionFromArray(list) as? [[String: Any]])?.first,
+            about[kCGWindowIsOnscreen as String] as? Bool != false
+        else { return Reading() }
+        let level = about[kCGWindowLayer as String] as? Int ?? 0
+        var reading = Reading(level: level)
+        if level == 0, let bounds = about[kCGWindowBounds as String] as? NSDictionary,
+            let box = CGRect(dictionaryRepresentation: bounds), !displays.contains(where: { box.contains($0) }) {
+            reading.frame = box
+        }
         if level > Self.ordinary || (NSWindow.Level.modalPanel.rawValue..<NSWindow.Level.mainMenu.rawValue).contains(level),
             let bounds = about[kCGWindowBounds as String] as? NSDictionary,
             let box = CGRect(dictionaryRepresentation: bounds)
         {
             let full = Self.takesOver(level: level, box: box, displays: displays)
-            overDialog = !full
-            takesOver = full || !Self.above(found, pet: him)
-            nextOrderCheck = now + (takesOver ? 0.075 : 0.16)
+            reading.dialog = !full
+            reading.covers = full || !Self.above(found, pet: him)
         }
         let owner = about[kCGWindowOwnerPID as String] as? pid_t ?? 0
         // The desktop picture can belong to the Dock as well. That is far below.
-        belongsToDock =
+        reading.dock =
             level > 0 && owner > 0
             && NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == "com.apple.dock"
+        return reading
     }
 }

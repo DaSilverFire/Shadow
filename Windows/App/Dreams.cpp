@@ -3,15 +3,21 @@
 #include "Dreams.hpp"
 
 namespace win {
-Dream DreamPicker::next(bool canine, std::mt19937 &rng) {
-    if (dog != canine) {
+Dream DreamPicker::next(SCSpecies species, std::mt19937 &rng) {
+    if (family != species) {
         bag.clear();
         previous.reset();
-        dog = canine;
+        family = species;
     }
     if (bag.empty()) {
-        bag = dog ? vector<Dream>{Dream::Bone, Dream::Ball, Dream::Disc, Dream::Butterfly}
-                  : vector<Dream>{Dream::Fish, Dream::Yarn, Dream::Mouse, Dream::Butterfly};
+        switch (family) {
+        case SCSpeciesCat: bag = {Dream::Fish, Dream::Yarn, Dream::Mouse, Dream::Butterfly}; break;
+        case SCSpeciesDog: bag = {Dream::Bone, Dream::Ball, Dream::Disc, Dream::Butterfly}; break;
+        case SCSpeciesFox: bag = {Dream::Berry, Dream::Mouse, Dream::Ball, Dream::Butterfly}; break;
+        case SCSpeciesRedPanda: bag = {Dream::Bamboo, Dream::Butterfly, Dream::Ball, Dream::Mouse}; break;
+        case SCSpeciesRaccoon: bag = {Dream::Apple, Dream::Yarn, Dream::Disc, Dream::Ball}; break;
+        case SCSpeciesRabbit: bag = {Dream::Carrot, Dream::Butterfly, Dream::Yarn, Dream::Ball}; break;
+        }
         std::shuffle(bag.begin(), bag.end(), rng);
         if (!previous && std::bernoulli_distribution(.5)(rng))
             std::iter_swap(std::find_if(bag.begin(), bag.end(), food), bag.end() - 1);
@@ -99,7 +105,7 @@ void Dreams::update(const Cat &cat, SCPortrait &p, const SCOutput &f, SCDisplay 
             start = now;
             end = start + seconds(6.2, 8.6);
             next += end - start;
-            subject = picker.next(cat.dog, rng);
+            subject = picker.next(cat.movement(), rng);
             if (food(*subject) && !jaw[3])
                 jaw = mouthRest(cat);
             note("sleeping dream %d", int(*subject));
@@ -212,6 +218,34 @@ void Dreams::draw(Studio &studio, const Place &place) {
         angle = -1.5 * w;
         break;
     }
+    case Dream::Carrot: {
+        const double nudge = std::pow(std::max(0., std::sin(3 * w)), 4);
+        angle = -.18 + .15 * std::sin(2.25 * w) + .12 * nudge;
+        dx = 1.1 + 3.1 * nudge;
+        dy = 1.7 * std::cos(2.25 * w) + 2.5 * nudge;
+        break;
+    }
+    case Dream::Berry:
+        dx = -3.5 * std::sin(1.3 * w);
+        dy = 3.2 * std::cos(2.1 * w);
+        angle = .21 * std::sin(1.7 * w);
+        sx = 1 + .072 * std::sin(3.2 * w);
+        sy = 2 - sx;
+        break;
+    case Dream::Bamboo: {
+        const double bend = std::sin(2.4 * w);
+        angle = -.08 + .21 * bend;
+        dx = -3.2 * bend;
+        dy = 1.3 + 2.2 * std::cos(4.8 * w);
+        break;
+    }
+    case Dream::Apple: {
+        const double roll = std::sin(1.8 * w);
+        dx = 6 * roll;
+        dy = 1.75 - 2.15 * roll * roll;
+        angle = -.32 * roll;
+        break;
+    }
     case Dream::Disc:
         dx = 5 * std::sin(2 * w);
         dy = 1 + 6 * std::sin(2 * w + .45);
@@ -219,8 +253,8 @@ void Dreams::draw(Studio &studio, const Place &place) {
         angle = .2 * std::cos(2 * w);
         break;
     }
-    constexpr const wchar_t *names[] = {L"FISH", L"YARN", L"MOUSE", L"BUTTERFLY", L"BONE", L"BALL", L"DISC"};
-    constexpr double sizes[] = {88, 74, 84, 80, 78, 69, 84};
+    constexpr const wchar_t *names[] = {L"FISH", L"YARN", L"MOUSE", L"BUTTERFLY", L"BONE", L"BALL", L"DISC", L"CARROT", L"BERRY", L"BAMBOO", L"APPLE"};
+    constexpr double sizes[] = {88, 74, 84, 80, 78, 69, 84, 79, 73, 86, 74};
     const double side = sizes[int(kind)] * size;
     part(names[int(kind)] + std::to_wstring(frame(kind, t)), head, x + size * dx, y + size * dy, side * sx, side * sy, angle, visible);
     if (kind == Dream::Fish) {

@@ -1,10 +1,43 @@
 # Shadow and friends
 
+[![Shadow, a pet for your pointer](Preview/Tour.png)](Preview/Shadow.mp4)
+
+[Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
+
+## Meet the woodland pets in Mac 3.8
+
+Shadow has 44 pets across six families. The creator also offers 16 extra cat and dog Looks. Open **Pets**, pick a family and click a face. Try a long stroke across the head or double-click to see a favorite trick.
+
+[![Four foxes, four rabbits, three red pandas and three raccoons](Preview/Woodland.png)](Pipeline/Animals/README.md)
+
+| Family | New faces | Try this |
+| --- | --- | --- |
+| Foxes | Sage, Rowan, Radar and Birch | Turn Radar sideways to see the bat ears. Look for the cross on Rowan’s back. |
+| Rabbits | Pip, Truffle, Freckles and Thistle | Compare Pip’s short ears and Thistle’s mane. Watch for Truffle’s split face and Freckles’ spotted coat. |
+| [Red pandas](Preview/Jun.png) | Jun, Saffron and Cedar | Try a branch hug or feed a bamboo shoot in Play. Watch the tail fold over the sleeping pet. |
+| [Raccoons](Preview/Bandit.png) | Bandit, Nutmeg and Ash | Try a paw wash or offer an apple. The little hands lead each reach. |
+
+In **Customize → Memes**, the red pandas get Bamboo Buffet, Very Fierce, On a Roll and Lantern Walk. Raccoons get Trash Panda, Snack Bandit, Wash Day and Night Shift. Each comes with its own action and sound cues. Sound remains off until you choose to enable it.
+
+### Make a pet and send it to a friend
+
+1. Click **+** at the end of the pet row, or drop a `.shadowpet`, GLB or OBJ into Shadow. You can also choose **File → Import Pet** or press **⌘O**.
+2. Open [Moves like](Preview/Movement.png) and choose any family. Watch the [preview](Preview/Model.png), turn the model and try a greeting. The motion family also chooses the voice, treats, toys and dreams. A different movement style leaves the body intact.
+3. Choose **Create** to keep the new pet. The export icon writes a portable `.shadowpet`. Give it to a friend with a compatible version of Shadow.
+
+Start with [Fig](Creator/Fig.shadowpet), a rabbit who acts like a fox, or [Acorn](Creator/Acorn.glb), a weighted chipmunk. The [creator kit](Creator/README.md) includes the original geometry generator, the [agent brief](Creator/AGENTS.md) and a local validation command. The question mark in the editor offers a shorter brief you can copy.
+
+### While you wait
+
+When a Mac app takes a moment to open or the system shows its busy cursor, the pet takes turns between the familiar spinner and a chase. [Five drops stretch free](Preview/Slime.mp4) and turn into tiny running pets. When the wait ends, the runners pull back together and the pet springs into shape. Click, drag or scroll to interrupt. Reduce Motion keeps the original spinner. Games and the fixed crosshair stay clear of loading reactions.
+
+The [tour project](Pipeline/Tour/README.md) includes the scene code and music.
+
 ## Four families on Mac 3.7
 
 [![Five dogs, four foxes and four rabbits](Preview/NewPets.png)](Preview/NewPets.mp4)
 
-In **Pets**, switch between Cats, Dogs, Foxes and Rabbits. Pick an animal to meet them or use **+** to make a pet of your own. Mac has 30 base models. The 16 extra cat and dog Looks are still in the creator.
+Mac 3.7 brought the original roster to 30 pets with the following thirteen additions.
 
 | Family | New pets | Try this |
 | --- | --- | --- |
@@ -46,13 +79,13 @@ Choose **Pets → Customize → Memes**. Selecting a look plays its own short ac
 
 [The ears](Preview/Ears.mp4) move independently. Short ears rotate about their folds. Longer ears trail the head and rebound. [Dogs have a fitted hinged chin](Preview/Mouths.mp4) and a curved tongue that comes over the lip for a pant and tucks away to bark. A cat [finishes purring](Preview/Purr.mp4) on the spot for 2.6 seconds at normal speed, then catches up to the latest pointer position. Moving the pointer keeps the dot accurate. A new deliberate click, roll or tumble still takes priority.
 
-The [Windows 3.6.1 release](https://github.com/DaSilverFire/Shadow/tree/windows-3.6.1) includes these eight costume reactions.
+The Windows edition now includes all 44 pets, 16 extra Looks and 28 costume reactions. See the [Windows controls](../Windows/Readme.txt).
 
 [Meet the original 17 pets](Preview/AllPets.png) · [Explore the 16 new looks](Preview/CreatorLooks.png) · [Watch the new reactions](Preview/Reactions35.mp4) · [Watch Shadow purr](Preview/Purr.mp4) · [Christmas outfits](Preview/Christmas.png)
 
-Watch [mouse movement, turns, clicks and a tumble](Preview/Shadow.mp4) or [a full minute of rest and the wake-up](Preview/Settle.mp4). Both movies replay pointer input at normal speed in the live renderer.
+Watch [the complete Mac tour](Preview/Shadow.mp4) or [a full minute of rest and the wake-up](Preview/Settle.mp4).
 
-The app draws one puppet at a time from a local `.cat` file. Each file holds a skinned 3D model, its colours and 59 movement slots. All four families use the same file extension. The editable sources are in [Blender](Blender).
+The app draws built-in pets live from local `.cat` files. Each holds a skinned 3D model, its colours and 59 movement slots. All six families use the same file extension. The editable sources are in [Blender](Blender).
 
 ## Getting to know the pets
 
@@ -120,13 +153,39 @@ Each [custom pet](Preview/MyCat.png) has its own name, thumbnail and settings. T
 
 In **Motion**, choose Shared, Mellow, Curious or Playful under **Personality**. Tune animation rate, sensitivity, time to sit and time to sleep for one pet or use the common settings. By default the pet stays on its feet for about 15 seconds and sleeps around a minute after the last movement. The sleep timer includes standing, sitting and lying down. A previous custom delay longer than a second is preserved on upgrade.
 
-Open [Settings → Cursor dot](Preview/CursorDot.png) in either the main window or the menu bar. Pick separate colours for the outer ring, outline and inner circle, then adjust the diameter and inner circle percentage. Each preview shows actual size and a close-up. The colours follow you across pets and Play. Reset restores the gold dot.
+### Pet size and cursor styles
+
+Open [Settings → Pet size](Preview/PetSize.png) and drag the slider. Watch your pet stand on the track as the size changes. The five labels are **Tiny**, **Small**, **Medium**, **Large** and **Huge**. The slider keeps the finer adjustments between them. Click a slider and use the arrow keys to nudge it. Your existing sizes stay the same when you update.
+
+In [Settings → Cursor dot](Preview/CursorDot.png), choose separate colours for the outer ring, outline and inner circle. **Dot size** changes the entire pointer. **Inner circle** changes how much of the dot the centre fills. The two backgrounds show the actual size and a close-up. Your choices apply to every pet and to Play. Reset restores the gold dot.
+
+For a quick change, right-click the menu-bar icon and choose **Pet Size** or **Dot Size**. Each menu checks the nearest named size.
 
 In [Text cursor](Preview/TypingDot.png), **My dot** uses your usual colours. It shrinks over text and gets smaller while you select. With **Typing** on, it disappears as you type and comes back on the first mouse movement or click. The blinking insertion caret belongs to the app you're typing in. The sample field lets you test a drag or double-click. Its contents stay in the open settings page.
 
 The optional [I-beam, Slim, Split and Ring](Preview/TextCursor.png) styles are still available. Adjust ink, height and weight for the beams. **Reset** on the Text cursor tab brings back My dot without changing your colours.
 
-### In a game
+Open [Settings → Cursor dot → Arrows](Preview/Arrows.png) in the main window or the [menu panel](Preview/ArrowPanel.png). Choose **Solid tips** or **Open tips**, set the size and drag the divider. All five directions take their colours from **Dot**. Each tab has its own **Reset**.
+
+In **Pet cursor** and **Pinned**, the dot changes to arrows at a resize handle. Drag a window by its title bar to see four directions. On Mac, the window must start moving first. You can turn off **Move arrows on title bars** and keep resize feedback. **Beside arrow** leaves the desktop pointer with the app.
+
+[Pointer symbols](Preview/PointerSymbols.png) use your dot colours on Mac. A pointing hand marks links. An open hand closes when you grab an image. Zoom tools keep their plus and minus signs. Copy, alias, menu and help badges sit beside the click point. A waiting ring turns while an app is busy and stays still with Reduce Motion. These symbols depend on the cursor the app requests.
+
+### Games & Apps
+
+Open [Settings → Games & Apps](Preview/GameMode.png) in the main window or the [menu panel](Preview/GameModePanel.png). Pick a default for games. **Free Roam** starts automatically. **Crosshair** holds a silent mark at a fixed point.
+
+**Follow only in apps you choose.** Open [Follow apps](Preview/FollowApps.png) and use **Choose apps…** to select an installed app, or **Open apps** to select one that is running. Pick **App cursor** to have your pet follow alongside that app's pointer, or **My dot** to use Shadow's dot. Each app keeps its own choice. Remove a row with the ×. The right-click menu also has per-app controls.
+
+For example, add Roblox Player and leave your shooter off the list. Shadow follows in the player. The shooter keeps the default and Roblox Studio is unaffected. The older follow-everywhere setting does not select apps for you. **Game list** only helps Shadow identify a game it missed. **Make way in apps…** takes precedence over a follow rule. When the pointer is locked, Shadow can only follow the position macOS reports. An app can draw an additional cursor itself.
+
+**Full-screen video.** Shadow keeps pets, toys and crosshairs off full-screen windows of recognized browsers and video players, even when another app has focus. Shadow needs a matching play and pause report from the same player before it returns. On Macs or in players that do not supply that information, the display stays clear until full screen ends. This can include a full-screen browser with no video playing. The app checks geometry, process identity, display wake requests and optional playback state. It does not inspect page titles, watch the video or listen to audio.
+
+**On a spare display.** [Free Roam](Preview/FreeRoam.png) chooses the closest available display. After a look around, the pet can walk the whole work area, hop onto exposed window tops, play with toys, nap or lift a visible edge of the wallpaper. Unplugging a screen or covering a landing spot changes the route. All effects stay in the click-through overlay. A single display leaves the pet offscreen. A quieter option keeps the pet watching from one spot. Reduce Motion does the same.
+
+[Look under the wallpaper](Preview/Wallpaper.png) by pressing **Hide** in the Free Roam preview. Follow the ears, tail and tiny paw steps across the monitor. A window covers just the part of the silhouette passing behind it. Shadow draws the light and shadow locally without reading the wallpaper or taking a screenshot. Each pet keeps its place in the rotation of eight toys during the session.
+
+Full-screen apps and sustained custom cursors also start Free Roam. Switch off **Full-screen apps** to limit automatic departures to games, custom cursors and video protection. **Little tricks** controls toys and wallpaper play. Try the [menu panel preview](Preview/FreeRoamPanel.png) with one monitor. Right-click **Toy** to preview a particular item.
 
 Turn on [Settings → Crosshair](Preview/GameCrosshair.png) to have your pet point at a fixed spot while a game is in front. Drag in the preview or use **Position** to set the spot and which side the pet stands on. **Center** puts it back in the middle. Choose **Design** to change size, colour and opacity, or switch to a paw, cross, ring or dot. If a game isn't recognised, add it under **Games**.
 
@@ -148,7 +207,11 @@ Click or scroll to interrupt a desktop sprint. If your pet is making way for a g
 
 ### In the play room
 
-**Play** responds to the mouse in the window and in the menu bar. Try it with sound off first.
+Open the [sunroom](Preview/Play.png), the [orchard](Preview/Orchard.png) or the [seaside](Preview/Games.png). The same room and shelf fit the [menu panel](Preview/PlayPanel.png). Use the room button to change scenery and the sun or moon to switch the light. Sound starts muted.
+
+**Toys.** Click to offer a toy or drag it to a spot on the floor. Flick the yarn or ball, share the pet’s favorite food, pop bubbles, wind up a mouse, wave a feather, turn on the laser, invite a butterfly or set out a box. Tap the paw for Solo play. After a quiet moment your pet chooses a toy. Each shuffled set includes all eight. Your own throws and drags take priority.
+
+**Games.** Pop twelve bubbles with your pet in Bubble Pop. Roll or flick the ball through three targets in Target Toss. Watch for the mouse and pick the right box three times in Peekaboo. Buttons below the room can help with aiming or choosing a box. A wrong guess gives another clue. Finish a round to replay, or use the arrow to go back to the shelf.
 
 | Input | Cat | Dog |
 | --- | --- | --- |
@@ -161,7 +224,7 @@ Click or scroll to interrupt a desktop sprint. If your pet is making way for a g
 | Toss the loose toy | Bat the yarn | Retrieve the tennis ball |
 | Wait quietly | Groom, knead, stretch or listen | Shake off, dig, stretch or cock an ear |
 
-Dragging an ordinary window or selection keeps the paws on the thing being moved. The ball belongs to Play. A click can interrupt a purr. The gold dot stays on the actual pointer. To see the pet step out of a writing area, put the pointer over a text field and type a few characters. [Typing](Preview/Typing.mp4) shows the response with sample text. Shadow can step aside when macOS makes the focused field’s bounds available.
+Dragging an ordinary window or selection keeps the paws on the thing being moved. The ball belongs to Play. A click can interrupt a purr. The gold dot stays on the actual pointer. To see the pet step out of a writing area, put the pointer over a text field and type a few characters. [Typing](Preview/Typing.mp4) shows the response with sample text. The [typing adapter](../Sources/ShadowMac/TypingSpace.swift) includes a fallback when field bounds are unavailable.
 
 Sounds start muted. [Purr.wav](Audio/Purr.wav) is the edited mono 24 kHz source and [Purr.mp3](Audio/Purr.mp3) is a listening copy. The packer includes 2.6 seconds of PCM in each feline file. The playback rate changes the length while preserving pitch. The purr movie raises the level for listening. The dogs have their own short bark and huffs synthesized in [PuppyVoice.swift](../Sources/ShadowMac/PuppyVoice.swift).
 
@@ -241,7 +304,7 @@ Edits to that take stay in Blender. After changing the live performance, use a f
 Art/Pipeline/Pop/bake.sh Mango Art/Preview/Mango-pop.blend
 ```
 
-## Checks and handoff
+## Checks
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 --python Art/Checks/Paws.py -- Art/Blender
@@ -261,7 +324,7 @@ blender -b --factory-startup --python-exit-code 1 --python Art/Pipeline/live.py 
 SHADOW_POSE_CHECKS=staging/reference Art/Checks/check.sh staging/reference/Shadow.cat
 ```
 
-For the exact Windows download, use the [Windows 3.6.1 source tag](https://github.com/DaSilverFire/Shadow/tree/windows-3.6.1).
+See the [shared engine interface](../Sources/ShadowCore/include/ShadowCore.h) and [build and test guide](../Docs/Build.md).
 
 ## Credits
 

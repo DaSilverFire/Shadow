@@ -6,6 +6,7 @@
 // script/windows_art.sh builds and runs this.
 import AppKit
 import ShadowCore
+@testable import ShadowMac
 
 @main enum Main {
     static let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -39,6 +40,15 @@ import ShadowCore
             print("Toys.png: \(toy.image.width) x \(toy.image.height), anchor \(toy.anchor.x), \(1 - toy.anchor.y)")
         }
         save(shelf, "Toys.png")
+        let woodland: [PetSpecies] = [.fox, .rabbit, .redPanda, .raccoon]
+        let rows = woodland.count * 3
+        let garden = page(168, rows * 144)
+        for row in 0..<rows {
+            let image = ToyArt.snack(woodland[row / 3], part: row % 3).image
+            precondition(image.width == 168 && image.height == 144)
+            garden.draw(image, in: CGRect(x: 0, y: (rows-1-row)*144, width: 168, height: 144))
+        }
+        save(garden, "Garden.png")
         for side in [16, 20, 24, 28, 32, 40, 48, 64] {
             for (name, tone) in [("light", 1.0), ("dark", 0.08)] {
                 let c = page(side, side), k = Double(side) / 20
@@ -52,8 +62,77 @@ import ShadowCore
                 c.addPath(dog())
                 c.fillPath()
                 save(c, "dog-\(name)-\(side).png")
+                for pet in ["fox", "rabbit", "panda", "raccoon"] {
+                    let stamp = page(side, side)
+                    stamp.translateBy(x: 0, y: CGFloat(side))
+                    stamp.scaleBy(x: k, y: -k)
+                    stamp.setFillColor(CGColor(gray: tone, alpha: 1))
+                    stamp.addPath(familyIcon(pet))
+                    stamp.fillPath(using: .evenOdd)
+                    save(stamp, "\(pet)-\(name)-\(side).png")
+                }
             }
         }
+    }
+    /// Preserve the eye cutouts even at 16 px.
+    static func familyIcon(_ pet: String) -> CGPath {
+        let p = CGMutablePath()
+        func curve(_ x: Double, _ y: Double, _ a: Double, _ b: Double, _ u: Double, _ v: Double) {
+            p.addCurve(to: CGPoint(x: u, y: v), control1: CGPoint(x: x, y: y), control2: CGPoint(x: a, y: b))
+        }
+        func cut(_ x: Double, _ y: Double, _ w: Double, _ h: Double) {
+            p.addEllipse(in: CGRect(x: x-w, y: y-h, width: 2*w, height: 2*h))
+        }
+        if pet == "panda" || pet == "raccoon" {
+            let panda = pet == "panda"
+            // Round ear tufts and two teardrops for Jun, a pointed mask for Bandit.
+            p.move(to: CGPoint(x: 2.9, y: 8.2))
+            curve(-0.8, 0.7, 5.8, 0.9, 7.5, 5)
+            curve(9, 4.6, 11, 4.6, 12.5, 5)
+            curve(14.2, 0.9, 20.8, 0.7, 17.1, 8.2)
+            if panda {
+                curve(23.6, 21.8, -3.6, 21.8, 2.9, 8.2)
+            } else {
+                p.addLine(to: CGPoint(x: 19.8, y: 13.7))
+                curve(16.2, 13.5, 13.6, 18.3, 10, 18.3)
+                curve(6.4, 18.3, 3.8, 13.5, 0.2, 13.7)
+                p.closeSubpath()
+            }
+            for x in [6.4, 13.6] {
+                if panda {
+                    cut(x, 8.2, 1.55, 0.95)
+                    cut(x, 12.5, 1.4, 1.95)
+                } else {
+                    cut(x, 11.6, 3.0, 2.1)
+                    cut(x, 11.6, 1.0, 1.0)
+                }
+            }
+            cut(10, 14.9, 1.45, 1.1)
+        } else if pet == "fox" {
+            p.move(to: CGPoint(x: 1.8, y: 1.8))
+            for (x, y) in [(7.8, 6.5), (12.2, 6.5), (18.2, 1.8), (17.1, 10.8), (19.4, 12.4)] {
+                p.addLine(to: CGPoint(x: x, y: y))
+            }
+            curve(14.3, 13.9, 13.4, 18.4, 10, 18.8)
+            curve(6.6, 18.4, 5.7, 13.9, 0.6, 12.4)
+            p.addLine(to: CGPoint(x: 2.9, y: 10.8))
+            p.closeSubpath()
+            cut(6.6, 11.3, 1.25, 1.45)
+            cut(13.4, 11.3, 1.25, 1.45)
+            cut(10, 15.9, 1.5, 1)
+        } else {
+            p.move(to: CGPoint(x: 5.3, y: 9.3))
+            curve(1.4, -1.2, 7.2, -2.5, 8.8, 7.7)
+            p.addLine(to: CGPoint(x: 11.2, y: 7.7))
+            curve(12.8, -2.5, 18.6, -1.2, 14.7, 9.3)
+            curve(20.2, 16.3, 15.4, 19, 10, 19)
+            curve(4.6, 19, -0.2, 16.3, 5.3, 9.3)
+            p.closeSubpath()
+            cut(7, 13.5, 1.3, 1.55)
+            cut(13, 13.5, 1.3, 1.55)
+            cut(10, 16.3, 1, 0.7)
+        }
+        return p
     }
     /// The same as in MenuBar.swift.
     static func head() -> CGPath {

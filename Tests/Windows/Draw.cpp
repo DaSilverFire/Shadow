@@ -40,10 +40,6 @@ int wmain(int argc, wchar_t **argv) {
     file.path = argv[1];
     file.name = file.path.substr(file.path.find_last_of(L"\\/") + 1);
     file.name.resize(file.name.size() - 4);
-    if (const auto *known = CatFile::named(file.name); known && known->name == file.name)
-        file.dog = known->dog;
-    for (const wchar_t *dog : {L"Biscuit", L"Bruno", L"Frankie", L"Koda", L"Pepper", L"Sunny"})
-        file.dog |= file.name == dog;
     t = now();
     auto cat = file.open();
     if (!cat) {
@@ -63,7 +59,7 @@ int wmain(int argc, wchar_t **argv) {
         if (what == L"skip-speed") measure = false;
         else if (what == L"meme" && !how.empty()) {
             const auto *style = costume(how);
-            if (!style || style->dog != cat->dog)
+            if (!style || style->family != cat->family)
                 return 2;
             finish.wearMeme(style);
         }

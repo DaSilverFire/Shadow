@@ -1,0 +1,98 @@
+// User-selected, local files only. The async reader does not hold any UI
+// references. A cancelled dialog or a failed read leaves the current pet alone.
+#include "Front.hpp"
+#include <shobjidl.h>
+
+namespace win {
+namespace {
+wstring choosePet(HWND owner, bool save, wstring suggested) {
+    Ref<IFileDialog> dialog;
+    const auto openError = "Windows couldn't open the file picker.";
+    exchange::require(SUCCEEDED(CoCreateInstance(save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr,
+                                                 CLSCTX_INPROC_SERVER, IID_IFileDialog, dialog.any())), openError);
+    const COMDLG_FILTERSPEC choose[] = {{L"Shadow pets and models", L"*.shadowpet;*.glb;*.obj"},
+                                        {L"Shadow pet", L"*.shadowpet"}, {L"Binary glTF", L"*.glb"}, {L"Wavefront OBJ", L"*.obj"}};
+    FILEOPENDIALOGOPTIONS options{};
+    exchange::require(SUCCEEDED(dialog->GetOptions(&options)), openError);
+    options |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT | FOS_NODEREFERENCELINKS;
+    if (save) {
+        options |= FOS_OVERWRITEPROMPT | FOS_STRICTFILETYPES;
+        dialog->SetTitle(L"Export a pet");
+        dialog->SetOkButtonLabel(L"Export");
+        dialog->SetFileTypes(1, choose + 1);
+        dialog->SetDefaultExtension(L"shadowpet");
+        for (auto &c : suggested)
+            if (c < 32 || std::wcschr(L"<>:\"/\\|?*", c))
+                c = L'-';
+        while (!suggested.empty() && (suggested.back() == L' ' || suggested.back() == L'.'))
+            suggested.pop_back();
+        dialog->SetFileName(((suggested.empty() ? L"Pet" : suggested) + L".shadowpet").c_str());
+    } else {
+        options |= FOS_FILEMUSTEXIST;
+        dialog->SetTitle(L"Import a pet");
+        dialog->SetOkButtonLabel(L"Preview");
+        dialog->SetFileTypes(UINT(std::size(choose)), choose);
+    }
+    exchange::require(SUCCEEDED(dialog->SetOptions(options)), openError);
+    const HRESULT status = dialog->Show(owner);
+    if (status == HRESULT_FROM_WIN32(ERROR_CANCELLED))
+        return {};
+    Ref<IShellItem> file;
+    PWSTR path = nullptr;
+    exchange::require(SUCCEEDED(status) && SUCCEEDED(dialog->GetResult(file.put())) &&
+                      SUCCEEDED(file->GetDisplayName(SIGDN_FILESYSPATH, &path)), openError);
+    const wstring answer(path);
+    CoTaskMemFree(path);
+    return answer;
+}
+} // namespace
+
+void Front::petFile(bool save, wstring path) {
+    if (busy || importing.valid() || !open())
+        return;
+    if (!save && pages->isCustomizing()) {
+        MessageBoxW(window.handle, L"Finish or cancel the current draft before opening another pet.", L"Import a pet", MB_OK);
+        return;
+    }
+    busy = true;
+    try {
+        const auto draft = save ? pages->portable() : PetDraft{};
+        const auto starting = prefs.family();
+        if (path.empty())
+            path = choosePet(window.handle, save, draft.profile.nickname);
+        if (!path.empty() && save) {
+            exchange::write(path, draft.profile, draft.mesh, true);
+        } else if (!path.empty()) {
+            importing = std::async(std::launch::async, [path, starting] {
+                struct Apartment {
+                    HRESULT status = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                    ~Apartment() { if (SUCCEEDED(status)) CoUninitialize(); }
+                } apartment;
+                return exchange::read(path, starting);
+            });
+            pages->importing = true;
+        }
+    } catch (const std::exception &e) {
+        MessageBoxW(window.handle, wide(e.what()).c_str(), save ? L"Export a pet" : L"Import a pet", MB_OK | MB_ICONINFORMATION);
+    }
+    busy = false;
+    window.due = 0;
+}
+
+void Front::finishImport() {
+    if (pages)
+        pages->importing = false;
+    const bool ready = isWindowOpen() && pages && !pages->isCustomizing();
+    try {
+        auto draft = importing.get();
+        if (ready) {
+            page = Page::Cats;
+            pages->imported(std::move(draft));
+        }
+    } catch (const std::exception &e) {
+        if (ready)
+            MessageBoxW(window.handle, wide(e.what()).c_str(), L"Import a pet", MB_OK | MB_ICONINFORMATION);
+    }
+    window.due = 0;
+}
+} // namespace win

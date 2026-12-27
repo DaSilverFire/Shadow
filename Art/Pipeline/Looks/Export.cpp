@@ -160,11 +160,19 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
                          "Sneeze", "Firefly leap", "Nose kiss", "Turn and yip"};
     const char *rabbit[] = {"Paw hello", "Binky hop", "Ear cuddle", "Burrow",
                             "Sniffle", "Butterfly tap", "Bunny kiss", "Ear salute"};
-    const bool wild = m->species == SCSpeciesFox || m->species == SCSpeciesRabbit;
-    const auto greetings = m->species == SCSpeciesFox ? fox : rabbit;
+    const char *panda[] = {"Paw fan", "Branch hop", "Brush cuddle", "Leaf pat",
+                           "Achoo", "Paws up", "Cheek kiss", "Tail parade"};
+    const char *raccoon[] = {"Finger wave", "Skitter", "Nose rub", "Treasure hunt",
+                             "Dust sneeze", "Star grab", "Send a kiss", "Lookout"};
+    const bool wild = m->species != SCSpeciesCat && m->species != SCSpeciesDog;
+    const auto greetings = m->species == SCSpeciesFox ? fox :
+                           m->species == SCSpeciesRedPanda ? panda :
+                           m->species == SCSpeciesRaccoon ? raccoon : rabbit;
     if (extended) {
-        action(SCFlourishPeek, "Peek");
-        action(SCFlourishHook, "Reach");
+        action(SCFlourishPeek, m->species == SCSpeciesRedPanda ? "Peer out" :
+                              m->species == SCSpeciesRaccoon ? "Peep through" : "Peek");
+        action(SCFlourishHook, m->species == SCSpeciesRedPanda ? "Cling" :
+                              m->species == SCSpeciesRaccoon ? "Snatch" : "Reach");
         const char *usual[] = {"High five", "Hop", m->dog ? "Tilt" : "Nuzzle", m->dog ? "Bow" : "Pounce"};
         for (int kind = SCFlourishWave; kind <= SCFlourishPlay; ++kind)
             action(kind, (wild ? greetings : usual)[kind - SCFlourishWave]);
@@ -196,10 +204,12 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
         const char *acts[] = {
             "Drum solo", "Double take", "Tea break", "Squeaky bop",
             "Mic check", "Face first", "Sneaky selfie", "Hide and seek",
-            "Butter flip", "Three bites", "Ta-da!", "Mochi bounce"
+            "Butter flip", "Three bites", "Ta-da!", "Mochi bounce",
+            "Snap and chew", "Bee surprise", "Sushi balance", "Firefly dance",
+            "Peekaboo", "Cookie catch", "Bubble bath", "Clue hunt"
         };
-        static_assert(sizeof(acts) / sizeof(*acts) == SCFlourishMoon-SCFlourishBongo+1);
-        for (int kind = SCFlourishBongo; kind <= SCFlourishMoon; ++kind)
+        static_assert(sizeof(acts) / sizeof(*acts) == SCFlourishSleuth-SCFlourishBongo+1);
+        for (int kind = SCFlourishBongo; kind <= SCFlourishSleuth; ++kind)
             if (sc_meme_species(kind) == int(m->species)) action(kind, acts[kind-SCFlourishBongo]);
     }
     if (!metadata)

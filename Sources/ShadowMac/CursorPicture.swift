@@ -42,8 +42,39 @@ final class CursorPicture {
 
     private var seed: Int32?
     private var last = Kind.ordinary
-    private var known: [Print: (kind: Kind, text: Bool)] = [:]
+    private struct Key: Hashable {
+        let picture: Print
+        let hotX: Double
+        let hotY: Double
+    }
+    private struct Reading {
+        let kind: Kind
+        let text, busy, standard: Bool
+        let arrow: CursorArrow?
+        let tool: CursorTool?
+    }
+    private var known: [Key: Reading] = [:]
+    private var resize: CursorArrow?
+    private var icon: CursorTool?
+    var tool: CursorTool? {
+        _ = kind
+        return icon
+    }
+    private var regular = false
+    var arrow: CursorArrow? {
+        _ = kind
+        return resize
+    }
+    var standardArrow: Bool {
+        _ = kind
+        return regular
+    }
     private var text = false
+    private var busy = false
+    var isBusy: Bool {
+        _ = kind
+        return busy
+    }
     /// The I-beam is also an inexpensive hint on a Mac without Accessibility access.
     var isText: Bool {
         _ = kind
@@ -85,32 +116,59 @@ final class CursorPicture {
 
     private func look() -> Kind {
         text = false
+        busy = false
+        resize = nil
+        icon = nil
+        regular = false
         guard let connection, let currentSize, let current else { return .ordinary }
         var size: Int32 = 0
         guard currentSize(connection(), &size) == 0, size > 0, size < 8_000_000 else { return .ordinary }
         var bytes = [UInt8](repeating: 0, count: Int(size))
-        var row: Int32 = 0, bits: Int32 = 0, parts: Int32 = 0, depth: Int32 = 0
-        var area = CGRect.zero, hot = CGPoint.zero
+        var row: Int32 = 0
+        var bits: Int32 = 0
+        var parts: Int32 = 0
+        var depth: Int32 = 0
+        var area = CGRect.zero
+        var hot = CGPoint.zero
         let answer = bytes.withUnsafeMutableBytes {
             current(connection(), $0.baseAddress!, &size, &row, &area, &hot, &bits, &parts, &depth)
         }
-        let wide = Int(area.width), high = Int(area.height)
-        guard answer == 0, bits == 32, wide > 0, high > 0, Int(row) >= wide * 4, Int(row) * high <= bytes.count
+        let wide = Int(area.width)
+        let high = Int(area.height)
+        guard answer == 0, bits == 32, wide > 0, high > 0, Int(row) >= wide * 4,
+            Int(row) * high <= bytes.count
         else { return .ordinary }
         return bytes.withUnsafeBytes { raw in
-            guard let print = Self.print(raw, row: Int(row), width: wide, height: high) else { return .empty }
-            if let seen = known[print] {
+            guard let print = Self.print(raw, row: Int(row), width: wide, height: high) else {
+                return .empty
+            }
+            let key = Key(picture: print, hotX: hot.x, hotY: hot.y)
+            if let seen = known[key] {
                 text = seen.text
+                busy = seen.busy
+                resize = seen.arrow
+                icon = seen.tool
+                regular = seen.standard
                 return seen.kind
             }
             let number = systemNumber(print)
-            let shape = number == nil ? Self.drawing(raw, row: Int(row), width: wide, height: high) : nil
+            let shape =
+                number == 0 || number == 1 || number == 7
+                ? nil : Self.drawing(raw, row: Int(row), width: wide, height: high)
             text = number == 1 || shape?.text == true
-            let ordinary = number != nil || shape != nil || Self.drawings.isEmpty
+            icon = number == 7 ? .busy : shape?.tool
+            busy = icon == .busy
+            regular = number == 0
+            resize = shape?.arrow
+            if number == nil && shape == nil {
+                resize = Self.customGrip(raw, row: Int(row), width: wide, height: high, hot: hot)
+            }
+            let ordinary = number != nil || shape != nil || resize != nil || Self.drawings.isEmpty
             let kind = ordinary ? Kind.ordinary : .own
             // An app can go through any number of them.
             if known.count > 200 { known.removeAll() }
-            known[print] = (kind, text)
+            known[key] = Reading(
+                kind: kind, text: text, busy: busy, standard: regular, arrow: resize, tool: icon)
             return kind
         }
     }
@@ -138,15 +196,40 @@ final class CursorPicture {
             var size: Int32 = 0
             guard numberedSize(connection(), id, &size) == 0, size > 0, size < 8_000_000 else { continue }
             var bytes = [UInt8](repeating: 0, count: Int(size))
-            var row: Int32 = 0, bits: Int32 = 0, parts: Int32 = 0, depth: Int32 = 0
-            var area = CGRect.zero, hot = CGPoint.zero
+            var row: Int32 = 0
+            var bits: Int32 = 0
+            var parts: Int32 = 0
+            var depth: Int32 = 0
+            var area = CGRect.zero
+            var hot = CGPoint.zero
             let answer = bytes.withUnsafeMutableBytes {
                 numbered(connection(), id, $0.baseAddress!, &size, &row, &area, &hot, &bits, &parts, &depth)
             }
-            let wide = Int(area.width), high = Int(area.height)
-            guard answer == 0, bits == 32, wide == print.width, high == print.height, Int(row) * high <= bytes.count
+            let wide = Int(area.width)
+            let high = Int(area.height)
+            guard answer == 0, bits == 32, wide == print.width, high > 0,
+                Int(row) >= wide * 4, Int(row) * high <= bytes.count
             else { continue }
-            if bytes.withUnsafeBytes({ Self.print($0, row: Int(row), width: wide, height: high) }) == print {
+            // WindowServer can supply a single frame of its own animated
+            // wait cursor. Match against the local strip, never the screen.
+            if id == 7, high > print.height, print.height == wide, high % wide == 0,
+                (2...120).contains(high / wide)
+            {
+                let matches = bytes.withUnsafeBytes { raw -> Bool in
+                    let length = Int(row) * wide
+                    for i in 0..<(high / wide) {
+                        let frame = UnsafeRawBufferPointer(rebasing: raw[(i * length)..<((i + 1) * length)])
+                        if Self.print(frame, row: Int(row), width: wide, height: wide) == print {
+                            return true
+                        }
+                    }
+                    return false
+                }
+                if matches { return id }
+            }
+            guard high == print.height else { continue }
+            if bytes.withUnsafeBytes({ Self.print($0, row: Int(row), width: wide, height: high) }) == print
+            {
                 return id
             }
         }
@@ -157,21 +240,33 @@ final class CursorPicture {
     struct Shape {
         let width: Int, height: Int
         var solid: [Bool]
+        var brightness: [UInt8] = []
         var text = false
+        var arrow: CursorArrow?
+        var tool: CursorTool?
         static let level = 140
         /// The same shape as a drawing, or one half of it. The edge of a window that can only be
         /// pulled one way shows one of the two arrows that the drawing has.
-        func isLike(_ drawing: Shape) -> Bool {
-            guard width == drawing.width, height == drawing.height else { return false }
-            var both = 0, either = 0, mine = 0
+        func similarity(to drawing: Shape) -> Double {
+            guard width == drawing.width, height == drawing.height else { return 0 }
+            var both = 0
+            var either = 0
+            var mine = 0
+            var difference = 0
             for i in solid.indices {
                 if solid[i] { mine += 1 }
-                if solid[i] && drawing.solid[i] { both += 1 }
+                if solid[i] && drawing.solid[i] {
+                    both += 1
+                    difference += abs(Int(brightness[i]) - Int(drawing.brightness[i]))
+                }
                 if solid[i] || drawing.solid[i] { either += 1 }
             }
-            guard mine > 0 else { return false }
+            guard mine > 0 && both > 0 else { return 0 }
             let like = Double(both) / Double(either)
-            return like > 0.78 || (like > 0.5 && Double(both) / Double(mine) > 0.96)
+            guard like > 0.78 || (like > 0.5 && Double(both) / Double(mine) > 0.96) else { return 0 }
+            // The + and − magnifiers share an opaque silhouette. Their
+            // interior ink separates them even when the outline is identical.
+            return like - 0.24 * Double(difference) / Double(255 * both)
         }
     }
     private static let folder =
@@ -185,21 +280,33 @@ final class CursorPicture {
             let url = URL(fileURLWithPath: folder).appendingPathComponent(name)
             guard let page = CGPDFDocument(url as CFURL)?.page(at: 1) else { continue }
             let box = page.getBoxRect(.mediaBox)
-            let about = NSDictionary(contentsOf: url.deletingLastPathComponent().appendingPathComponent("info.plist"))
+            let about = NSDictionary(
+                contentsOf: url.deletingLastPathComponent().appendingPathComponent("info.plist"))
             let frames = max(1, about?["frames"] as? Int ?? 1)
-            let wide = Int(box.width.rounded()), high = Int(box.height.rounded()), each = high / frames
+            let wide = Int(box.width.rounded())
+            let high = Int(box.height.rounded())
+            let each = high / frames
             guard wide > 0, each > 0, wide * high < 1_000_000,
                 let paper = CGContext(
                     data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4,
-                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             else { continue }
             paper.translateBy(x: -box.minX, y: -box.minY)
             paper.drawPDFPage(page)
             guard let data = paper.data else { continue }
             let pixels = data.assumingMemoryBound(to: UInt8.self)
             for frame in 0..<frames {
-                let solid = (0..<wide * each).map { Int(pixels[(frame * each * wide + $0) * 4 + 3]) > Shape.level }
-                shapes.append(Shape(width: wide, height: each, solid: solid, text: name.lowercased().contains("ibeam")))
+                let solid = (0..<wide * each).map {
+                    Int(pixels[(frame * each * wide + $0) * 4 + 3]) > Shape.level
+                }
+                let resource = url.deletingLastPathComponent().lastPathComponent
+                let brightness = (0..<wide * each).map { pixels[(frame * each * wide + $0) * 4 + 1] }
+                shapes.append(
+                    Shape(
+                        width: wide, height: each, solid: solid, brightness: brightness,
+                        text: name.lowercased().contains("ibeam"), arrow: CursorArrow(resource: resource),
+                        tool: CursorTool(resource: resource)))
             }
         }
         return shapes
@@ -209,17 +316,62 @@ final class CursorPicture {
     static func isDrawn(_ raw: UnsafeRawBufferPointer, row: Int, width: Int, height: Int) -> Bool {
         drawings.isEmpty || drawing(raw, row: row, width: width, height: height) != nil
     }
-    private static func drawing(_ raw: UnsafeRawBufferPointer, row: Int, width: Int, height: Int) -> Shape? {
-        // One that moves arrives as a strip of all its pictures.
-        for each in Set(drawings.map(\.height)) where height % each == 0 {
-            let candidates = drawings.filter { $0.width == width && $0.height == each }
-            guard !candidates.isEmpty else { continue }
-            var solid = [Bool](repeating: false, count: width * each)
-            for y in 0..<each {
-                for x in 0..<width { solid[y * width + x] = Int(raw[y * row + x * 4 + 3]) > Shape.level }
+    static func customGrip(_ raw: UnsafeRawBufferPointer, row: Int, width: Int, height: Int, hot: CGPoint)
+        -> CursorArrow?
+    {
+        guard (9...256).contains(width), (9...256).contains(height), row >= 4 * width,
+            row <= raw.count / height
+        else { return nil }
+        let mask = (0..<(width * height)).map { n in
+            Int(raw[(n / width) * row + (n % width) * 4 + 3]) > Shape.level
+        }
+        return CursorArrow.divider(mask, width: width, height: height, hot: hot)
+    }
+    private static let byWidth = Dictionary(grouping: drawings, by: \.width)
+
+    static func drawing(_ raw: UnsafeRawBufferPointer, row: Int, width: Int, height: Int) -> Shape? {
+        guard width > 0, height > 0, width <= 8192, row >= width * 4, row <= raw.count / height else {
+            return nil
+        }
+        // WindowServer may return a Retina raster instead of logical points.
+        // Keep the reference geometry exact, including transparent padding.
+        // An animated cursor arrives as a vertical strip of its pictures.
+        for scale in 1...3 where width % scale == 0 && height % scale == 0 {
+            let w = width / scale
+            let h = height / scale
+            guard let sizes = byWidth[w] else { continue }
+            for each in Set(sizes.map(\.height)) where h % each == 0 {
+                var solid = [Bool](repeating: false, count: w * each)
+                var ink = [UInt8](repeating: 0, count: w * each)
+                for y in 0..<each {
+                    for x in 0..<w {
+                        let first = scale * (y * row + x * 4) + 3
+                        var alpha = 0
+                        var shade = 0
+                        for dy in 0..<scale {
+                            for dx in 0..<scale {
+                                let i = first + dy * row + dx * 4
+                                alpha += Int(raw[i])
+                                shade += Int(raw[i - 2])
+                            }
+                        }
+                        solid[y * w + x] = alpha > Shape.level * scale * scale
+                        ink[y * w + x] = UInt8(shade / (scale * scale))
+                    }
+                }
+                let shape = Shape(width: w, height: each, solid: solid, brightness: ink)
+                var best: Shape?
+                var score = 0.0
+                for drawing in sizes where drawing.height == each {
+                    let match = shape.similarity(to: drawing)
+                    if match > score {
+                        score = match
+                        best = drawing
+                    }
+                    if match == 1 { break }
+                }
+                if let best { return best }
             }
-            let shape = Shape(width: width, height: each, solid: solid)
-            if let match = candidates.first(where: { shape.isLike($0) }) { return match }
         }
         return nil
     }

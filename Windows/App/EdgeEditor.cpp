@@ -9,7 +9,7 @@ void Pages::example(const Box &b) {
         e.pet = current;
         e.settings = h;
         e.zoom = zooming;
-        sc_use_model(e.engine, current->model);
+        sc_use_model(e.engine, current->motion());
         sc_cursor_mode(e.engine, 2);
     }
     auto &e = *edgePreview;
@@ -39,7 +39,7 @@ void Pages::example(const Box &b) {
         plan.seconds += plan.landing();
         const VerticalRun trip{plan, area, w * .5, height * .44, 1};
         const auto sample = trip.sample(active ? e.time + .57 : 1.08);
-        sc_model_sprint(current->model, sample.phase, sample.intensity, sample.yaw, trip.size, sample.end, sample.endPhase, &pose);
+        sc_model_sprint(current->motion(), sample.phase, sample.intensity, sample.yaw, trip.size, sample.end, sample.endPhase, &pose);
         at = sample.anchor;
         repeat = sample.repeatY;
         if (e.time + .57 > plan.seconds + .61)
@@ -143,7 +143,7 @@ void Pages::editEdges() {
         ui.tile(id("bottom"), {x, row, wide, high}, L"Play at the bottom too", h.bottom, L"Allow peeking at the bottom edge of this screen");
         row += high + gap;
         title(L"On the way back");
-        auto labels = greetings(current->dog);
+        auto labels = greetings(current->movement());
         labels.insert(labels.begin() + 1, L"Run");
         vector<Greeting> values(std::begin(welcome), std::end(welcome));
         values.insert(values.begin() + 1, Greeting::Run);

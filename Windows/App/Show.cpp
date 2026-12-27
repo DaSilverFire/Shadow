@@ -46,7 +46,7 @@ void paint(Ui &ui, Marks &marks, const Cat &cat, const SCPortrait &p, const SCOu
         above();
     if (f.speech > .01)
         ui.raw([&] {
-            marks.bubble(f, marks.bubbleAt(f, {}, ui.k, {float(within.left), float(within.top), float(within.right), float(within.bottom)}), cat.dog);
+            marks.bubble(f, marks.bubbleAt(f, {}, ui.k, {float(within.left), float(within.top), float(within.right), float(within.bottom)}), canine(cat.movement()));
         });
 }
 constexpr SCDisplay everywhere{-90000, -90000, 180000, 180000};
@@ -157,7 +157,7 @@ void Performer::takeTheStage(const CatRef &old, const Box &a, const Style &s, co
         leaver->cat = old;
         leaver->until = ui.now + 1.6;
         sc_take_over(leaver->engine, engine, {});
-        sc_use_model(leaver->engine, old->model);
+        sc_use_model(leaver->engine, old->motion());
         sc_show(leaver->engine, 0, {});
         sc_send(leaver->engine, {SCErrandLeave, {(a.x - 1.4 * s.size) * k, floor}, {}, {}, 0});
     }
@@ -187,7 +187,7 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
     const double k = ui.k;
     if (cat != c.cat) {
         // The engine first, as it looks at the old one until it is told not to.
-        sc_use_model(engine, c.cat->model);
+        sc_use_model(engine, c.cat->motion());
         const CatRef old = std::exchange(cat, c.cat);
         if (old && old->body != cat->body) // or he only wears something else
             takeTheStage(old, a, s, ui);
@@ -216,7 +216,7 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
             nosePress = Petting::NosePress{click->at, click->time};
         } else if (primary && !ui.reduced && (click->count >= 2 || part)) {
             petting = {};
-            const auto *style = costume(cat->finish.meme, cat->dog);
+            const auto *style = costume(cat->finish.meme, cat->family);
             const bool special = style && !cat->finish.regularReaction;
             const int kind = click->count < 2 ? (part->tail ? SCFlourishPlay : SCFlourishWave)
                 : special ? style->kind : reaction(c.prefs.profile().favorite, turn);
@@ -287,31 +287,63 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
 // ---- In his room --------------------------------------------------------------------------------------
 Room::Room(Studio &s) : engine(sc_create(seed())), marks(s) { sc_dog_bubbles(engine, 1); }
 Room::~Room() { sc_destroy(engine); }
-void Room::unpack(Ui &ui) {
-    toys.unpack(ui);
-    if (!wool) {
+void Room::scenery(Ui &ui, const Box &b, int scene) {
+    // Choose the closest composition, then crop evenly about the centre.
+    // Keep a single D2D texture alive across frames and DPI changes.
+    const double ratio = b.w / b.h;
+    const int type = ratio < 1.22 ? 0 : ratio < 1.82 ? 1 : ratio < 2.55 ? 2 : 3;
+    const int key = (scene * 4 + type) * 2 + int(ui.look.dark);
+    if (key != backdropKey) {
+        backdropKey = key;
+        backdrop = nullptr;
+        static const wchar_t *const scenes[] = {L"SUNROOM", L"ORCHARD", L"COAST"};
+        static const wchar_t *const shapes[] = {L"COMPACT", L"REGULAR", L"WIDE", L"LONG"};
+        const wstring name = wstring(L"PLAY_") + scenes[std::clamp(scene, 0, 2)] + L"_" + shapes[type] +
+                             (ui.look.dark ? L"_NIGHT" : L"_DAY");
         int w = 0, h = 0;
-        if (const auto px = decode(Resource::find(L"BALL", L"PNG"), w, h); !px.empty())
-            wool = ui.art(px.data(), w, h, w * 4, w / 48., .5, .5);
+        const auto px = decode(Resource::find(name.c_str(), L"PNG"), w, h);
+        const auto format = D2D1::BitmapProperties1(
+            D2D1_BITMAP_OPTIONS_NONE,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+        if (!px.empty())
+            ui.studio.pen()->CreateBitmap(D2D1_SIZE_U{UINT32(w), UINT32(h)}, px.data(), UINT32(w * 4),
+                                          &format, backdrop.put());
     }
+    if (!backdrop) {
+        ui.fill(b, ui.look.room());
+        return;
+    }
+    const auto size = backdrop->GetPixelSize();
+    const double factor = std::max(b.w / size.width, b.h / size.height);
+    ui.clip(b);
+    ui.picture(backdrop.get(), Box::around(b.middle(), factor * size.width, factor * size.height));
+    ui.unclip();
 }
 void Room::ask(int clip) { sc_request(engine, clip); }
-void Room::give(Toy t, const Spot *at, bool gently) {
+void Room::give(Item t, const Spot *at) {
     const Spot to = at ? Spot{at->x - area.x, area.bottom() - at->y} : Spot{};
-    toys.give(t, {point.x, area.h - point.y}, at ? &to : nullptr, gently);
+    rounds.give(t, at ? &to : nullptr);
+}
+void Room::start(RoomGame game) {
+    edges.stop(engine);
+    sc_lure(engine, {});
+    onFloor = false;
+    rounds.start(game);
 }
 void Room::resetToys() {
-    ball.resize(area.w, area.h, true);
-    toys.reset();
+    start(RoomGame::None);
 }
 void Room::stop() {
     dreams.stop();
     edges.stop(engine);
     ball.stop();
     toys.letGo();
-    inside = false;
+    rounds.release();
+    onFloor = inside = false;
 }
 wstring Room::news() {
+    if (!rounds.said.empty())
+        return std::exchange(rounds.said, {});
     if (!toys.said.empty())
         return std::exchange(toys.said, {});
     return std::exchange(ball.said, {});
@@ -322,25 +354,27 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     const double k = ui.k, now = ui.now, dt = ui.elapsed;
     const Floor floor{k, a.w, a.h};
     const SCOptions options = c.prefs.options();
-    unpack(ui);
+    const auto &art = ToyArt::get(ui);
     if (area.w > 0 && (a.w != area.w || a.h != area.h))
         point = {std::clamp(point.x, 0., a.w), std::clamp(point.y, 0., a.h)};
     area = a;
     ball.resize(a.w, a.h);
     toys.resize(a.w, a.h);
+    rounds.resize(a.w, a.h);
+    rounds.selectPet(c.prefs.cat);
     if (cat != c.cat) {
         edges.stop(engine);
-        sc_use_model(engine, c.cat->model);
+        sc_use_model(engine, c.cat->motion());
         if (cat && cat->body != c.cat->body)
             sc_request(engine, SCPerk);
-        if (cat && cat->dog != c.cat->dog) { // who wants other toys
-            toys.reset();
+        if (cat && cat->name != c.cat->name) {
+            rounds.reset();
             sc_lure(engine, {});
             onFloor = false;
         }
         cat = c.cat;
         ball.suit(*cat);
-        toys.dog = cat->dog;
+        toys.family = cat->movement();
     }
     if (!live) {
         live = true;
@@ -351,17 +385,25 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
 
     // The hand. What it has hold of it keeps, wherever it goes. The names of the pages have their
     // own clicks.
-    const bool over = ui.over(a), below = over && ui.in.at.y > a.y + Ball::head, busy_ = ball.isBusy() || toys.isBusy() || onFloor;
+    const bool over = ui.enabled && ui.over(a), below = over && ui.in.at.y > a.y + Ball::head;
+    const bool busy_ = ball.isBusy() || toys.isBusy() || rounds.busy() || onFloor;
     if (over || busy_) {
         const Spot p{std::clamp(ui.in.at.x - a.x, 0., a.w), std::clamp(ui.in.at.y - a.y, 0., a.h)};
-        if (p.x != point.x || p.y != point.y)
+        if (p.x != point.x || p.y != point.y) {
             lastMoved = now;
+            rounds.input();
+        }
         point = p;
     }
     inside = over || busy_;
     const Spot at{point.x, a.h - point.y};
-    auto response = ball.handle(ui.in, at, below, now, ui.reduced);
-    if (response == Ball::Ignored && !ball.isBusy())
+    rounds.setup(at, now, ui.reduced, c.prefs.independentPlay);
+    if (over && (ui.in.wheel || ui.in.held || ui.in.pressed))
+        rounds.input();
+    auto response = rounds.handle(ui.in, at, below);
+    if (response == Ball::Ignored && rounds.showsBall() && !toys.isBusy())
+        response = ball.handle(ui.in, at, below, now, ui.reduced);
+    if (response == Ball::Ignored && !rounds.progress().active() && !ball.isBusy())
         response = toys.handle(ui.in, at, below);
     SCInput in{};
     in.pressed = (below && response == Ball::Ignored ? ui.in.pressed & 7u : 0u) | (response == Ball::Tapped ? uint32_t(SCPrimary) : 0u);
@@ -384,7 +426,9 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     }
     sc_gesture(engine, over ? c.touch : SCGesture{});
     sc_nap_after(engine, c.prefs.motion().sleep);
-    const bool allowed = over && !ui.reduced && !ball.needsFrame() && !toys.needsFrame() && response == Ball::Ignored && !c.touch.live;
+    const bool allowed = over && !rounds.progress().active() && !rounds.needsFrame() && !ui.reduced &&
+                         !ball.needsFrame() && !toys.needsFrame() && response == Ball::Ignored &&
+                         !c.touch.live;
     edges.prepare(engine, in, options, in.screen, {}, c.prefs.edges, allowed);
     SCOutput f = sc_step(engine, options, in);
     edges.finish(engine, f, now, options.size * k);
@@ -393,9 +437,14 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     dreams.update(*cat, portrait, f, in.screen, k, now, c.prefs.tricks && c.prefs.enabled && !ui.reduced);
     // What he would like best: the ball that was thrown, or one of the toys.
     SCLure lure{};
-    const SCLure toy = toys.animate(f, floor, dt);
-    if (!ball.animate(f, portrait, floor, now, dt, ui.reduced, lure))
-        lure = toy;
+    const SCLure toy = toys.animate(f, floor, dt, rounds.focus());
+    const bool chased =
+        rounds.showsBall() && ball.animate(f, portrait, floor, now, dt, ui.reduced, lure);
+    rounds.update(floor, f, dt);
+    if (!chased)
+        lure = rounds.lure(floor, toy);
+    if (const auto noise = rounds.effect(); noise != Noise::None && c.prefs.sound && volume > 0)
+        Foley::play(noise, volume, SCFlourishNone, true);
     sc_lure(engine, lure);
     // With the arrow beside him he goes after them all the same.
     if (const int wanted = lure.kind != SCLureNone || ball.carrying() ? 2 : pointerMode; wanted != mode)
@@ -404,11 +453,15 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     voice.react(f, engine, c.prefs.sound, volume);
 
     ui.clip(a);
-    ball.below(ui, floor, wool, toys.tennis());
+    rounds.below(ui, floor);
+    if (rounds.showsBall())
+        ball.below(ui, floor, art[ToyArt::YarnBall], art[ToyArt::Tennis]);
     toys.below(ui, floor);
     paint(ui, marks, *cat, portrait, f, a, outline, spare, [&] {
-        ball.above(ui, floor, toys.tennis());
+        if (rounds.showsBall())
+            ball.above(ui, floor, art[ToyArt::Tennis]);
         toys.above(ui, floor);
+        rounds.above(ui, floor);
     });
     if (dreams.active())
         ui.raw([&] { dreams.draw(ui.studio, {}); });
@@ -419,7 +472,12 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
         ui.lower();
     }
     ui.unclip();
-    const bool busy = edges.traveling() || ball.needsFrame() || toys.needsFrame() || now - lastMoved < .35 || f.velocity > 8;
-    ui.again(busy ? 0 : f.nextTick);
+    const bool busy = edges.traveling() || (rounds.showsBall() && ball.needsFrame()) ||
+                      rounds.needsFrame() || toys.needsFrame() || now - lastMoved < .35 ||
+                      f.velocity > 8;
+    ui.again(busy ? 0
+             : c.prefs.independentPlay && !ui.reduced && !rounds.progress().active()
+                 ? std::min(f.nextTick, .065)
+                 : f.nextTick);
 }
 } // namespace win

@@ -87,6 +87,7 @@ final class PlayView: NSView {
     private var room: PlayControls?
     private var props: PlayProps?
     private let toys = Toys()
+    private let rounds = PlayRounds()
     /// 1 at his own size. He is still small when he comes back from a menu.
     private(set) var stature = 1.0
     /// Where this view was when he left it for the desktop, to be on a menu over it.
@@ -106,9 +107,13 @@ final class PlayView: NSView {
         sc_nap_after(engine, controls.napAfter)
         Self.current = self
         if props == nil {
+            // A delayed Metal frame must not delay a release, a toss or
+            // a direction change. Move the last finished pose while its
+            // replacement renders, as the desktop overlay already does.
+            stage.followPointer()
             let objects = PlayProps(frame: .zero)
             objects.fit(model)
-            toys.family = model.family
+            toys.family = model.movement
             stage.cover(with: objects.mouth)
             objects.didPlay = { [weak self] text in
                 DispatchQueue.main.async { [weak self] in self?.room?.event(text) }
@@ -119,6 +124,20 @@ final class PlayView: NSView {
             addSubview(toys.floor, positioned: .below, relativeTo: stage)
             stage.cover(with: toys.cover)
             toys.setArea(bounds.size)
+            addSubview(rounds.floor, positioned: .below, relativeTo: objects)
+            stage.cover(with: rounds.cover)
+            rounds.resize(bounds.size)
+            rounds.report = { [weak self] score in
+                DispatchQueue.main.async { [weak self] in self?.room?.progress(score) }
+            }
+            rounds.selection = { [weak self] items in
+                DispatchQueue.main.async { [weak self] in self?.room?.liveToys(items) }
+            }
+            rounds.notice = objects.didPlay
+            rounds.sound = { [weak self] cue in
+                guard let self, self.audible else { return }
+                self.sound.playRoom(cue, volume: self.room?.volume ?? 0.62)
+            }
             toys.didPlay = { [weak self] text in
                 DispatchQueue.main.async { [weak self] in self?.room?.event(text) }
             }
@@ -126,15 +145,25 @@ final class PlayView: NSView {
                 DispatchQueue.main.async { [weak self] in self?.room?.toysChanged(now) }
             }
         }
+        rounds.spontaneous = controls.autoplay
+        if let old, old.action != controls.action, let request = controls.action, let props {
+            rounds.action(request.kind, props: props, toys: toys, pointer: point ?? .zero)
+            sc_lure(engine, SCLure())
+            sample = MouseSample()
+            tap = false
+            pulse.quicken()
+        }
         if let old, old.gift != controls.gift {
             toys.give(controls.gift.toy, pointer: point ?? CGPoint(x: bounds.midX, y: bounds.midY),
                       at: controls.gift.at)
             pulse.quicken()
         }
         if let old, old.reset != controls.reset {
-            props?.setArea(bounds.size, reset: true)
-            toys.reset()
+            if let props { rounds.end(props, toys) }
+            sc_lure(engine, SCLure())
             sample = MouseSample()
+            tap = false
+            pulse.quicken()
         }
         if let old, old.call != controls.call {
             sc_request(engine, Clip.meow.rawValue)
@@ -218,11 +247,15 @@ final class PlayView: NSView {
             guard let self else { return }
             // The engine first, as it looks at the old one until it is told not to.
             self.border.stop(self.engine)
-            sc_use_model(self.engine, next.handle)
+            sc_use_model(self.engine, next.motionHandle)
             let old = self.model
             self.model = next
             self.nosePress = nil
-            if old.family != next.family {
+            if let props = self.props, old.url != next.url || old.movement != next.movement {
+                self.rounds.end(props, self.toys)
+                sc_lure(self.engine, SCLure())
+            }
+            if old.movement != next.movement {
                 self.sound.match(next, speed: self.options.speed)
                 self.toys.reset()
                 self.sample = MouseSample()
@@ -231,7 +264,7 @@ final class PlayView: NSView {
                 sc_lure(self.engine, SCLure())
             }
             self.props?.fit(next)
-            self.toys.family = next.family
+            self.toys.family = next.movement
             if old.url != next.url, self.portraitStyle != nil { self.takeTheStage(from: old) }
             self.pulse.quicken()
         }
@@ -265,6 +298,7 @@ final class PlayView: NSView {
             oldSize = bounds.size
             props?.setArea(bounds.size)
             toys.setArea(bounds.size)
+            rounds.resize(bounds.size)
             if let p = point, room != nil {
                 point = CGPoint(x: min(bounds.maxX, max(0, p.x)), y: min(bounds.maxY, max(0, p.y)))
             }
@@ -274,6 +308,7 @@ final class PlayView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         refreshTimer()
+        if window == nil, room != nil { stage.rest() }
     }
     func configure(
         _ options: SCOptions, command: PreviewCommand?, audible: Bool, running: Bool, reducedMotion: Bool
@@ -285,6 +320,7 @@ final class PlayView: NSView {
         self.reducedMotion = reducedMotion
         props?.reduceMotion = reducedMotion
         toys.reduceMotion = reducedMotion
+        rounds.reduced = reducedMotion
         allowed = running
         if command != self.command {
             self.command = command
@@ -335,6 +371,7 @@ final class PlayView: NSView {
         pulse.stop()
         props?.stop()
         toys.letGo()
+        rounds.release()
         sample = MouseSample()
         petting = Petting()
     }
@@ -442,8 +479,11 @@ final class PlayView: NSView {
             pulse.quicken()
             return
         }
-        var response = props?.handle(event, at: place, now: now) ?? .ignored
-        if props != nil, case .ignored = response, props?.held == SCHoldNothing {
+        var response = props != nil ? rounds.handle(event, at: place) : PlayProps.Response.ignored
+        if let props, case .ignored = response, !props.isHidden {
+            response = props.handle(event, at: place, now: now)
+        }
+        if props != nil, case .ignored = response, props?.held == SCHoldNothing, !rounds.playing {
             response = toys.handle(event, at: place)
         }
         switch response {
@@ -533,7 +573,7 @@ final class PlayView: NSView {
         if awake {
             let gone = Leaver(old, until: ProcessInfo.processInfo.systemUptime + 1.6)
             sc_take_over(gone.engine, engine, SCPoint())
-            sc_use_model(gone.engine, old.handle)
+            sc_use_model(gone.engine, old.motionHandle)
             sc_show(gone.engine, 0, SCPoint())
             sc_send(
                 gone.engine,
@@ -678,7 +718,7 @@ final class PlayView: NSView {
                 if props != nil { input.pressed = (input.pressed & 7) | (tap ? 1 : 0) }
                 if room != nil {
                     let open = inside && !reducedMotion && props?.fetching != true && props?.carrying != true
-                        && toys.needsFrame == false && !tap
+                        && toys.needsFrame == false && !rounds.playing && !rounds.needsFrames && !tap
                     border.prepare(engine,input,options:adjusted,home:d,displays:[],habits:edgeOptions,allowed:open)
                 }
                 return sc_step(engine, adjusted, input)
@@ -688,9 +728,11 @@ final class PlayView: NSView {
             if let props {
                 var picture = SCPortrait()
                 sc_portrait(engine, &picture)
-                let chase = props.animate(f, picture: picture, now: now, elapsed: dt)
-                let toy = toys.animate(f, now: now, elapsed: dt)
-                let lure = chase ?? toy
+                let chase = props.isHidden ? nil : props.animate(f, picture: picture, now: now, elapsed: dt)
+                let toy = toys.animate(f, now: now, elapsed: dt, preferred: rounds.focus?.classic)
+                let other = rounds.tick(dt, frame: f, pointer: point, props: props, toys: toys)
+                let selected = toy.kind == Int32(SCLureFood.rawValue) || (rounds.focus?.classic != nil && toy.kind != 0)
+                let lure = chase ?? (selected ? toy : other ?? toy)
                 sc_lure(engine, lure)
                 // A toy in the playroom still works with the native arrow visible.
                 sc_retarget(engine, lure.kind != 0 || props.carrying ? 2 : pointerMode, options.size)
@@ -702,7 +744,7 @@ final class PlayView: NSView {
             sound.react(to: f, from: engine, allowed: audible, volume: room?.volume ?? 0.62)
             show(f, dotted: pointerMode != 0 && inside, now: now)
             let busy =
-                props?.needsFrame == true || toys.needsFrame || stature != 1 || returnFrom != nil
+                (props?.isHidden == false && props?.needsFrame == true) || toys.needsFrame || rounds.needsFrames || stature != 1 || returnFrom != nil
                 || now < insistUntil
             pulse.next(
                 after: busy ? 0 : stage.isPlaying ? 0.5 : f.nextTick,

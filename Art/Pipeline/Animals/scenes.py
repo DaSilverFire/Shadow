@@ -105,7 +105,7 @@ def place_inlays(design):
 
 
 def artwork(name, textures, readback):
-    if name in ("Button","Bean","Ranger","Cinder"):
+    if name in ("Button","Bean","Ranger","Cinder","Pip","Freckles","Truffle","Bandit","Nutmeg","Ash","Rowan","Sage","Radar","Saffron"):
         # A light crescent stays readable over a dark eye mask, including
         # when the face turns away from the key light.
         lid=bpy.data.materials["Lid"]

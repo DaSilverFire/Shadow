@@ -148,10 +148,44 @@ def lop(x,y,z):
     return np.sqrt((d/.64)**2+h*h+(z-.466+u*.832)**2)-r
 
 
-def bridge_head(x,y,z,shape,ear=None,tufts=0,rabbit=None,poodle=False,pug=False):
+def bowl(x,y,z,ear,panda):
+    """Rotated outer pinna and recessed cup. Return paint coordinates too."""
+    ex,ez,span,tall,angle,sweep,lean=ear
+    u=(x-ex)*np.cos(angle)-(z-ez)*np.sin(angle)
+    w=((x-ex)*np.sin(angle)+(z-ez)*np.cos(angle))/tall
+    v=y+sweep+.37*u+lean*w
+    # A rounded triangle with a little fur on its rim for a red panda.
+    # A raccoon's ears are circular, swept back and cupped more deeply.
+    u=(u-.24*v)/(span*np.clip(1-(.26 if panda else .07)*w,.58,1.24))
+    r=np.sqrt(u*u+w*w)
+    d=(np.sqrt(u*u+w*w+(v/(.154 if panda else .137))**2)-1)*.166
+    d+=.069*smooth(.07,-.104,v)*smooth(.852,.25,r)
+    if panda:
+        d+=.0075*smooth(.41,.75,r)*np.sin(13*w+4*u)*np.sin(11*u-5*w)
+    return d,r,v,w
+
+
+def lionhead(a,y,z):
+    # Several gently overlapping locks follow the contour of the cheek
+    # and turn back inwards under the chin.
+    mane=ball(a-.583,y+.014,z+.058,(.236,.371,.40))
+    for dx,dz,rx,rz,tilt in [
+        (.506,.208,.276,.133,.63),(.586,.105,.256,.156,.38),(.647,-.022,.264,.142,.217),
+        (.662,-.18,.227,.162,-.05),(.598,-.298,.221,.161,-.34),
+        (.471,-.396,.221,.152,-.42),(.315,-.437,.213,.139,-.41)]:
+        diff=a-dx
+        d=ball(diff,y+.194,z-dz-tilt*diff,(rx,.27,rz))
+        mane=union(mane,d,.066)
+    forelock=ball(a-.101,y+.185,z-.514-.236*a,(.134,.205,.14))
+    return union(mane,forelock,.041)
+
+
+def bridge_head(x,y,z,shape,ear=None,tufts=0,rabbit=None,poodle=False,pug=False,silhouette=""):
     f=shell(x,y,z,shape)
     a=np.abs(x)
-    if ear:
+    if silhouette in ("panda","raccoon"):
+        f=union(f,bowl(a,y,z,ear,silhouette=="panda")[0],.067)
+    elif ear:
         f=union(f,prick(a,y,z,ear),.122)
     if tufts:
         for n in range(2):
@@ -162,6 +196,8 @@ def bridge_head(x,y,z,shape,ear=None,tufts=0,rabbit=None,poodle=False,pug=False)
             f=union(f,puff,.045)
     if rabbit:
         f=union(f,ball(a-.075,y+.537,z+.215,(.16,.138,.135)),.052)
+        if silhouette=="mane":
+            f=union(f,lionhead(a,y,z),.085)
         if rabbit=="lop":
             f=union(f,lop(a,y,z),.134)
         else:

@@ -26,7 +26,13 @@ struct DotEditor: View {
     let panel: Bool
     let close: () -> Void
     @Environment(\.look) private var look
-    @State private var editingText = false
+    private enum Tab: String, CaseIterable {
+        case dot = "Dot"
+        case text = "Text cursor"
+        case arrows = "Arrows"
+    }
+    @State private var tab = Tab.dot
+    private var editingText: Bool { tab == .text }
     @State private var practice = "Shadow is sleeping."
 
     var body: some View {
@@ -35,85 +41,30 @@ struct DotEditor: View {
                 Text("Cursor").font(.round(21, .heavy)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Reset") {
-                    if editingText {
-                        prefs.dotStyle.writing = TextPointer()
-                    } else {
-                        prefs.dotStyle = DotStyle(text: prefs.dotStyle.text)
+                    switch tab {
+                    case .text: prefs.dotStyle.writing = TextPointer()
+                    case .arrows: prefs.dotStyle.arrows = ArrowStyle()
+                    case .dot:
+                        prefs.dotStyle = DotStyle(
+                            text: prefs.dotStyle.text, arrowSettings: prefs.dotStyle.arrowSettings)
                     }
                 }
                 .press(Press(kind: .bare, height: 36, side: 12, size: 15))
-                .help(editingText ? "Restore the original text cursor" : "Restore the original gold dot")
+                .help(
+                    tab == .arrows
+                        ? "Restore the original arrows"
+                        : editingText ? "Restore the original text cursor" : "Restore the original gold dot"
+                )
                 Button("Done", action: close).press(.strong(36)).keyboardShortcut(.defaultAction)
             }
             PetSegments(
-                title: "Cursor appearance", items: [false, true], selection: $editingText,
-                label: { $0 ? "Text cursor" : "Dot" }, height: 29)
-            let preview = HStack(spacing: 0) {
-                forBackground(0xfff9f1)
-                forBackground(0x282434)
-            }
-            preview.frame(height: panel ? 100 : 82)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Actual size and enlarged on light and dark backgrounds")
-            if editingText {
-                PetSegments(
-                    title: "Text cursor style", items: TextPointer.Kind.allCases,
-                    selection: $prefs.dotStyle.writing.kind, label: \.rawValue, height: 30)
-                if prefs.dotStyle.writing.kind == .dot {
-                    VStack(spacing: 11) {
-                        Text("Try selecting a word or typing here.")
-                            .font(.round(15, .bold))
-                        TextField("Try your text cursor", text: $practice)
-                            .textFieldStyle(.plain).font(.round(16, .medium))
-                            .padding(.horizontal, 16).frame(height: 40)
-                            .background(Capsule().fill(look.pale))
-                            .accessibilityLabel("Try your text cursor")
-                        Text("Uses your dot colors. This sample isn’t saved.")
-                            .font(.round(13, .medium))
-                    }
-                    .frame(height: 128)
-                } else if prefs.dotStyle.writing.kind == .ring {
-                    Text("The ring uses your dot colors and leaves the center clear for reading.")
-                        .font(.round(15, .medium)).multilineTextAlignment(.center)
-                        .frame(height: 128).padding(.horizontal, 12)
-                } else {
-                    DyeRow(
-                        name: "Ink", family: .pointer, tint: $prefs.dotStyle.writing.color, picked: {},
-                        original: DotStyle.ink
-                    )
-                    .frame(height: 44)
-                    Bar(
-                        name: "Height", said: "\(Int(prefs.dotStyle.writing.length)) pt",
-                        value: $prefs.dotStyle.writing.height, range: 14...32, step: 1, height: 38)
-                    Bar(
-                        name: "Weight", said: prefs.dotStyle.writing.width.formatted() + " pt",
-                        value: $prefs.dotStyle.writing.weight, range: 1...3, step: 0.5, height: 38)
-                }
+                title: "Cursor appearance", items: Tab.allCases, selection: $tab,
+                label: \.rawValue, height: 29)
+            if tab == .arrows {
+                ArrowControls(prefs: prefs, panel: panel)
             } else {
-                VStack(spacing: 1) {
-                    DyeRow(
-                        name: "Outer", family: .pointer, tint: $prefs.dotStyle.outer, picked: {},
-                        original: DotStyle.cream)
-                    DyeRow(
-                        name: "Outline", family: .pointer, tint: $prefs.dotStyle.outline, picked: {},
-                        original: DotStyle.ink)
-                    DyeRow(
-                        name: "Inner", family: .pointer, tint: $prefs.dotStyle.inner, picked: {},
-                        original: DotStyle.gold)
-                }.frame(height: panel ? 125 : 112)
-                VStack(spacing: 7) {
-                    Bar(
-                        name: "Dot size", said: "\(Int(prefs.dotStyle.diameter)) pt",
-                        value: $prefs.dotStyle.diameter, range: 7...18, step: 1, height: 38)
-                    Bar(
-                        name: "Inner circle", said: "\(Int(prefs.dotStyle.innerPercent))%",
-                        value: $prefs.dotStyle.innerPercent, range: 55...90, step: 5, height: 38)
-                }
+                appearance
             }
-            Text(hint)
-                .font(.round(14, .medium)).foregroundStyle(look.ink)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(look.ink)
         .frame(maxWidth: panel ? 344 : 482)
@@ -123,6 +74,76 @@ struct DotEditor: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(height: panel ? AppPages.height(.settings) : nil)
         .onExitCommand(perform: close)
+    }
+
+    @ViewBuilder private var appearance: some View {
+        let preview = HStack(spacing: 0) {
+            forBackground(0xfff9f1)
+            forBackground(0x282434)
+        }
+        preview.frame(height: panel ? 100 : 82)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Actual size and enlarged on light and dark backgrounds")
+        if editingText {
+            PetSegments(
+                title: "Text cursor style", items: TextPointer.Kind.allCases,
+                selection: $prefs.dotStyle.writing.kind, label: \.rawValue, height: 30)
+            if prefs.dotStyle.writing.kind == .dot {
+                VStack(spacing: 11) {
+                    Text("Try selecting a word or typing here.")
+                        .font(.round(15, .bold))
+                    TextField("Try your text cursor", text: $practice)
+                        .textFieldStyle(.plain).font(.round(16, .medium))
+                        .padding(.horizontal, 16).frame(height: 40)
+                        .background(Capsule().fill(look.pale))
+                        .accessibilityLabel("Try your text cursor")
+                    Text("Uses your dot colors. This sample isn’t saved.")
+                        .font(.round(13, .medium))
+                }
+                .frame(height: 128)
+            } else if prefs.dotStyle.writing.kind == .ring {
+                Text("The ring uses your dot colors and leaves the center clear for reading.")
+                    .font(.round(15, .medium)).multilineTextAlignment(.center)
+                    .frame(height: 128).padding(.horizontal, 12)
+            } else {
+                DyeRow(
+                    name: "Ink", family: .pointer, tint: $prefs.dotStyle.writing.color, picked: {},
+                    original: DotStyle.ink
+                )
+                .frame(height: 44)
+                Bar(
+                    name: "Height", said: SizeGuide.beam.label(prefs.dotStyle.writing.length),
+                    value: $prefs.dotStyle.writing.height, range: SizeGuide.beam.range, step: 1, height: 38)
+                Bar(
+                    name: "Weight", said: SizeGuide.ink.label(prefs.dotStyle.writing.width),
+                    value: $prefs.dotStyle.writing.weight, range: SizeGuide.ink.range, step: 0.5, height: 38
+                )
+            }
+        } else {
+            VStack(spacing: 1) {
+                DyeRow(
+                    name: "Outer", family: .pointer, tint: $prefs.dotStyle.outer, picked: {},
+                    original: DotStyle.cream)
+                DyeRow(
+                    name: "Outline", family: .pointer, tint: $prefs.dotStyle.outline, picked: {},
+                    original: DotStyle.ink)
+                DyeRow(
+                    name: "Inner", family: .pointer, tint: $prefs.dotStyle.inner, picked: {},
+                    original: DotStyle.gold)
+            }.frame(height: panel ? 125 : 112)
+            VStack(spacing: 7) {
+                Bar(
+                    name: "Dot size", said: SizeGuide.dot.label(prefs.dotStyle.diameter),
+                    value: $prefs.dotStyle.diameter, range: SizeGuide.dot.range, step: 1, height: 38)
+                Bar(
+                    name: "Inner circle", said: SizeGuide.inner.label(prefs.dotStyle.innerPercent),
+                    value: $prefs.dotStyle.innerPercent, range: SizeGuide.inner.range, step: 5, height: 38)
+            }
+        }
+        Text(hint)
+            .font(.round(14, .medium)).foregroundStyle(look.ink)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
 
     private var hint: String {

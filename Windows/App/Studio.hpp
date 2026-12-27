@@ -34,7 +34,7 @@ class Studio {
     void clear(Canvas &, Colour = {0, 0, 0, 0});
     /// His root is at x, y, in pixels from the top left. What is there already stays behind him.
     bool draw(const Cat &, const SCPortrait &, Canvas &, double x, double y, bool outline = true, bool body = true,
-              const RECT *within = nullptr);
+              const RECT *within = nullptr, bool mouthInk = true);
     /// One moment of a performance, for lists and the sprite sheet.
     std::shared_ptr<Canvas> still(const Cat &, int clip, double phase, double yaw, int side, bool outline = true);
     /// His face the way it is in the round pictures of them, and the same as a PNG.
@@ -50,6 +50,21 @@ class Studio {
     ID3D11Device *device() const { return d3d.get(); }
     ID3D11DeviceContext *immediate() const { return context.get(); }
     bool lost() const;
+    struct Drops {
+        float poses[12][4]{};
+        float bounds[4]{};
+    };
+    struct Paper {
+        float center[4]{};   // local pixel origin, size, motion clock
+        float travel[4]{};   // direction, amount raised, gait, compression
+        float features[4]{}; // ear height, ear width, muzzle, tail
+        float edge[4]{};     // fold, physical side, front layer, occluder count
+        float windows[64][4]{};
+    };
+    bool paper(Canvas &, const Paper &, const RECT &clip);
+    bool hasPaper() const { return bool(paperLight); }
+    static void warmLoading();
+    bool liquid(Canvas &, const Drops &, ID3D11ShaderResourceView *const (&pictures)[6]);
     /// Clothes will be wanted soon.
     static void foresee();
     const wstring &chip() const { return adapterName; }
@@ -78,7 +93,12 @@ class Studio {
     Ref<ID2D1DeviceContext> context2d;
     Ref<ID3D11VertexShader> poseVertex, wholeVertex, signVertex;
     Ref<ID3D11PixelShader> paintPixel, dressedPixel, finishPixel, signPixel;
-    bool triedDressed = false;
+    bool triedDressed = false, triedLoading = false, triedPaper = false;
+    Ref<ID3D11PixelShader> paperLight;
+    Ref<ID3D11Buffer> paperData;
+    Ref<ID3D11PixelShader> separation;
+    Ref<ID3D11Buffer> dropData;
+    Ref<ID3D11SamplerState> transparent;
     Ref<ID3D11InputLayout> layout;
     Ref<ID3D11Buffer> viewData, skinData, paintData, poolData, signData;
     Ref<ID3D11SamplerState> linear;

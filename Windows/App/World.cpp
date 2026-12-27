@@ -1,6 +1,8 @@
 #include "World.hpp"
+#include "ScreenSurvey.hpp"
 #include "Pointer.hpp"
 #include <audiopolicy.h>
+#include <appmodel.h>
 #include <dwmapi.h>
 #include <endpointvolume.h>
 #include <mmdeviceapi.h>
@@ -42,10 +44,24 @@ int Display::at(const vector<Display> &all, SCPoint p) {
 
 // ---- Other programs ------------------------------------------------------------------------
 Program Program::inFront() {
+    return from(GetForegroundWindow());
+}
+Program Program::from(HWND root) {
     Program p;
-    p.window = GetForegroundWindow();
+    p.window = root;
     if (!p.window || !GetWindowThreadProcessId(p.window, &p.process) || !p.process)
         return p;
+    // Hosted Store apps have a shell frame. Use the actual application's
+    // CoreWindow process, never a rule for ApplicationFrameHost itself.
+    wchar_t kind[64]{};
+    if (GetClassNameW(root, kind, 64) && !std::wcscmp(kind, L"ApplicationFrameWindow")) {
+        if (const HWND core = FindWindowExW(root, nullptr, L"Windows.UI.Core.CoreWindow", nullptr)) {
+            DWORD owner{};
+            GetWindowThreadProcessId(core, &owner);
+            if (owner)
+                p.process = owner;
+        }
+    }
     const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, p.process);
     if (!h)
         return p;
@@ -56,8 +72,58 @@ Program Program::inFront() {
         p.path.assign(path, n);
         p.exe = p.path.substr(p.path.find_last_of(L'\\') + 1);
     }
+    WCHAR package[256]{};
+    UINT32 length = std::size(package);
+    if (GetApplicationUserModelId(h, &length, package) == ERROR_SUCCESS && length > 1) {
+        CharLowerBuffW(package, length - 1);
+        p.appId = package;
+    }
     CloseHandle(h);
     return p;
+}
+bool Program::validId(const wstring &s) {
+    if (s.empty() || s.size() > 4096 || s.find_first_of(L"*?\r\n\t") != wstring::npos ||
+        s.find(L'\0') != wstring::npos)
+        return false;
+    if (s.starts_with(L"app:"))
+        return s.size() > 6 && s.find(L'!') != wstring::npos && s.find_first_of(L"\\/") == wstring::npos;
+    return s.starts_with(L"file:") && s.size() > 10 && s.ends_with(L".exe") &&
+           (s.substr(6, 2) == L":\\" || s.substr(5, 2) == L"\\\\") && s.find(L"\\..\\") == wstring::npos;
+}
+wstring Program::fileId(wstring path) {
+    if (path.empty())
+        return {};
+    std::replace(path.begin(), path.end(), L'/', L'\\');
+    CharLowerBuffW(path.data(), DWORD(path.size()));
+    wstring key = L"file:" + path;
+    return validId(key) ? key : wstring{};
+}
+wstring Program::identity() const {
+    if (exe == L"applicationframehost.exe" || process == GetCurrentProcessId())
+        return {};
+    if (!appId.empty() && validId(L"app:" + appId))
+        return L"app:" + appId;
+    return fileId(path);
+}
+bool Program::fills(const vector<Display> &displays) const {
+    if (!window || !IsWindowVisible(window) || IsIconic(window) || window == GetShellWindow() ||
+        window == GetDesktopWindow() || (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TRANSPARENT))
+        return false;
+    wchar_t kind[64]{};
+    GetClassNameW(window, kind, 64);
+    if (!std::wcscmp(kind, L"WorkerW") || !std::wcscmp(kind, L"Progman") ||
+        !std::wcscmp(kind, L"Shell_TrayWnd") || !std::wcscmp(kind, L"Shell_SecondaryTrayWnd"))
+        return false;
+    RECT box{};
+    if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &box, sizeof box)) &&
+        !GetWindowRect(window, &box))
+        return false;
+    for (auto &d : displays) {
+        const auto &b = d.limits;
+        if (ScreenMap::covers(box, b))
+            return true;
+    }
+    return false;
 }
 namespace {
 bool among(const wstring &one, std::initializer_list<const wchar_t *> all) {
@@ -81,25 +147,84 @@ bool isPenned() {
 }
 /// They have shapes of their own for dragging a map or a column, and are no games.
 bool isEveryday(const wstring &exe) {
-    return among(exe, {L"chrome.exe", L"msedge.exe", L"firefox.exe", L"brave.exe", L"opera.exe", L"vivaldi.exe", L"arc.exe", L"zen.exe",
-                       L"librewolf.exe", L"msedgewebview2.exe", L"explorer.exe", L"searchhost.exe", L"startmenuexperiencehost.exe",
-                       L"shellexperiencehost.exe", L"applicationframehost.exe", L"excel.exe", L"winword.exe", L"powerpnt.exe",
-                       L"outlook.exe", L"olk.exe", L"onenote.exe", L"msaccess.exe", L"visio.exe", L"ms-teams.exe", L"teams.exe",
-                       L"code.exe", L"cursor.exe", L"devenv.exe", L"notepad.exe", L"notepad++.exe", L"windowsterminal.exe",
-                       L"discord.exe", L"slack.exe", L"spotify.exe", L"steam.exe", L"steamwebhelper.exe", L"whatsapp.exe",
-                       L"telegram.exe", L"claude.exe", L"chatgpt.exe", L"obsidian.exe", L"notion.exe", L"figma.exe", L"soffice.bin",
-                       L"acrobat.exe", L"taskmgr.exe", L"systemsettings.exe", L"mstsc.exe"});
+    return among(exe, {L"chrome.exe",
+                       L"msedge.exe",
+                       L"firefox.exe",
+                       L"brave.exe",
+                       L"opera.exe",
+                       L"vivaldi.exe",
+                       L"arc.exe",
+                       L"zen.exe",
+                       L"librewolf.exe",
+                       L"msedgewebview2.exe",
+                       L"explorer.exe",
+                       L"searchhost.exe",
+                       L"startmenuexperiencehost.exe",
+                       L"shellexperiencehost.exe",
+                       L"applicationframehost.exe",
+                       L"excel.exe",
+                       L"winword.exe",
+                       L"powerpnt.exe",
+                       L"outlook.exe",
+                       L"olk.exe",
+                       L"onenote.exe",
+                       L"msaccess.exe",
+                       L"visio.exe",
+                       L"ms-teams.exe",
+                       L"teams.exe",
+                       L"t3 code.exe",
+                       L"t3 code (beta).exe",
+                       L"t3-code.exe",
+                       L"t3code.exe",
+                       L"code.exe",
+                       L"cursor.exe",
+                       L"devenv.exe",
+                       L"notepad.exe",
+                       L"notepad++.exe",
+                       L"windowsterminal.exe",
+                       L"discord.exe",
+                       L"slack.exe",
+                       L"spotify.exe",
+                       L"steam.exe",
+                       L"steamwebhelper.exe",
+                       L"whatsapp.exe",
+                       L"telegram.exe",
+                       L"claude.exe",
+                       L"chatgpt.exe",
+                       L"obsidian.exe",
+                       L"notion.exe",
+                       L"figma.exe",
+                       L"soffice.bin",
+                       L"acrobat.exe",
+                       L"acrord32.exe",
+                       L"photos.exe",
+                       L"microsoft.photos.exe",
+                       L"photoviewer.exe",
+                       L"mspaint.exe",
+                       L"paintdotnet.exe",
+                       L"i_view64.exe",
+                       L"i_view32.exe",
+                       L"taskmgr.exe",
+                       L"systemsettings.exe",
+                       L"mstsc.exe"});
 }
 } // namespace
+
+bool desktopTools(const wstring &exe) {
+    return isEveryday(exe);
+}
 
 bool isGame(const Program &p) {
     if (p.process == GetCurrentProcessId())
         return false;
     QUERY_USER_NOTIFICATION_STATE state = QUNS_ACCEPTS_NOTIFICATIONS;
-    if (SUCCEEDED(SHQueryUserNotificationState(&state)) && state == QUNS_RUNNING_D3D_FULL_SCREEN)
-        return true;
     if (p.path.empty() || isEveryday(p.exe))
         return false;
+    // The shell hint applies to the whole desktop. It cannot turn an
+    // unrelated, windowed foreground program into the game on another screen.
+    if (coversDisplay(p.window) && SUCCEEDED(SHQueryUserNotificationState(&state)) &&
+        state == QUNS_RUNNING_D3D_FULL_SCREEN)
+        return true;
     for (const auto *place : {L"\\steamapps\\common\\", L"\\epic games\\", L"\\gog galaxy\\games\\", L"\\gog games\\", L"\\xboxgames\\",
                               L"\\riot games\\", L"\\ea games\\", L"\\origin games\\", L"\\ubisoft game launcher\\games\\"})
         if (p.path.find(place) != wstring::npos && p.path.find(L"launcher\\") == wstring::npos && p.path.find(L"\\riot client\\") == wstring::npos)
@@ -129,10 +254,13 @@ Shape shapeOf(const Program &p) {
         return Shape::Ordinary; // hidden because of a pen or a finger
     static HCURSOR last = nullptr;
     static Shape said = Shape::Ordinary;
-    if (c.hCursor == last)
+    static ULONGLONG until = 0;
+    const auto now = GetTickCount64();
+    if (c.hCursor == last && now < until)
         return said;
     last = c.hCursor;
-    if (Pointer::isOrdinary(c.hCursor))
+    until = now + 1250;
+    if (Pointer::isOrdinary(c.hCursor) || clientCursor(c.hCursor).shape != Arrow::None)
         return said = Shape::Ordinary;
     // Out of one of Windows' own libraries it is as good as one with a name: for dragging, or in a
     // text field.
@@ -195,7 +323,8 @@ bool Manners::look(Shape shape, bool moved, int reports, bool atEdge, bool press
 bool Retreat::operator==(const Retreat &o) const {
     return seat == o.seat && std::hypot(at.x - o.at.x, at.y - o.at.y) < 2 && std::hypot(look.x - o.look.x, look.y - o.look.y) < 2;
 }
-Retreat Retreat::plan(SCPoint here, double size, int game, const vector<Display> &displays) {
+Retreat Retreat::plan(SCPoint here, double size, int game, const vector<Display> &displays,
+                      const std::set<int> &occupied) {
     if (game < 0 || game >= int(displays.size()))
         return {-1, {here.x - 4000, here.y}, here};
     const auto show = displays[size_t(game)].limits;
@@ -215,8 +344,9 @@ Retreat Retreat::plan(SCPoint here, double size, int game, const vector<Display>
     int seat = -1;
     for (int i = 0; i < int(displays.size()); i++) {
         const auto &d = displays[size_t(i)].limits;
-        if (i == game || d.width <= 0 || d.height <= 0 ||
-            (d.left == show.left && d.top == show.top && d.width == show.width && d.height == show.height))
+        if (i == game || occupied.count(i) || d.width <= 0 || d.height <= 0 ||
+            (d.left == show.left && d.top == show.top && d.width == show.width &&
+             d.height == show.height))
             continue;
         if (seat < 0 || rank(d) < rank(displays[size_t(seat)].limits))
             seat = i;

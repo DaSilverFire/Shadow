@@ -1,20 +1,26 @@
 import Foundation
 
-/// Soft, local Foley for the two new families. Beats follow the live call or
+/// Soft, local Foley for the woodland families. Beats follow the live call or
 /// nuzzle, while the pitch stays independent of playback speed.
 enum WildVoice {
     static func wav(_ voice: Soundboard.Voice, pet: String, speed: Double) -> Data? {
         let rate = 24_000.0
         let tempo = min(2, max(0.5, speed))
-        let calling = voice == .sniff || voice == .yip
-        let length = Int(rate * (calling ? 1.10 : 2.18) / tempo)
+        let duration: Double
+        switch voice {
+        case .sniff, .yip, .twitter, .chitter: duration = 1.10
+        case .trill, .patter: duration = 2.60
+        default: duration = 2.18
+        }
+        let length = Int(rate * duration / tempo)
         var signal = [Double](repeating: 0, count: length)
         var seed: UInt32 = 0x39a285
         let pitch: Double
         switch pet {
-        case "Dune", "Button": pitch = 1.115
-        case "Frost", "Cloud": pitch = 1.06
-        case "Cinder", "Maple": pitch = 0.884
+        case "Dune", "Button", "Pip", "Radar": pitch = 1.115
+        case "Frost", "Cloud", "Cedar", "Nutmeg", "Freckles", "Birch": pitch = 1.06
+        case "Cinder", "Maple", "Saffron", "Ash", "Thistle", "Rowan": pitch = 0.884
+        case "Truffle", "Sage": pitch = 0.957
         default: pitch = 1
         }
         func note(_ at: Double, _ duration: Double, _ hz: Double, _ gain: Double) {
@@ -41,6 +47,24 @@ enum WildVoice {
                     let rattle = voice == .chuckle ? 0.27*sin(145*t) : 0.075*sin(101*t)
                     value = (tone*(0.84+rattle) + snuff*(0.63-0.46*bend))
                         * min(1, u*8.5) * pow(1-u, 1.54) * min(1, (1-u)*9)
+                case .twitter, .trill:
+                    let trill = voice == .trill
+                    let glide = 0.84 + 0.35 * sin(.pi * u) - 0.13 * u
+                    let ripple = sin(2 * .pi * (trill ? 21 : 13) * t)
+                    wave += 2 * .pi / rate * hz * pitch * (glide + 0.039 * ripple + 0.021 * smooth)
+                    let flute = sin(wave) + 0.21 * sin(2 * wave + 0.5) + 0.048 * sin(3 * wave)
+                    let breath = trill ? 0.42 + 0.22 * ripple : 0.66 + 0.048 * ripple
+                    value = (flute * breath + 0.27 * snuff) * pow(warm, 1.25) * (1.2 - 0.66 * u)
+                case .chitter:
+                    let flutter = sin(.pi * 67 * t)
+                    wave += 2 * .pi / rate * hz * pitch * (1.32 - 0.65 * u + 0.08 * flutter + 0.061 * low)
+                    let reed = sin(wave) + 0.44 * sin(2 * wave) + 0.22 * sin(3 * wave + 0.8)
+                    value = (reed + 0.58 * low) * (0.62 + 0.33 * flutter) * min(1, 14 * u) * pow(1 - u, 1.28)
+                case .patter:
+                    // Rounded wet taps followed by a soft swish between the paws.
+                    wave += 2 * .pi / rate * hz * pitch * (0.72 + 0.89 * exp(-54*t))
+                    let contact = (0.68 * sin(wave) + 0.42 * low) * exp(-48*t)
+                    value = min(1, t * 680) * (contact + (0.34 * snuff + 0.72 * smooth) * warm)
                 case .sniff:
                     let resonance = sin(t*2*Double.pi*hz*pitch)
                     value = (0.72*snuff+smooth*1.33+0.027*resonance) * pow(warm, 1.64)
@@ -56,6 +80,25 @@ enum WildVoice {
         }
         let level: Double
         switch voice {
+        case .twitter:
+            note(0.197, 0.208, 1_044, 0.79)
+            note(0.486, 0.293, 874, 1)
+            level = 1630
+        case .trill:
+            note(0.550, 0.491, 483, 0.91)
+            note(1.516, 0.533, 405, 1)
+            level = 1450
+        case .chitter:
+            note(0.183, 0.161, 611, 0.94)
+            note(0.370, 0.206, 697, 1)
+            note(0.689, 0.254, 482, 0.86)
+            level = 1910
+        case .patter:
+            note(0.662, 0.253, 297, 0.76)
+            note(1.013, 0.242, 246, 1)
+            note(1.382, 0.277, 307, 0.82)
+            note(1.757, 0.329, 228, 0.79)
+            level = 1520
         case .yip:
             note(0.213, 0.261, 745, 1)
             note(0.51, 0.268, 614, 0.85)

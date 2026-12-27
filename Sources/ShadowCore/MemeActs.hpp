@@ -11,6 +11,8 @@ inline int memeSpecies(int kind) {
     if (kind == SCFlourishSip || kind == SCFlourishBonk) return SCSpeciesDog;
     if (kind >= SCFlourishSong && kind <= SCFlourishLeaves) return SCSpeciesFox;
     if (kind >= SCFlourishStack && kind <= SCFlourishMoon) return SCSpeciesRabbit;
+    if (kind >= SCFlourishBamboo && kind <= SCFlourishLantern) return SCSpeciesRedPanda;
+    if (kind >= SCFlourishBin && kind <= SCFlourishSleuth) return SCSpeciesRaccoon;
     return -1;
 }
 
@@ -36,6 +38,14 @@ inline double memeSeconds(int kind) {
     case SCFlourishCarrot: return 2.56;
     case SCFlourishMagic: return 2.45;
     case SCFlourishMoon: return 2.63;
+    case SCFlourishBamboo: return 2.62;
+    case SCFlourishBee: return 2.45;
+    case SCFlourishSushi: return 2.51;
+    case SCFlourishLantern: return 2.78;
+    case SCFlourishBin: return 2.55;
+    case SCFlourishCookie: return 2.39;
+    case SCFlourishSplash: return 2.56;
+    case SCFlourishSleuth: return 2.66;
     default: return 0;
     }
 }
@@ -91,6 +101,32 @@ inline double clap(double t) {
     return arc(t,.217,.283,.382) + arc(t,.41,.479,.567) + arc(t,.608,.674,.792);
 }
 
+// The prop, eyes and wrists use the same clock. Grounded props use root
+// coordinates and stay under both paws when the camera moves to the other side.
+inline double snap(double t) {
+    return arc(t,.172,.253,.332) + arc(t,.355,.442,.537) + arc(t,.572,.651,.749);
+}
+inline double toss(double t) {
+    const double u = std::clamp((t-.293)/.337,0.,1.);
+    return 4*u*(1-u);
+}
+inline double swing(double t) {
+    return std::sin(tau*(1.63*t-.097))*beat(t,.071,.221,.708,.907);
+}
+inline double hide(double t) {
+    return beat(t,.086,.239,.341,.53) + .31*arc(t,.676,.765,.853);
+}
+inline double snatch(double t) {
+    return beat(t,.38,.519,.684,.862);
+}
+inline double wash(int i, double t) {
+    const double u=t-.092*i;
+    return arc(u,.16,.225,.311) + arc(u,.353,.423,.512) + arc(u,.548,.622,.711);
+}
+inline double inspect(double t) {
+    return beat(t,.166,.287,.336,.424) - beat(t,.349,.478,.612,.74);
+}
+
 // Gather the paws underneath the chest before the pop. The near
 // and far paws pick up separately rather than sliding across the floor.
 inline double tuck(double t, bool lead) {
@@ -117,6 +153,14 @@ inline double lift(int kind, double t, bool first) {
     case SCFlourishCarrot: return beat(t, .046, .22, .788, .943);
     case SCFlourishMagic: return beat(t, .263, .409, .612, .724);
     case SCFlourishMoon: return beat(t, .024, .162, .814, .968);
+    case SCFlourishBamboo: return beat(t,.033,.182,.771,.944);
+    case SCFlourishBee: return beat(t - (first ? 0 : .031),.252,.377,.594,.767);
+    case SCFlourishSushi: return first ? beat(t,.216,.358,.592,.834) : beat(t,.308,.469,.635,.783);
+    case SCFlourishLantern: return beat(t,.044,.225,.778,.958);
+    case SCFlourishBin: return beat(t - (first ? 0 : .037),.006,.154,.798,.954);
+    case SCFlourishCookie: return beat(t,.103,.299,.753,.931);
+    case SCFlourishSplash: return beat(t,.012,.157,.775,.946);
+    case SCFlourishSleuth: return first ? beat(t,.037,.238,.749,.947) : 0;
     case SCFlourishSnoop: return first ? beat(t, .219, .412, .647, .814) : 0;
     default: return 0;
     }
@@ -776,6 +820,202 @@ struct Act {
         tail(-7*lean,14*air,1.68);
     }
 
+    // A two-handed grip. Tip the stem towards the mouth, bite, then tug
+    // the two ends apart. The eyes close a little after the last crunch.
+    void buffet() {
+        const double grip=lift(kind,t,true);
+        const double down=snap(t);
+        const double tug=arc(t,.443,.521,.624);
+        const double swallow=arc(t,.681,.759,.875);
+        const double happy=beat(t,.662,.761,.806,.944);
+        const double tilt=.57*std::sin(tau*1.4*t)*grip+sign*happy;
+        p.shiftHip({-.025*tilt,-.112*grip,-.162*grip});
+        p.shiftChest({.023*tilt,.075*grip,.04*grip-.031*down});
+        p.head=p.head+V3{.044*tilt,.064*grip-.068*down,-.068*grip-.082*down+.143*swallow};
+        p.face=p.face+V3{9*grip+5*down-15*swallow,8*tilt,3*tilt};
+        p.gaze=p.gaze+V3{-.45*tilt,-.82*grip+.71*happy,.73*grip};
+        p.squeeze+=.025*down;
+        close(.66*arc(t,.229,.274,.357)+.38*arc(t,.41,.451,.533)+beat(t,.602,.669,.781,.913));
+        mouth(.38*snap(t+.039)+.09*swallow);
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            reach(i,grip,{s*(.31+.091*tug),-1.013-.046*down,.612+.136*down+s*.033*tilt},-63-9*tug,14*s);
+            p.ears[i]=p.ears[i]+V3{13*down-9*happy, s*(6*tug+11*happy), -8*tilt};
+        }
+        tail(-10*tilt,12*happy+4*grip,2.16);
+    }
+
+    void fierce() {
+        // Follow the visitor, duck, then do the red panda's paws-up
+        // threat display. Brace on two hind feet and lower one wrist first.
+        const double track=beat(t,.009,.132,.264,.371);
+        const double duck=arc(t,.143,.251,.376);
+        const double up=beat(t,.248,.396,.588,.732);
+        const double quiver=std::sin(tau*9.1*t)*up;
+        const double settle=arc(t,.621,.734,.859);
+        const double eek=arc(t,.301,.407,.547);
+        const double look=sign*(.41*arc(t,.713,.85,.973))+.74*track-.41*up;
+        p.shiftHip({-.041*look,-.061*duck,-.14*duck-.041*up-.084*settle});
+        p.shiftChest({.054*look,.211*up,.19*up-.14*duck-.123*settle});
+        p.head=p.head+V3{.128*look+.012*quiver,.26*up,.243*up-.204*duck-.182*settle+.037*eek};
+        p.face=p.face+V3{11*duck-11*eek+8*settle,15*look+2*quiver,17*look};
+        p.gaze=p.gaze+V3{1.2*look,.86*track+.49*up,.96*weight};
+        p.squeeze+=.054*duck-.051*up+.062*settle;
+        close(.862*duck+.888*settle);
+        mouth(.15*up+.424*eek);
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            const double high=lift(kind,t,i==lead);
+            reach(i,high,{s*(.712+.075*eek+.023*quiver),-.73,.992+.12*eek+.059*s*quiver},-99,24*s);
+            const double flop=arc(t-.025*i,.595,.728,.862);
+            p.ears[i]=p.ears[i]+V3{21*duck-24*up+17*flop, s*(15*up+9*flop),-13*look};
+        }
+        tail(15*look,12*up,3.86,-5*up);
+    }
+
+    void sushi() {
+        // A precarious stack tips, leaves the plate and lands. Each ankle
+        // comes up a fraction later than the head it is trying to balance.
+        const double crouch=arc(t,.082,.224,.315);
+        const double flick=arc(t,.198,.294,.424);
+        const double afloat=toss(t);
+        const double catchIt=arc(t,.584,.664,.769);
+        const double recoil=arc(t,.684,.773,.884);
+        const double lean=sign*(.69*crouch-1.02*flick+.48*afloat-.57*catchIt+.39*recoil);
+        p.shiftHip({-.093*lean,-.059*afloat,-.071*crouch-.09*catchIt});
+        p.shiftChest({.067*lean,.036*afloat,.09*flick-.082*crouch-.12*catchIt});
+        p.head=p.head+V3{.131*lean,.008*afloat,-.164*crouch+.117*flick-.172*catchIt+.084*recoil};
+        p.face=p.face+V3{6*crouch-13*afloat+11*catchIt,13*lean,9*lean};
+        p.gaze=p.gaze+V3{.91*lean,weight,.74*weight};
+        p.bodyTwist+=6*lean;
+        p.squeeze+=.067*catchIt-.025*flick;
+        close(.53*crouch+.967*catchIt);
+        mouth(.273*afloat+.093*recoil);
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            const double rise=lift(kind,t,i==lead);
+            reach(i,rise,{s*(.504+.163*afloat),-.797,.48+.32*afloat-.107*s*lean},-67+12*lean,19*s);
+            p.ears[i]=p.ears[i]+V3{-17*flick+19*catchIt,14*s*afloat,18*lean};
+        }
+        tail(-21*lean,11*afloat,2.66);
+    }
+
+    void lantern() {
+        const double up=lift(kind,t,true);
+        const double pendulum=swing(t);
+        const double follow=swing(t-.045);
+        const double dip=arc(t,.743,.847,.967);
+        const double glow=arc(t,.336,.499,.705);
+        p.shiftHip({-.057*pendulum,-.118*up,-.169*up});
+        p.shiftChest({.071*pendulum,.068*up,.065*up-.049*dip});
+        p.head=p.head+V3{.096*follow,.063*up,.092*glow-.089*dip+.037*pendulum*pendulum};
+        p.face=p.face+V3{6*up-14*glow+6*dip,9*follow,14*follow};
+        p.gaze=p.gaze+V3{.86*pendulum,-.63*up+1.34*glow,.89*up};
+        p.bodyTwist+=5*pendulum;
+        close(.66*arc(t,.175,.226,.291));
+        mouth(.19*glow);
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            reach(i,up,{s*.265+.133*pendulum,-.946,.844+.059*s*pendulum},-64,s*23);
+            p.ears[i]=p.ears[i]+V3{-12*glow-8*dip,s*(7*glow+7*up),-11*follow};
+        }
+        tail(-15*follow,9*up,2.8);
+    }
+
+    void bin() {
+        // Lower behind the rim, let the lid rattle, then peer to either side.
+        const double sink=hide(t);
+        const double pop=arc(t,.353,.528,.634);
+        const double jiggle=std::sin(tau*6.2*t)*beat(t,.17,.257,.371,.516);
+        const double peek=sign*(arc(t,.373,.517,.656)-.81*arc(t,.571,.703,.87));
+        const double up=lift(kind,t,true);
+        p.shiftHip({-.053*peek,-.072*up,-.199*sink-.052*up});
+        p.shiftChest({.073*peek,.049*up,-.239*sink+.073*pop});
+        p.head=p.head+V3{.203*peek+.024*jiggle,.094*sink,-.443*sink+.157*pop+.032*jiggle};
+        p.face=p.face+V3{19*sink-7*pop,14*peek+5*jiggle,17*peek};
+        p.gaze=p.gaze+V3{1.18*peek,.74*pop,.88*up};
+        p.squeeze+=.083*sink-.032*pop;
+        close(beat(t,.17,.254,.325,.408)+.84*arc(t,.71,.767,.842));
+        mouth(.29*pop+.111*arc(t,.591,.665,.731));
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            reach(i,lift(kind,t,i==lead),{s*.456,-1.022,.674+.024*pop-.063*sink},-21,8*s);
+            p.ears[i]=p.ears[i]+V3{23*sink-17*pop,17*s*sink,12*peek};
+        }
+        tail(-16*peek,14*sink,3.54);
+    }
+
+    void heist() {
+        const double scan=arc(t,.004,.101,.213)-.91*arc(t,.123,.216,.308);
+        const double up=lift(kind,t,true);
+        const double grab=snatch(t);
+        const double catchIt=arc(t,.407,.523,.615);
+        const double eat=arc(t,.591,.668,.746);
+        const double gulp=arc(t,.674,.763,.872);
+        const double tilt=sign*(scan+.567*gulp);
+        p.shiftHip({-.067*tilt,-.091*up,-.122*up});
+        p.shiftChest({.039*tilt,.084*up,.041*up-.051*eat});
+        p.head=p.head+V3{.091*tilt,.082*up-.098*eat,-.044*scan+.071*catchIt-.142*eat+.101*gulp};
+        p.face=p.face+V3{9*up-7*catchIt+8*eat-19*gulp,9*tilt,23*tilt};
+        p.gaze=p.gaze+V3{1.24*tilt,-.77*up+.6*gulp,.94*weight};
+        p.squeeze+=.043*eat-.025*catchIt;
+        close(.76*arc(t,.195,.258,.32)+beat(t,.639,.692,.772,.882));
+        mouth(.48*arc(t,.547,.632,.708)+.081*gulp);
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            reach(i,up,{s*(.469-.202*grab),-1.014-.064*eat,.414+.276*grab+.103*eat},-34-34*grab,22*s);
+            p.ears[i]=p.ears[i]+V3{-18*s*scan+11*gulp,15*s*eat,17*tilt};
+        }
+        tail(-21*tilt,7*up,2.52);
+    }
+
+    void suds() {
+        const double up=lift(kind,t,true);
+        const double a=wash(0,t),b=wash(1,t);
+        const double scrub=a-b, press=a+b;
+        const double snapBack=arc(t,.674,.76,.862);
+        const double flick=arc(t,.764,.873,.973);
+        p.shiftHip({-.042*scrub,-.064*up,-.102*up});
+        p.shiftChest({.052*scrub,.058*up,-.054*press+.067*snapBack});
+        p.head=p.head+V3{.068*scrub,.06*up+.056*snapBack,-.048*press+.122*snapBack-.075*flick};
+        p.face=p.face+V3{9*up-19*snapBack+4*flick,8*scrub,10*scrub+11*sign*flick};
+        p.gaze=p.gaze+V3{.49*scrub,-.67*up+1.43*snapBack,.71*up};
+        p.bodyTwist+=5.4*scrub;
+        p.squeeze+=.027*press;
+        close(.76*arc(t,.289,.342,.417)+.981*arc(t,.721,.783,.892));
+        mouth(.13*up+.19*snapBack);
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.,hit=i?b:a;
+            reach(i,up,{s*(.272+.082*hit),-.973-.071*hit,.658-.257*hit+.117*snapBack},-51+29*hit,14*s);
+            p.ears[i]=p.ears[i]+V3{9*hit-15*snapBack,11*s*snapBack,-5*scrub+17*s*flick};
+        }
+        tail(-9*scrub,14*up,3.11);
+    }
+
+    void sleuth() {
+        // The lens stays in the right paw on either entrance. The nod
+        // turns toward the direction the visitor came from.
+        const double up=lift(kind,t,true);
+        const double search=inspect(t);
+        const double lower=beat(t,.101,.234,.562,.741);
+        const double find=arc(t,.529,.679,.829);
+        const double nod=arc(t,.678,.785,.946);
+        p.shiftHip({-.046*search,.031*lower,-.067*lower});
+        p.shiftChest({.066*search,-.083*lower,-.145*lower+.082*find});
+        p.head=p.head+V3{.112*search,-.106*lower,-.214*lower+.16*find-.087*nod};
+        p.face=p.face+V3{11*lower-11*find+7*nod,9*search,18*search+7*sign*nod};
+        p.gaze=p.gaze+V3{.88*search,-.73*lower+.47*find,.8*weight};
+        p.squeeze+=.039*lower-.031*find;
+        close(.81*nod);
+        mouth(.261*find);
+        reach(ForeRight,up,{-.49+.083*search,-.955,.738-.182*lower+.096*find},-48,-24);
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            p.ears[i]=p.ears[i]+V3{13*s*search-16*find,14*s*find,-13*search};
+        }
+        tail(-16*search,11*find,1.91);
+    }
+
     void moon() {
         const double tend=beat(t,.029,.154,.799,.965);
         const double down=clap(t);
@@ -813,6 +1053,8 @@ inline unsigned memeLifted(int kind, double phase, double side) {
     const bool first = meme_detail::lift(kind, phase, true) > 0;
     const bool other = meme_detail::lift(kind, phase, false) > 0;
     const unsigned leading = side < 0 ? 2u : 1u;
+    if (kind == SCFlourishSleuth)
+        return first ? 1u << ForeRight : 0u;
     if (kind == SCFlourishToast && !first) {
         const bool a = meme_detail::tuck(phase, true) > 0;
         const bool b = meme_detail::tuck(phase, false) > 0;
@@ -852,6 +1094,14 @@ inline void memeAct(Pose &p, const SCModel &m, int kind, double phase, double si
     case SCFlourishCarrot: act.crunch(); break;
     case SCFlourishMagic: act.magic(); break;
     case SCFlourishMoon: act.moon(); break;
+    case SCFlourishBamboo: act.buffet(); break;
+    case SCFlourishBee: act.fierce(); break;
+    case SCFlourishSushi: act.sushi(); break;
+    case SCFlourishLantern: act.lantern(); break;
+    case SCFlourishBin: act.bin(); break;
+    case SCFlourishCookie: act.heist(); break;
+    case SCFlourishSplash: act.suds(); break;
+    case SCFlourishSleuth: act.sleuth(); break;
     }
     act.finish();
 }

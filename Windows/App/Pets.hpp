@@ -2,12 +2,20 @@
 // Who there is. Every pet is a file inside of the .exe, and is opened when he is wanted. The
 // counterpart of CatModel on the Mac.
 #include "Finish.hpp"
+#include "Species.hpp"
+#include "PetMesh.hpp"
 
 namespace win {
 /// One of them, ready to be posed and drawn, and dressed the way he is wanted.
 struct Cat {
     std::shared_ptr<SCModel> owner; // the same for all who only wear something else
     SCModel *model = nullptr;
+    std::shared_ptr<SCModel> actor;
+    std::shared_ptr<const BoundMesh> imported;
+    wstring modelId;
+    SCModel *motion() const { return actor ? actor.get() : model; }
+    SCSpecies movement() const { return actor ? sc_model_species(actor.get()) : family; }
+    bool costumesAllowed() const { return !imported && movement() == family; }
     wstring name; // of his file. What he is called is up to whoever has him
     /// Another one for every pet that is opened or dressed. An address in memory is used again.
     uint64_t serial = another();
@@ -16,7 +24,9 @@ struct Cat {
     std::array<float, 3> eye{1.f, .8235f, .3412f};
     /// The line around him is the pale one, which he only needs where it is dark.
     bool paleLine = true, painted = true; // as he is dressed, and as he was painted
-    bool dog = false;
+    SCSpecies family = SCSpeciesCat;
+    bool dog = false; // canine rig (including foxes)
+    bool longEars() const { return (family == SCSpeciesRabbit && name != L"Maple" && name != L"Pip") || name == L"Dune" || name == L"Radar"; }
     std::array<double, 4> nose{0, -1.244, 1.322, 1};
     Finish finish;
     Trim trim;
@@ -41,7 +51,7 @@ struct CatFile {
     Resource face;   // a PNG
     std::array<float, 3> eye{1.f, .8235f, .3412f};
     const wchar_t *breed = L""; // nothing for Shadow
-    bool dog = false;
+    SCSpecies family = SCSpeciesCat;
     /// How far down his face is in a round picture of it. Short and folded ears leave more room above.
     double brow = .64;
 
@@ -53,6 +63,6 @@ struct CatFile {
     bool opens() const;
     static const vector<CatFile> &all(); // Shadow first, then the others by name
     static const CatFile *named(const wstring &); // or Shadow
-    static vector<const CatFile *> kind(bool dogs);
+    static vector<const CatFile *> kind(SCSpecies);
 };
 } // namespace win

@@ -4,6 +4,7 @@
 //   help programs paused switched excused                                          what is on the page
 //   dot outer=459fff outline= inner=ff557f dotsize=14 ratio=65                      the page for the dot, and how it looks
 //   customize features christmas outfit hats clothes glasses back personality      where he gets his looks, and which sheet
+//   import=fig | import=acorn | import=glb                                          examples under Art/Creator, draft only
 //   create looks design=shiba                                                      choose a coat in the new pet creator
 //   memes meme=geeble own=1 regular=1                                              costume, own colors, regular greeting
 //   details glint=2 tip=1 glintdye=ff557f tipdye=459fff favorite=3                   painted tail, eyes and greeting
@@ -75,6 +76,7 @@ int wmain(int argc, wchar_t **argv) {
         prefs.choose(words[2]);
         Profile looks;
         int sheet = -1, others = 0;
+        wstring imported;
         Pages::Rack rack = Pages::Rack::Neck;
         bool fresh = false, made = false;
         const Where where = words[0] == L"panel" ? Where::Panel : Where::Window;
@@ -83,6 +85,9 @@ int wmain(int argc, wchar_t **argv) {
         double w = where == Where::Panel ? Pages::panelWide : 862, h = where == Where::Panel ? Pages::height(page) : 541, wait = 2;
         bool excused = false;
         House house;
+        house.changed = [] {};
+        updates::View update;
+        house.updateView = [&] { return update; };
         house.cursorAvailable = [&] { return !excused; };
         house.status = [&] { return prefs.enabled ? L"On your desktop" : L"Paused"; };
         Pages *here = nullptr;
@@ -105,17 +110,78 @@ int wmain(int argc, wchar_t **argv) {
             Event e;
             e.at = {x, y};
             const uint32_t dye = uint32_t(wcstoul(rest.c_str(), nullptr, 16));
-            if (what == L"help") pages.help = true;
+            if (what == L"updates") {
+                using namespace updates;
+                pages.updatesOpen = rest != L"badge";
+                update.daily = !rest.empty();
+                update.checked = L"Dec 26, 22:45";
+                if (rest == L"ahead") {
+                    update.phase = Phase::Ahead;
+                    update.message = L"Your copy is newer than the public Windows release (3.6.1).";
+                } else if (rest == L"failed") {
+                    update.phase = Phase::Failed;
+                    update.message = L"Shadow could not verify this update. Your copy is unchanged.";
+                } else if (rest == L"found" || rest == L"ready" || rest == L"down" || rest == L"badge") {
+                    update.latest = L"3.8.5";
+                    update.bytes = 159200000;
+                    update.phase = Phase::Available;
+                    update.message = L"Shadow 3.8.5 is available.";
+                    update.notes = L"New reactions for the woodland pets.";
+                    if (rest == L"ready") {
+                        update.phase = Phase::Ready;
+                        update.message = L"Verified and ready. Shadow will keep a backup.";
+                    } else if (rest == L"down") {
+                        update.phase = Phase::Downloading;
+                        update.progress = 63;
+                        update.message = L"Downloading and verifying…";
+                    }
+                }
+            }
+            else if (what == L"help") pages.help = true;
             else if (what == L"programs") {
                 pages.programs = true;
                 prefs.excluded = {{L"photoshop.exe", L"Adobe Photoshop 2027"}, {L"blender.exe", L"Blender"}, {L"obs64.exe", L"OBS Studio"}};
             } else if (what == L"paused") prefs.enabled = false;
-            else if (what == L"switched") pages.switched = true;
+            else if (what == L"switched")
+                prefs.playInverted = true;
+            else if (what == L"orchard")
+                prefs.playScene = 1;
+            else if (what == L"coast")
+                prefs.playScene = 2;
+            else if (what == L"nosolo")
+                prefs.independentPlay = false;
             else if (what == L"dot") pages.editing = true;
+            else if (what == L"arrows") pages.arrowsTab(), prefs.dot.arrows.open = x > 0;
+            else if (what == L"arrowlength") prefs.dot.arrows.length = x;
             else if (what == L"edges") pages.edging = true, pages.zooming = x > 0;
             else if (what == L"noedges") prefs.edges.enabled = false;
             else if (what == L"reduce") pages.ui.reduced = true;
             else if (what == L"ending") prefs.edges.zoom.end = Landing(int(x));
+            else if (what == L"spare") {
+                pages.aiming = true;
+                pages.gamesTab = 1;
+                pages.sightPage = -1;
+                if (rest == L"watch") prefs.sight.roam.enabled = false;
+                if (rest == L"jump") pages.spareDemo = Wander::Jump;
+                if (rest == L"firefly") pages.spareDemo = Wander::Chase;
+                if (rest == L"ball") pages.spareDemo = Wander::Toss;
+                if (rest == L"hide") pages.spareDemo = Wander::Dive;
+            }
+            else if (what == L"game") {
+                pages.aiming = true;
+                pages.sightPage = -1;
+                prefs.sight.mode(GameMode(std::clamp(int(x), 0, 3)));
+                if (rest == L"apps" || x == 1 || x == 2) {
+                    pages.gamesTab = 2;
+                    prefs.follow(L"file:c:\\games\\climb.exe", L"Cloud Climber");
+                    prefs.follow(L"file:c:\\games\\garden.exe", L"Star Garden");
+                    prefs.followed.begin()->second.cursor = GameMode::Dot;
+                }
+                if (rest == L"empty")
+                    pages.gamesTab = 2;
+                if (rest == L"list")
+                    pages.gamesTab = 3;
+            }
             else if (what == L"sight") pages.aiming = true, pages.sightPage = int(x);
             else if (what == L"shape") prefs.sight.shape = GameSight::Kind(int(x));
             else if (what == L"aim") prefs.sight.place(x, y);
@@ -129,6 +195,7 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"dotsize") prefs.dot.diameter = x;
             else if (what == L"ratio") prefs.dot.innerPercent = x;
             else if (what == L"excused") excused = true;
+            else if (what == L"import") imported = rest == L"fig" ? L"Fig.shadowpet" : rest == L"glb" ? L"Acorn.glb" : L"Acorn.shadowpet";
             else if (what == L"customize") sheet = std::max(int(Pages::Sheet::Colours), sheet);
             else if (what == L"features") sheet = int(Pages::Sheet::Features);
             else if (what == L"create") fresh = true, sheet = int(Pages::Sheet::Looks);
@@ -142,7 +209,7 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"memes") sheet = int(Pages::Sheet::Memes);
             else if (what == L"meme") {
                 const auto *style = costume(rest);
-                if (!style || style->dog != prefs.isDog())
+                if (!style || style->family != prefs.family())
                     return 2;
                 looks.finish.wearMeme(style);
             }
@@ -223,7 +290,7 @@ int wmain(int argc, wchar_t **argv) {
         const auto canvas = studio->canvas(size);
         for (int i = 0; i < others; i++) {
             Profile one;
-            one.base = CatFile::kind(prefs.isDog())[size_t(i + 3) % CatFile::kind(prefs.isDog()).size()]->name, one.made = uint64_t(i + 1), one.nickname = L"Another " + std::to_wstring(i + 1);
+            one.base = CatFile::kind(prefs.family())[size_t(i + 3) % CatFile::kind(prefs.family()).size()]->name, one.made = uint64_t(i + 1), one.nickname = L"Another " + std::to_wstring(i + 1);
             prefs.keep(L"custom-" + std::to_wstring(i), one);
         }
         if (made) {
@@ -234,7 +301,14 @@ int wmain(int argc, wchar_t **argv) {
             prefs.keep(prefs.cat, looks);
         if (const auto *file = prefs.file(); !looks.finish.plain() && !fresh)
             prefs.pets[prefs.cat].face = studio->face(*dressed(file->open(), looks.finish), file->brow);
-        if (sheet >= 0)
+        if (!imported.empty()) {
+            try {
+                pages.imported(exchange::read(L"Art\\Creator\\" + imported, prefs.family()));
+            } catch (const std::exception &e) {
+                std::fprintf(stderr, "Import failed: %s\n", e.what());
+                return 1;
+            }
+        } else if (sheet >= 0)
             pages.sketch(Pages::Sheet(sheet), looks, rack, fresh);
         double t = 100, spent = 0, end = 100 + wait, next = 100.6;
         int pictures = 0, shots = 0;
@@ -331,9 +405,12 @@ int wmain(int argc, wchar_t **argv) {
             std::printf("\n    held at the least, quarter after quarter: %.2f %.2f %.2f %.2f MB in %lld %lld %lld %lld pieces\n", least[0] / 1e6, least[1] / 1e6, least[2] / 1e6,
                         least[3] / 1e6, (long long)fewest[0], (long long)fewest[1], (long long)fewest[2], (long long)fewest[3]);
         const Motion m = prefs.motion();
-        std::printf("    page %d, %s, %s, size %g speed %g sense %g sit %g sleep %g, pointer %d, sounds %d games %d tricks %d typing %d music %d battery %d gestures %d\n",
-                    int(pages.page), narrow(prefs.label(prefs.cat)).c_str(), prefs.enabled ? "on" : "paused", prefs.size, m.speed, m.sensitivity, m.sit, m.sleep, prefs.mode(),
-                    prefs.sound, prefs.games, prefs.tricks, prefs.typing, prefs.music, prefs.power, prefs.gestures);
+        std::printf("    page %d, %s, %s, size %g speed %g sense %g sit %g sleep %g, pointer %d, sounds "
+                    "%d games %d tricks %d typing %d music %d battery %d gestures %d\n",
+                    int(pages.page), narrow(prefs.label(prefs.cat)).c_str(),
+                    prefs.enabled ? "on" : "paused", prefs.size, m.speed, m.sensitivity, m.sit, m.sleep,
+                    prefs.mode(), prefs.sound, !prefs.sight.enabled, prefs.tricks, prefs.typing,
+                    prefs.music, prefs.power, prefs.gestures);
         if (pages.edging || prefs.edges != EdgeHabits{})
             std::printf("    edges %d, game %d, bottom %d, greeting %d, delay %g, zoom %d, length %d, ending %d, spare %d\n",
                 prefs.edges.enabled, int(prefs.edges.game), prefs.edges.bottom, int(prefs.edges.greeting), prefs.edges.delay,

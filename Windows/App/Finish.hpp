@@ -59,9 +59,9 @@ struct Finish {
         if (!style)
             ownMemeCoat = regularReaction = false;
     }
-    Finish appearance(bool dog) const {
+    Finish appearance(SCSpecies family) const {
         Finish f = *this;
-        const auto *style = costume(meme, dog);
+        const auto *style = costume(meme, family);
         if (!style) {
             f.wearMeme(nullptr);
             return f;
@@ -87,11 +87,51 @@ struct Finish {
             f.clothes = Clothes::varsity; f.clothDye = 0x275fc8; f.wear = Wear::none; break;
         case SCFlourishSnoop:
             f.wear = Wear::bandana; f.pattern = Pattern::edge; f.fabric = 0xe13531; break;
+        case SCFlourishBongo:
+            f.clothes = Clothes::varsity; f.clothDye = 0x1a9994; f.wear = Wear::none; break;
+        case SCFlourishHuh:
+            f.wear = Wear::bow; f.fabric = 0x6a53cc; break;
+        case SCFlourishSip:
+            f.clothes = Clothes::argyle; f.clothDye = 0x307d79; f.wear = Wear::none; break;
+        case SCFlourishBonk:
+            f.wear = Wear::bandana; f.pattern = Pattern::chevron; f.fabric = 0xe74430; break;
+        case SCFlourishSong:
+            f.clothes = Clothes::tux; f.clothDye = 0x513aa3; f.wear = Wear::bow; f.fabric = 0xff6877; break;
+        case SCFlourishDive:
+            f.clothes = Clothes::nordic; f.clothDye = 0xc83342; f.wear = Wear::scarf; f.fabric = 0x61d4ef; break;
+        case SCFlourishPhone:
+            f.clothes = Clothes::explorer; f.clothDye = 0x4f598d; f.back = Back::none; f.wear = Wear::none; break;
+        case SCFlourishLeaves:
+            f.wear = Wear::scarf; f.pattern = Pattern::plaid; f.fabric = 0x2d9770; break;
+        case SCFlourishStack:
+            f.clothes = Clothes::check; f.clothDye = 0xbe3a34; f.wear = Wear::none; break;
+        case SCFlourishCarrot:
+            f.clothes = Clothes::overalls; f.clothDye = 0x508e60; f.wear = Wear::none; break;
+        case SCFlourishMagic:
+            f.clothes = Clothes::tux; f.clothDye = 0x282040; f.wear = Wear::bow; f.fabric = 0xf55380; break;
+        case SCFlourishBamboo:
+            f.clothes = Clothes::overalls; f.clothDye = 0x357953; f.wear = Wear::none; break;
+        case SCFlourishBee:
+            f.clothes = Clothes::bee; f.clothDye = 0xffb729; f.wear = Wear::none; break;
+        case SCFlourishSushi:
+            f.clothes = Clothes::check; f.clothDye = 0xd34a37; f.wear = Wear::none; break;
+        case SCFlourishLantern:
+            f.clothes = Clothes::stars; f.clothDye = 0x374d87; f.wear = Wear::none; break;
+        case SCFlourishBin:
+            f.clothes = Clothes::rain; f.clothDye = 0x2c887d; f.wear = Wear::none; break;
+        case SCFlourishCookie:
+            f.clothes = Clothes::knit; f.clothDye = 0x293953; f.wear = Wear::none; break;
+        case SCFlourishSplash:
+            f.clothes = Clothes::sailor; f.clothDye = 0x3e93cb; f.wear = Wear::none; break;
+        case SCFlourishSleuth:
+            f.clothes = Clothes::explorer; f.clothDye = 0x9a643e; f.wear = Wear::none; break;
+        case SCFlourishMoon:
+            f.clothes = Clothes::stars; f.clothDye = 0x4f5ca6; f.wear = Wear::none; break;
         }
         if (!ownMemeCoat) {
-            f.coat = style->coat;
+            f.coat = style->coat ? Dye(style->coat) : std::nullopt;
             if (style->high()) {
-                f.eyes = f.otherEye = dog ? 0xffc544u : 0x7deeffu;
+                f.eyes = f.otherEye = family == SCSpeciesDog ? 0xffc544u : 0x7deeffu;
                 f.glint = Star;
                 f.glintColor = 0xfffbd8;
             }
@@ -133,7 +173,7 @@ struct Trim {
     vector<uint32_t> indices;
     /// Cut to this one, as each has a chest of another depth, a head of another height and eyes in
     /// another place. Empty if there is none.
-    static Trim make(const Finish &, const SCMesh &, const wstring &who);
+    static Trim make(const Finish &, const SCMesh &, const wstring &who, bool canine);
     /// For these he needs another one.
     static bool same(const Finish &a, const Finish &b) {
         return a.wear == b.wear && a.charm == b.charm && a.hat == b.hat && a.clothes == b.clothes && a.glasses == b.glasses && a.back == b.back;

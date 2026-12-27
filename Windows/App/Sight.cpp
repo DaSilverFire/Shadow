@@ -39,7 +39,7 @@ std::shared_ptr<Studio::Canvas> SightArt::picture(Studio &studio, const Cat &cat
     if (s.shape == GameSight::Pet) {
         const double dir = s.right ? -1 : 1;
         SCPortrait p{};
-        sc_model_flourish(cat.model, SCFlourishHook, .624, dir, .05, .12 * dir, s.size * 1.12 * k, &p);
+        sc_model_flourish(cat.motion(), SCFlourishHook, .624, dir, .05, .12 * dir, s.size * 1.12 * k, &p);
         const float *a = p.pools[dir > 0 ? 3 : 5];
         const double u = a[0] * std::cos(p.yaw) - a[1] * std::sin(p.yaw);
         const double v = a[0] * std::sin(p.yaw) + a[1] * std::cos(p.yaw);

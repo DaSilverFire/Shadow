@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle the original 17 miniatures from DreamTiles.swift as individual Windows PNG resources.
+"""Bundle the 21 miniatures from DreamTiles.swift as individual Windows PNG resources.
 
 Normal builds need only Python. On a Mac, --ink also exports the five tiny decorations from
 DreamInk.swift. Those are checked in with Signs and Toys so a Windows build needs no Swift.
@@ -14,7 +14,8 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 mac = root / "Sources/ShadowMac"
 art = root / "Windows/Art"
-kinds = {"fish": 6, "yarn": 1, "mouse": 1, "butterfly": 6, "bone": 1, "ball": 1, "disc": 1}
+kinds = {"fish": 6, "yarn": 1, "mouse": 1, "butterfly": 6, "bone": 1, "ball": 1, "disc": 1,
+         "carrot": 1, "berry": 1, "bamboo": 1, "apple": 1}
 ink = ("pearl", "cloud", "breath", "glint", "droplet")
 
 
@@ -26,7 +27,7 @@ def decorations():
         sys.exit("DreamKind changed")
     with tempfile.TemporaryDirectory() as build:
         main = Path(build) / "main.swift"
-        main.write_text("import Foundation\nimport ImageIO\n" + kind[0] + r"""
+        main.write_text("import Foundation\nimport ImageIO\nenum PetSpecies { case cat, dog, fox, rabbit, redPanda, raccoon }\n" + kind[0] + r"""
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 var written = Set<String>()
 for cut in DreamInk.pieces(for: .fish) where cut.part != .subject {

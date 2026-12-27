@@ -41,6 +41,10 @@ MANIFEST
 plist="$src/script/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$build" "$plist"
+# Claim only Shadow's own recipe. Other 3D formats open through the chooser
+# or drag and drop, leaving the user's modeling software in charge of them.
+plutil -insert UTExportedTypeDeclarations -json '[{"UTTypeIdentifier":"local.shadowcat.companion.pet","UTTypeDescription":"Shadow Pet","UTTypeConformsTo":["public.json"],"UTTypeTagSpecification":{"public.filename-extension":["shadowpet"]}}]' "$plist"
+plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Shadow Pet","CFBundleTypeRole":"Editor","LSHandlerRank":"Owner","LSItemContentTypes":["local.shadowcat.companion.pet"]}]' "$plist"
 "$here/configure.sh" "$plist" "$(cat "$here/Shadow.pub")"
 
 export SHADOW_UNIVERSAL=1

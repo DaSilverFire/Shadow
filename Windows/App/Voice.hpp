@@ -21,6 +21,7 @@ class Voice {
     void quiet();
 
     static Sound puppy(bool bark, const wstring &name, double speed);
+    static Sound wild(int cue, const wstring &name, double speed);
     static Sound purr(const Cat &, double speed);
     static Sound wave(const Resource &);
     /// The next samples of a sound that has got as far as `at`. While it fades, `left` goes down

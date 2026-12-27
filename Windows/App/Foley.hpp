@@ -8,7 +8,9 @@
 namespace win {
 enum class Noise {
     None, Paw, Paws, Roll, Spin, Land, Pop, Nibble, Boop, Leap, Stretch,
-    HighPing, LowPing, Tonic, Third, Fifth, Sixth, Chord, Sniff, Count
+    HighPing, LowPing, Tonic, Third, Fifth, Sixth, Chord, Sniff,
+    DrumL, DrumR, Flam, Question, Clink, Squeak, YipUp, YipDown, Snow, Shutter, Leaves, Flip, Crunch, Chime, Dough,
+    Buzz, Tin, Bubble, Rustle, Twinkle, Count
 };
 
 /// What he can be heard doing. It follows what he really touches and how far he has got, so that a
@@ -31,7 +33,7 @@ class Foley {
     static constexpr int rate = 24000; // samples in a second, of 16 bits
     static vector<int16_t> made(Noise);
     /// Along with whatever else there is to hear. The same one never twice at a time.
-    static void play(Noise, double volume, int gesture = SCFlourishNone);
-    static void quiet();
+    static void play(Noise, double volume, int gesture = SCFlourishNone, bool preview = false);
+    static void quiet(bool previewOnly = false);
 };
 } // namespace win

@@ -11,6 +11,15 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
     var panel: MenuPanel?
     private let transport = Transport()
     private var termination: DispatchSourceSignal?
+    private var opening: URL?
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.first, url.isFileURL,
+              PetExchange.extensions.contains(url.pathExtension.lowercased()) else { return }
+        if desktop == nil { opening = url; return }
+        show(.cats)
+        PetExchange.load(url,into:prefs)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let own = ProcessInfo.processInfo.processIdentifier
@@ -77,7 +86,8 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
         engine.start()
         ShadowUpdates.shared.start { [weak self] in
             guard let prefs = self?.prefs else { return false }
-            return !prefs.customizing && (prefs.suspension == .active || prefs.suspension == .disabled)
+            return !prefs.customizing && prefs.gameFollower == nil
+                && (prefs.suspension == .active || prefs.suspension == .disabled)
         }
         #if SHADOW_AUDIT
             // Test builds can be told what to do, as nothing here may press a button.
@@ -99,7 +109,11 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         #endif
-        if !ProcessInfo.processInfo.arguments.contains("--quiet") { show() }
+        if let url = opening {
+            opening = nil
+            show(.cats)
+            PetExchange.load(url,into:prefs)
+        } else if !ProcessInfo.processInfo.arguments.contains("--quiet") { show() }
     }
     /// The app as a window. This is what opening it means, from the Finder or the Dock.
     func show(_ page: WindowPage? = nil) {
@@ -170,6 +184,9 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
         app.addItem(.separator())
         app.addItem(
             withTitle: "Quit Shadow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let file = NSMenu(title:"File")
+        main.addItem(withTitle:"File",action:nil,keyEquivalent:"").submenu = file
+        file.addItem(withTitle:"Import Pet…",action:#selector(openPet),keyEquivalent:"o").target = self
         let edit = NSMenu(title: "Edit")
         main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
@@ -198,6 +215,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
     @MainActor @objc private func checkForUpdates() {
         ShadowUpdates.shared.check(alert: true)
     }
+    @MainActor @objc private func openPet() { PetExchange.choose(prefs) }
 
     /// To another page, wherever the app is open.
     @objc private func turn(_ row: NSMenuItem) {
@@ -221,8 +239,13 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main struct ShadowApp {
-    static func main() {
+    @MainActor static func main() {
         let app = NSApplication.shared
+        let args = Array(CommandLine.arguments.dropFirst())
+        if args.first == "--check-pet" || args.first == "--pet-guide" {
+            app.setActivationPolicy(.prohibited)
+            exit(PetCheck.run(args))
+        }
         let delegate = ShadowDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)

@@ -227,12 +227,16 @@ final class CatModel {
     let url: URL
     let finish: PetFinish
     let trim: PetTrim?
+    let actor: CatModel?
+    let imported: PetMesh?
     private let original: CatModel?
 
     /// Keep one owner of the file and the engine pointer, including when
     /// comparing an edited pet to its original in the same window.
-    init(_ model: CatModel, finish: PetFinish, trim: PetTrim?) {
+    init(_ model: CatModel, finish: PetFinish, trim: PetTrim?, actor: CatModel?, imported: PetMesh?) {
         original = model.original ?? model
+        self.actor = actor
+        self.imported = imported
         handle = model.handle
         name = model.name
         url = model.url
@@ -240,9 +244,12 @@ final class CatModel {
         self.trim = trim
     }
 
-    init?(url: URL) {
-        guard let model = sc_model_open(url.path) else { return nil }
+    init?(url: URL, followingTail: Int32? = nil) {
+        let loaded = followingTail.map { sc_model_actor(url.path,$0) } ?? sc_model_open(url.path)
+        guard let model = loaded else { return nil }
         original = nil
+        actor = nil
+        imported = nil
         finish = PetFinish()
         trim = nil
         handle = model
@@ -262,6 +269,7 @@ final class CatModel {
         "Domino": "Tuxedo", "Latte": "Siamese", "Mango": "Orange tabby", "Mochi": "White longhair",
         "Pebble": "Blue shorthair", "Poppy": "Calico",
     ]) { original, _ in original }.merging(foxes) { a, _ in a }.merging(rabbits) { a, _ in a }
+        .merging(redPandas) { a, _ in a }.merging(raccoons) { a, _ in a }
     // Read just the species flag once per bundled file. The picker, toys and
     // settings should agree with the rig even if a new file has an unknown name.
     private static let species: [String: Bool] = {
@@ -272,10 +280,12 @@ final class CatModel {
         }
         return pets
     }()
-    static func isDog(named id: String) -> Bool { species[id] ?? (dogs[id] != nil || foxes[id] != nil) }
+    static func isDog(named id: String) -> Bool {
+        species[id] ?? (dogs[id] != nil || foxes[id] != nil || redPandas[id] != nil || raccoons[id] != nil)
+    }
     var isDog: Bool { sc_model_is_dog(handle) != 0 }
     func label(_ clip: Clip) -> String {
-        String(cString: sc_model_clip(handle, clip.rawValue).title).replacingOccurrences(of: " his ", with: " ")
+        String(cString: sc_model_clip(motionHandle, clip.rawValue).title).replacingOccurrences(of: " his ", with: " ")
     }
     /// Short and folded ears leave more space above the eyes in the round menu crop.
     var faceCenter: Double {
@@ -284,6 +294,8 @@ final class CatModel {
         case "Sunny", "Pepper", "Dumpling", "Maple", "Dash": return 0.526
         case "Bruno", "Bean": return 0.553
         case "Fifi": return 0.61
+        case "Bandit", "Nutmeg", "Ash": return 0.555
+        case "Jun", "Saffron", "Cedar": return 0.593
         default: return 0.64
         }
     }
@@ -310,13 +322,14 @@ final class CatModel {
     }
     /// The line around him is the pale one, which he only needs where it is dark.
     var hasPaleLine: Bool {
+        if imported != nil { return false }
         let m = sc_model_mesh(handle)
         return appearance.coat == nil && design == nil && !(0..<Int(m.paintCount)).contains { m.paints[$0].kind == SCPaintOutline.rawValue }
     }
     /// A single moment of one performance, for the sprite sheet and the settings.
     func portrait(_ clip: Clip, phase: Double, yaw: Double, size: Double) -> SCPortrait {
         var p = SCPortrait()
-        sc_model_portrait(handle, clip.rawValue, phase, yaw, size, &p)
+        sc_model_portrait(motionHandle, clip.rawValue, phase, yaw, size, &p)
         return p
     }
 }
@@ -327,8 +340,10 @@ final class CatModel {
 final class CatRenderer {
     static let shared = CatRenderer()
 
-    private let device: MTLDevice
-    private let queue: MTLCommandQueue
+    // LoadingLiquid submits one short compositing pass on this same device
+    // and queue. A pet never needs a second renderer or a pixel readback.
+    let device: MTLDevice
+    let queue: MTLCommandQueue
     private let shape: MTLRenderPipelineState
     private let finish: MTLRenderPipelineState
     private let sign: MTLRenderPipelineState
@@ -389,6 +404,7 @@ final class CatRenderer {
         let vertices: MTLBuffer
         let indices: MTLBuffer
         let pictures: [MTLTexture]
+        var mapCoordinates: MTLBuffer?
         var parts: [(first: Int, count: Int, paint: Paint)] = []
         var muzzle: DogHead?
         var lidL = SIMD4<Float>.zero
@@ -439,6 +455,43 @@ final class CatRenderer {
         var accessory: (vertices: MTLBuffer, indices: MTLBuffer, count: Int, paint: Paint)?
         let shape: SIMD4<Float>
         init?(_ model: CatModel, _ device: MTLDevice, sharing shared: Coat?) {
+            if let mesh = model.imported {
+                let data = mesh.source
+                guard let v = device.makeBuffer(bytes:mesh.vertices, length:mesh.vertices.count*MemoryLayout<SCVertex>.stride),
+                      let i = device.makeBuffer(bytes:data.triangles, length:data.triangles.count*4) else { return nil }
+                self.model = model
+                vertices = v
+                indices = i
+                ink = SIMD3(0.18,0.14,0.22)
+                outline = SIMD4(0.19,0.14,0.23,0.94)
+                shape = SIMD4(0,1,0,data.maps == nil ? 0 : -1)
+                if let maps = data.maps {
+                    mapCoordinates = maps.uv.withUnsafeBytes { bytes in
+                        device.makeBuffer(bytes:bytes.baseAddress!,length:bytes.count)
+                    }
+                    guard mapCoordinates != nil else { return nil }
+                    pictures = maps.images.compactMap { im in
+                        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba8Unorm,
+                            width:im.width,height:im.height,mipmapped:false)
+                        guard let texture = device.makeTexture(descriptor:descriptor) else { return nil }
+                        im.rgba.withUnsafeBytes { bytes in
+                            texture.replace(region:MTLRegionMake2D(0,0,im.width,im.height),mipmapLevel:0,
+                                            withBytes:bytes.baseAddress!,bytesPerRow:im.width*4)
+                        }
+                        return texture
+                    }
+                    guard pictures.count == maps.images.count else { return nil }
+                    for section in maps.sections {
+                        let paint = Paint(colour:.zero,kind:section.image == nil ? 9 : 10,picture:UInt32(section.image ?? 0),
+                                          room:SIMD2(section.clampU ? 1:0,section.clampV ? 1:0))
+                        parts.append((section.first,section.count,paint))
+                    }
+                } else {
+                    pictures = []
+                    parts = [(0,data.triangles.count,Paint(colour:.zero,kind:9,picture:0,room:.zero))]
+                }
+                return
+            }
             let m = sc_model_mesh(model.handle)
             let finish = model.appearance
             let outfit = finish.wardrobe
@@ -764,7 +817,7 @@ final class CatRenderer {
     /// A surface that a layer can show, and that he can be drawn on.
     final class Canvas {
         let surface: IOSurface
-        fileprivate let texture: MTLTexture
+        let texture: MTLTexture
         let wide: Int
         let high: Int
         fileprivate init?(_ device: MTLDevice, wide: Int, high: Int) {
@@ -806,19 +859,18 @@ final class CatRenderer {
         return next
     }
 
-    /// Draw him with his root at `root`, in pixels from the canvas's top left. Returns
-    /// once the picture is finished, which takes well under a millisecond, so that it
-    /// can go on screen together with everything around him. Without `body` only the
-    /// little signs about him are drawn.
+    /// With a completion handler the caller gets the finished surface on the
+    /// main queue. Callers that immediately read pixels still wait for them.
     @discardableResult
     func draw(
         _ model: CatModel, _ portrait: SCPortrait, on canvas: Canvas, root: CGPoint, pixels: Double,
-        outline: Bool = true, body whole: Bool = true, mouthInk: Bool = true
+        outline: Bool = true, body whole: Bool = true, mouthInk: Bool = true,
+        completion: ((Bool) -> Void)? = nil
     ) -> Bool {
         let key = ObjectIdentifier(model)
         if coats[key]?.model !== model {
             coats = coats.filter { $0.value.model != nil }
-            let shared = coats.values.first { $0.model?.handle == model.handle }
+            let shared = coats.values.first { $0.model?.handle == model.handle && $0.model?.imported === model.imported }
             coats[key] = Coat(model, device, sharing: shared)
         }
         guard let coat = coats[key], let easel = easel(for: canvas), portrait.boneCount > 0,
@@ -858,6 +910,7 @@ final class CatRenderer {
         body.setRenderPipelineState(shape)
         body.setDepthStencilState(depth)
         body.setVertexBuffer(coat.vertices, offset: 0, index: 0)
+        body.setVertexBuffer(coat.mapCoordinates ?? coat.vertices, offset: 0, index: 3)
         body.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 1)
         withUnsafeBytes(of: p.skin) {
             body.setVertexBytes($0.baseAddress!, length: Int(p.boneCount) * 48, index: 2)
@@ -979,9 +1032,17 @@ final class CatRenderer {
             copy.synchronize(resource: canvas.texture)
             copy.endEncoding()
         }
+        drawings += 1
+        if let completion {
+            commands.addCompletedHandler { buffer in
+                let succeeded = buffer.status == .completed
+                DispatchQueue.main.async { completion(succeeded) }
+            }
+            commands.commit()
+            return true
+        }
         commands.commit()
         commands.waitUntilCompleted()
-        drawings += 1
         return commands.status == .completed
     }
 
@@ -1033,7 +1094,8 @@ final class CatRenderer {
         struct Posed { float4 position [[position]]; float3 normal; float2 uv; float3 dye; float3 rest; float tail; };
 
         vertex Posed poseVertex(Rest v [[stage_in]], constant View &view [[buffer(1)]],
-                                constant float4 *skin [[buffer(2)]]) {
+                                constant float4 *skin [[buffer(2)]], device const float2 *maps [[buffer(3)]],
+                                uint index [[vertex_id]]) {
             float4 a = 0, b = 0, c = 0;
             for (int i = 0; i < 4; i++) {
                 const uint k = v.bones[i] * 3;
@@ -1089,7 +1151,8 @@ final class CatRenderer {
                 float h=length(float3(skin[k].z,skin[k+1].z,skin[k+2].z))/max(1.e-6,length(hz));
                 bool bunny=view.lidL.x>1.5;
                 float3 axis=sign(v.position.x)*(bunny ? .515 : .390)*normalize(hx)-(bunny ? .857 : .921)*normalize(hy);
-                float facing=axis.z*view.turn.w-dot(axis.xy,view.turn.yx)*view.turn.z;
+                float3 camera=float3(-view.turn.yx*view.turn.z,view.turn.w);
+                float facing=dot(axis,camera);
                 if (h<.96) {
                     float opening=smoothstep(.37,.977,h);
                     float tuck=1.-opening;
@@ -1111,7 +1174,20 @@ final class CatRenderer {
                     p=mix(p,onFace,1.-smoothstep(.535,.96,h));
                     tex.y=.5+(tex.y-.5)*mix(1.,opening,.14);
                 }
-                p+=hy*(.142*(1.-smoothstep(.07,.462,facing)));
+                // The far socket faces sideways before the cheek hides it. Narrow
+                // both iris and rim along the curved cheek during that interval.
+                // Keep the rear tuck when the whole head turns away.
+                float front=smoothstep(.04,.34,-dot(normalize(hy),camera));
+                float edge=front*(1.-smoothstep(.02,.55,facing));
+                float side=sign(v.position.x);
+                float across=v.position.x-side*(bunny ? .323 : .262);
+                float3 tangent=hx*view.shape.y+hy*side*(bunny ? .36 : .30);
+                p-=edge*(tangent*(.43*across)+hx*(view.shape.y*side*.060));
+                // A running head pitches down, reducing the view cosine even
+                // on a shallow turn. Use the head up axis to account for that.
+                float pitch=smoothstep(.24,.585,abs(dot(normalize(hz),camera)));
+                float tuck=1.-smoothstep(.07,.462,facing+(.33+.11*pitch)*front);
+                p+=hy*(.016*(1.-pitch)*edge+.142*tuck);
             }
             const float3 n = float3(dot(cross(b.xyz, c.xyz), v.normal), dot(cross(c.xyz, a.xyz), v.normal),
                                     dot(cross(a.xyz, b.xyz), v.normal));
@@ -1127,7 +1203,7 @@ final class CatRenderer {
             // Weighted joint position follows the arc as the tail bends. A bobtail
             // uses its own skinned length, even with the full twelve-bone rig.
             out.tail = view.shape.w>0 ? saturate((dot(float4(v.bones),v.weights)-30.8)/max(1.,view.shape.w-0.82)) : 0.;
-            out.uv = tex;
+            out.uv = view.shape.w < 0 ? maps[index] : tex;
             const float red = floor(v.uv.x / 256);
             out.dye = float3(red, v.uv.x - red * 256, v.uv.y) / 255;
             if (view.lidL.x>0. && lens) {
@@ -1581,11 +1657,19 @@ final class CatRenderer {
                 float3 pad=paint.colour.rgb*(1-.29*smoothstep(.15,.54,length(v)));
                 return float4(mix(pad,float3(1,.98,.96),shine*.43),1);
             }
-            if (paint.kind == 9) {
+            if (paint.kind == 9 || paint.kind == 10) {
                 float3 n=normalize(in.normal);
                 float lit=saturate(dot(n,float3(-.44,.65,.64))*.68+.36);
                 float rim=pow(saturate(1-n.z),2.3);
-                return float4(saturate(in.dye*(.69+.37*lit)+.083*rim+.15*pow(lit,18.)),1);
+                float3 ink=in.dye;
+                if (paint.kind == 10) {
+                    float2 uv=float2(paint.room.x ? saturate(in.uv.x) : fract(in.uv.x),
+                                     paint.room.y ? saturate(in.uv.y) : fract(in.uv.y));
+                    float4 color=picture.sample(s,uv);
+                    if (color.a < .5) discard_fragment();
+                    ink*=color.rgb/max(.5,color.a);
+                }
+                return float4(saturate(ink*(.69+.37*lit)+.083*rim+.15*pow(lit,18.)),1);
             }
             if (paint.kind == 8) {
                 float3 n=normalize(in.normal);

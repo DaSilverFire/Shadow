@@ -236,6 +236,14 @@ import SwiftUI
             precondition(sequence(SCFlourishCarrot) == [.crunch,.crunch,.crunch])
             precondition(sequence(SCFlourishMagic) == [.chime,.paws])
             precondition(sequence(SCFlourishMoon) == [.dough,.dough,.dough])
+            precondition(sequence(SCFlourishBamboo) == [.nibble,.crunch,.nibble])
+            precondition(sequence(SCFlourishBee) == [.buzz,.squeak,.paws])
+            precondition(sequence(SCFlourishSushi) == [.flip,.dough])
+            precondition(sequence(SCFlourishLantern) == [.third,.fifth,.twinkle])
+            precondition(sequence(SCFlourishBin) == [.tin,.tin,.pop])
+            precondition(sequence(SCFlourishCookie) == [.rustle,.paws,.crunch])
+            precondition(sequence(SCFlourishSplash) == [.bubble,.bubble,.bubble,.bubble])
+            precondition(sequence(SCFlourishSleuth) == [.rustle,.rustle,.twinkle])
           }
         }
     }
@@ -260,7 +268,8 @@ import SwiftUI
 
     static func testVoices(_ files: [URL]) {
         let board = Soundboard()
-        let cues = [SCVoicePurr, SCVoiceMeow, SCVoiceBark, SCVoicePant, SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump]
+        let cues = [SCVoicePurr, SCVoiceMeow, SCVoiceBark, SCVoicePant, SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump,
+                    SCVoiceTwitter, SCVoiceTrill, SCVoiceChitter, SCVoicePatter]
         for file in files + files.reversed() {
             let pet = CatModel(url: file)!
             let dog = pet.family.canine
@@ -269,10 +278,16 @@ import SwiftUI
             precondition(CatModel.isDog(named: CatModel.name(file)) == pet.isDog)
             board.match(pet, speed: 1)
             let accepted = cues.compactMap { board.voice(for: Int32($0.rawValue)) }
-            if pet.family == .fox || pet.family == .rabbit {
-                precondition(accepted == (dog ? [.yip, .chuckle] : [.sniff, .thump]))
-                precondition(pet.label(.purr) == (dog ? "Cheek nuzzle" : "Forehead nudge"))
-                precondition(pet.label(.meow) == (dog ? "Yip" : "Nose twitch"))
+            if pet.family.woodland {
+                let expected: [PetSpecies: ([Soundboard.Voice],String,String)] = [
+                    .fox: ([.yip,.chuckle], "Cheek nuzzle", "Yip"),
+                    .rabbit: ([.sniff,.thump], "Forehead nudge", "Nose twitch"),
+                    .redPanda: ([.twitter,.trill], "Branch hug", "Twitter"),
+                    .raccoon: ([.chitter,.patter], "Paw wash", "Chitter")
+                ]
+                let goal = expected[pet.family]!
+                precondition(accepted == goal.0)
+                precondition(pet.label(.purr) == goal.1 && pet.label(.meow) == goal.2)
                 precondition(PetAudio.purr(pet, speed: 1) == nil)
                 for rate in [0.5, 1, 2] {
                     let audio = accepted.compactMap { WildVoice.wav($0, pet: pet.name, speed: rate) }
@@ -390,10 +405,11 @@ import SwiftUI
         // These CGEvents are converted to local objects and never posted.
         let at = CGPoint(x: origin.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - origin.y)
         let clock = ProcessInfo.processInfo
-        func mouse(_ type: NSEvent.EventType, _ offset: Double = 0, control: Bool = false) {
+        func mouse(_ type: NSEvent.EventType, _ offset: Double = 0, control: Bool = false,
+                   stamp: Double? = nil) {
             let p = CGPoint(x: origin.x + offset, y: origin.y)
             let event = NSEvent.mouseEvent(with: type, location: p, modifierFlags: control ? .control : [],
-                                           timestamp: clock.systemUptime, windowNumber: window.windowNumber,
+                                           timestamp: stamp ?? clock.systemUptime, windowNumber: window.windowNumber,
                                            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
             if type == .mouseMoved { view.mouseMoved(with: event) }
             else { window.sendEvent(event) }
@@ -405,11 +421,20 @@ import SwiftUI
         }
         func wiggle(seconds: Double, width: Double, hz: Double) {
             let start = clock.systemUptime
-            while clock.systemUptime < start + seconds {
-                mouse(.mouseMoved, width * sin(2 * .pi * hz * (clock.systemUptime - start)))
-                spin(0.011)
+            // The fixture stands in for a mouse reporting every 11 ms.
+            // Rendering can hold the run loop longer than a full stroke.
+            // Deliver late reports together with their original timestamps,
+            // so a slow redraw cannot erase the motion we meant to test.
+            let step = 0.011
+            let count = Int(ceil(seconds / step))
+            for i in 0...count {
+                let time = min(seconds, Double(i) * step)
+                let due = start + time
+                let wait = due - clock.systemUptime
+                if wait > 0 { spin(wait) }
+                let x = i == count ? 0 : width * sin(2 * .pi * hz * time)
+                mouse(.mouseMoved, x, stamp: due)
             }
-            mouse(.mouseMoved)
             spin(0.12)
         }
 
@@ -504,18 +529,29 @@ import SwiftUI
         NSApplication.shared.setActivationPolicy(.prohibited)
         precondition(WindowPage.allCases.map(\.title) == ["Pets", "Play", "Settings"])
         testIdleMigration()
+        ClickChecks.check()
         testDot()
         print("Dot colors, sizes, exact center, typing, persistence and reset checked")
         let files = CatModel.files()
-        precondition(files.count >= 30)
+        precondition(files.count == 44)
+        SpaceChecks.check(CatModel(url: files[0])!)
         EdgeChecks.check(files)
         ZoomChecks.check(files)
         DreamChecks.check(files)
         MouthChecks.check(files)
         UpdateChecks.check()
+        GameModeChecks.check()
+        ArrowChecks.check()
+        ShakeChecks.check(files)
+        FreeRoamChecks.check()
+        PaperChecks.check()
+        VideoChecks.check()
+        PlayChecks.check(files)
         LookChecks.check(files)
         FamilyChecks.check(files)
-        for (family, total) in zip(PetSpecies.allCases, [11, 11, 4, 4]) {
+        try! ExchangeChecks.check(files)
+        LoadingChecks.check(files)
+        for (family, total) in zip(PetSpecies.allCases, [11, 11, 8, 8, 3, 3]) {
             precondition(files.filter { CatModel.family(named: CatModel.name($0)) == family }.count == total)
         }
         testCreator(files)
@@ -529,12 +565,12 @@ import SwiftUI
         print("Profiles, original colors, eyes, paws and outfits checked for \(files.count) pets")
         testFields()
         print("Text fields, negative display origins, secure fields, delayed replies and input checked")
-        for name in ["Shadow", "Koda", "Clover", "Ember"] {
+        for name in ["Shadow", "Koda", "Clover", "Ember", "Jun", "Bandit"] {
             let model = CatModel(url: files.first { CatModel.name($0) == name }!)!
             testGestures(model, width: model.isDog ? 380 : 862)
             print("\(name) taps, Control-click, wheels, \(model.label(.purr)), interruption and tumble passed")
         }
-        for id in ["Biscuit", "Shadow", "Sunny", "Clover", "Ember"] {
+        for id in ["Biscuit", "Shadow", "Sunny", "Clover", "Ember", "Jun", "Bandit"] {
             let file = files.first { CatModel.name($0) == id }!
             testToy(CatModel(url: file)!, width: id == "Sunny" ? 380 : 862)
             print("Checked throw and \(CatModel.family(named: id).canine ? "fetch" : "swat") with \(id)")

@@ -1,52 +1,54 @@
 # Shadow
 
-A little black cat with gold eyes who follows your pointer across the desktop. Shadow bats at clicks, hangs on when you drag a window and curls up when you take a break. Switch pets any time.
+Shadow is a little black cat with gold eyes who follows your pointer across desktop apps. Each click gets a paw. Scroll for a roll, toss a toy, or let your pet curl up and dream.
 
-**[Mac 3.7](https://github.com/DaSilverFire/Shadow/releases/download/v3.7/Shadow-3.7-macOS-universal.dmg)** · **[Windows 3.6.1](https://github.com/DaSilverFire/Shadow/releases/download/v3.7/Shadow-3.6.1-Windows-x64.zip)** · [Watch the new animals](Art/Preview/NewPets.mp4) · [Costumes in motion](Art/Preview/Memes37.mp4)
+**[Download for Mac](https://github.com/DaSilverFire/Shadow/releases/download/v3.8.4/Shadow-3.8.4-macOS-universal.dmg)** · **[Download for Windows](https://github.com/DaSilverFire/Shadow/releases/download/v3.8.4/Shadow-3.8.4-Windows-x64.zip)** · [Watch the 78-second Mac tour](https://github.com/DaSilverFire/Shadow/releases/download/v3.8.4/Shadow-Tour.mp4) · [Release notes](https://github.com/DaSilverFire/Shadow/releases/tag/v3.8.4)
 
-[![Five dogs, four foxes and four rabbits in Shadow for Mac](Art/Preview/NewPets.png)](Art/Preview/NewPets.mp4)
+[![Shadow in the sunroom with a ball of yarn and a shelf of eight toys](Art/Preview/Play.png)](Art/Preview/Shadow.mp4)
 
-## Install
+## Get started
 
-| Computer | Download | First launch |
-| --- | --- | --- |
-| macOS 14 or later, Apple silicon or Intel | **[Mac 3.7 · DMG](https://github.com/DaSilverFire/Shadow/releases/download/v3.7/Shadow-3.7-macOS-universal.dmg)** | Quit any older copy. Open the disk image, drag Shadow into Applications, eject the image and open Shadow. |
-| Windows 10 or 11, x64 | **[Windows 3.6.1 · ZIP](https://github.com/DaSilverFire/Shadow/releases/download/v3.7/Shadow-3.6.1-Windows-x64.zip)** | Quit an older copy from the tray. Extract the entire folder and open `Shadow.exe`. Keep the files together. |
+| App | First launch |
+| --- | --- |
+| [Mac 3.8.4 · build 39](https://github.com/DaSilverFire/Shadow/releases/download/v3.8.4/Shadow-3.8.4-macOS-universal.dmg) | On macOS 14 or later, quit any older copy, open the disk image, drag Shadow to Applications, eject the image and open Shadow. Works on Apple silicon and Intel. |
+| [Windows 3.8.4 · build 38](https://github.com/DaSilverFire/Shadow/releases/download/v3.8.4/Shadow-3.8.4-Windows-x64.zip) | On 64-bit Windows 10 or 11, quit the old copy from the tray. Extract the whole ZIP and open `Shadow.exe`. Keep its support files together. |
 
-The Mac app is signed with Developer ID and notarized by Apple. The Windows preview is unsigned. If Windows blocks it, leave your security settings in place. [SHA-256 checksums](https://github.com/DaSilverFire/Shadow/releases/download/v3.7/SHA256SUMS.txt) · [Release notes](https://github.com/DaSilverFire/Shadow/releases/tag/v3.7)
+The Mac app is signed and notarized. The Windows preview is unsigned. If Windows blocks it, leave your security settings in place. [Check the download hashes](https://github.com/DaSilverFire/Shadow/releases/download/v3.8.4/SHA256SUMS.txt).
 
-## Meet your pet
+Click the menu-bar or tray icon to open Shadow. Right-click it for quick settings, pause and quit. The small dot marks the click point. You can also keep your usual pointer. Quitting restores the system cursor.
 
-- **On your desktop**, make a slow curve and then a fast straight sweep. Shake the pointer back and forth to see a tumble. Click to make a paw reach out or scroll to roll. The little dot marks where you click. The overlay is click-through.
-- **Pets** lets you stroke your companion, tap a nose, give a high five or choose the **+** at the end of a row to create your own pet. The cat and dog creators have 16 more [Looks](Art/Preview/CreatorLooks.png).
-- **Customize → Memes** lets you try on a costume. **My colors** keeps your coat and eyes. Save it and double-click the pet in Pets to play its trick. **Take off** brings back your earlier outfit.
-- **Play** gives you a room to toss a ball or offer a treat. **Settings** controls size, pace, rest time and the cursor dot. Sound starts muted.
-- Close the window to keep your pet around. **Pause** restores your usual pointer. Right-click the pet icon in the menu bar or tray and choose **Quit** to exit.
+## Pick a companion
 
-## Which pets are in each edition?
+Both apps include **44 pets** across six families. Stroke a cat for a purr, watch a dog bow and wag, or try a fox’s cheek nuzzle, a rabbit’s nose bump, a red panda’s hug and a raccoon’s paw wash. Each family remembers your last choice.
 
-| | Mac 3.7 | Windows 3.6.1 |
-| --- | --- | --- |
-| Cats | 11 | 11 |
-| Dogs | 11 | 6 |
-| Foxes and rabbits | 4 of each | — |
-| Extra creator Looks | 16 | 16 |
-| Wearable reactions | 20 | 8 |
+[![Foxes, rabbits, red pandas and raccoons](Art/Preview/Woodland.png)](Art/README.md)
 
-**Mac** adds Yuzu the Shiba Inu, Fifi the poodle, Bean the pug, Ranger the German shepherd and Dash the Dalmatian. Look for the fox's cheek nuzzle and the rabbit's binky. Try **Snow Dive** with Cinder or **Carrot Tax** with Button. [Meet the four families](Art/README.md) · [Cat expressions](Art/Preview/CatFaces.mp4) · [A dog turning](Art/Preview/Mouths.mp4)
+Use **Customize** to change a coat, eyes, ears, tail, outfits or movement. Press **+** to make a separate pet. Import a model from a GLB or OBJ file, choose a family in **Moves like**, then export a `.shadowpet` to share. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v3.8.4/Shadow-Creator-Kit-3.8.zip) includes examples. Try [Fig](Art/Creator/Fig.shadowpet), a rabbit with fox movement, or [Acorn](Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement. [Creator guide](Art/Creator/README.md) · [Instructions for AI agents](Art/Creator/AGENTS.md).
 
-**Windows** has the [original 17 pets](Art/Preview/AllPets.png), [eight costume reactions](Art/Preview/Memes.mp4) and improved behaviour when a game or another app takes over the cursor. Your pet can wait on the nearest spare monitor. [Windows guide](Windows/Readme.txt) · [Matching Windows source](https://github.com/DaSilverFire/Shadow/tree/windows-3.6.1)
+## Play and spare screens
 
-## Updates and privacy
+Choose the [sunroom](Art/Preview/Play.png), [orchard](Art/Preview/Orchard.png) or [seaside](Art/Preview/Games.png). Click or drag a toy off the shelf, try Bubble Pop, Target Toss or Peekaboo, or turn on Solo play. The [menu panel](Art/Preview/PlayPanel.png) has the same activities.
 
-Install Mac 3.7 manually once if you have an older version. After that, use **Check for Updates…** in the menu bar or [Settings → Updates](Art/Preview/Updates.png). Daily checks are opt-in. You choose when to install and restart. The Mac updater looks for a signed Mac release independently of the Windows version.
+In **Settings → Games & Apps**, Free Roam can move your pet to an available display while a game, full-screen app or custom cursor has the pointer. The pet explores, plays with all eight toys, hops onto exposed window edges or [slips behind the wallpaper](Art/Preview/Wallpaper.png). With one display it waits offscreen. [Try it in the preview](Art/Preview/FreeRoam.png).
 
-The pets run locally without an account. Update checks contact GitHub for the release list. [How the updater works](Art/Pipeline/Updates/README.md). The typing response uses activity counts. On Mac, if Accessibility access is already available, Shadow can use the focused field's position and size to step out of the way. The app does not record typed text.
+Choose [Follow apps](Art/Preview/FollowApps.png) to follow the cursor only in selected apps. A separate crosshair option stays fixed and silent. Recognized full-screen video stays clear until Shadow can confirm a pause or the window leaves full screen. Some browsers and players cannot report a pause, so a full-screen browser can stay clear even on an ordinary page.
 
-## Source and artwork
+## Cursor styles
 
-The desktop apps draw animated 3D pets from skinned models. The [C++ core](Sources/ShadowCore) handles movement. The [Mac app](Sources/ShadowMac) uses Swift, AppKit and Metal. The [Windows app](Windows) uses Win32 and Direct3D.
+Open **Settings → Cursor dot** to choose three colors and change the size of the dot, text cursor and [resize arrows](Art/Preview/Arrows.png). Try dragging the practice divider. A window move shows four directions. Mac waits until the window starts moving. [Zoom, grab, copy and other symbols](Art/Preview/PointerSymbols.png) take their colors from the dot. App-drawn tools can look different. See the [Windows guide](Windows/Readme.txt).
 
-[Build guide](Docs/Build.md) · [Tests](Tests) · [Editable Blender models](Art/Blender) · [Export the pets and costumes](Art/Pipeline/Animals/README.md) · [Runtime files](Assets/Cats) · [Motion guide](Docs/Motion.md)
+## Privacy and updates
 
-Shadow has original art, animation and code. [Cat Cursor](https://cat-cursor-xi.vercel.app/) by @bitan_builds inspired the pointer interaction. [Credits](CREDITS.md) · [Notices](LICENSE.md)
+This is the last 3.8 series before the switch to 0.4.0. Install the Play release so the updater can recognize the new numbering.
+
+Your designs and settings stay on your computer. No account or server is needed to use Shadow. Sound and automatic update checks start off. **Settings → Updates** checks the signed release information on GitHub. You can also opt into daily checks.
+
+Shadow uses pointer signals and window geometry for movement. It never saves keystrokes. The Mac video check uses process identity, optional playback state and display wake requests. It does not read page titles, watch the video, sample sound or record the desktop.
+
+## Build and artwork
+
+The native apps draw live skinned 3D pets using the [shared C++ motion engine](Sources/ShadowCore). The [Mac app](Sources/ShadowMac) uses SwiftUI, AppKit and Metal. The [Windows app](Windows) uses Direct3D, Direct2D and DirectWrite.
+
+[Build and test](Docs/Build.md) · [Editable Blender models](Art/Blender) · [Art and motion](Art/README.md) · [Mac tour source](Art/Pipeline/Tour/README.md) · [Credits](CREDITS.md) · [License and notices](LICENSE.md)
+
+[Cat Cursor](https://cat-cursor-xi.vercel.app/) by @bitan_builds inspired the pointer interaction. Shadow has its own code, models, art and animations.

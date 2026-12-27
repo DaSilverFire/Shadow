@@ -4,6 +4,8 @@
 // notification area, with the same pages arranged for their size. The counterpart of Pages.swift,
 // PlayField.swift, ControlRoom.swift and PetStudio.swift.
 #include "Show.hpp"
+#include "Updates.hpp"
+#include "PetFiles.hpp"
 
 namespace win {
 enum class Page { Cats, Play, Settings };
@@ -11,6 +13,11 @@ enum class Where { Window, Panel };
 
 /// What the pages want from the app around them.
 struct House {
+    std::function<updates::View()> updateView = [] { return updates::View{}; };
+    std::function<void(updates::Action)> update = [](updates::Action) {};
+    std::function<void(bool)> petFile = [](bool) {};
+    std::function<void(const wstring &)> issue = [](const wstring &) {};
+    std::function<int(const vector<wstring> &)> audition = [](const vector<wstring> &) { return -1; };
     std::function<void()> changed = [] {};               // the settings
     std::function<void()> quit = [] {};
     std::function<const wchar_t *()> status = [] { return L"On your desktop"; };
@@ -33,6 +40,9 @@ class Pages {
     /// Give him a name, another look and an outfit, or make a new pet that has all of that. Nothing is
     /// kept before Done.
     void customize(bool fresh = false);
+    void imported(PetDraft);
+    PetDraft portable() const;
+    bool importing = false;
     bool isCustomizing() const { return draft != nullptr; }
     /// What they are painted in, where nothing else is.
     Tone ground(bool dark) const { return Look{eye, dark}.ground(); }
@@ -55,16 +65,26 @@ class Pages {
     } buttons;
     Ui ui;
     /// What can lie over a page. For tests as well.
-    bool help = false, programs = false, switched = false, editing = false;
-    bool aiming = false, edging = false, zooming = false;
+    bool help = false, programs = false, editing = false;
+    bool aiming = false, edging = false, zooming = false, updatesOpen = false;
     int sightPage = 0;
-    void textTab() { editing = editingText = true; }
+    int gamesTab = 0; // Behavior, Free Roam, Follow apps, Game list
+    void gamesPage(int tab);
+    bool pickingInstalled = false;
+    bool pickingFollow() const { return aiming && sightPage < 0 && gamesTab == 2; }
+    int spareDemo = -1;
+    void textTab() { editing = true; cursorSheet = 1; }
+    void arrowsTab() { editing = true; cursorSheet = 2; }
+    bool onDivider(Spot p) const {
+        return page == Page::Settings && editing && cursorSheet == 2 && (divider.has(p) || ui.isDown(id("practice divider")));
+    }
     /// For tests: which sheet, and a draft to begin with.
-    enum class Sheet { Features, Colours, Details, Outfit, Memes, Personality, Looks };
+    enum class Sheet { Features, Colours, Details, Outfit, Memes, Personality, Looks, Model };
     enum class Rack { Christmas, Neck, Hats, Clothes, Glasses, Back };
     void sketch(Sheet, const Profile &, Rack = Rack::Neck, bool fresh = false);
     /// What the room has to tell just now, or nothing.
     const wstring &telling() const { return said; }
+    const PlayRounds *rounds() const { return room ? &room->games() : nullptr; }
     /// So many seconds, in few letters.
     static wstring wait(double seconds);
 
@@ -78,9 +98,12 @@ class Pages {
     const Art &face(const wstring &pet);
     const Art &portrait(const wstring &as, const Resource &picture);
     void play();
+    void roundControls(const Box &, const Round &);
     void strip(const Box &);
     void howTo();
     void settings();
+    void updateButton(const Box &);
+    void updatePage();
     void motion(double x, double &y, double w, double h, double gap);
     void habits(double x, double &y, double w, double h, double gap);
     void pointers(const Box &);
@@ -99,6 +122,9 @@ class Pages {
     void tailor();
     void preview(const Box &);
     void looks(const Box &);
+    void movement(const Box &);
+    void fitModel(const Box &);
+    bool applyFit(const Profile &);
     void features(const Box &);
     void colours(const Box &);
     void details(const Box &);
@@ -128,6 +154,26 @@ class Pages {
     void editDot();
     void tools(const Box &);
     void editSight();
+    void gameModes();
+    void gameScene(const Box &, GameMode);
+    void exploreSettings(const Box &);
+    void followApps(const Box &);
+    wstring focusApp;
+    std::mt19937 demoRandom{std::random_device{}()};
+    std::map<wstring, ToyBag> demoBags;
+    Item demoToy = SCRoamNone;
+    void spareScene(const Box &);
+    struct SparePreview {
+        Wander plan{718};
+        SCCompanion *engine = sc_create(274);
+        CatRef pet;
+        double clock = 0;
+        ~SparePreview() { sc_destroy(engine); }
+    };
+    std::unique_ptr<SparePreview> sparePreview;
+    std::shared_ptr<Studio::Canvas> followerPreview;
+    uint64_t previewPet = 0;
+    bool fromGames = false;
     void editEdges();
     void example(const Box &);
     struct EdgePreview {
@@ -144,7 +190,12 @@ class Pages {
     void sightMap(const Box &);
     void sightGames(const Box &);
     SightArt sightPreview;
-    bool editingText = false;
+    int cursorSheet = 0;
+    std::array<Art, 5> arrows;
+    DotStyle arrowStyle;
+    Box divider;
+    double split = .38;
+    void arrowControls(const Box &preview, double gap);
     wstring practice = L"Shadow is sleeping.";
     Art textPreview;
     DotStyle previewStyle;
@@ -163,6 +214,7 @@ class Pages {
     double eyeAt = -10;
     Voice voice;
     std::unique_ptr<Performer> stage, small;
+    bool gameShelf = false, playVolume = false;
     std::unique_ptr<Room> room;
     std::map<wstring, Art> portraits; // everybody's face
     double volume = .62;

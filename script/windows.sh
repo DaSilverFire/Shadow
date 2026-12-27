@@ -37,7 +37,9 @@ if wine="$(command -v "${WINE:-wine}")"; then
 else
   echo "No Wine here, so nothing was tried."
 fi
-mkdir -p "$out/Licenses"
+mkdir -p "$out/Licenses" "$out/Creator"
+cp Art/Creator/Acorn.glb Art/Creator/Acorn.shadowpet Art/Creator/Fig.shadowpet "$out/Creator/"
+cp Windows/Creator.md "$out/Creator/README.md"
 cp "$area/Shadow.exe" "Windows/Restore Cursor.cmd" "Windows/Start with a log.cmd" "$out/"
 cp Windows/Licenses/* "$out/Licenses/"
 sed $'s/$/\r/' Windows/Readme.txt > "$out/Readme.txt"

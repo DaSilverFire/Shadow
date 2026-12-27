@@ -78,7 +78,7 @@ void bounds(const Pixels &frame, double tile) {
 }
 
 void outfits(Renderer &renderer, const wchar_t *path) {
-    Sheet gallery(8);
+    Sheet gallery(int(std::size(costumes)));
     int tested = 0, crossings = 0;
     for (const auto &file : CatFile::all()) {
         const auto base = file.open();
@@ -94,13 +94,13 @@ void outfits(Renderer &renderer, const wchar_t *path) {
         for (const auto &finish : designs) {
             auto normal = dressed(base, finish);
             for (const auto &style : costumes) {
-                if (style.dog != base->dog)
+                if (style.family != base->family)
                     continue;
                 label = narrow(file.name + L"/" + finish.lookKey + L"/" + style.key);
                 Finish recipe = finish;
                 recipe.wearMeme(&style);
                 const auto pet = dressed(base, recipe);
-                const bool sample = finish.lookKey.empty() && file.name == (base->dog ? L"Biscuit" : L"Shadow");
+                const bool sample = finish.lookKey.empty() && file.name == speciesInfo(base->family).favorite;
                 for (int k = 0; k < (sample ? across : 3); ++k) {
                     const double heading[] = {style.heading, -1.45, 1.45, .22, 3.05};
                     const double phase[] = {style.moment, .38, .61, .8, .45};
@@ -139,7 +139,7 @@ void outfits(Renderer &renderer, const wchar_t *path) {
             }
         }
     }
-    check(tested == 132 && crossings == tested, "missing design");
+    check(tested == 38 * 6 + 22 * 4 && crossings == tested, "missing design");
     gallery.save(path);
     std::printf("PASS %d costume and coat combinations, %d edge clips\n", tested, crossings);
 }

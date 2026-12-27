@@ -44,6 +44,50 @@ import ShadowCore
         }
     }
 
+    /// Separate Shadow's gold rings by their projected socket centres. The
+    /// head itself can turn within a clip, independently of the body yaw.
+    private static func checkTurns(_ pet: CatModel, canvas: CatRenderer.Canvas, renderer: CatRenderer, side: Int) {
+        for clip in [Clip.idle, .sit, .run] {
+            let base = pet.portrait(clip, phase: 0.2, yaw: 0, size: 290)
+            let offset = atan2(-Double(base.skin.5.1), Double(base.skin.5.5))
+            for angle in [-60, -55, -50, -45, 0, 45, 50, 55, 60, 180] {
+                let turn = Double(angle) * .pi / 180 - offset
+                var pose = pet.portrait(clip, phase: 0.2, yaw: turn, size: 290)
+                pose.markCount = 0
+                pose.poolCount = 0
+                let root = CGPoint(x: Double(side) * 0.5 - pose.head.x, y: Double(side) * 0.51 - pose.head.y)
+                func center(_ x: Float) -> CGPoint {
+                    let point = pose.projectFacePoint(SIMD4<Float>(x, -1.232, 1.43, 1), minimumFacing: -2)!
+                    return CGPoint(x: root.x + point.x, y: root.y - point.y)
+                }
+                let a = center(0.262), b = center(-0.262)
+                precondition(renderer.draw(pet, pose, on: canvas, root: root, pixels: 1, outline: false))
+                let image = CatRenderer.image(canvas)!
+                let stride = image.bytesPerRow / 4
+                var left = 0, right = 0
+                (image.dataProvider!.data! as Data).withUnsafeBytes { raw in
+                    let pixels = raw.bindMemory(to: UInt32.self)
+                    for y in 0..<side {
+                        for x in 0..<side {
+                            let word = pixels[y * stride + x]
+                            let g = Int(word >> 8 & 255)
+                            guard word >> 16 & 255 > 124, g > 90, g - Int(word & 255) > 52 else { continue }
+                            let u = Double(x) + 0.5, v = Double(y) + 0.5
+                            if hypot(u - a.x, v - a.y) < hypot(u - b.x, v - b.y) {
+                                right += 1
+                            } else {
+                                left += 1
+                            }
+                        }
+                    }
+                }
+                let correct = angle == 180 ? left + right == 0 : min(left, right) >= 3
+                precondition(correct, "Shadow \(clip) \(angle)° eye coverage \(left), \(right)")
+            }
+        }
+        print("Shadow retained both eyes through 60° turns and hid both on rear views")
+    }
+
     static func check(_ files: [URL]) {
         let renderer = CatRenderer.shared!
         let side = 160
@@ -53,6 +97,9 @@ import ShadowCore
             let name = pet.design?.title ?? pet.name
             let lip = DreamLip(pet)!
             count += 1
+            if pet.name == "Shadow", pet.design == nil {
+                checkTurns(pet, canvas: canvas, renderer: renderer, side: side)
+            }
             if !pet.isDog {
                 checkWink(pet, canvas: canvas, renderer: renderer, side: side)
             }

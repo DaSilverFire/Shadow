@@ -31,6 +31,31 @@ Noise Hearing::accent(int kind, double progress) {
     case SCFlourishWow: return crossed(.48) ? Noise::Boop : Noise::None;
     case SCFlourishFetch: return crossed(.62) ? Noise::Paws : Noise::None;
     case SCFlourishSnoop: return crossed(.522) || crossed(.632) ? Noise::Sniff : Noise::None;
+    case SCFlourishBongo:
+        if (crossed(.826)) return Noise::Flam;
+        if (crossed(.178) || crossed(.303) || crossed(.418) || crossed(.543) || crossed(.681)) return Noise::DrumL;
+        return crossed(.238) || crossed(.358) || crossed(.473) || crossed(.612) || crossed(.731) ? Noise::DrumR : Noise::None;
+    case SCFlourishHuh: return crossed(.373) ? Noise::Question : Noise::None;
+    case SCFlourishSip: return crossed(.362) ? Noise::Sniff : crossed(.668) ? Noise::Clink : Noise::None;
+    case SCFlourishBonk: return crossed(.376) || crossed(.646) ? Noise::Squeak : Noise::None;
+    case SCFlourishSong:
+        if (crossed(.194) || crossed(.491)) return Noise::YipUp;
+        return crossed(.354) || crossed(.641) ? Noise::YipDown : Noise::None;
+    case SCFlourishDive: return crossed(.203) ? Noise::Leap : crossed(.386) ? Noise::Snow : Noise::None;
+    case SCFlourishPhone: return crossed(.587) ? Noise::Shutter : Noise::None;
+    case SCFlourishLeaves: return crossed(.209) || crossed(.647) ? Noise::Leaves : Noise::None;
+    case SCFlourishStack: return crossed(.358) ? Noise::Flip : crossed(.597) ? Noise::Dough : Noise::None;
+    case SCFlourishCarrot: return crossed(.278) || crossed(.445) || crossed(.612) ? Noise::Crunch : Noise::None;
+    case SCFlourishMagic: return crossed(.341) ? Noise::Chime : crossed(.682) ? Noise::Paws : Noise::None;
+    case SCFlourishMoon: return crossed(.283) || crossed(.479) || crossed(.674) ? Noise::Dough : Noise::None;
+    case SCFlourishBamboo: return crossed(.253) || crossed(.651) ? Noise::Nibble : crossed(.442) ? Noise::Crunch : Noise::None;
+    case SCFlourishBee: return crossed(.121) ? Noise::Buzz : crossed(.373) ? Noise::Squeak : crossed(.735) ? Noise::Paws : Noise::None;
+    case SCFlourishSushi: return crossed(.293) ? Noise::Flip : crossed(.63) ? Noise::Dough : Noise::None;
+    case SCFlourishLantern: return crossed(.23) ? Noise::Third : crossed(.421) ? Noise::Fifth : crossed(.719) ? Noise::Twinkle : Noise::None;
+    case SCFlourishBin: return crossed(.211) || crossed(.33) ? Noise::Tin : crossed(.532) ? Noise::Pop : Noise::None;
+    case SCFlourishCookie: return crossed(.232) ? Noise::Rustle : crossed(.519) ? Noise::Paws : crossed(.668) ? Noise::Crunch : Noise::None;
+    case SCFlourishSplash: return crossed(.225) || crossed(.423) || crossed(.622) || crossed(.76) ? Noise::Bubble : Noise::None;
+    case SCFlourishSleuth: return crossed(.192) || crossed(.401) ? Noise::Rustle : crossed(.644) ? Noise::Twinkle : Noise::None;
     case SCBrakeFinish: return crossed(.27) ? Noise::Paws : Noise::None;
     case SCSlideFinish: return crossed(.30) ? Noise::Roll : Noise::None;
     case SCBounceFinish: return crossed(.55) ? Noise::Land : Noise::None;
@@ -70,7 +95,9 @@ Noise Hearing::next(const SCOutput &f, bool popped) {
 
 vector<int16_t> Foley::made(Noise what) {
     static constexpr double lengths[] = {0, .085, .151, .31, .64, .25, .24, .19, .17, .27, .53,
-                                         .178, .178, .158, .158, .158, .158, .33, .142};
+                                         .178, .178, .158, .158, .158, .158, .33, .142,
+                                         .109, .109, .263, .389, .263, .169, .169, .169, .263, .121, .263, .169, .121, .389, .169,
+                                         .427, .286, .148, .148, .286};
     static_assert(std::size(lengths) == size_t(Noise::Count));
     if (what <= Noise::None || what >= Noise::Count)
         return {};
@@ -123,6 +150,61 @@ vector<int16_t> Foley::made(Noise what) {
             break;
         }
         case Noise::Sniff: raw = 1760 * (.64 * low + .43 * velvet + .09 * wave(194 + 245 * f)) * std::pow(arch, 2); break;
+        case Noise::DrumL:
+        case Noise::DrumR:
+        case Noise::Flam: {
+            const double root = what == Noise::DrumL ? 232 : 162;
+            const double a = 2 * pi * (root * t + .61 * (1 - std::exp(-76 * t)));
+            const double head = std::sin(a) + .27 * std::sin(1.564 * a) + .214 * std::sin(2.41 * a);
+            const double pair = what == Noise::Flam ? .76 * std::sin(a * 1.42) : 0;
+            raw = (head + pair) * std::exp(-24 * t) * 1340 + 1190 * low * std::exp(-72 * t);
+            break;
+        }
+        case Noise::Question: {
+            const double step = .5 + .5 * std::tanh((f - .4) * 9);
+            const double hmm = wave(291 + 221 * step + 23 * std::sin(f * 10));
+            raw = (hmm + .16 * std::sin(phase * 2.09)) * arch * 944;
+            break;
+        }
+        case Noise::Clink:
+        case Noise::Chime: {
+            const double a = pi * 2 * (what == Noise::Chime ? 884 : 1460) * t;
+            const double glint = std::sin(a) + .47 * std::sin(a * 1.504) + .32 * std::sin(a * 2.29);
+            raw = glint * 969 * std::exp(-11 * t) + 312 * air * std::exp(-106 * t);
+            break;
+        }
+        case Noise::Squeak:
+        case Noise::YipUp:
+        case Noise::YipDown: {
+            const double rise = what == Noise::Squeak ? 481 : what == Noise::YipUp ? 306 : 197;
+            const double base = what == Noise::Squeak ? 474 : what == Noise::YipUp ? 732 : 531;
+            const double chirp = wave(base + rise * std::sin(4.1 * f) + 17 * low);
+            raw = (chirp + .37 * std::sin(phase * 2) + .43 * low) * arch * std::exp(-4 * t) * 1184;
+            break;
+        }
+        case Noise::Snow:
+        case Noise::Leaves: {
+            const double flutter = what == Noise::Leaves ? 1 + .34 * std::sin(139 * t) : 1;
+            const double high = what == Noise::Leaves ? .29 * air : .93 * velvet;
+            raw = (high + .54 * low) * flutter * std::pow(arch, 2) * 1362;
+            break;
+        }
+        case Noise::Shutter: {
+            const double spring = std::exp(-128 * std::abs(t - .01)) + .87 * std::exp(-121 * std::abs(t - .062));
+            raw = spring * ((air - velvet) * 1238 + 546 * std::sin(t * 5880));
+            break;
+        }
+        case Noise::Flip:
+        case Noise::Dough: {
+            const double freq = what == Noise::Flip ? 286 + 292 * f : 133 + 234 * std::exp(-36 * t);
+            raw = (wave(freq) + .41 * low) * 1350 * std::exp(-12 * t);
+            break;
+        }
+        case Noise::Crunch: {
+            const double bites = std::exp(-127 * std::abs(t - .008)) + .76 * std::exp(-158 * std::abs(t - .049));
+            raw = (air * .76 + low * .61) * bites * 1677 + 799 * touch(0, 261);
+            break;
+        }
         case Noise::Paw: raw = 1140 * touch(0, 162); break;
         case Noise::Paws: raw = 1250 * (touch(0, 153) + .84 * touch(.053, 128)); break;
         case Noise::Roll: raw = 1350 * (arch * (.77 + .23 * std::cos(f * 4 * pi))) * (.46 * low + velvet + .09 * wave(180 - 80 * f)); break;
@@ -135,6 +217,24 @@ vector<int16_t> Foley::made(Noise what) {
         case Noise::Pop: {
             const double snap = wave(122 + 748 * std::exp(-44 * t)) * std::exp(-23 * t);
             raw = 2350 * (snap + (.68 * air + .82 * low) * std::exp(-83 * t));
+            break;
+        }
+        case Noise::Buzz: {
+            const double tone = wave(193 + 57 * std::sin(f * 5.3) + 5 * std::sin(t * 189));
+            raw = (tone + .45 * std::sin(2 * phase) + .24 * std::sin(3 * phase) + .38 * low) * std::pow(arch, 1.6) * 649;
+            break;
+        }
+        case Noise::Tin: {
+            const double a = t * pi * 2 * 504;
+            const double lid = std::sin(a) + .48 * std::sin(1.73 * a) + .28 * std::sin(2.61 * a);
+            raw = 759 * lid * std::exp(-15 * t) + 656 * air * std::exp(-60 * t);
+            break;
+        }
+        case Noise::Bubble: raw = (wave(414 + 613 * (1 - std::exp(-45 * t))) + .23 * low) * 1480 * std::exp(-24 * t); break;
+        case Noise::Rustle: raw = (.71 * low + .52 * velvet + .19 * air) * arch * 1516; break;
+        case Noise::Twinkle: {
+            const double glint = wave(994 + 496 * std::pow(f, .41));
+            raw = (glint + .44 * std::sin(phase * 2)) * 930 * std::exp(-10 * t);
             break;
         }
         case Noise::Nibble: {
@@ -161,12 +261,12 @@ class Mixer {
         std::shared_ptr<const vector<int16_t>> sound;
         size_t at;
         double volume, left; // how much of it, as it fades
-        bool fading;
+        bool fading, preview;
     };
     std::mutex lock;
     vector<One> going;
     std::map<Noise, std::shared_ptr<const vector<int16_t>>> sounds;
-    double last = -1e9;
+    double last[2] = {-1e9, -1e9}; // the creator has its own timing
     const HANDLE bell = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     static constexpr int piece = Foley::rate / 100, pieces = 4;
 
@@ -232,28 +332,33 @@ class Mixer {
         static auto *one = new Mixer; // until the program ends
         return *one;
     }
-    void play(Noise what, double volume, int gesture) {
+    void play(Noise what, double volume, int gesture, bool preview) {
         const double t = now();
         const std::lock_guard<std::mutex> hold(lock);
-        const double spacing = gesture == SCFlourishKeys ? .052 : .11;
-        if (what <= Noise::None || what >= Noise::Count || volume <= 0 || t - last < spacing || std::any_of(going.begin(), going.end(), [&](const One &o) { return o.what == what; }))
+        const double spacing = gesture == SCFlourishKeys || gesture == SCFlourishBongo ? .041 : .11;
+        if (what <= Noise::None || what >= Noise::Count || volume <= 0 || t - last[preview] < spacing ||
+            std::any_of(going.begin(), going.end(), [&](const One &o) { return o.what == what && o.preview == preview && !o.fading; }))
             return;
         auto &sound = sounds[what];
         if (!sound)
             sound = std::make_shared<const vector<int16_t>>(Foley::made(what));
-        going.push_back({what, sound, 0, std::min(1., volume), 1, false});
-        last = t;
+        going.push_back({what, sound, 0, std::min(1., volume), 1, false, preview});
+        last[preview] = t;
         static const HANDLE thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
         SetEvent(bell);
         (void)thread;
     }
-    void quiet() {
+    void quiet(bool previewOnly) {
         const std::lock_guard<std::mutex> hold(lock);
+        last[1] = -1e9;
+        if (!previewOnly)
+            last[0] = -1e9;
         for (auto &one : going)
-            one.fading = true;
+            if (!previewOnly || one.preview)
+                one.fading = true;
     }
 };
 } // namespace
-void Foley::play(Noise what, double volume, int gesture) { Mixer::here().play(what, volume, gesture); }
-void Foley::quiet() { Mixer::here().quiet(); }
+void Foley::play(Noise what, double volume, int gesture, bool preview) { Mixer::here().play(what, volume, gesture, preview); }
+void Foley::quiet(bool previewOnly) { Mixer::here().quiet(previewOnly); }
 } // namespace win

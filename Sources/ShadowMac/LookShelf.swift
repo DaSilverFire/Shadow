@@ -9,7 +9,9 @@ struct LookShelf: View {
     let selected: PetLook?
     let choose: (URL, PetLook?) -> Void
     @Environment(\.look) private var theme
-    private var looks: [PetLook] { PetLook.available(forDog: model.isDog, in: files) }
+    private var looks: [PetLook] {
+        model.family.woodland ? [] : PetLook.available(forDog: model.isDog, in: files)
+    }
 
     private func use(_ look: PetLook) {
         if let url = files.first(where: { CatModel.name($0) == look.base }) { choose(url,look) }
@@ -33,17 +35,19 @@ struct LookShelf: View {
                     Text("Original " + model.family.title.lowercased()).font(.round(14,.bold))
                     originals(wide)
                 } else {
-                    breeds(height)
+                    breeds(wide, height)
                 }
             }.frame(maxWidth:.infinity, maxHeight:.infinity)
         }
     }
 
-    private func breeds(_ height: Double) -> some View {
+    private func breeds(_ width: Double, _ height: Double) -> some View {
         let current = Binding<URL>(get: { model.url }, set: { choose($0,nil) })
         let words: (URL) -> String = { CatModel.breeds[CatModel.name($0)] ?? CatModel.name($0) }
-        let side = min(88, max(52,(height-96)/2))
-        return Choice(name: model.family.title, items: files, chosen: current, gap: 9, columns: 2,
+        let columns = files.count <= 3 ? files.count : 4
+        let rows = files.count <= 3 ? 1.0 : 2.0
+        let side = max(40, min(92, height / rows - 54, width / Double(max(1,columns)) - 21))
+        return Choice(name: model.family.title, items: files, chosen: current, gap: 8, columns: columns,
                       words: words, help: words) { url, on, lit, focused in
             let card = RoundedRectangle(cornerRadius:18, style:.continuous)
             VStack(spacing: 7) {
@@ -53,7 +57,8 @@ struct LookShelf: View {
                         Image(nsImage:face).resizable().scaledToFit().padding(3)
                     }
                 }.frame(width:side,height:side).clipShape(Circle())
-                Text(words(url)).font(.round(15,.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(words(url)).font(.round(14,.bold)).lineLimit(2).minimumScaleFactor(0.82)
+                    .multilineTextAlignment(.center).padding(.horizontal, 4).frame(height: 33)
             }
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .background(card.fill(on ? theme.full : lit ? theme.paleLit : theme.pale))

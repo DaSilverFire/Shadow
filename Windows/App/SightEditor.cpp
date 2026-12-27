@@ -1,5 +1,6 @@
 // Preview and placement use the game's top-left coordinate convention in both the tray and window.
 #include "Pages.hpp"
+#include "WanderArt.hpp"
 
 namespace win {
 namespace {
@@ -60,6 +61,7 @@ void Pages::tools(const Box &b) {
         })) {
         aiming = true;
         sightPage = 0;
+        fromGames = false;
         ui.forget();
         ui.again();
     }
@@ -122,8 +124,9 @@ void Pages::sightMap(const Box &b) {
 
 void Pages::sightGames(const Box &b) {
     auto &games = prefs.sight.games;
-    ui.paragraph(L"Most games are detected automatically. Add any that are missed. Excluded apps stay hidden.",
-                 {b.x, b.y, b.w, 52}, {13, 500}, ui.look.ink());
+    ui.paragraph(
+        L"Add a game if automatic detection missed it. To follow its pointer, choose it in Follow apps.",
+        {b.x, b.y, b.w, 52}, {13, 500}, ui.look.ink());
     const Box view{b.x, b.y + 54, b.w, b.h - 54 - 42};
     double y = view.y - ui.scroll(id("sight list"), view, games.size() * 36.);
     int i = 0;
@@ -141,10 +144,136 @@ void Pages::sightGames(const Box &b) {
             remove = exe;
     }
     ui.unclip();
+    if (games.empty()) {
+        const Box empty{view.x, view.y, view.w, std::min(56., view.h)};
+        ui.fill(empty, ui.look.pale(), 14);
+        ui.words(L"No extra games added", empty, {14, 700}, ui.look.soft(), Side::Middle);
+    }
     if (!remove.empty())
         games.erase(remove);
     if (ui.press(id("add game"), {b.x, b.bottom() - 34, 133, 34}, Press::pill(), L"Add game…", Icon::Plus))
         choosing = true;
+}
+
+// The landscape only redraws in response to input. Cache the still pose
+// instead of starting another desktop loop on the settings page.
+// The preview is a private, miniature work area. It uses the same planner,
+// poses and compositing as the real display, with two invented windows.
+void Pages::spareScene(const Box &b) {
+    landscape(ui, b);
+    const auto &options = prefs.sight.roam;
+    const bool running = options.enabled && prefs.enabled && !ui.reduced;
+    const double w = b.w * k, h = b.h * k;
+    const SCDisplay area{0, 0, w, h};
+    const double size = std::min({h * .245, w * .15, 66. * k});
+    const SCPoint initial{w * .477, h * .89};
+    vector<Surface> scene;
+    if (options.windows && options.enabled) {
+        const auto window = [&](uintptr_t key, double x, double y, double width, double height, Tone colour) {
+            const Box r{b.x + x * b.w, b.y + y * b.h, width * b.w, height * b.h};
+            scene.push_back({key, {x * w, y * h, width * w, height * h}, true});
+            const double bar = std::clamp(r.h * .235, 8., 16.);
+            ui.fill(r.moved(0, 3), with(Look::soot, .28), 6);
+            ui.fill(r, with(colour, .94), 6);
+            ui.fill({r.x + 2, r.y + bar, r.w - 4, r.h - bar - 2}, with({.155, .186, .325}), 4);
+            for (int i = 0; i < 3; ++i)
+                ui.disc({r.x + 7 + 5. * i, r.y + bar * .5}, 1.38, with(Look::soot, .57));
+            const double text = r.w - 18;
+            for (int row = 0; row < 3; ++row) {
+                const double line = r.y + bar + 7 + row * 6.;
+                if (line + 3 < r.bottom() - 4)
+                    ui.fill({r.x + 8, line, text * (.52 + .14 * std::sin(key * 2. + row)), 2.5}, with(colour, .43), 1);
+            }
+        };
+        window(1, .055, .605, .32, .238, {.642, .826, .974});
+        window(2, .585, .45, .353, .326, {.774, .693, .962});
+    }
+    if (!sparePreview || sparePreview->pet != current || !sparePreview->plan.fits(area, size)) {
+        sparePreview = std::make_unique<SparePreview>();
+        auto &e = *sparePreview;
+        e.pet = current;
+        sc_use_model(e.engine, current->motion());
+        e.plan.start(area, size, initial, .76);
+        e.plan.observe(scene, 0);
+        if (spareDemo >= 0 && running)
+            e.plan.tryMove(Wander::Move(spareDemo), demoToy);
+    }
+    auto &e = *sparePreview;
+    const auto dt = running ? std::clamp(ui.elapsed, .0, .09) : 0.;
+    e.clock += dt;
+    if (e.plan.asks(e.clock))
+        e.plan.observe(scene, e.clock);
+    Wander::Frame frame;
+    if (running) {
+        frame = e.plan.advance(dt, prefs.motion().speed, {w * 1.25, h * .88}, options, prefs.tricks);
+        ui.again(1. / 60);
+    } else {
+        frame.anchor = {w * .32, h * .85};
+        frame.clip = SCSit;
+        frame.yaw = .63;
+        frame.phase = .26;
+        frame.size = size;
+    }
+    SCPortrait pose{};
+    poseWander(e.engine, frame, prefs.options(), e.clock, pose);
+    const Spot root{b.x + frame.anchor.x / k, b.y + frame.anchor.y / k};
+    drawWander(ui, *current, pose, frame, root, b);
+}
+
+void Pages::gameScene(const Box &b, GameMode mode) {
+    if (mode == GameMode::Away)
+        return spareScene(b);
+    sparePreview.reset();
+    landscape(ui, b);
+    ui.clip(b);
+    if (mode == GameMode::Crosshair) {
+        const auto &s = prefs.sight;
+        const Spot at{b.x + b.w * s.x, b.y + b.h * s.y};
+        ui.lift();
+        const auto art = sightPreview.picture(studio, *current, s, std::max(2., k));
+        ui.lower();
+        if (art)
+            ui.picture(art->page.get(), Box::around(at, 2 * s.radius(), 2 * s.radius()), s.opacity / 100);
+    } else {
+        const bool hover = ui.over(b);
+        Spot at{b.x + b.w * (mode == GameMode::Beside ? .41 : .5), b.y + .58 * b.h};
+        if (hover)
+            at = {std::clamp(ui.in.at.x, b.x + 16, b.right() - 22), std::clamp(ui.in.at.y, b.y + 16, b.bottom() - 20)};
+        {
+            if (!followerPreview || previewPet != current->serial) {
+                ui.lift();
+                auto target = studio.canvas({264, 216});
+                if (target) {
+                    SCPortrait pose{};
+                    sc_model_portrait(current->motion(), SCWalk, .21, -.8, 142, &pose);
+                    studio.clear(*target);
+                    if (studio.draw(*current, pose, *target, 92, 178)) {
+                        followerPreview = std::move(target);
+                        previewPet = current->serial;
+                    }
+                }
+                ui.lower();
+            }
+            if (followerPreview) {
+                const double side = std::min(b.h - 12, prefs.size * 1.04);
+                const double x = std::min(b.right() - .50 * side, at.x + side * (mode == GameMode::Dot ? .50 : .69));
+                const double y = std::clamp(at.y - .235 * side, b.y + side * .5, b.bottom() - side * .5);
+                ui.picture(followerPreview->page.get(), Box::around({x, y}, side * 1.22, side), 1);
+            }
+        }
+        if (mode == GameMode::Dot)
+            dotSample(at, 1.5);
+        else {
+            const auto arrow = [&](double s, Colour ink) {
+                ui.shape({at, at + Spot{1*s, 23*s}, at + Spot{7*s, 18*s}, at + Spot{11*s, 27*s},
+                          at + Spot{16*s, 25*s}, at + Spot{12*s, 16*s}, at + Spot{20*s, 16*s}}, ink);
+            };
+            arrow(.81, with(white));
+            at = at + Spot{1.3, 2.9};
+            arrow(.58, with(Look::soot));
+        }
+    }
+    ui.unclip();
 }
 
 void Pages::editSight() {
@@ -157,7 +286,7 @@ void Pages::editSight() {
     const double y = top + (panel ? 44 : 52);
     ui.words(L"Game crosshair", {left, top, width - 176, 36}, {panel ? 19. : 24., 800}, ui.look.ink());
     ui.toggle(id("enable sight"), {right - 179, top + 18}, L"In games", {13, 700}, s.enabled);
-    bool done = ui.press(id("sight done"), {right - 72, top, 72, 36}, Press::strong(36), L"Done");
+    bool done = ui.press(id("sight done"), {right - 72, top, 72, 36}, Press::strong(36), fromGames ? L"Back" : L"Done");
     const Box map{left, y, panel ? width : width - 368, panel ? 122. : 207.};
     sightMap(map);
     ui.words(L"X " + pct(s.x) + L"     Y " + pct(s.y), {left, map.bottom() + 7, map.w - 90, 30}, {14, 700}, ui.look.ink());
@@ -176,7 +305,7 @@ void Pages::editSight() {
         row += 32 + gap;
         dyes(16, {x, row, w, high}, L"Color", Mark, s.color, GameSight::mint);
         row += high + gap;
-        bar("sight size", L"Size", number(s.size) + L" px", s.size, 14, 54, 1);
+        bar("sight size", L"Size", sightSize.label(s.size), s.size, 14, 54, 1);
         bar("sight opacity", L"Opacity", number(s.opacity) + L"%", s.opacity, 25, 100, 5);
     } else if (sightPage == 1) {
         double u = s.x * 100, v = s.y * 100;
@@ -194,9 +323,7 @@ void Pages::editSight() {
         sightGames({x, row, w, panel ? 160. : 202.});
     }
     if (!panel && sightPage != 2 && ui.press(id("sight reset"), {x, top_ + 256, 164, 34}, Press::pill(), L"Reset crosshair")) {
-        s = {};
-        s.enabled = before.enabled;
-        s.games = before.games;
+        s.resetDesign();
     }
     const wstring hint = s.enabled ? L"Only in games. Your pet stays still and the game keeps its mouse controls."
                                    : L"Preview only. Turn on In games for a fixed crosshair.";
@@ -211,7 +338,9 @@ void Pages::editSight() {
     if (s != before)
         changed();
     if (done) {
-        aiming = false;
+        aiming = fromGames;
+        sightPage = fromGames ? -1 : 0;
+        fromGames = false;
         ui.forget();
         ui.again();
     }

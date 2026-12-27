@@ -89,15 +89,24 @@ void Senses::listen(Wanted w) {
         if (wanted == w)
             return;
         wanted = w;
-        if (!w.mouse)
+        if (!w.mouse) {
             heard = {};
+            buttons = {};
+        }
     }
     if (window)
         PostMessageW(window, WM_APP, 0, 0);
 }
-Senses::Heard Senses::take() {
+Senses::Heard Senses::take(uint32_t polled) {
     const std::lock_guard<std::mutex> hold(lock);
-    return std::exchange(heard, {});
+    auto result = std::exchange(heard, {});
+    if (wanted.mouse && mouseReady) {
+        const auto [held, pressed] = buttons.sample(polled);
+        result.held = held;
+        result.pressed = pressed;
+    } else
+        result.held = polled; // simulated hands or unavailable Raw Input
+    return result;
 }
 SCGesture Senses::gesture() const {
     const std::lock_guard<std::mutex> hold(lock);
@@ -165,8 +174,14 @@ void Senses::apply() {
         if (was == now_)
             return;
         RAWINPUTDEVICE d{page, usage, DWORD(now_ ? RIDEV_INPUTSINK : RIDEV_REMOVE), now_ ? window : nullptr};
-        if (!RegisterRawInputDevices(&d, 1, sizeof d))
+        const bool registered = RegisterRawInputDevices(&d, 1, sizeof d) != FALSE;
+        if (!registered)
             note("raw input %x/%x: %lu", page, usage, GetLastError());
+        if (page == 1 && usage == 2) {
+            const std::lock_guard<std::mutex> hold(lock);
+            mouseReady = registered && now_;
+            buttons = {};
+        }
     };
     set(1, 2, given.mouse, w.mouse);
     set(1, 6, given.keys, w.keys);
@@ -211,8 +226,18 @@ void Senses::input(HRAWINPUT raw) {
             down |= SCSecondary;
         if (m.usButtonFlags & RI_MOUSE_MIDDLE_BUTTON_DOWN)
             down |= SCMiddle;
-        if ((down & 3u) && GetSystemMetrics(SM_SWAPBUTTON))
-            down ^= (down & 3u) == 3u ? 0u : 3u;
+        uint32_t up = 0;
+        if (m.usButtonFlags & RI_MOUSE_LEFT_BUTTON_UP)
+            up |= SCPrimary;
+        if (m.usButtonFlags & RI_MOUSE_RIGHT_BUTTON_UP)
+            up |= SCSecondary;
+        if (m.usButtonFlags & RI_MOUSE_MIDDLE_BUTTON_UP)
+            up |= SCMiddle;
+        if (((down | up) & 3u) && GetSystemMetrics(SM_SWAPBUTTON)) {
+            const auto swap = [](uint32_t v) { return (v & ~3u) | ((v & 1u) << 1) | ((v & 2u) >> 1); };
+            down = swap(down);
+            up = swap(up);
+        }
         double turned = 0;
         if (m.usButtonFlags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)) {
             // Down the page is positive. A notch is about three lines.
@@ -228,7 +253,9 @@ void Senses::input(HRAWINPUT raw) {
         }
         {
             const std::lock_guard<std::mutex> hold(lock);
-            heard.pressed |= down;
+            if (!wanted.mouse)
+                return;
+            buttons.event(down, up);
             heard.scroll += turned;
             if (turned)
                 sc_fingers_scrolled(fingers);

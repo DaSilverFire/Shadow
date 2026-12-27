@@ -10,13 +10,17 @@ import ShadowCore
         .sing:"Ember", .dive:"Cinder", .phone:"Frost", .leaves:"Dune",
         .pancake:"Cloud", .tax:"Button", .magic:"Clover", .moon:"Maple",
         .gnarp:"Shadow", .keyboard:"Mango", .banana:"Poppy", .toast:"Miso",
-        .geeble:"Fifi", .wow:"Yuzu", .fetch:"Dash", .snoop:"Frankie"
+        .geeble:"Fifi", .wow:"Yuzu", .fetch:"Dash", .snoop:"Frankie",
+        .buffet:"Jun", .fierce:"Saffron", .sushi:"Cedar", .lantern:"Jun",
+        .bin:"Bandit", .heist:"Nutmeg", .suds:"Ash", .sleuth:"Bandit"
     ]
     static let witness: [PetMeme:Double] = [
         .bongo:0.418, .huh:0.517, .fine:0.475, .bonk:0.322, .sing:0.53, .dive:0.474,
         .phone:0.599, .leaves:0.516, .pancake:0.472, .tax:0.382, .magic:0.484, .moon:0.808,
         .gnarp:0.37, .keyboard:0.352, .banana:0.412, .toast:0.512, .geeble:0.49, .wow:0.455,
-        .fetch:0.465, .snoop:0.54
+        .fetch:0.465, .snoop:0.54,
+        .buffet:0.462, .fierce:0.482, .sushi:0.416, .lantern:0.537,
+        .bin:0.573, .heist:0.532, .suds:0.485, .sleuth:0.585
     ]
 
     static func sheet(_ side:Int,_ cells:Int) -> CGContext {

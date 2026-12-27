@@ -1,0 +1,48 @@
+# Windows updates
+
+Choose **Settings → Updates** in either window, or right-click the notification icon and choose **Check for updates**. A check compares the Windows ZIP version with the one embedded in the app. A newer Mac tag alone never prompts a Windows install.
+
+**Check daily** is off initially. Opting in enables a check while the app runs on an unmetered connection. A game, screen lock, exclusion, or unfinished pet edit postpones it. A successful background check can add an update badge. The user still chooses **Download** and then **Restart and install**. Nothing runs at login or after quitting Shadow.
+
+**Update from file** accepts a matching pair of `Shadow-Windows.json` and `Shadow-VERSION-Windows-x64.zip` in one folder. Choose either file. The app verifies the same release record and package offline. A plain portable ZIP without a release record still works by manual extraction. Copies through 3.8 build 33 need that one manual upgrade.
+
+## Make a release
+
+Build the portable folder with `script/windows.sh`. Set the version and build in [Version.h](../Version.h). The app, updater, test client and executable resources use it. Update the matching values in `Windows/Shadow.manifest` and the heading of `Windows/Readme.txt`. Increase both the Windows version and the build number. The release tag may be different from the Windows version when the Mac and Windows builds ship together.
+
+**Release order.** Keep the final 3.8.x update available to older clients. This update recognizes the new preview series starting at 0.4.0 and the four-field stable series starting at 1.0.0.0. Each series uses numeric comparison, so 0.4.10 follows 0.4.9. The fourth field of the fixed Windows file version remains the independent Windows build counter. For a stable display label, define SHADOW_FOURTH in Version.h. The ProductVersion text carries the full label. The trusted record must still contain a strictly increasing build number.
+
+To create just the ZIP for a private handoff, choose a fresh output directory.
+
+```sh
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-384 3.8.4 38 --package-only
+```
+
+For a distribution release, use the release Mac and the [Sparkle tools](../../Art/Pipeline/Updates/README.md) for this project. Verify the tested folder first. This example assumes that the release owner has authorized signing the update record, and that the short, plain-text notes are ready.
+
+```sh
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-384 3.8.4 38 \
+  --tag v3.8.4 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
+```
+
+The signing tool uses the existing project account in Keychain. The public key must match [Shadow.pub](../../Art/Pipeline/Updates/Shadow.pub) and the Windows verifier. The tool signs a Windows-specific message, verifies its signature and writes the release record. It never reads a private key into Python or uploads anything.
+
+For an authorized publication, attach the generated ZIP and `Shadow-Windows.json` unchanged to that tag in the [Shadow releases](https://github.com/DaSilverFire/Shadow/releases). Keep only one Windows ZIP per release. Do not rename or re-compress it. The same pair works locally. The Mac feed is independent.
+
+## What gets checked
+
+1. The fixed [GitHub catalog](https://docs.github.com/en/rest/releases/releases#list-releases) supplies the 20 most recent entries. Shadow checks numeric tags and the uploaded Windows asset names, skipping drafts and prereleases. The HTTP client disables cookies and automatic authentication. It permits HTTPS release asset redirects only to the specified GitHub asset hosts.
+2. The verifier checks the Ed25519 signature with [Monocypher 4.0.3](https://monocypher.org/manual/ed25519) and the pinned project key. It checks the product, target platform, tag, marketing version, build, lengths and file names before using the package.
+3. The publisher uses a standard uncompressed ZIP. Each entry has an authenticated byte range, size and SHA-256 digest. The app streams the signed ranges into its own list of 16 known files, checks the whole archive hash and each file, and reads the Windows x64 executable’s version resources. No archive entry supplies an arbitrary destination. Keep `paths()` and `FILES` in sync. A different package layout requires a compatibility plan for existing clients.
+4. After the user chooses to restart, Shadow copies the old release to a unique backup folder. That exact verified program waits for the parent to finish normally and for its pointer guard to release the executable. It rechecks the update and commits the executable last. A failed swap or an immediate startup error restores the prior files. A slow, still-running app keeps its backup without being terminated. Personal models, preferences and unrelated files stay outside this transaction.
+
+## Rehearse the updater
+
+Build the tools, including the two minimal Windows clients, then generate the disposable release with Python and OpenSSL 3. Use a fresh fixture path.
+
+```sh
+make -C Windows OUT=/tmp/shadow-windows tools
+python3 -B Tests/Windows/update_fixture.py /tmp/shadow-windows/Future.exe /tmp/shadow-fixture
+```
+
+Run `Updates.exe <fixture-folder> <new-result-folder>` in an isolated test folder. The suite uses generated fixture data and a temporary test key. It never invokes the pet app or uses the public release account. It exercises a mixed Mac and Windows catalog, altered files, cancellation, a successful restart, rollback after a startup failure, and a locked file. Use `Creator.exe --updates` to exercise both UI layouts offscreen and `Features.exe --settings` for the isolated preference checks. Only the explicit `Updates.exe --public` test requests the live catalog.

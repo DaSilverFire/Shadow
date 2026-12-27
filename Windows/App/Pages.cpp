@@ -1,4 +1,5 @@
 #include "Pages.hpp"
+#include "PetFiles.hpp"
 
 namespace win {
 namespace {
@@ -28,7 +29,7 @@ CatRef Pages::cat() {
             ui.again(.01);
     }
     if (current && file && current->name == file->name)
-        current = dressed(current, prefs.profile().finish);
+        current = forProfile(current, prefs.profile(), prefs.cat, prefs.modelDirectory);
     return current;
 }
 void Pages::changed() {
@@ -43,11 +44,22 @@ void Pages::turn(Page p) {
 }
 void Pages::leave() { tidy(); }
 void Pages::tidy() {
-    help = programs = aiming = edging = zooming = editing = editingText = dragging = known = false;
+    updatesOpen = help = programs = aiming = edging = zooming = editing = dragging = known = false;
+    cursorSheet = 0;
+    divider = {};
+    split = .38;
     practice = L"Shadow is sleeping.";
     sightPage = 0;
+    fromGames = pickingInstalled = false;
+    gamesTab = 0;
+    focusApp.clear();
+    demoToy = SCRoamNone;
+    spareDemo = -1;
+    sparePreview.reset();
+    followerPreview.reset();
     edgePreview.reset();
     dragged = -1;
+    playVolume = false;
     putAside();
     if (room)
         room->stop();
@@ -110,8 +122,24 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     // The list of programs has pictures of its own drawn while it is open, so this one has to be
     // done first.
     if (std::exchange(choosing, false)) {
-        for (const auto &[exe, title] : house.programs())
-            (aiming ? prefs.sight.games : prefs.excluded)[exe] = title;
+        const bool follow = pickingFollow();
+        for (const auto &[exe, title] : house.programs()) {
+            if (follow) {
+                prefs.follow(exe, title);
+                focusApp = exe;
+            } else
+                (aiming ? prefs.sight.games : prefs.excluded)[exe] = title;
+        }
+        pickingInstalled = false;
+        if (follow && prefs.followed.contains(focusApp)) {
+            int index = 0;
+            for (const auto &[id, rule] : prefs.followed)
+                if (rule.name < prefs.followed.at(focusApp).name)
+                    ++index;
+            const double step = where == Where::Window ? 81. : 77.;
+            ui.reveal(id("follow list"), step * index, step * (index + 1),
+                      where == Where::Window ? 245. : 176.);
+        }
         changed();
         return 0;
     }
@@ -125,7 +153,7 @@ void Pages::names() {
     const Look before = ui.look;
     ui.level = 2;
     ui.enabled = true;
-    if (switched && page == Page::Play)
+    if (prefs.playInverted && page == Page::Play)
         ui.look = ui.look.switched();
     vector<Box> boxes;
     double x = where == Where::Panel ? 12 : 20;
@@ -163,7 +191,7 @@ void Pages::names() {
 void Pages::frame() {
     static constexpr Icon icons[] = {Icon::Smaller, Icon::Larger, Icon::Close};
     const Look before = ui.look;
-    if (switched && page == Page::Play)
+    if (prefs.playInverted && page == Page::Play)
         ui.look = ui.look.switched();
     for (int i = 0; i < 3; i++) {
         const Box b{all.w - (3 - i) * buttonWide, 0, buttonWide, buttonHigh};
@@ -187,7 +215,8 @@ void Pages::pause(const Box &b, double high) {
 
 // ---- Who is on the desktop, large, and everyone else ---------------------------------------------------------
 void Pages::cats() {
-    const bool window = where == Where::Window, dogs = prefs.isDog(), twoRows = !window && prefs.everyone(dogs).size() > 6;
+    const auto family = prefs.family();
+    const bool window = where == Where::Window, twoRows = !window && prefs.everyone(family).size() > 6;
     // Where everything goes, for a page of this size.
     Box moon;
     double size, type, left, words, grown = 1; // the rest only grows with a very large window
@@ -202,9 +231,9 @@ void Pages::cats() {
         paws = {m.x - 10 * f - stance * size, m.y + 200 * f};
         type = 104 * f, left = 36, words = moon.x - left - 6;
     } else {
-        const double across = twoRows ? 206 : 242;
-        moon = {205 - across / 2, 163, across, across};
-        size = twoRows ? 172 : 205;
+        const double across = 192;
+        moon = {205 - across / 2, 158, across, across};
+        size = 162;
         paws = {moon.middle().x - stance * size, moon.bottom() - 14};
         type = 56, left = 22, words = all.w - 2 * left;
     }
@@ -216,13 +245,21 @@ void Pages::cats() {
         {L"Miso", {.87, .988}}, {L"Dumpling", {.87, .988}}, {L"Pebble", {.87, .988}},
         {L"Mochi", {.91, .956}}, {L"Bruno", {.91, .956}}, {L"Chai", {.91, .956}},
         {L"Mango", {.91, .956}}, {L"Poppy", {.91, .956}}, {L"Atlas", {.91, .956}},
+        {L"Ranger", {.825, 1.04}}, {L"Dash", {.825, 1.04}}, {L"Fifi", {.825, 1.04}},
+        {L"Ember", {.85, 1.04}}, {L"Frost", {.85, 1.04}}, {L"Cinder", {.85, 1.04}},
+        {L"Dune", {.805, 1.04}}, {L"Yuzu", {.94, .88}}, {L"Maple", {.94, .88}},
+        {L"Cloud", {.85, .88}}, {L"Clover", {.85, .88}}, {L"Button", {.85, .88}},
+        {L"Sage", {.85, 1.065}}, {L"Birch", {.85, 1.065}}, {L"Rowan", {.85, 1.065}}, {L"Radar", {.805, 1.065}},
+        {L"Freckles", {.85, .88}}, {L"Truffle", {.85, .88}}, {L"Thistle", {.85, .88}}, {L"Pip", {.92, .88}},
+        {L"Bandit", {.85, 1.065}}, {L"Nutmeg", {.85, 1.065}}, {L"Ash", {.85, 1.065}},
+        {L"Jun", {.805, 1.16}}, {L"Cedar", {.805, 1.16}}, {L"Saffron", {.805, 1.16}},
         {L"Biscuit", {1., .78}}};
     const auto &base = prefs.base(prefs.cat);
     const auto it = roomFor.find(base);
     const auto framing = it == roomFor.end() ? RoomFor{1., .88} : it->second;
     const Finish &worn = prefs.profile().finish;
     const bool wideTail = worn.tail == Finish::Plume || worn.tail == Finish::Brush;
-    double fits = framing.scale;
+    double fits = prefs.profile().fit ? .72 : framing.scale;
     // Leave the + control clear even at the minimum width, with a long name.
     if (window && base != L"Biscuit") {
         fits = std::min(fits, base == L"Koda" ? .86 : .89);
@@ -234,7 +271,7 @@ void Pages::cats() {
         if (moon.right() > all.w && base == L"Biscuit")
             paws.x -= size * .064;
     }
-    if (const auto *style = costume(worn.meme, dogs))
+    if (const auto *style = costume(worn.meme, family))
         fits = std::min(fits, style->room());
     else if (worn.tall())
         fits = std::min(fits, .96);
@@ -249,8 +286,8 @@ void Pages::cats() {
     const double top_ = window ? all.h * .776 / 2 - total / 2 : 52 + (122 - total) / 2;
     const auto *file = prefs.file();
     const auto *style = prefs.profile().finish.design(prefs.profile().base);
-    const wstring name = prefs.called(), kind = style ? style->title : prefs.profile().isMade() ? (dogs ? L"Custom dog" : L"Custom cat") : file ? file->breed : L"";
-    const wstring status = stage && stage->isPetted() && prefs.enabled ? wstring(dogs ? L"Wagging happily" : L"Purring")
+    const wstring name = prefs.called(), kind = prefs.profile().fit ? wstring(L"Moves like a ") + speciesInfo(prefs.movement()).noun : style ? style->title : prefs.profile().isMade() ? wstring(L"Custom ") + speciesInfo(family).noun : file ? file->breed : L"";
+    const wstring status = stage && stage->isPetted() && prefs.enabled ? wstring(speciesInfo(prefs.movement()).affection)
                                                                        : (kind.empty() ? L"" : kind + L"  ·  ") + house.status();
     const double roomy = window ? words : words - 52, in = window ? 6 : 3;
     ui.words(name, {left - 2, top_ + .018 * type, roomy, a}, ui.fitted(name, big, roomy, .22), ui.look.dark ? ui.look.strong() : ui.look.ink());
@@ -266,15 +303,28 @@ void Pages::cats() {
     const wstring what = L"Customize " + name;
     if (window) {
         const double w = std::max(ui.widthOf(Press::strong(), L"Pause", Icon::Pause), ui.widthOf(Press::strong(), prefs.enabled ? L"Pause" : L"Resume", Icon::Pause));
-        pause({left + 2, top_ + a + b + gap, w, 52}, 52);
-        Press pale = Press::pale(52);
-        pale.side = 24, pale.size = 18;
-        if (ui.press(id("customize"), {left + 2 + w + 10, top_ + a + b + gap, ui.widthOf(pale, L"Customize", Icon::Sliders), 52}, pale, L"Customize", Icon::Sliders, what))
+        const bool compact = words < 404;
+        const double high = compact ? 46 : 52, yButtons = top_ + a + b + gap;
+        const double pauseWidth = compact ? 106 : w;
+        pause({left + 2, yButtons, pauseWidth, high}, high);
+        Press pale = Press::pale(high);
+        pale.side = compact ? 13 : 18;
+        pale.size = compact ? 16 : 18;
+        const auto icon = compact ? Icon::None : Icon::Sliders;
+        const double c = ui.widthOf(pale, L"Customize", icon);
+        const Box customize{left + 10 + pauseWidth, yButtons, c, high};
+        if (ui.press(id("customize"), customize, pale, L"Customize", icon, what))
             house.customize(false);
+        const auto label = importing ? L"Opening…" : L"Import";
+        const double take = std::max(64., std::min(ui.widthOf(pale, label), left + words - customize.right() - 8));
+        if (ui.press(id("import pet"), {customize.right() + 8, yButtons, take, high}, pale, label, Icon::None,
+                     L"Open a .shadowpet, GLB or OBJ as a new draft (Ctrl+O)") && !importing)
+            house.petFile(false);
         // They end where the moon comes down to them, and how near that is depends on how large they are.
-        const double large = std::max(1., type / 104), y = all.h - 65 * grown, dy = y - moon.middle().y;
-        const double least = dogs ? 34 : 25, most = 58 * large, between = (dogs ? 8.5 : 4.) * grown;
-        const size_t n = std::max<size_t>(1, prefs.everyone(dogs).size() + 1);
+        const double large = std::max(1., type / 104), y = all.h - 62 * grown, dy = y - moon.middle().y;
+        const bool shortRow = CatFile::kind(family).size() < 6;
+        const double least = 27, most = 58 * large, between = (shortRow ? 9. : all.w < 818 ? 4. : 5.5) * grown;
+        const size_t n = std::max<size_t>(1, prefs.everyone(family).size() + 1);
         double side = least, room_ = 0;
         for (int i = 0; i < 3; i++) {
             const double reach = moon.w / 2 + side / 2 + 8 * large;
@@ -282,22 +332,56 @@ void Pages::cats() {
             room_ = std::min(room_, moon.middle().x - .467 * moon.w - left);
             side = std::clamp((room_ + between) / double(n) - between, least, most);
         }
-        kinds({left, y - 68 * large - 20, 200, 40});
+        kinds({left, y - 87 * large - 35.5, std::min(room_, std::clamp(words, 312., 404.)), 71});
         faces({left, y, room_, 0}, least, most, between, false);
     } else {
         if (ui.press(id("customize"), Box::around({all.w - 45, 110}, 44, 44), Press::disc(44), L"", Icon::Sliders, what))
             house.customize(false);
-        kinds({(all.w - 190) / 2, (twoRows ? 395. : 436.) - 20, 190, 40});
-        faces({18, twoRows ? 469. : 492., all.w - 36, 0}, 43, 43, 7, twoRows);
+        kinds({(all.w - 336) / 2, 354.5, 336, 65});
+        faces({18, 474., all.w - 36, 0}, 43, 43, 7, twoRows);
     }
 }
-/// Cats or dogs.
+/// Omit unavailable families in a build with a reduced set of models.
 void Pages::kinds(const Box &b) {
-    if (CatFile::kind(true).empty() || CatFile::kind(false).empty())
+    vector<wstring> names;
+    vector<SCSpecies> available;
+    int now_ = 0;
+    for (const auto family : families) {
+        if (CatFile::kind(family).empty())
+            continue;
+        if (family == prefs.family())
+            now_ = int(available.size());
+        available.push_back(family);
+        names.emplace_back(speciesInfo(family).title);
+    }
+    if (available.size() < 2)
         return;
-    const int now_ = prefs.isDog(), next = ui.segments(id("kinds"), b, {L"Cats", L"Dogs"}, now_, {Icon::CatHead, Icon::DogHead});
-    if (next != now_) {
-        prefs.chooseKind(next == 1);
+    const int cols = std::min(3, int(available.size()));
+    const double w = (b.w - 8 - (cols - 1) * 3) / cols, h = (b.h - 11) / 2;
+    vector<Box> cells;
+    for (int i = 0; i < int(available.size()); ++i)
+        cells.push_back({b.x + 4 + (i % cols) * (w + 3), b.y + 4 + (i / cols) * (h + 3), w, h});
+    ui.fill({b.x, b.y, b.w, int(available.size()) > cols ? b.h : h + 8}, ui.look.pale(), 19);
+    const int next = ui.choice(id("kinds"), cells, now_, [&](int i, const Box &cell, bool on, double lit, bool focus) {
+        Colour bg = on ? ui.look.strong() : ui.look.paleLit();
+        if (!on)
+            bg.a *= float(lit);
+        ui.fill(cell, bg, cell.h / 2);
+        const auto &name = names[size_t(i)];
+        const auto *file = CatFile::named(speciesInfo(available[size_t(i)]).favorite);
+        const Art &art = portrait(wstring(L"family-") + name, file ? file->face : Resource{});
+        const auto type = ui.fitted(name, {13.5, 700}, w - 30, .74);
+        const double x = cell.middle().x - (ui.wide(name, type) + 25) / 2;
+        const Spot center{x + 10.5, cell.middle().y};
+        ui.disc(center, 10.5, Colour{1, 1, 1, .87f});
+        if (art)
+            ui.place(art, {center.x, center.y + 1.7}, 17.64 / art.w);
+        ui.words(name, {x + 25, cell.y, 0, cell.h}, type, on ? ui.look.onStrong() : ui.look.ink());
+        if (focus)
+            ui.focusRing(cell, cell.h / 2, 1);
+    }, names, cols);
+    if (next != now_ && next >= 0) {
+        prefs.chooseKind(available[size_t(next)]);
         known = false;
         changed();
     }
@@ -331,8 +415,8 @@ const Art &Pages::portrait(const wstring &as, const Resource &picture) {
 /// Everyone of this kind, and behind them a way to make another one. With more of them than there
 /// is room for, the row scrolls.
 void Pages::faces(const Box &whole, double least, double most, double gap, bool twoRows) {
-    const bool dogs = prefs.isDog();
-    const auto pets = prefs.everyone(dogs);
+    const auto family = prefs.family();
+    const auto pets = prefs.everyone(family);
     const int n = int(pets.size()), columns = twoRows ? (n + 1) / 2 : n, more = 1;
     if (n < 1)
         return;
@@ -397,7 +481,7 @@ void Pages::faces(const Box &whole, double least, double most, double gap, bool 
         ui.icon(Icon::Plus, b.middle(), side * .42, ui.look.ink());
         if (ui.focus(one))
             ui.focusRing(b, side / 2, .5);
-        ui.help(one, b, dogs ? L"Create a dog" : L"Create a cat");
+        ui.help(one, b, wstring(L"Create a ") + speciesInfo(family).noun);
         if (fired)
             house.customize(true);
     }
@@ -423,106 +507,6 @@ void Pages::tell(const wstring &s) {
     said = s;
     saidAt = now;
 }
-void Pages::play() {
-    const bool window = where == Where::Window;
-    const Look outer = ui.look;
-    if (!room)
-        room = std::make_unique<Room>(studio);
-    const Box floor{0, 0, all.w, window ? all.h - 95 : 402};
-    ui.enabled = !help;
-    if (switched)
-        ui.look = ui.look.switched();
-    ui.fill(floor, ui.look.room());
-    if (const auto s = room->news(); !s.empty())
-        tell(s);
-    if (std::exchange(playing, prefs.cat) != prefs.cat)
-        said.clear();
-    if (!said.empty() && now - saidAt > 1.3)
-        said.clear();
-    if (!said.empty())
-        ui.again(1.31 - (now - saidAt));
-    ui.words(!said.empty() ? said : prefs.isDog() ? L"Throw the ball to play fetch" : L"Flick the yarn across the room", {0, floor.bottom() - 34, floor.w, 22},
-             {15, 600}, ui.look.soft(), Side::Middle);
-    room->draw(ui, floor, company(), voice, pointerMode(), volume, ui.look.dark);
-    ui.look = outer;
-    strip({0, floor.bottom(), all.w, all.h - floor.bottom()});
-    // A toy that is pulled out of its button, on its way into the room.
-    if (dragged >= 0) {
-        const Toy t = Toy(dragged);
-        if (std::hypot(ui.in.at.x - draggedFrom.x, ui.in.at.y - draggedFrom.y) > 6)
-            dragging = true;
-        if (dragging)
-            room->things().button(ui, t, ui.in.at, t == Toy::Box ? .77 : 1.12);
-        if (ui.in.released & SCPrimary) {
-            if (dragging && floor.has(ui.in.at))
-                room->give(t, &ui.in.at, ui.reduced);
-            dragged = -1;
-            dragging = false;
-        }
-        ui.again();
-    }
-    if (help)
-        howTo();
-    ui.look = outer;
-}
-/// What is under the room.
-void Pages::strip(const Box &b) {
-    const bool window = where == Where::Window, dog = prefs.isDog();
-    const wstring who = prefs.called();
-    const auto pads = [&](double at, double top_, double wide, double high) {
-        for (int i = 0; i < toyCount; i++) {
-            const Toy t = Toy(i);
-            const Box p{at + i * (wide + 10), top_, wide, high};
-            Press s = Press::pale(high);
-            s.corner = 18;
-            s.on = room->things().isOut(t);
-            const bool fired = ui.press(id("toy", i), p, s, [&](const Box &q, Colour) {
-                room->things().button(ui, t, {q.middle().x, q.middle().y + (t == Toy::Box ? 10 : 0)}, t == Toy::Box ? .44 : t == Toy::Laser ? 1.15 : 1.04);
-            });
-            if (ui.isDown(id("toy", i)) && dragged < 0)
-                dragged = i, draggedFrom = ui.in.at, dragging = false;
-            if (fired && !dragging)
-                room->give(t, nullptr, ui.reduced);
-            ui.help(id("toy", i), p, Toys::help(t, dog));
-        }
-    };
-    const auto discs = [&](double at, double top_, double side) {
-        if (ui.press(id("light"), {at, top_, side, side}, Press::disc(side), L"", Icon::Half, L"Switch backdrop"))
-            switched = !switched;
-        if (ui.press(id("tidy"), {at + side + 10, top_, side, side}, Press::disc(side), L"", Icon::Undo, L"Reset toys")) {
-            room->resetToys();
-            tell(L"Toys reset");
-        }
-        if (ui.press(id("ask"), {at + 2 * (side + 10), top_, side, side}, Press::disc(side), L"", Icon::Question, L"What to try"))
-            help = true;
-    };
-    const auto sound = [&](const Box &s) {
-        ui.fill(s, ui.look.pale(), 18);
-        if (ui.press(id("mute"), {s.x + 10, s.middle().y - 19, 38, 38}, Press::bare(38, 16), L"", prefs.sound ? Icon::Sound : Icon::Mute,
-                     (prefs.sound ? L"Mute " : L"Unmute ") + who)) {
-            prefs.sound = !prefs.sound;
-            if (prefs.sound)
-                room->ask(SCMeow);
-            changed();
-        }
-        const Box groove{s.x + 54, s.middle().y - 14, s.w - 54 - 18, 28};
-        if (ui.slide(id("volume"), groove, volume, 0, 1, .01, 5, !prefs.sound).ended)
-            room->ask(SCMeow);
-        ui.help(id("volume"), groove, L"Adjust the sound in Play. There is no sound while muted.");
-    };
-    if (window) {
-        const double toys = 4 * 74 + 30, round = 3 * 48 + 20, most = std::min(940., b.w) - 60, w = std::min(238., most - toys - round - 36);
-        const double x = b.x + (b.w - (w + 18 + toys + 18 + round)) / 2, y = b.y + 16;
-        sound({x, y + 2, w, 54});
-        pads(x + w + 18, y, 74, 58);
-        discs(x + w + 18 + toys + 18, y + 5, 48);
-    } else {
-        const double x = 18, w = b.w - 36, y = b.y + 13, round = 3 * 46 + 20;
-        pads(x, y, (w - 30) / 4, 52);
-        sound({x, y + 52 + 13, w - round - 10, 46});
-        discs(x + w - round, y + 52 + 13, 46);
-    }
-}
 void Pages::howTo() {
     const bool window = where == Where::Window, dog = prefs.isDog();
     const wstring who = prefs.called();
@@ -536,9 +520,11 @@ void Pages::howTo() {
          dog ? L"Drag the ball and let go with a flick. Keep still while " + who + L" brings it back."
              : L"Grab the yarn, throw it and wait. A click beside the ball bats it away."},
         {Icon::Paw, L"Play together",
-         dog ? L"Click for a paw. Wiggle gently for a play bow, shake faster for a tumble, or scroll to roll over."
-             : L"Click for a paw. Wiggle gently for a purr, shake faster for a tumble, or scroll for a roll."},
-        {Icon::Sparkle, L"Try the toys", L"Drag a toy into the room or click to drop it. Move the dot to start a chase. Leave the box out and watch."}};
+         wstring(L"Click for a paw. Wiggle gently for a ") + speciesInfo(prefs.movement()).greeting +
+             L", shake faster for a tumble, or scroll to roll over."},
+        {Icon::Sparkle, L"Try the toys",
+         L"Drop or drag a toy. Tap bubbles, wind the mouse or try Games. Solo play lets your pet pick a "
+         L"toy when the room is quiet."}};
     ui.enabled = true;
     const Box area{14, head + 2, all.w - 28, all.h - head - 2 - (window ? 14 : foot + 6)};
     const Type title{16, 700}, small_{14, 500};
@@ -560,10 +546,12 @@ void Pages::howTo() {
 
 // ---- Settings ------------------------------------------------------------------------------------------------------------
 void Pages::settings() {
+    if (updatesOpen)
+        return updatePage();
     if (editing)
         return editDot();
     if (aiming)
-        return editSight();
+        return sightPage < 0 ? gameModes() : editSight();
     if (edging)
         return editEdges();
     const Look outer = ui.look;
@@ -611,8 +599,10 @@ void Pages::settings() {
         habits(right, y, column, row, space);
         y += 16 - space;
         const double w = ui.widthOf(Press::strong(44), prefs.enabled ? L"Pause" : L"Resume", Icon::Pause);
-        if (ui.press(id("programs"), {right, y, ui.widthOf(Press::pale(), L"Make way in apps…"), 44}, Press::pale(), L"Make way in apps…"))
+        const double part = (column - w - 14) / 2;
+        if (ui.press(id("programs"), {right, y, part, 44}, Press::pill(), L"Exclusions", Icon::None, L"Make way in apps…"))
             programs = true;
+        updateButton({right + part + 7, y, part, 44});
         pause({right + column - w, y, w, 44}, 44);
     } else {
         // One line more when the arrow can't be changed, and every row gives a little for it.
@@ -633,9 +623,10 @@ void Pages::settings() {
         habits(x, y, w, row, 6);
         y += 3;
         const Press s = Press::pill();
-        if (ui.press(id("programs"), {x, y, ui.widthOf(s, L"Make way in apps…"), 34}, s, L"Make way in apps…"))
+        const double r = ui.widthOf(s, L"Reset motion"), part = (w - r - 14) / 2;
+        if (ui.press(id("programs"), {x, y, part, 34}, s, L"Exclusions", Icon::None, L"Make way in apps…"))
             programs = true;
-        const double r = ui.widthOf(s, L"Reset motion");
+        updateButton({x + part + 7, y, part, 34});
         if (ui.press(id("reset"), {x + w - r, y, r, 34}, s, L"Reset motion", Icon::None, L"Restore size, animation speed, sensitivity and rest times")) {
             prefs.resetMotion();
             changed();
@@ -673,7 +664,7 @@ void Pages::pointers(const Box &b) {
 void Pages::motion(double x, double &y, double w, double h, double gap) {
     Motion m = prefs.motion();
     const wstring who = prefs.called();
-    bool any = ui.bar(id("size"), {x, y, w, h}, L"Size", std::to_wstring(int(prefs.size)) + L" px", prefs.size, leastSize, mostSize, 2), other = false;
+    bool any = ui.bar(id("size"), {x, y, w, h}, L"Size", petSize.label(prefs.size), prefs.size, leastSize, mostSize, 2), other = false;
     y += h + gap;
     other |= ui.bar(id("speed"), {x, y, w, h}, L"Animation speed", rate(m.speed), m.speed, .5, 2, .05);
     y += h + gap;
@@ -699,10 +690,19 @@ void Pages::habits(double x, double &y, double w, double h, double gap) {
     any |= ui.tile(id("tricks"), {right, y, half, h}, L"Little tricks", prefs.tricks, L"A yawn, a chase after the tail, a dream or a pounce now and then.");
     y += h + gap;
     any |= ui.tile(id("gestures"), {x, y, half, h}, L"Gestures", prefs.gestures, L"Goes along with your fingers when you pinch, twist or swipe on a touchpad.");
-    any |= ui.tile(id("sounds"), {right, y, half, h}, L"Sounds", prefs.sound, prefs.isDog() ? L"Barks, excited huffs and soft movement sounds" : L"Meows, purrs and soft movement sounds");
+    any |= ui.tile(id("sounds"), {right, y, half, h}, L"Sounds", prefs.sound, speciesInfo(prefs.movement()).sounds);
     y += h + gap;
-    any |= ui.tile(id("games"), {x, y, w, h}, L"Make way for games", prefs.games,
-                   L"Your pet watches from the nearest spare monitor while you play or use an app with its own cursor. With one screen, your pet runs off until you're done.");
+    const Box games{x, y, w, h};
+    if (ui.press(id("games"), games, Press::pale(h), [&](const Box &b, Colour c) {
+            ui.words(L"Games & Apps", {b.x + 17, b.y, 129, b.h}, {15, 700}, c);
+            ui.words(prefs.sight.enabled ? L"Crosshair" : L"Free Roam", {b.x + 144, b.y, b.w - 182, b.h},
+                     {15, 700}, c, Side::Right);
+            const Spot point{b.right() - 20, b.middle().y};
+            ui.line({{point.x - 2, point.y - 4}, {point.x + 2, point.y}, {point.x - 2, point.y + 4}}, c, 1.8);
+        })) {
+        gamesPage(0);
+    }
+    ui.help(id("games"), games, L"Choose how your pet follows in games and apps with custom cursors");
     y += h + gap;
     if (any)
         changed();
@@ -710,7 +710,7 @@ void Pages::habits(double x, double &y, double w, double h, double gap) {
 /// The programs he leaves the pointer to.
 void Pages::programCard() {
     ui.enabled = true;
-    static const wstring about = L"While one of these apps is in front, your pet leaves the pointer alone, as in a game. This works even with games switched off.";
+    static const wstring about = L"Your pet steps aside whenever one of these apps is in front. Exclusions take priority over every game setting.";
     const Box area{14, head + 2, all.w - 28, all.h - head - 2 - (where == Where::Window ? 14 : foot + 6)};
     const Type t{14, 500};
     const double wide = where == Where::Window ? 420 : 352, words = ui.high(about, t, wide - 40), high = words + 14 + 170 + 14 + 40;

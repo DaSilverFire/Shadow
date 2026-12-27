@@ -2,6 +2,7 @@
 // What goes on around him: programs, games, menus, displays, music, the battery and the volume.
 // He is only ever told that something is there. Nobody looks into it.
 #include "Base.hpp"
+#include <set>
 
 namespace win {
 // ---- Displays ---------------------------------------------------------------------------
@@ -18,13 +19,20 @@ struct Program {
     HWND window = nullptr;
     DWORD process = 0;
     wstring path, exe; // small letters
+    wstring appId;     // package application ID when supplied by Windows
     static Program inFront();
+    static Program from(HWND);
+    wstring identity() const;
+    static wstring fileId(wstring path);
+    static bool validId(const wstring &);
+    bool fills(const vector<Display> &) const;
 };
 /// A game, by its place, its name, or because it has the whole display to itself.
 bool isGame(const Program &);
 /// What its cursor gives away: one of Windows' own, one it has made itself, or none at all.
 enum class Shape { Ordinary, Own, None };
 Shape shapeOf(const Program &);
+bool desktopTools(const wstring &exe);
 
 /// Notices when the program in front has a cursor of its own, and when that is over. The same as
 /// Manners.swift.
@@ -47,7 +55,8 @@ struct Retreat {
     int seat = -1;
     SCPoint at{}, look{};
     bool operator==(const Retreat &) const;
-    static Retreat plan(SCPoint here, double size, int game, const vector<Display> &);
+    static Retreat plan(SCPoint here, double size, int game, const vector<Display> &,
+                        const std::set<int> &occupied = {});
     static SCPoint outside(SCPoint, const SCDisplay &, double size);
 };
 /// The display with most of a window on it.

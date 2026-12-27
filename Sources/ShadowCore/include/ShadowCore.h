@@ -80,7 +80,8 @@ enum { SCRingCount = 3 };
 // two feline cues and will stay quiet when the pet is a dog.
 enum SCVoiceCue {
     SCVoicePurr = SCPurr, SCVoiceMeow = SCMeow, SCVoiceBark = 256, SCVoicePant,
-    SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump
+    SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump,
+    SCVoiceTwitter, SCVoiceTrill, SCVoiceChitter, SCVoicePatter
 };
 
 typedef struct {
@@ -243,6 +244,10 @@ void sc_cursor_mode(SCCompanion *, int mode);
 // Change while visible, preserving the current gesture, facing and ground anchor.
 void sc_retarget(SCCompanion *, int mode, double size);
 void sc_request(SCCompanion *, int32_t clip);
+// Live activity is level-triggered. End it as soon as the last load finishes.
+// A chase uses the same seated pose but supplies its own orbiting miniatures.
+enum SCWaitStyle { SCWaitOff, SCWaitSpinner, SCWaitChase };
+void sc_loading(SCCompanion *, int32_t style);
 // Rehearse the balloon trick on his next free step, without a real window close.
 // This is a layer on the current stride, so it needs no extra clip in the cat file.
 void sc_pop(SCCompanion *);
@@ -279,12 +284,14 @@ enum SCFlourish {
     SCFlourishGeeble, SCFlourishWow, SCFlourishFetch, SCFlourishSnoop,
     SCFlourishBongo, SCFlourishHuh, SCFlourishSip, SCFlourishBonk,
     SCFlourishSong, SCFlourishDive, SCFlourishPhone, SCFlourishLeaves,
-    SCFlourishStack, SCFlourishCarrot, SCFlourishMagic, SCFlourishMoon
+    SCFlourishStack, SCFlourishCarrot, SCFlourishMagic, SCFlourishMoon,
+    SCFlourishBamboo, SCFlourishBee, SCFlourishSushi, SCFlourishLantern,
+    SCFlourishBin, SCFlourishCookie, SCFlourishSplash, SCFlourishSleuth
 };
 double sc_flourish_seconds(int32_t kind);
 void sc_flourish(SCCompanion *, int32_t kind, double side);
 int32_t sc_flourish_active(const SCCompanion *);
-// Progress for optional sound accents. Values 1–6 and 10–33 are SCFlourish.
+// Progress for optional sound accents. Values 1–6 and 10–41 are SCFlourish.
 enum { SCBrakeFinish = 7, SCSlideFinish, SCBounceFinish };
 int32_t sc_motion_progress(const SCCompanion *, double *phase);
 // Start a short trip beyond an outer screen edge. The regular follow
@@ -325,7 +332,10 @@ SCPoint sc_tile_origin(SCPoint anchor, double tile);
 // ---- Drawing him live ------------------------------------------------------
 // Species and skeleton are independent. A fox uses the canine head and
 // a rabbit uses the round face, each with its own sounds and acting.
-enum SCSpecies { SCSpeciesCat, SCSpeciesDog, SCSpeciesFox, SCSpeciesRabbit };
+enum SCSpecies {
+    SCSpeciesCat, SCSpeciesDog, SCSpeciesFox, SCSpeciesRabbit,
+    SCSpeciesRedPanda, SCSpeciesRaccoon
+};
 // A model file holds one cat: his shape, bones, paint and movements. The engine
 // poses him from it on every step, and an adapter draws the result with nothing
 // more than a skinned mesh, small texture maps and a handful of soft shadows.
@@ -357,10 +367,20 @@ typedef struct {
     int32_t vertexCount, indexCount, partCount, paintCount, pictureCount, pictureSide, boneCount;
 } SCMesh;
 SCModel *sc_model_open(const char *utf8path);
+// An independent animation guide. A short-tailed actor can animate a body
+// with a full brush without changing any shared template.
+SCModel *sc_model_actor(const char *utf8path, int32_t tailJoints);
 enum SCSpecies sc_model_species(const SCModel *);
 // Legacy bit for the canine rig. Foxes use it for the muzzle and eye geometry.
 int sc_model_is_dog(const SCModel *);
 int32_t sc_tail_joints(const SCModel *);
+// Fit a local, already decoded mesh once in the neutral Shadow bind space.
+// Existing four-joint weights are retained unless mode is SCBindSolid.
+// Quarter turns rotate about Z. A zero weight sum requests automatic binding.
+enum SCBindMode { SCBindAuto, SCBindNamed, SCBindSolid };
+int sc_model_fit(const SCModel *guide, SCVertex *points, int32_t count,
+                 const uint32_t *indices, int32_t indexCount,
+                 int32_t mode, int32_t quarterTurns, double scale);
 // Lightweight picker lookup. Reads the idle row without loading a mesh.
 // 1 for a dog, 0 for a cat, -1 if the row cannot be read.
 int sc_model_file_is_dog(const char *utf8path);
@@ -499,6 +519,47 @@ void sc_model_flourish(const SCModel *, int32_t kind, double phase, double side,
                        double yaw, double size, SCPortrait *);
 void sc_model_sprint(const SCModel *, double phase, double speed, double yaw, double size, int32_t finish,
                      double endingPhase, SCPortrait *);
+
+// Motion for a single click-through play area. Points use the same top-left
+// coordinates as SCOutput. Window identifiers are opaque and transient.
+typedef struct SCRoam SCRoam;
+enum SCRoamMove {
+    SCRoamWatch, SCRoamWalk, SCRoamJump, SCRoamPerch, SCRoamChase, SCRoamToss,
+    SCRoamDive, SCRoamUnder, SCRoamEmerge, SCRoamNap
+};
+enum SCRoamToy {
+    SCRoamNone, SCRoamBall, SCRoamFood, SCRoamBubbles, SCRoamMouse,
+    SCRoamFeather, SCRoamLaser, SCRoamButterfly, SCRoamBox
+};
+typedef struct {
+    uintptr_t key;
+    SCDisplay box;
+    int32_t perch;
+} SCRoamSurface;
+typedef struct {
+    int32_t windows, play, wallpaper, tricks;
+    int32_t nextToy; // queued by the playroom, consumed only when play starts
+    int32_t visiting;
+    SCPoint visitor;
+} SCRoamOptions;
+typedef struct {
+    int32_t move, clip, item;
+    uintptr_t ledge;
+    SCPoint anchor, ground, toy;
+    double size, yaw, phase, age, pace, air, fold, sink, ripple, direction;
+    double play, arc, beat, contact, elapsed;
+} SCRoamFrame;
+SCRoam *sc_roam_create(uint32_t seed);
+void sc_roam_destroy(SCRoam *);
+double sc_roam_fit(SCDisplay work, double size);
+int sc_roam_fits(const SCRoam *, SCDisplay work, double size);
+void sc_roam_start(SCRoam *, SCDisplay work, double size, SCPoint origin, double yaw);
+void sc_roam_stop(SCRoam *);
+int sc_roam_asks(const SCRoam *, double now);
+void sc_roam_observe(SCRoam *, const SCRoamSurface *, int32_t count, double now);
+void sc_roam_try(SCRoam *, int32_t move);
+SCRoamFrame sc_roam_advance(SCRoam *, double dt, double tempo, SCPoint attention, SCRoamOptions);
+SCOutput sc_roam_pose(SCCompanion *, SCRoamFrame, SCOptions, double now, SCPortrait *);
 
 // Packed sprite directory. Initialization reads just the header and index.
 // A store may be shared across threads. Call sc_release only after readers exit.

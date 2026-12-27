@@ -4,6 +4,7 @@
 // here is measured in points on the floor of the room, from its bottom left, so y goes up and away
 // from us.
 #include "Ui.hpp"
+#include "ToyBag.hpp"
 #include <random>
 
 namespace win {
@@ -28,6 +29,8 @@ class Yarn {
     void release(bool gently);
     /// Out of a mouth, down to where his feet are, with the same bounce as after a throw.
     void drop(Spot mouth, Spot feet, bool gently);
+    void put(Spot);
+    void aim(Spot, bool gently);
     /// A paw came down. If it caught the ball, off it goes with a little hop.
     bool swat(Spot paw, Spot way, double unit, bool both);
     /// He walked into it. `chest` is the middle of him, moving over the floor.
@@ -58,6 +61,8 @@ class Ball {
     static constexpr double head = 52;
     void resize(double w, double h, bool reset = false);
     void suit(const Cat &);
+    void give(const Spot *at, double now, bool gently);
+    void toss(Spot target, double now, bool gently);
     void grip(SCPortrait &, double now);
     enum Response { Ignored, Taken, Tapped }; // tapped: answered with a paw
     /// Pressing on it is not a click on the floor. Moving it, or just keeping hold for a moment,
@@ -92,15 +97,60 @@ class Ball {
     } mouth;
 };
 
+// One device-local sprite set for the room, shelf, preview and desktop.
+struct ToyArt {
+    enum Piece {
+        Shade,
+        Fish0,
+        Fish1,
+        Fish2,
+        Dot,
+        Wing,
+        Body,
+        BoxBack,
+        BoxFront,
+        Tennis,
+        Biscuit0,
+        Biscuit1,
+        Biscuit2,
+        Berry0,
+        Berry1,
+        Berry2,
+        Carrot0,
+        Carrot1,
+        Carrot2,
+        Bamboo0,
+        Bamboo1,
+        Bamboo2,
+        Apple0,
+        Apple1,
+        Apple2,
+        YarnBall,
+        Bubble,
+        Mouse,
+        Feather,
+        Spark,
+        Target,
+        pieces
+    };
+    static ToyArt &get(Ui &);
+    static Piece treat(SCSpecies family) {
+        constexpr Piece first[] = {Fish0, Biscuit0, Berry0, Carrot0, Bamboo0, Apple0};
+        return first[family];
+    }
+    static Piece ball(SCSpecies family) { return canine(family) ? Tennis : YarnBall; }
+    std::array<Art, pieces> arts;
+    const Art &operator[](int i) const { return arts[size_t(i)]; }
+    void button(Ui &, Item, Spot at, double scale, SCSpecies family) const;
+    explicit ToyArt(Ui &);
+};
+
 enum class Toy { Fish, Laser, Butterfly, Box };
 constexpr int toyCount = 4;
 /// Lets the toys live, says what he would like best, and hears from the engine what he did about it.
 class Toys {
   public:
     Toys();
-    /// The pictures, once there is something to draw with.
-    void unpack(Ui &);
-    void lose() { arts.clear(); }
     void resize(double w, double h);
     void reset();
     /// To where it is dropped, or anywhere that isn't right where he is. One that is there already
@@ -111,22 +161,22 @@ class Toys {
     void letGo();
     bool isBusy() const { return picked >= 0; }
     bool isOut(Toy t) const { return out[int(t)]; }
-    bool dog = false;
-    const Art &tennis() const { return arts.empty() ? none : arts[Tennis]; }
-    SCLure animate(const SCOutput &, const Floor &, double elapsed);
+    SCSpecies family = SCSpeciesCat;
+    void putAway(Toy);
+    bool occupied() const {
+        return !fish.empty() || isOut(Toy::Box) || isOut(Toy::Butterfly) || isOut(Toy::Laser);
+    }
+    bool present(Toy t) const { return t == Toy::Fish ? !fish.empty() : isOut(t); }
+    Item heldItem() const;
+    SCLure animate(const SCOutput &, const Floor &, double elapsed, Item focus = SCRoamNone);
     void below(Ui &, const Floor &) const; // him
     void above(Ui &, const Floor &) const;
     bool needsFrame() const;
-    /// The way it lies in the room, as a picture for its button.
-    void button(Ui &, Toy, Spot middle, double scale) const;
     wstring said;
-    static const wchar_t *name(Toy, bool dog = false);
-    static const wchar_t *help(Toy, bool dog = false);
+    static const wchar_t *name(Toy, SCSpecies family = SCSpeciesCat);
+    static const wchar_t *help(Toy, SCSpecies family = SCSpeciesCat);
 
   private:
-    enum Piece { Shade, Fish0, Fish1, Fish2, Dot, Wing, Body, BoxBack, BoxFront, Tennis, Biscuit0, Biscuit1, Biscuit2, pieces };
-    vector<Art> arts;
-    Art none;
     Spot inside(Spot, Toy) const;
     int picked = -1; // which toy a hand has hold of
     bool pickedMoved = false;

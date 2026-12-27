@@ -7,22 +7,45 @@ namespace win {
 struct Costume {
     const wchar_t *key, *title, *action;
     int kind;
-    bool dog;
+    SCSpecies family;
     double heading, moment;
     uint32_t coat;
 
     bool high() const { return kind == SCFlourishGnarp || kind == SCFlourishGeeble; }
-    double room() const { return high() ? .79 : .87; }
+    double room() const {
+        return high() || kind == SCFlourishHuh || kind == SCFlourishBonk || kind == SCFlourishMagic || kind == SCFlourishStack ||
+               kind == SCFlourishSushi || kind == SCFlourishBee || kind == SCFlourishLantern || kind == SCFlourishSleuth ? .78 : .857;
+    }
 };
 inline constexpr Costume costumes[] = {
-    {L"gnarp", L"Gnarp Gnarp", L"Alien chirp", SCFlourishGnarp, false, -.26, .37, 0x88ed59},
-    {L"keyboard", L"Keyboard Cat", L"Piano solo", SCFlourishKeys, false, -.12, .352, 0xff9e46},
-    {L"banana", L"Banana Cat", L"Big tears", SCFlourishBanana, false, -.36, .412, 0xfff5de},
-    {L"toast", L"Bread Cat", L"Toaster pop", SCFlourishToast, false, -.12, .512, 0xdca375},
-    {L"geeble", L"Geeble", L"Space paddle", SCFlourishGeeble, true, -.57, .49, 0x6be397},
-    {L"wow", L"Doge", L"Much wow", SCFlourishWow, true, -.12, .455, 0xe9943e},
-    {L"fetch", L"No Take, Only Throw", L"Keep away", SCFlourishFetch, true, -.26, .465, 0xe6ab69},
-    {L"snoop", L"Long Nose", L"Let me do it", SCFlourishSnoop, true, -1.04, .54, 0xffefd4},
+    {L"gnarp", L"Gnarp Gnarp", L"Alien chirp", SCFlourishGnarp, SCSpeciesCat, -.26, .37, 0x88ed59},
+    {L"keyboard", L"Keyboard Cat", L"Piano solo", SCFlourishKeys, SCSpeciesCat, -.12, .352, 0xff9e46},
+    {L"banana", L"Banana Cat", L"Big tears", SCFlourishBanana, SCSpeciesCat, -.36, .412, 0xfff5de},
+    {L"toast", L"Bread Cat", L"Toaster pop", SCFlourishToast, SCSpeciesCat, -.12, .512, 0xdca375},
+    {L"geeble", L"Geeble", L"Space paddle", SCFlourishGeeble, SCSpeciesDog, -.57, .49, 0x6be397},
+    {L"wow", L"Doge", L"Much wow", SCFlourishWow, SCSpeciesDog, -.12, .455, 0xe9943e},
+    {L"fetch", L"No Take, Only Throw", L"Keep away", SCFlourishFetch, SCSpeciesDog, -.26, .465, 0xe6ab69},
+    {L"snoop", L"Long Nose", L"Let me do it", SCFlourishSnoop, SCSpeciesDog, -1.04, .54, 0xffefd4},
+    {L"bongo", L"Bongo Beat", L"Drum solo", SCFlourishBongo, SCSpeciesCat, -.225, .455, 0xeda35a},
+    {L"huh", L"Huh?", L"Double take", SCFlourishHuh, SCSpeciesCat, -.082, .524, 0xf9efda},
+    {L"fine", L"This Is Fine", L"Tea break", SCFlourishSip, SCSpeciesDog, -.274, .563, 0xdf9156},
+    {L"bonk", L"Bonk", L"Squeaky bop", SCFlourishBonk, SCSpeciesDog, -.426, .542, 0xeeb453},
+    {L"sing", L"Fox Says", L"Mic check", SCFlourishSong, SCSpeciesFox, -.341, .522, 0xf48540},
+    {L"dive", L"Snow Dive", L"Face first", SCFlourishDive, SCSpeciesFox, -.706, .482, 0xe5ecff},
+    {L"phone", L"Phone Thief", L"Sneaky selfie", SCFlourishPhone, SCSpeciesFox, -.198, .602, 0xd59775},
+    {L"leaves", L"Leaf Mode", L"Hide and seek", SCFlourishLeaves, SCSpeciesFox, -.423, .583, 0xef8742},
+    {L"pancake", L"Pancake Bun", L"Butter flip", SCFlourishStack, SCSpeciesRabbit, -.314, .47, 0xf5e5c3},
+    {L"tax", L"Carrot Tax", L"Three bites", SCFlourishCarrot, SCSpeciesRabbit, -.55, .42, 0xf5f3ed},
+    {L"magic", L"Hat Trick", L"Ta-da!", SCFlourishMagic, SCSpeciesRabbit, -.306, .534, 0x985b95},
+    {L"moon", L"Moon Bunny", L"Mochi bounce", SCFlourishMoon, SCSpeciesRabbit, -.432, .504, 0xaeccf4},
+    {L"buffet", L"Bamboo Buffet", L"Snap and chew", SCFlourishBamboo, SCSpeciesRedPanda, -.38, .462, 0},
+    {L"fierce", L"Very Fierce", L"Bee surprise", SCFlourishBee, SCSpeciesRedPanda, -.201, .482, 0},
+    {L"sushi", L"On a Roll", L"Sushi balance", SCFlourishSushi, SCSpeciesRedPanda, -.294, .416, 0},
+    {L"lantern", L"Lantern Walk", L"Firefly dance", SCFlourishLantern, SCSpeciesRedPanda, -.426, .537, 0},
+    {L"bin", L"Trash Panda", L"Peekaboo", SCFlourishBin, SCSpeciesRaccoon, -.265, .573, 0},
+    {L"heist", L"Snack Bandit", L"Cookie catch", SCFlourishCookie, SCSpeciesRaccoon, -.31, .532, 0},
+    {L"suds", L"Wash Day", L"Bubble bath", SCFlourishSplash, SCSpeciesRaccoon, -.342, .485, 0},
+    {L"sleuth", L"Night Shift", L"Clue hunt", SCFlourishSleuth, SCSpeciesRaccoon, -.26, .585, 0},
 };
 inline const Costume *costume(int kind) {
     for (const auto &c : costumes)
@@ -30,9 +53,9 @@ inline const Costume *costume(int kind) {
             return &c;
     return nullptr;
 }
-inline const Costume *costume(int kind, bool dog) {
+inline const Costume *costume(int kind, SCSpecies family) {
     const auto *c = costume(kind);
-    return c && c->dog == dog ? c : nullptr;
+    return c && c->family == family ? c : nullptr;
 }
 inline const Costume *costume(const wstring &key) {
     for (const auto &c : costumes)

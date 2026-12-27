@@ -101,6 +101,34 @@ struct Yarn {
         }
         quiet = 0
     }
+    mutating func place(at point: CGPoint) {
+        let old = spot
+        spot = inRoom(CGPoint(x: point.x, y: point.y - radius * 0.951))
+        let offset = CGVector(dx: spot.x - old.x, dy: spot.y - old.y)
+        thread = thread.map { inRoom(CGPoint(x: $0.x + offset.dx, y: $0.y + offset.dy)) }
+        prior = thread
+        held = false
+        hop = 0
+        rising = 0
+        velocity = .zero
+        quiet = 0
+    }
+
+    /// A keyboard or switch-control throw uses the same rolling and drag
+    /// equations as a flick. Aim along the actual tilted play surface.
+    mutating func aim(at point: CGPoint, gently: Bool) {
+        guard !held else { return }
+        let dx = point.x - spot.x, dy = (point.y - spot.y - radius * 0.951) / Self.tilt
+        let distance = max(1, hypot(dx, dy))
+        let travel = (gently ? 0.84 : 0.52) + min(0.78, max(0, distance - 520) / 1600)
+        let speed = (distance + 46 / 1.05 * travel) * 1.05 / (1 - exp(-1.05 * travel)) - 46 / 1.05
+        // A wide window can put the far target beyond an ordinary flick.
+        // Use the solved velocity here. Hand throws retain their speed limit.
+        velocity = CGVector(dx: dx / distance * speed, dy: dy / distance * speed)
+        rising = max(rising, gently ? 0 : 104)
+        quiet = 0
+    }
+
     /// A paw came down. If it caught the ball, off it goes with a little hop.
     @discardableResult mutating func swat(at paw: CGPoint, way: CGVector, unit: Double, both: Bool) -> Bool
     {

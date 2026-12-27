@@ -36,20 +36,27 @@ struct Take {
 };
 
 int affection(const SCModel *m) {
-    constexpr int cues[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump};
+    constexpr int cues[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump, SCVoiceTrill, SCVoicePatter};
     return cues[sc_model_species(m)];
 }
 
 int voiceCue(const SCModel *m) {
-    constexpr int cues[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff};
+    constexpr int cues[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter};
     return cues[sc_model_species(m)];
 }
 
 void reaction(const SCModel *m) {
     const bool dog = sc_model_is_dog(m);
     const auto name = [&](int id) { return std::string(sc_model_clip(m, id).title); };
-    const bool wild = m->species == SCSpeciesFox || m->species == SCSpeciesRabbit;
-    if (wild) {
+    const bool wild = m->species != SCSpeciesDog && m->species != SCSpeciesCat;
+    if (m->species == SCSpeciesRedPanda || m->species == SCSpeciesRaccoon) {
+        const bool panda = m->species == SCSpeciesRedPanda;
+        assert(name(SCPurr) == (panda ? "Branch hug" : "Paw wash"));
+        assert(name(SCMeow) == (panda ? "Twitter" : "Chitter"));
+        assert(name(SCWalk) == (panda ? "Waddle" : "Soft steps"));
+        assert(name(SCRun) == (panda ? "Loping run" : "Scurry"));
+        assert(name(SCGroom) != "Shake off" && name(SCKnead) != "Dig");
+    } else if (wild) {
         assert(name(SCPurr) == (dog ? "Cheek nuzzle" : "Forehead nudge"));
         assert(name(SCMeow) == (dog ? "Yip" : "Nose twitch"));
         assert(name(SCWalk) == (dog ? "Light trot" : "Hop"));
@@ -277,7 +284,7 @@ void switchDuring(const SCModel *a, const SCModel *b) {
 int main(int argc, char **argv) {
     assert(argc > 1);
     assert(sc_model_file_is_dog(nullptr) == -1);
-    std::array<std::unique_ptr<SCModel>, 4> families;
+    std::array<std::unique_ptr<SCModel>, SCSpeciesRaccoon+1> families;
     for (int i = 1; i < argc; ++i) {
         auto m = SCModel::open(argv[i]);
         assert(m);

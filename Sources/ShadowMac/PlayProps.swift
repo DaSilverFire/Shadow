@@ -40,9 +40,24 @@ final class PlayProps: NSView {
     var fetching: Bool { chaseUntil > 0 }
     var center: CGPoint { yarn.center }
     var carrying: Bool { carriedAt != nil }
+    func put(at point: CGPoint) {
+        guard ready else { return }
+        stop()
+        yarn.place(at: point)
+        needsDisplay = true
+    }
+    func toss(toward target: CGPoint) {
+        guard ready, held == SCHoldNothing else { return }
+        stop()
+        yarn.aim(at: target, gently: reduceMotion)
+        let now = ProcessInfo.processInfo.systemUptime
+        leaveAloneUntil = now + 0.85
+        chaseUntil = now + 5
+        needsDisplay = true
+    }
 
     func fit(_ pet: CatModel) {
-        dog = pet.isDog
+        dog = pet.movement.canine
         lip = dog ? DreamLip(pet)?.rest : nil
     }
 
@@ -266,7 +281,8 @@ final class PlayProps: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard ready, let c = NSGraphicsContext.current?.cgContext else { return }
-        c.clear(dirtyRect)
+        // AppKit has already cleared this transparent backing. Clearing the
+        // destination too would erase the room and target in a shared context.
         if !carrying, dirtyRect.intersects(yarnRegion()) { drawYarn(in: c) }
     }
 

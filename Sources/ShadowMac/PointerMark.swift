@@ -105,6 +105,11 @@ struct DotStyle: Equatable, Codable {
     var innerPercent = 80.0
     // The optional record keeps dot preferences from 3.2 readable.
     var text: TextPointer?
+    var arrowSettings: ArrowStyle?
+    var arrows: ArrowStyle {
+        get { arrowSettings ?? ArrowStyle() }
+        set { arrowSettings = newValue == ArrowStyle() ? nil : newValue }
+    }
     var writing: TextPointer {
         get { text ?? TextPointer() }
         set { text = newValue == TextPointer() ? nil : newValue }
@@ -208,6 +213,9 @@ final class PointerDot: NSView {
     private let stroke = CAShapeLayer()
     private var lastBeam: TextPointer?
     private var backing = 0.0
+    private let handle = CALayer()
+    private var lastHandle: (CursorGlyph, DotStyle, Double)?
+    private var spinning = false
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -227,6 +235,9 @@ final class PointerDot: NSView {
         }
         layer?.addSublayer(beam)
         beam.addSublayer(stroke)
+        handle.isHidden = true
+        handle.actions = ["contents":NSNull(), "position":NSNull(), "hidden":NSNull(), "bounds":NSNull()]
+        layer?.addSublayer(handle)
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { return nil }
@@ -257,7 +268,37 @@ final class PointerDot: NSView {
     /// It grows a little while he is `away` from it, as there is nothing else to find
     /// the pointer by.
     func show(at point: CGPoint?, away: Double, typing: Bool = false, style: DotStyle = DotStyle(),
-              textCursor: TextMouse.Phase = .plain) {
+              textCursor: TextMouse.Phase = .plain, mark: CursorGlyph? = nil) {
+        let busy = point != nil && mark == .tool(.busy)
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if busy != spinning {
+            spinning = busy
+            if busy {
+                let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+                turn.fromValue = 0
+                turn.toValue = -2 * Double.pi
+                turn.duration = 0.94
+                turn.repeatCount = .infinity
+                handle.add(turn, forKey: "waiting")
+            } else {
+                handle.removeAnimation(forKey: "waiting")
+            }
+        }
+        if let point, let mark {
+            let density = window?.backingScaleFactor ?? 2
+            edge.isHidden = true
+            beam.isHidden = true
+            if lastHandle?.0 != mark || lastHandle?.1 != style || lastHandle?.2 != density {
+                handle.bounds = CGRect(x: 0, y: 0, width: mark.side, height: mark.side)
+                handle.contents = mark.image(style: style, scale: density)
+                handle.contentsScale = density
+                lastHandle = (mark,style,density)
+            }
+            handle.position = point
+            handle.isHidden = false
+            return
+        }
+        handle.isHidden = true
         let writing = style.writing
         let overText = textCursor != .plain
         let point = textCursor == .hidden ? nil : point

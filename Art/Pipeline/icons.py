@@ -44,5 +44,5 @@ cut = big.crop((int(x - r), int(y - r), int(x + r), int(y + r)))
 write(icon, [cut.resize((s, s), Image.LANCZOS) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
 for tone in ("light", "dark"):
     sizes = (16, 20, 24, 28, 32, 40, 48, 64)
-    for kind in ("head", "dog"):
+    for kind in ("head", "dog", "fox", "rabbit", "panda", "raccoon"):
         write(heads / f"{kind.title()}-{tone}.ico", [Image.open(signs / f"{kind}-{tone}-{s}.png") for s in sizes])

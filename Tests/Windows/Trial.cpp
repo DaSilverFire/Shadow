@@ -691,7 +691,11 @@ class HisMenu {
 };
 /// Everybody there is, as they stand in his menu.
 constexpr const wchar_t *cats[] = {L"Shadow", L"Atlas", L"Chai", L"Domino", L"Dumpling", L"Latte", L"Mango", L"Miso", L"Mochi", L"Pebble", L"Poppy"};
-constexpr const wchar_t *dogs[] = {L"Biscuit", L"Bruno", L"Frankie", L"Koda", L"Pepper", L"Sunny"};
+constexpr const wchar_t *dogs[] = {L"Bean", L"Biscuit", L"Bruno", L"Dash", L"Fifi", L"Frankie", L"Koda", L"Pepper", L"Ranger", L"Sunny", L"Yuzu"};
+constexpr const wchar_t *foxes[] = {L"Birch", L"Cinder", L"Dune", L"Ember", L"Frost", L"Radar", L"Rowan", L"Sage"};
+constexpr const wchar_t *rabbits[] = {L"Button", L"Cloud", L"Clover", L"Freckles", L"Maple", L"Pip", L"Thistle", L"Truffle"};
+constexpr const wchar_t *pandas[] = {L"Cedar", L"Jun", L"Saffron"};
+constexpr const wchar_t *raccoons[] = {L"Ash", L"Bandit", L"Nutmeg"};
 static wstring chosen() {
     wchar_t s[64] = L"Shadow";
     DWORD size = sizeof s;
@@ -705,19 +709,34 @@ static bool choose(const wstring &who, bool pictures = false) {
         return false;
     if (!expect(menu.go(menu.parts().front(), L"Pet \u00b7", 'P', 3), "the row with his name is there"))
         return menu.press(VK_ESCAPE, 2), false;
+    const HWND main = menu.parts().front();
     menu.press(VK_RIGHT);
     if (!expect(until(1.5, [&] { return menu.parts().size() == 2; }), "the list of pets opens"))
         return menu.press(VK_ESCAPE, 2), false;
     rest(.2);
-    int down = 0;
-    for (size_t i = 0; i < std::size(cats); i++)
-        down = who == cats[i] ? int(i) + 1 : down;
-    for (size_t i = 0; i < std::size(dogs); i++)
-        down = who == dogs[i] ? int(std::size(cats) + i) + 2 : down;
+    int row = -1, down = 0;
+    const wchar_t *titles[] = {L"Cats", L"Dogs", L"Foxes", L"Rabbits", L"Red pandas", L"Raccoons"};
+    const auto find = [&](int family, const auto &names) {
+        for (size_t i = 0; i < std::size(names); ++i)
+            if (names[i] == who)
+                row = family, down = int(i);
+    };
+    find(0, cats); find(1, dogs); find(2, foxes); find(3, rabbits); find(4, pandas); find(5, raccoons);
+    HWND groups = nullptr;
+    for (HWND x : menu.parts())
+        if (x != main)
+            groups = x;
+    if (row < 0 || !groups || !menu.go(groups, titles[row], VK_DOWN, row))
+        return menu.press(VK_ESCAPE, 2), false;
+    menu.press(VK_RIGHT);
+    if (!expect(until(1.5, [&] { return menu.parts().size() == 3; }), "the family submenu opens"))
+        return menu.press(VK_ESCAPE, 3), false;
     HWND list = nullptr;
-    for (const HWND x : menu.parts())
-        if (!list || box(x).left > box(list).left)
+    for (HWND x : menu.parts())
+        if (x != main && x != groups)
             list = x;
+    if (!list)
+        return menu.press(VK_ESCAPE, 3), false;
     if (!expect(menu.go(list, who, VK_DOWN, down), "%s is in it", narrow(who).c_str()))
         return menu.press(VK_ESCAPE, 3), false;
     if (pictures)
@@ -775,10 +794,11 @@ static void everybody(const vector<const wchar_t *> &names) {
 }
 static void allCats() { everybody({L"Atlas", L"Chai", L"Dumpling", L"Miso", L"Domino", L"Latte", L"Mango", L"Mochi", L"Pebble", L"Poppy", L"Shadow"}); }
 static void aFew() { everybody({L"Biscuit", L"Koda", L"Shadow"}); }
-static void allDogs() { everybody({L"Biscuit", L"Bruno", L"Frankie", L"Koda", L"Pepper", L"Sunny", L"Shadow"}); }
+static void allDogs() { everybody({L"Bean", L"Biscuit", L"Bruno", L"Dash", L"Fifi", L"Frankie", L"Koda", L"Pepper", L"Ranger", L"Sunny", L"Yuzu", L"Shadow"}); }
 static void everyone() {
     everybody({L"Biscuit", L"Atlas", L"Bruno", L"Chai", L"Frankie", L"Dumpling", L"Koda", L"Miso", L"Pepper", L"Domino", L"Sunny", L"Latte", L"Mango", L"Mochi", L"Pebble", L"Poppy",
-               L"Shadow"});
+               L"Yuzu", L"Fifi", L"Ranger", L"Bean", L"Dash", L"Cinder", L"Ember", L"Frost", L"Dune",
+               L"Button", L"Clover", L"Maple", L"Cloud", L"Shadow"});
 }
 
 /// The app's window over the cloth, at the size at which its places are known.
@@ -1065,10 +1085,10 @@ static void puppy() {
     begin();
     HWND w = opened();
     tab(w, '1');
-    press(w, 188, 408);
+    press(w, 230, 375);
     if (!expect(until(2, [] { return chosen() == L"Biscuit"; }), "Dogs opens on Biscuit"))
         throw Stopped{"no dog to test"};
-    press(w, 432, 476);
+    press(w, 446, 476);
     press(w, 544, 107);
     if (GetForegroundWindow() != w)
         throw Stopped{"the editor lost focus"};
@@ -1089,8 +1109,8 @@ static void puppy() {
         throw Stopped{"the custom dog was not made"};
     expect(numberOf(who, L"Glint") == 3 && numberOf(who, L"TailInk") == 2 && numberOf(who, L"DoubleClick") == 3,
            "heart highlights, tail rings and a head tilt persist");
-    press(w, 78, 408);
-    press(w, 188, 408);
+    press(w, 96, 375);
+    press(w, 230, 375);
     expect(chosen() == who, "the last custom dog comes back");
     rest(1.5);
     notes();
@@ -1107,9 +1127,62 @@ static void puppy() {
     press(w, 425, 30);
     press(w, 557, 330);
     expect(until(2, [&] { return chosen() == L"Koda" && !isKept(who); }), "removing the design selects the original");
-    press(w, 78, 408);
+    press(w, 96, 375);
     expect(chosen() == L"Shadow", "back on the original cat");
     shut(w);
+}
+/// Check the new families in the actual picker, creator and tray. The active
+/// profile belongs to this trial and the only clicks land on trial surfaces.
+static void newFamilies() {
+    begin();
+    for (bool fox : {true, false}) {
+        const auto w = opened();
+        tab(w, '1');
+        const double tabX = fox ? 360 : 96, tabY = fox ? 375 : 408;
+        const auto original = fox ? L"Ember" : L"Clover";
+        const auto breed = fox ? L"Frost" : L"Maple";
+        press(w, tabX, tabY);
+        if (!expect(chosen() == original, "family opens on %s", narrow(original).c_str()))
+            throw Stopped{"unexpected family"};
+        press(w, 436, 479);
+        press(w, 525, 382);
+        press(w, 732, 160);
+        notes();
+        press(w, fox ? 720 : 528, fox ? 252 : 386);
+        const int kind = fox ? SCFlourishDive : SCFlourishMagic;
+        expect(notes().find("costume preview " + std::to_string(kind)) != std::string::npos, "custom pet previews the chosen outfit");
+        press(w, 665, 30);
+        const auto who = chosen();
+        if (!expect(who.starts_with(L"custom-") && wordOf(who, L"Base") == breed &&
+                    wordOf(who, L"Meme") == (fox ? L"dive" : L"magic"), "saved a custom %s with its outfit", narrow(breed).c_str()))
+            throw Stopped{"new profile missing"};
+        press(w, 96, 375);
+        expect(chosen() == L"Shadow", "original cat remains available");
+        press(w, tabX, tabY);
+        expect(chosen() == who, "family remembers its saved custom pet");
+        rest(1);
+        const auto at = inside(w, 626, 247);
+        glide(at.x, at.y, .25);
+        notes();
+        for (int i = 0; i < 2; ++i) {
+            if (GetForegroundWindow() != w || !isOurs(around(at, 8, 8)))
+                throw Stopped{"the pet window lost focus"};
+            click();
+            rest(.06);
+        }
+        rest(.65);
+        expect(notes().find("pet reaction " + std::to_string(kind)) != std::string::npos, "double-click repeats the saved reaction");
+        press(w, 252, 297);
+        press(w, 425, 30);
+        press(w, 557, 330);
+        expect(chosen() == breed && !isKept(who), "removing the custom pet keeps the original breed");
+        shut(w);
+        const auto m = on(screens[0], .25, .5);
+        onStage(m);
+        if (!choose(fox ? L"Dune" : L"Button") || !choose(L"Shadow"))
+            throw Stopped{"family missing from the tray"};
+        dressed();
+    }
 }
 /// Use a temporary Shadow profile to try an outfit, the matching window
 /// gesture and the named tray action. Only the app's own menu may receive keys.
@@ -1122,7 +1195,7 @@ static void costume() {
     press(w, 252, 297);
     press(w, 720, 160);
     notes();
-    press(w, 724, 252); // Keyboard Cat
+    press(w, 626, 252); // Keyboard Cat, middle of the three-column row
     expect(notes().find("costume preview 15") != std::string::npos, "Keyboard Cat previews its piano solo");
     press(w, 468, 475); // My colors
     press(w, 776, 475); // Replay
@@ -1370,7 +1443,7 @@ static void fetching() {
     glide(inside(w, 430, 200).x, inside(w, 430, 200).y, .3);
     rest(1);
     notes();
-    const POINT ball = inside(w, 655, 321), to = inside(w, 400, 190);
+    const POINT ball = inside(w, 655, 294), to = inside(w, 400, 190);
     {
         Film film(L"fetch", .13);
         glide(ball.x, ball.y, .3);
@@ -1385,7 +1458,7 @@ static void fetching() {
     expect(said.find("Fetch!") != said.npos, "the ball is thrown");
     expect(said.find("Another throw?") != said.npos, "and he has brought it back");
     look(L"fetch-1", box(w));
-    haul(inside(w, 343, 490), inside(w, 250, 250), .5);
+    haul(inside(w, 174, 490), inside(w, 250, 250), .5);
     rest(4.4);
     said = notes();
     expect(said.find("A biscuit!") != said.npos && said.find("All gone") != said.npos, "a biscuit was pulled into the room and eaten");
@@ -2019,7 +2092,7 @@ int wmain(int argc, wchar_t **argv) {
     CreateDirectoryW(argv[2], nullptr);
     report = _wfopen((folder + L"trial.txt").c_str(), L"w");
     const std::pair<const wchar_t *, void (*)()> chapters[] = {{L"window", windowed}, {L"panel", byTheClock}, {L"run", running},   {L"play", playing},
-                                                               {L"drag", dragging},   {L"menu", menus},       {L"pop", balloon}, {L"cats", allCats}, {L"dogs", allDogs}, {L"few", aFew}, {L"all", everyone}, {L"looks", looks}, {L"petted", petted}, {L"clothed", clothed}, {L"created", created}, {L"puppy", puppy}, {L"costume", costume}, {L"precision", precision}, {L"borders", borders}, {L"sight", sight}, {L"dot", dotted}, {L"fetch", fetching}, {L"pages", leafing}, {L"write", writing},
+                                                               {L"drag", dragging},   {L"menu", menus},       {L"pop", balloon}, {L"cats", allCats}, {L"dogs", allDogs}, {L"few", aFew}, {L"all", everyone}, {L"looks", looks}, {L"petted", petted}, {L"clothed", clothed}, {L"created", created}, {L"puppy", puppy}, {L"costume", costume}, {L"families", newFamilies}, {L"precision", precision}, {L"borders", borders}, {L"sight", sight}, {L"dot", dotted}, {L"fetch", fetching}, {L"pages", leafing}, {L"write", writing},
                                                                {L"game", games},      {L"start", startMenu},  {L"above", above}, {L"ride", riding},
                                                                {L"load", loads},      {L"end", endings}, {L"last", lasting}, {L"turn", turning}};
     double wanted = 60, within = 420, most = 300;

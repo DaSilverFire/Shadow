@@ -16,6 +16,8 @@ The Windows package includes the notices and license texts supplied with the Min
 - [GNU General Public License, version 3](Windows/Licenses/GPL-3.0.txt)
 - [Contributors](Windows/Licenses/AUTHORS)
 - [Nunito, SIL Open Font License](Windows/Licenses/Nunito.txt)
+- [JSON for Modern C++, MIT license](Windows/Licenses/JSON.txt)
+- [Monocypher, BSD two-clause or CC0](Windows/Licenses/Monocypher.txt)
 
 ## macOS build
 

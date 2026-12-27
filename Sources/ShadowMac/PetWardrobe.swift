@@ -9,7 +9,9 @@ extension CatModel {
         let sameCut = new.memeKey == finish.memeKey && new.wear == finish.wear && new.charm == finish.charm
             && new.wardrobe.hat == finish.wardrobe.hat && new.wardrobe.clothes == finish.wardrobe.clothes
             && new.wardrobe.glasses == finish.wardrobe.glasses && new.wardrobe.back == finish.wardrobe.back
-        return CatModel(self, finish: new, trim: sameCut ? trim : PetTrim.make(new.appearance(for: family), on: self))
+        let style = allowsCostumes ? new.appearance(for:family) : new
+        return CatModel(self, finish:new, trim:sameCut ? trim : PetTrim.make(style,on:self),
+                        actor:actor,imported:imported)
     }
 }
 

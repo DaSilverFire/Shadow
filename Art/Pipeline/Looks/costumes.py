@@ -178,7 +178,7 @@ def snout(folder):
 
 def study(root,staging,destination,key,proof):
     code,name,first,second = SHOW[key]
-    folder = staging/key
+    folder = staging/key.split("@")[0]
     _,title,dog,_,_,actions = read_model(folder)
     _,last,label = next(a for a in actions if int(a[0])==code)
     frames = int(last)+1
@@ -264,5 +264,5 @@ if __name__=="__main__":
     verify=args[3]=="--verify"
     proof=Path(args[4]).resolve() if verify else None
     for key in args[5 if verify else 3:]:
-        if key in SHOW:
-            study(*folders,key,proof)
+        for casting in SHOW:
+            if casting.split("@")[0]==key: study(*folders,casting,proof)

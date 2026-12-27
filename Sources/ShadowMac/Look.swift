@@ -333,6 +333,35 @@ struct Help: ViewModifier {
     func body(content: Content) -> some View { if let text { content.help(text) } else { content } }
 }
 
+/// Limit event handling to this rectangle. Both the floating menu panel
+/// and the movable settings window need to accept the first drag.
+struct LocalDragSurface: NSViewRepresentable {
+    @Environment(\.isEnabled) private var enabled
+    var change: (CGPoint, CGSize, Bool) -> Void
+    func makeNSView(context: Context) -> Pad {
+        let view = Pad(frame: .zero)
+        view.setAccessibilityElement(false)
+        return view
+    }
+    func updateNSView(_ view: Pad, context: Context) { view.change = enabled ? change : nil }
+    static func dismantleNSView(_ view: Pad, coordinator: ()) { view.change = nil }
+    final class Pad: NSView {
+        var change: ((CGPoint, CGSize, Bool) -> Void)?
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            change == nil ? nil : super.hitTest(point)
+        }
+        override var isFlipped: Bool { true }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        private func send(_ event: NSEvent) {
+            change?(convert(event.locationInWindow, from: nil), bounds.size, event.type != .leftMouseUp)
+        }
+        override func mouseDown(with event: NSEvent) { send(event) }
+        override func mouseDragged(with event: NSEvent) { send(event) }
+        override func mouseUp(with event: NSEvent) { send(event) }
+    }
+}
+
 /// A slider that is easy to get hold of.
 struct Slide: View {
     let name: String
@@ -390,21 +419,30 @@ struct Slide: View {
                     .scaleEffect(lit || grip != nil ? 1.12 : 1).position(x: x, y: y)
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        // Taken by the knob it stays under the pointer. Anywhere else it comes there.
-                        let from = drag.startLocation.x
-                        let hold = grip ?? (abs(from - x) < Self.knob * 0.7 ? from - x : 0)
-                        if grip == nil { grip = hold }
-                        move(to: Self.value(at: drag.location.x - hold, in: range, width: g.size.width))
+            .overlay {
+                LocalDragSurface { point, bounds, down in
+                    // Keep the grab offset until release. A click elsewhere
+                    // in the track moves the knob to that position.
+                    let offset = grip ?? (abs(point.x - x) < Self.knob * 0.7 ? point.x - x : 0)
+                    if down {
+                        if grip == nil {
+                            focused = true
+                            keyed = false
+                            grip = offset
+                        }
+                        move(to: Self.value(at: point.x - offset, in: range, width: bounds.width))
+                    } else {
+                        if grip != nil {
+                            move(to: Self.value(at: point.x - offset, in: range, width: bounds.width))
+                            grip = nil
+                            ended()
+                        }
                     }
-                    .onEnded { _ in
-                        grip = nil
-                        ended()
-                    })
+                }
+            }
         }
         .frame(height: 28).opacity(quiet ? 0.45 : 1)
+        .onDisappear { grip = nil }
         .lit($lit)
         .focusable(enabled).focused($focused).focusEffectDisabled()
         .onChange(of: focused) { _, on in keyed = on && Keys.down }
@@ -440,7 +478,7 @@ struct Bar: View {
     let step: Double
     var height = 52.0
     /// Room for the longest name, so that all sliders of a page begin on one line.
-    static let label = 136.0, reading = 50.0, side = 18.0, gap = 12.0
+    static let label = 136.0, reading = 62.0, side = 16.0, gap = 9.0
     /// Where the knob is, from the left edge of a bar this wide.
     static func knob(_ value: Double, in range: ClosedRange<Double>, width: Double) -> Double {
         side + label + gap

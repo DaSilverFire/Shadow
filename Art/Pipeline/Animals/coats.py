@@ -1,7 +1,9 @@
-"""Fur, silhouettes, eyes and menu palette for the thirteen new puppets."""
+"""Fur, silhouettes, eyes and menu palette for the family rigs."""
 from dataclasses import dataclass
 import numpy as np
 from surface import smooth, rabbit_ear
+from pigments import blend, rgb, spot
+import forest
 
 BASES={
     "Koda": (.092,.554,1.,.826,.255),
@@ -22,6 +24,7 @@ class Design:
     tail:tuple # articulated length, radii, feathering
     ears:object=None
     nose:float=1.
+    silhouette:str=""
 
     @property
     def palette(self):
@@ -30,7 +33,8 @@ class Design:
     def params(self):
         return dict(shape=self.head,ear=None if self.species=="rabbit" else self.ears,
                     rabbit=self.ears if self.species=="rabbit" else None,
-                    tufts=self.trunk[-1],poodle=self.base=="Sunny",pug=self.base=="Bruno")
+                    tufts=self.trunk[-1],poodle=self.base=="Sunny",pug=self.base=="Bruno",
+                    silhouette=self.silhouette)
 
 
 BOOK={
@@ -73,19 +77,55 @@ BOOK={
     "Maple": Design("Pebble","rabbit","Lop rabbit","D49363 FFF1D6 A05C40 A35B43 FEC597 875444",
         (.131,.572,.939,0,0),(.907,.037,.16,0),
         (1.76,(.114,.17,.193,.192,.17),.048),"lop"),
+    "Sage": Design("Koda","fox","Gray fox","888986 FFF5DC 292832 826329 E9CF8C 483D3A",
+        (.083,.536,.937,.884,.213),(.828,.155,.068,.164),
+        (10.32,(.114,.151,.177,.196,.214,.209,.177,.115,.057),.041),(.513,.878,.29,.067,.055,.02,.017),.817),
+    "Rowan": Design("Koda","fox","Cross fox","CC6731 FBEAD0 27202A B96E2D FFBB89 6B3929",
+        (.074,.565,.992,.919,.219),(.899,.216,.094,.227),
+        (10.91,(.112,.169,.202,.218,.246,.24,.211,.154,.067),.052),(.554,.933,.311,.054,.045,.013,-.011),.875),
+    "Radar": Design("Koda","fox","Bat-eared fox","C5A277 F4E7C9 37303A 93623D F4D99E 604F47",
+        (.047,.525,.907,.85,.21),(.786,.134,.027,.129),
+        (9.44,(.096,.135,.173,.178,.161,.14,.108,.057),.033),(.758,1.09,.311,.125,.091,.059,.105),.765),
+    "Birch": Design("Koda","fox","Marble fox","F7F1E6 FFFFFD 332E3C 7D967F B0DED1 756E88",
+        (.103,.579,.994,.892,.234),(.926,.219,.122,.195),
+        (10.71,(.119,.159,.212,.247,.251,.232,.192,.132,.061),.053),(.505,.91,.299,.054,.057,-.006,.034),.861),
+    "Pip": Design("Pebble","rabbit","Netherland dwarf","40323A FFDEA6 231E2B 9B6942 FFD695 554049",
+        (.156,.598,.947,0,0),(.849,.038,.156,0),
+        (1.74,(.083,.143,.172,.159,.118),.036),(.322,.277,.902),silhouette="dwarf"),
+    "Truffle": Design("Pebble","rabbit","Harlequin","E99746 F8D09A 332732 956132 FFCD90 7F4E38",
+        (.107,.554,.927,0,0),(.874,.018,.16,0),
+        (1.82,(.099,.141,.16,.154,.131),.04),(.533,.39,1.222)),
+    "Freckles": Design("Pebble","rabbit","English Spot","FFFAEB FFFEF8 433946 795043 B5D9E9 716B7F",
+        (.089,.555,.918,0,0),(.829,.016,.121,0),
+        (1.83,(.088,.157,.169,.167,.135),.027),(.398,.553,1.309)),
+    "Thistle": Design("Pebble","rabbit","Lionhead","BC7A48 FFEAC0 774732 674932 FFDC95 986543",
+        (.155,.576,.956,0,0),(.913,.161,.146,0),
+        (1.88,(.101,.183,.188,.182,.15),.059),(.434,.361,1.157),silhouette="mane"),
+    "Jun": Design("Koda","redPanda","Himalayan red panda","CA5026 FFF1D4 281E29 774126 FFBA81 733524",
+        (.122,.593,1.018,.776,.246),(1.045,.112,.038,.175),
+        (10.70,(.127,.196,.228,.246,.251,.243,.225,.176,.125),.041),
+        (.536,.54,.215,.28,.43,.025,.022),.794,"panda"),
+    "Saffron": Design("Koda","redPanda","Chinese red panda","A9311C FDEBC9 211C23 854329 FEAF85 6D3021",
+        (.137,.586,1.048,.785,.252),(1.087,.123,.063,.21),
+        (10.96,(.139,.184,.226,.234,.25,.26,.224,.185,.128),.052),
+        (.568,.544,.216,.263,.49,.005,.013),.857,"panda"),
+    "Cedar": Design("Koda","redPanda","Golden red panda","E78639 FFF5D4 482C2D 976133 FFD380 8B4E24",
+        (.133,.611,.973,.765,.246),(.945,.098,.075,.16),
+        (10.20,(.119,.184,.222,.24,.255,.227,.209,.186,.107),.044),
+        (.504,.573,.202,.262,.344,.012,.021),.759,"panda"),
+    "Bandit": Design("Koda","raccoon","Gray raccoon","888481 F5EADB 25232C 805039 AAD5DC 47404B",
+        (.142,.548,.979,.847,.213),(.944,.085,.148,.158),
+        (9.39,(.141,.171,.19,.201,.207,.203,.179,.121,.08),.035),
+        (.498,.528,.193,.216,.327,.011,.018),.89,"raccoon"),
+    "Nutmeg": Design("Koda","raccoon","Cinnamon raccoon","BD865D FFF0D4 56372D 976031 F0CB94 715041",
+        (.13,.564,.947,.827,.214),(.895,.088,.148,.123),
+        (9.69,(.133,.156,.195,.198,.208,.204,.173,.141,.091),.041),
+        (.488,.544,.202,.229,.427,.013,.028),.829,"raccoon"),
+    "Ash": Design("Koda","raccoon","Charcoal raccoon","595866 D7D6D3 1B1926 7B634D B7C9F3 403B58",
+        (.154,.566,1.016,.857,.223),(1.016,.076,.158,.186),
+        (9.71,(.132,.165,.185,.189,.198,.19,.176,.139,.106),.046),
+        (.517,.514,.201,.205,.29,.026,.033),.922,"raccoon"),
 }
-
-
-def rgb(hexcode):
-    return np.array([int(hexcode[i:i+2],16) for i in range(0,6,2)],dtype=float)/255.
-
-
-def blend(a,b,v):
-    return a+(b-a)*np.asarray(v)[...,None]
-
-
-def spot(x,y,z,c,r):
-    return 1-smooth(.835,1.08,((x-c[0])/r[0])**2+((y-c[1])/r[1])**2+((z-c[2])/r[2])**2)
 
 
 def dapple(points,amount,seed,limit):
@@ -122,6 +162,8 @@ def body(points,name):
     bib=smooth(-.024,.026,chest)
     belly=smooth(contour-.032,contour+.047,z)
     socks=smooth(.347,.27,z)
+    if name in forest.names:
+        return forest.coat(points,name,design)
     coat=blend(base,milk,.74*(1.-belly))
     if design.species=="fox":
         coat=blend(base,tip,smooth(.917,1.269,z)*(.24 if name!="Frost" else .13))
@@ -160,6 +202,8 @@ def body(points,name):
 
 def head(local,name):
     design=BOOK[name]
+    if name in forest.names:
+        return forest.face(local,name,design)
     base,milk,tip,*_=design.palette
     x,y,z=local.T
     a=np.abs(x)
@@ -253,6 +297,8 @@ def head(local,name):
 
 def tail(t,name):
     design=BOOK[name]
+    if name in forest.names:
+        return forest.brush(t,name,design)
     base,milk,tip,*_=design.palette
     if design.species=="rabbit":
         return blend(base,milk,smooth(.01,.46,t))

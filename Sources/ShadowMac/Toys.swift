@@ -41,6 +41,22 @@ final class Toys {
     private var random = SystemRandomNumberGenerator()
     private var unit = 1.0
 
+    var occupied: Bool { !out.isEmpty || !fish.isEmpty || picked != nil }
+    var handling: Bool { picked != nil }
+    var heldItem: PlayItem? {
+        guard let picked else { return nil }
+        return PlayItem.allCases.first { $0.classic == picked.toy }
+    }
+    func putAway(_ item: Toy) {
+        if picked?.toy == item { letGo() }
+        if item == .fish {
+            fish.removeAll()
+            eaten = 0
+        } else {
+            out.remove(item)
+        }
+    }
+
     /// Something is moving that he may not be looking at.
     var needsFrame: Bool {
         !fish.allSatisfy(\.resting) || eaten > 0 || out.contains(.laser) || out.contains(.butterfly)
@@ -317,7 +333,7 @@ final class Toys {
 
     // ---- All of them -----------------------------------------------------------
     /// One refresh. What he would like best comes back, in the engine's coordinates.
-    func animate(_ f: SCOutput, now: Double, elapsed dt: Double) -> SCLure {
+    func animate(_ f: SCOutput, now: Double, elapsed dt: Double, preferred: Toy? = nil) -> SCLure {
         func flip(_ p: SCPoint) -> CGPoint { CGPoint(x: p.x, y: size.height - p.y) }
         unit = f.tile / sc_tile_for_size(108)
         clock += dt
@@ -351,6 +367,10 @@ final class Toys {
         }
         if let first = fish.first, first.bounces > 0 {
             want(SCLureFood, first.at)
+        } else if preferred == .box && out.contains(.box) {
+            want(SCLureBox, box)
+        } else if preferred == .butterfly && out.contains(.butterfly) && perched <= 0 {
+            want(SCLureWings, fly, height)
         } else if out.contains(.laser), dark <= 0 {
             want(SCLurePrey, dot)
         } else if out.contains(.butterfly), perched <= 0 {
@@ -479,15 +499,24 @@ enum ToyArt {
         case .dog: return biscuit[part]
         case .fox: return berries[part]
         case .rabbit: return carrots[part]
+        case .redPanda: return shoots[part]
+        case .raccoon: return apples[part]
         }
     }
 
     private static let carrots = garden(.carrot)
     private static let berries = garden(.berry)
+    private static let shoots = garden(.bamboo)
+    private static let apples = garden(.apple)
     private static func garden(_ kind: DreamKind) -> [Picture] {
-        let orange = kind == .carrot
-        let light = orange ? tone(1, 0.62, 0.18) : tone(1, 0.38, 0.42)
-        let dark = orange ? tone(0.71, 0.28, 0.08) : tone(0.59, 0.09, 0.21)
+        let light, dark: CGColor
+        switch kind {
+        case .carrot: light = tone(1, 0.62, 0.18); dark = tone(0.71, 0.28, 0.08)
+        case .bamboo: light = tone(0.79, 0.91, 0.39); dark = tone(0.21, 0.44, 0.14)
+        case .apple: light = tone(1, 0.88, 0.62); dark = tone(0.74, 0.17, 0.13)
+        default: light = tone(1, 0.38, 0.42); dark = tone(0.59, 0.09, 0.21)
+        }
+        let long = kind == .bamboo || kind == .carrot
         let box = CGRect(x: -28, y: -24, width: 56, height: 48)
         let image = DreamTiles.frames(kind).first
         return (0..<3).map { part in
@@ -509,8 +538,8 @@ enum ToyArt {
                         c.clip()
                     }
                     c.interpolationQuality = .high
-                    c.rotate(by: orange ? -0.51 : 0.13)
-                    let r: CGFloat = orange ? 27 : 23
+                    c.rotate(by: long ? -0.51 : 0.13)
+                    let r: CGFloat = long ? 27 : 23
                     c.draw(image, in: CGRect(x: -r, y: -r, width: 2*r, height: 2*r))
                     c.restoreGState()
                 }
@@ -534,7 +563,7 @@ enum ToyArt {
     private static let ink = tone(0.17, 0.14, 0.18), cream = tone(1, 0.97, 0.90, 0.92)
 
     /// `box` is what it covers around the point it hangs from.
-    private static func picture(_ box: CGRect, _ draw: (CGContext) -> Void) -> Picture {
+    static func picture(_ box: CGRect, _ draw: (CGContext) -> Void) -> Picture {
         let c = CGContext(
             data: nil, width: Int(box.width * density), height: Int(box.height * density), bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,

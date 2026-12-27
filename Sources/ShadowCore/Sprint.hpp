@@ -2,6 +2,7 @@
 // A gallop across the desktop. The caller advances the stride and moves
 // the root. The four support intervals come from the pet's own run cycle.
 #include "Model.hpp"
+#include <cstring>
 
 namespace shadow {
 namespace sprint_detail {
@@ -24,17 +25,23 @@ inline void stream(Pose &p, const SCModel &m, double w, double speed) {
     const bool bob = count <= 5;
     const bool curl = m.dog && m.standing.tail[count - 1].y < -.1;
     const double sign = m.standing.tail[count - 1].x < -.3 ? -1 : 1;
-    const double extent = bob ? .155 : m.dog ? .112 : .113;
+    const bool panda = m.species == SCSpeciesRedPanda, raccoon = m.species == SCSpeciesRaccoon;
+    const double extent = panda ? .127 : raccoon ? .122 : bob ? .155 : m.dog ? .112 : .113;
     V3 from{}, point{};
     for (int j = 0; j < tailJoints; ++j) {
         const V3 old = p.tail[j];
         const double u = std::min(1., (j + 1.) / count);
         const double trail = w - (m.dog ? 1.51 : 2.48) * u;
         const double tip = detail::eased(.56, 1, u);
-        const double sweep = m.dog ? .31 + .13 * tip + (bob ? .67 : .48) * std::sin(trail)
-                                  : .654 + .626 * tip + .249 * std::sin(trail - .47);
-        const double rise = .265 - .27 * speed - .37 * std::sin(.5 * tau * u) + .34 * tip
-                          + (m.dog ? .22 : .28) * std::cos(trail - 1.42) + (curl ? 1.83 * tip : 0);
+        const double sweep = panda     ? .34 + .91 * u + .39 * std::sin(trail - .31)
+                             : raccoon ? .158 + .72 * u + .42 * std::sin(trail)
+                             : m.dog   ? .31 + .13 * tip + (bob ? .67 : .48) * std::sin(trail)
+                                       : .654 + .626 * tip + .249 * std::sin(trail - .47);
+        const double rise =
+            panda     ? .19 - .37 * std::sin(.5 * tau * u) + .31 * tip + .27 * std::cos(trail)
+            : raccoon ? .24 + .35 * tip + .22 * std::sin(trail - 1.68)
+                      : .265 - .27 * speed - .37 * std::sin(.5 * tau * u) + .34 * tip +
+                            (m.dog ? .22 : .28) * std::cos(trail - 1.42) + (curl ? 1.83 * tip : 0);
         V3 tangent{sign * std::sin(sweep) * std::cos(rise), std::cos(sweep) * std::cos(rise), std::sin(rise)};
         tangent = direction(mix(tangent, direction(old - from), .21 - .092 * speed));
         point = point + tangent * (j < count ? extent : .074);
@@ -107,6 +114,18 @@ inline Pose sprintPose(const SCModel &m, double phase, double speed) {
     p.jaw = m.dog ? .73 + .15 * std::sin(w - 1.467) : .118 * fast * (1 - stretch);
     if (m.species == SCSpeciesFox) p.jaw = .104 + .074 * std::sin(w - 1.41);
     if (m.species == SCSpeciesRabbit) p.jaw = .018 - .017 * std::cos(2 * w);
+    const bool panda = m.species == SCSpeciesRedPanda;
+    const bool raccoon = m.species == SCSpeciesRaccoon;
+    if (panda || raccoon) {
+        // A heavy counter-swing of the pelvis, or a low quick skitter.
+        // Neither species opens into the dog's pant.
+        p.jaw = 0;
+        p.shiftHip({(panda ? -.073 : .032) * swing, 0, .024 * bound});
+        p.shiftChest({.021 * swing, 0, panda ? .031 : -.016});
+        p.head = p.head + V3{(panda ? .038 : -.054) * swing, 0, panda ? .031 : -.027};
+        p.face.z += (panda ? 6 : -9) * swing;
+        p.bodyTwist += (panda ? 7 : -5) * swing;
+    }
     for (int i = 0; i < 2; ++i) {
         const double s = i == 0 ? 1 : -1;
         const double flap = std::sin(w - 1.91 + .323 * s);
@@ -125,7 +144,7 @@ inline Pose sprintPose(const SCModel &m, double phase, double speed) {
         const double rise = detail::eased(.169, .389, arm.paw.z);
         // Fold forward before the corresponding heel comes through.
         const double gather = rise * detail::eased(-.508, -.126, arm.paw.y);
-        const double fan = (.258 + .139 * fast) * rise - .081 * gather;
+        const double fan = (.258 + .139 * fast + (raccoon ? .052 : 0.)) * rise - .081 * gather;
         p.shiftPaw(i, {s * fan, -.055 * rise * drive - .249 * gather, rise * (.083 * drive - .077 * push)});
         arm.toe.x -= 21 * rise * drive;
         arm.toe.z += 14 * s * rise;
@@ -291,6 +310,46 @@ inline Pose sprintFinish(const SCModel &m, int ending, double t, double runningP
             p.ears[i].x += (-25 * low + 16 * flick) * (1 - .77 * m.earDrop);
         }
     } else if (m.species == SCSpeciesFox) p.jaw *= .33;
+    else if (m.species == SCSpeciesRedPanda || m.species == SCSpeciesRaccoon) {
+        const bool panda = m.species == SCSpeciesRedPanda;
+        const double check = sprint_detail::arc(t, .471, .617, .762);
+        const double look = sprint_detail::arc(t, .665, .781, .943);
+        const double tumble = sprint_detail::beat(t, .114, .29, .716, .942);
+        p.jaw = 0;
+        p.face = p.face + V3{-5 * look, (panda ? 16 : -7) * check, (panda ? -9 : 16) * look};
+        p.head = p.head + V3{(panda ? .063 : -.05) * check, -.036 * look, .038 * check};
+        p.ears[0].x += 12 * look;
+        p.ears[1].y -= 13 * check;
+        // The thick brush floats just above the floor on a skid.
+        const double base = p.hip.z + p.tailRoot.z + p.offset.z;
+        for (auto &v : p.tail) {
+            const double gap = (panda ? .361 : .324) - base - v.z;
+            if (gap > 0)
+                v.z += tumble * (gap > .136 ? gap - .068 : gap * gap / .272);
+        }
+    }
+    if (m.species == SCSpeciesFox && (!std::strcmp(m.name, "Radar") || !std::strcmp(m.name, "Rowan") ||
+                                      !std::strcmp(m.name, "Sage") || !std::strcmp(m.name, "Birch"))) {
+        // The longer brushes of the second litter trail the compressed
+        // pelvis. Curl just the low links over the floor during braking.
+        const double base = p.hip.z + p.tailRoot.z + p.offset.z;
+        const double settle = sprint_detail::beat(t, .054, .203, .767, .974);
+        V3 previous{}, out{};
+        for (auto &q : p.tail) {
+            const double gap = .341 - base - q.z;
+            V3 step = q - previous;
+            previous = q;
+            if (gap > 0)
+                q.z += settle * (gap > .134 ? gap - .067 : gap * gap / .268);
+            // A link compressed against the floor bends outward. Keep
+            // enough space between adjacent tufts for the next turn.
+            const double dz = q.z - out.z;
+            const double across = std::hypot(step.x, step.y);
+            const double width = std::sqrt(std::max(0., .086 * .086 - dz * dz));
+            const double spread = std::max(1., width / std::max(1.e-8, across));
+            q = out = V3{out.x + step.x * spread, out.y + step.y * spread, q.z};
+        }
+    }
     const double stop = detail::eased(.017, .231, t);
     if (stop < 1) {
         const Pose run = sprintPose(m, runningPhase, 0.);

@@ -51,6 +51,24 @@ def is_dog(cat):
     raise SystemExit("He has no idle performance.")
 
 
+def windows_pet_id(file):
+    """Read just the two idle words. Older dogs predate the separate family word."""
+    with file.open("rb") as src:
+        header = src.read(128)
+        if header[:8] != b"SHDWCAT1":
+            raise SystemExit(f"Unexpected pet header in {file.name}")
+        src.seek(128 + struct.unpack_from("<I", header, 100)[0])
+        idle = src.read(80)
+    if idle[:12].rstrip(b"\0") != b"idle":
+        raise SystemExit(f"Missing idle row in {file.name}")
+    rig, family = struct.unpack_from("<II", idle, 72)
+    canine = rig & 1
+    if family not in ((2, 4, 5) if canine else (3,)):
+        family = canine
+    # A prefix also avoids resource compiler keywords like BUTTON.
+    return f"PET{family}_{file.stem.upper()}"
+
+
 def tables(cat):
     """His movements, points and triangles: where they are, and how many columns and rows they have."""
     channels, frames, vertices, indices = struct.unpack_from("<4I", cat, 56)
@@ -171,7 +189,8 @@ def main(args):
             raise SystemExit(f"These aren't the pets of {here}.")
     if how == "windows":
         kinds = {".cat": "CAT", ".png": "FACE"}
-        rows = [f'{f.stem.upper()} {kinds[f.suffix]} "{(there / f.name).resolve()}"\n' for f in everybody]
+        ids = {f.stem: windows_pet_id(f) for f in everybody if f.suffix == ".cat"}
+        rows = [f'{ids.get(f.stem, f.stem.upper())} {kinds[f.suffix]} "{(there / f.name).resolve()}"\n' for f in everybody]
         (there / "Cats.rc").write_text("".join(rows))
 
 

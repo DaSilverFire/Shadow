@@ -90,6 +90,49 @@ import ShadowCore
         try save(sheet,"NewPets")
     }
 
+    /// One line per family. Alternate quiet moments with the small tilts,
+    /// ear movements and reaching paws that distinguish the new arrivals.
+    static func arrivals() throws {
+        let sheet = page(1760, 1674)
+        let rows = [
+            ["Sage", "Rowan", "Radar", "Birch"],
+            ["Pip", "Truffle", "Freckles", "Thistle"],
+            ["Jun", "Saffron", "Cedar"],
+            ["Bandit", "Nutmeg", "Ash"]
+        ]
+        let colors: [[UInt32]] = [
+            [0xe6dfff,0xffba8a,0xffdf87,0xaccfff],
+            [0xf8c6b9,0xc9e9c2,0xd5dffc,0xfad396],
+            [0xffc18c,0xffae93,0xffd67a],
+            [0xb3dedf,0xefc5ae,0xb5c7f6]
+        ]
+        let headings = [[0.54,0.17,-0.22,-0.55], [0.43,0.18,-0.07,-0.52],
+                        [-0.50,0.23,-0.48], [0.46,-0.12,-0.52]]
+        sheet.setFillColor(color(0xfffbf2))
+        sheet.fill(CGRect(x:0,y:0,width:1760,height:1674))
+        caption(sheet,"Meet the woodland pets",1560,880,1563,78,heavy:true)
+        for (r,row) in rows.enumerated() {
+            let w = (1664-16*Double(row.count-1))/Double(row.count)
+            for (i,id) in row.enumerated() {
+                try autoreleasepool {
+                    let pet = pet(id)
+                    let card=CGRect(x:48+Double(i)*(w+16),y:Double(42+(3-r)*376),width:w,height:360)
+                    sheet.setFillColor(color(colors[r][i]))
+                    sheet.addPath(CGPath(roundedRect:card,cornerWidth:45,cornerHeight:45,transform:nil))
+                    sheet.fillPath()
+                    let clip: Clip = r>=2 && i == 1 ? .purr : (i+r)%3 == 0 ? .sit : .idle
+                    guard let figure=StudioPreview.image(pet,clip:clip,yaw:headings[r][i],
+                        pixels:578,phase:clip == .purr ? 0.38 : 0.26)
+                    else { throw CocoaError(.fileReadCorruptFile) }
+                    sheet.draw(figure,in:CGRect(x:card.midX-145,y:card.minY+77,width:290,height:290))
+                    caption(sheet,id,w-42,card.midX,card.minY+48,38,heavy:true)
+                    caption(sheet,CatModel.breeds[id]!,w-52,card.midX,card.minY+18,23)
+                }
+            }
+        }
+        try save(sheet,"Woodland")
+    }
+
     /// Each new performer gets an individual pass front and side, with a
     /// fixed root. The complete take uses the production idle and gait clocks.
     static func woodland() {
@@ -522,6 +565,7 @@ import ShadowCore
     static func main() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         if CommandLine.arguments.contains("--families") { try families() }
+        else if CommandLine.arguments.contains("--arrivals") { try arrivals() }
         else if CommandLine.arguments.contains("--woodland") { woodland() }
         else if CommandLine.arguments.contains("--encore") { try memes(extended:true) }
         else if CommandLine.arguments.contains("--memes") { try memes() }

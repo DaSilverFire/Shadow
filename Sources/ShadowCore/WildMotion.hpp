@@ -1,7 +1,8 @@
 #pragma once
-// The four species share a skeleton, floor units and cursor targets. Vary
+// The species share a skeleton, floor units and cursor targets. Vary
 // the performance here, before contact solving and the inertial hand-off.
-#include "Sprint.hpp"
+#include "ForestMotion.hpp"
+#include <cstring>
 
 namespace shadow {
 namespace wild_detail {
@@ -729,6 +730,83 @@ inline void cushion(Pose &p, const SCModel &m, int clip, double t) {
     }
 }
 
+// Variations attached to an artist's model key, independent of the
+// pet's user-facing name. These use the same beat as the family pose.
+inline void individual(Pose &p, const SCModel &m, int c, double t) {
+    const bool listen = c == SCIdle || c == SCSit || c == SCListen || c == SCLoading;
+    const bool step = c == SCWalk || c == SCRun || c == SCTrot || c == SCCanter || c == SCTiptoe;
+    if (m.species == SCSpeciesRabbit && !std::strcmp(m.name, "Thistle")) {
+        // The long mane takes the weight of the head before a cheek
+        // touches. Carry that extra depth through the rolled hand-off.
+        const double angle = std::abs(std::remainder(p.turn.y, 360.));
+        double lift = 0;
+        if (c == SCTrip)
+            lift = .159 * hold(t, .356, .44, .767, .858);
+        if (c == SCCopter)
+            lift = .124 * hold(t, .529, .611, .755, .835);
+        if (c == SCBelly)
+            lift = .127 * hold(angle, 16, 39, 93, 149);
+        if (c == SCCoin || c == SCTimber || c == SCSpin)
+            lift = .076 * eased(31, 81, angle);
+        if (c == SCRoll || c == SCCurl)
+            lift = .072 * hold(std::remainder(p.turn.x, 360.), 39, 86, 157, 179);
+        if (lift > 0) {
+            const auto rot = matrix(turnBy(p.turn.x, p.turn.y, p.turn.z));
+            p.head = p.head + V3{rot.x.z, rot.y.z, rot.z.z} * lift;
+        }
+    }
+    if (m.species == SCSpeciesFox && c == SCHuddle && !std::strcmp(m.name, "Rowan"))
+        p.tailRoot.z += .041 * hold(t, .23, .309, .416, .53);
+    if (!listen && !step)
+        return;
+    const double a = arc(t, .084, .276, .514), b = arc(t, .433, .673, .914);
+    const double shift = a - b;
+    if (m.species == SCSpeciesFox) {
+        if (!std::strcmp(m.name, "Radar")) {
+            // One ear locks on the bearing. The second triangulates,
+            // rebounds past it, then returns while the first is still.
+            for (int i = 0; i < 2; ++i) {
+                const double s = i ? -1. : 1.;
+                const double early = i ? .254 : .068, late = i ? .633 : .481;
+                const double bearing = hold(t, early, early + .062, early + .171, early + .281);
+                const double check = arc(t, late, late + .094, late + .194) -
+                                     .47 * arc(t, late + .134, late + .202, late + .31);
+                const double sweep = step ? .28 * forest::wave(t + .11 * s) : bearing - check;
+                p.ears[i] = p.ears[i] + V3{17 * sweep, s * (16 * sweep - 6 * check), s * 28 * sweep};
+            }
+            if (listen)
+                p.face.y += 8 * shift;
+        } else if (listen && !std::strcmp(m.name, "Sage")) {
+            p.head.z -= .058 * b;
+            p.face.z -= 9 * b;
+            p.ears[1].z += 16 * b;
+        } else if (listen && !std::strcmp(m.name, "Rowan")) {
+            p.face.x += 5 * forest::wave(7 * t) * (a + b);
+            p.head.y -= .043 * a;
+            p.ears[0].x += 14 * shift;
+        } else if (listen && !std::strcmp(m.name, "Birch")) {
+            p.face.y -= 9 * a;
+            forest::shut(p, .96 * arc(t, .48, .566, .653));
+        }
+    } else if (!std::strcmp(m.name, "Pip")) {
+        const double hop = step ? .54 * forest::wave(2 * t) : a + b;
+        p.head.z += .046 * hop;
+        for (int i = 0; i < 2; ++i)
+            p.ears[i].y += (i ? -15 : 15) * hop;
+    } else if (listen && !std::strcmp(m.name, "Truffle")) {
+        p.face.y += 7 * shift;
+        p.ears[1].x -= 24 * a;
+        p.ears[0].y += 17 * b;
+    } else if (listen && !std::strcmp(m.name, "Freckles")) {
+        p.ears[1].y -= 16 * b;
+        p.head.y -= .021 * forest::wave(12 * t) * a;
+        p.face.z += 8 * a;
+    } else if (listen && !std::strcmp(m.name, "Thistle")) {
+        p.ears[0].x -= 17 * a;
+        p.face.y -= 11 * b;
+    }
+}
+
 } // namespace wild_detail
 
 inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
@@ -737,6 +815,12 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
         return;
     const bool fox = m.species == SCSpeciesFox;
     const double t = std::clamp(phase, 0., 1.);
+    if (forest::active(m)) {
+        forest::play(p, m, clip, t);
+        tuck(p, false, clip, t, m.earDrop);
+        ears(p, false, m.earDrop, clip, t);
+        return;
+    }
     if (m.species == SCSpeciesDog && m.speciesVersion)
         cushion(p, m, clip, t);
     if (!fox && m.species != SCSpeciesRabbit)
@@ -785,15 +869,20 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
     default:
         accents(p, fox, clip, t);
     }
-    if (fox)
+    // A custom long tail needs a curved path through the hop. The rabbit
+    // tuft only animates its first links, projecting the rest in a straight line.
+    if (fox || m.tailLength > 4)
         brush(p, clip, t);
     else
         puff(p);
     tuck(p, !fox, clip, t, m.earDrop);
+    individual(p, m, clip, t);
     ears(p, !fox, m.earDrop, clip, t);
 }
 
 inline const char *wildTitle(const SCModel &m, int clip) {
+    if (forest::active(m))
+        return forest::title(m, clip);
     if (m.species == SCSpeciesFox) {
         switch (clip) {
         case SCIdle:

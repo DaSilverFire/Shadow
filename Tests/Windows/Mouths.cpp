@@ -6,7 +6,7 @@
 
 using namespace win;
 namespace {
-constexpr int side = 160, cells = side * side, columns = 8, rows = 33;
+constexpr int side = 160, cells = side * side, columns = 8, rows = 60;
 using Frame = vector<uint8_t>;
 std::string label;
 void require(bool ok, const char *why) {
@@ -233,6 +233,86 @@ void performances(Studio &studio, const wchar_t *path) {
     std::printf("PASS %d performances at %d angles, plain and marked coats\n", row, int(std::size(turns)));
 }
 
+// Shadow's gold irises must survive both the look-at animation on the Pets
+// page and the running head dip on the desktop. Use actual, unmodified poses
+// and the normal colours at both display sizes. Nothing moves the real mouse.
+void checkTurns(Studio &studio, Studio::Canvas &canvas, const Cat &pet) {
+    Frame frame(cells * 4);
+    const auto check = [&](SCPortrait p, bool rear, int step) {
+        p.markCount = p.poolCount = 0;
+        const SCPoint root{side * .5 - p.head.x, side * .51 - p.head.y};
+        studio.clear(canvas, {.82f, .81f, .78f, 1});
+        require(studio.draw(pet, p, canvas, root.x, root.y, false) &&
+                    studio.read(canvas, canvas.size, frame.data(), side * 4), "read turning face");
+        const auto a = projectFace(p, root, {.262, -1.232, 1.43, 1}, -2.);
+        const auto b = projectFace(p, root, {-.262, -1.232, 1.43, 1}, -2.);
+        require(a && b, "project both eye sockets");
+        int left = 0, right = 0;
+        for (int i = 0; i < cells; ++i) {
+            const auto *pixel = frame.data() + 4 * i;
+            if (pixel[2] <= 124 || pixel[1] <= 90 || pixel[1] - pixel[0] <= 52)
+                continue;
+            const double x = i % side + .5, y = i / side + .5;
+            if (std::hypot(x - a->x, y - a->y) < std::hypot(x - b->x, y - b->y))
+                ++right;
+            else
+                ++left;
+        }
+        const bool good = rear ? left + right == 0 : std::min(left, right) >= 3;
+        if (!good)
+            std::fprintf(stderr, "%s step %d: %d left, %d right iris pixels\n", label.c_str(), step, left, right);
+        require(good, rear ? "eye visible through back of head" : "open eye vanished on head turn");
+    };
+    label = "Shadow head rotation";
+    for (int clip : {SCIdle, SCSit, SCRun}) {
+        SCPortrait p{};
+        sc_model_portrait(pet.model, clip, .2, 0, 290, &p);
+        const auto *h = p.skin[5];
+        const double offset = std::atan2(-h[1], h[5]);
+        for (int deg : {-60, -55, -50, -45, 0, 45, 50, 55, 60, 180}) {
+            sc_model_portrait(pet.model, clip, .2, deg * pi / 180 - offset, 290, &p);
+            check(p, deg == 180, deg);
+        }
+    }
+    for (bool preview : {true, false}) {
+        int seen = 0;
+        label = preview ? "Shadow preview" : "Shadow desktop";
+        for (int direction : {-1, 1}) {
+            std::unique_ptr<SCCompanion, decltype(&sc_destroy)> engine(sc_create(80821), sc_destroy);
+            sc_use_model(engine.get(), pet.model);
+            sc_cursor_mode(engine.get(), 2);
+            auto settings = sc_defaults();
+            settings.idleDelay = 60;
+            SCInput in{};
+            in.screen = {0, 0, 3840, 2160};
+            in.scale = preview ? 3.15 : 1.;
+            for (int k = 0; k < 410; ++k) {
+                const double t = k / 60.;
+                in.now = 100 + t;
+                if (preview) {
+                    sc_show(engine.get(), 1, {1850 + direction * 1450 * std::sin(t * 1.4), 510 + 400 * std::cos(t * 2.1)});
+                    in.pointer = {1850, 822};
+                } else {
+                    in.pointer = {1900 + direction * 657 * std::sin(t * 1.95), 1100 + 270 * std::sin(t * 2.39)};
+                }
+                sc_step(engine.get(), settings, in);
+                SCPortrait p{};
+                sc_portrait(engine.get(), &p);
+                const auto *h = p.skin[5];
+                const double yaw = std::remainder(p.yaw + std::atan2(-h[1], h[5]), 2 * pi);
+                const auto height = [](const float *m) { return std::hypot(m[2], m[6], m[10]); };
+                // Closed lids and genuine profile occlusion are intentional.
+                if (std::abs(yaw) > 58 * pi / 180 || std::min(height(p.skin[8]), height(p.skin[13])) <= .8 * height(h))
+                    continue;
+                check(p, false, k * direction);
+                ++seen;
+            }
+        }
+        require(seen >= (preview ? 550 : 300), "missing turn coverage");
+        std::printf("PASS %d %s frames with both open eyes\n", seen, label.c_str());
+    }
+}
+
 void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     controls();
     label = warp ? "software" : "default";
@@ -241,13 +321,48 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     auto page = studio->canvas({side, side});
     require(bool(page), "mouth canvas");
     Frame sheet(path ? size_t(columns * rows * cells * 4) : 0);
-    int row = 0, views = 0, rear = 0, variations = 0, pants = 0, profiles = 0;
+    int row = 0, views = 0, rear = 0, variations = 0, pants = 0, profiles = 0, winks = 0;
     const auto inspect = [&](const Cat &pet, const wstring &name) {
         label = narrow(name);
         require(row < rows, "unexpected design");
         const auto rest = mouthRest(pet);
         require(rest[3] > 0, "missing lip");
         const Unlit unlit(pet);
+        if (!pet.dog) {
+            // Follow the actual lens through the transition into the eyelid.
+            // Three narrow columns of contrast catch an empty band at half closure.
+            for (int sign : {-1, 1})
+                for (int step = 0; step <= 12; ++step) {
+                    const double phase = .325 + .006 * step;
+                    SCPortrait pose{};
+                    sc_model_flourish(pet.model, SCFlourishWave, phase, sign, .06, 0, 640, &pose);
+                    const double eye = pet.family == SCSpeciesRabbit ? .323 : .262;
+                    const auto center = projectFace(pose, {}, {sign * eye, -1.23, 1.439, 1}, -2);
+                    require(bool(center), "project wink");
+                    pose.markCount = 0;
+                    const int mid = side / 2;
+                    studio->clear(*page);
+                    require(studio->draw(pet, pose, *page, mid - center->x, mid - center->y, false), "draw wink");
+                    Frame frame(cells * 4);
+                    require(studio->read(*page, page->size, frame.data(), side * 4), "read wink");
+                    const int dx = int(.052 * pose.span), dy = std::min(mid - 1, int(.176 * pose.span));
+                    int contrast = 0;
+                    for (int x : {-dx, 0, dx}) {
+                        int lo = 255, hi = 0;
+                        for (int y = -dy; y <= dy; ++y) {
+                            const auto *px = &frame[((mid + y) * side + mid + x) * 4];
+                            const int light = (3 * px[2] + 6 * px[1] + px[0]) / 10;
+                            lo = std::min(lo, light);
+                            hi = std::max(hi, light);
+                        }
+                        contrast += hi - lo;
+                    }
+                    if (contrast <= 90)
+                        std::fprintf(stderr, "%s eye %d at %.3f contrast %d\n", label.c_str(), sign, phase, contrast);
+                    require(contrast > 90, "lost contrast during wink");
+                    ++winks;
+                }
+        }
         const auto save = [&](const Frame &f, int col) {
             if (!path)
                 return;
@@ -265,9 +380,9 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
             require(p.boneCount > 6 && p.span > 0, "invalid pose");
             p.markCount = 0;
             const auto center = projectFace(p, {}, rest, pet.dog ? -2. : .32).value_or(p.head);
-            const auto render = [&](const Cat &subject) {
+            const auto render = [&](const Cat &subject, bool mouth = true) {
                 studio->clear(*page);
-                require(studio->draw(subject, p, *page, side / 2 - center.x, side / 2 - center.y, false), "draw");
+                require(studio->draw(subject, p, *page, side / 2 - center.x, side / 2 - center.y, false, true, nullptr, mouth), "draw");
                 Frame frame(cells * 4);
                 require(studio->read(*page, page->size, frame.data(), side * 4), "read");
                 return frame;
@@ -275,12 +390,21 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
             p.face = {};
             const auto draw = [&] { return render(pet); };
             const auto ink = [&] { return render(unlit.pet); };
-            const auto plain = draw(), neutral = ink();
+            // A rabbit has a painted nose even at rest. Isolate its mouth
+            // against the very same face with that layer disabled.
+            const bool rabbit = pet.family == SCSpeciesRabbit;
+            const auto plain = render(pet, !rabbit), neutral = render(unlit.pet, !rabbit);
             if (i == 2) {
+                const auto still = ink();
                 const float jaw = p.skin[6][3];
                 p.skin[6][3] += 2;
-                require(Delta(ink(), neutral).same(), "second jaw insert");
+                require(Delta(ink(), still).same(), "second jaw insert");
                 p.skin[6][3] = jaw;
+                if (rabbit) {
+                    p.face.jaw = .036f;
+                    require(Delta(ink(), still).ink > 8, "rabbit nose did not twitch");
+                    p.face.jaw = 0;
+                }
             }
             p.face.joy = 1;
             if (pet.dog) {
@@ -377,6 +501,8 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
         const auto base = file.open();
         require(bool(base), "opening pet");
         label = narrow(file.name);
+        if (file.name == L"Shadow")
+            checkTurns(*studio, *page, *base);
         for (int hz : {30, 60, 120}) {
             for (double t : {.34, .47, .617, .76, .905})
                 interrupt(*base, hz, int(std::lround(hz * t)));
@@ -392,9 +518,10 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
             inspect(*pet, d.key);
         }
     }
-    std::puts("PASS 255 interrupted pops against matched controls");
+    std::puts("PASS 450 interrupted pops against matched controls");
     performances(*studio, poses);
-    require(row == rows && views == 190 && rear == 66 && variations == 38 && pants == 98 && profiles == 28, "missing coverage");
+    require(row == rows && views == 27 * 10 && rear == 60 * 2 && variations == 27 * 2 && pants == 33 * 7 && profiles == 33 * 2 && winks == 27 * 26, "missing coverage");
+    std::printf("PASS %d eye samples over both winks on cats and rabbits\n", winks);
     if (path)
         require(encode(path, sheet.data(), columns * side, rows * side), "write sheet");
     std::printf("PASS %d designs, %d connected cat mouths, %d rear views, %d licks and calls\n", row, views, rear, variations);

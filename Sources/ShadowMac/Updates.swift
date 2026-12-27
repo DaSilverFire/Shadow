@@ -38,7 +38,20 @@ struct MacReleases {
         guard (2...4).contains(fields.count),
               fields.allSatisfy({ (1...6).contains($0.count) && $0.utf8.allSatisfy { (48...57).contains($0) } })
         else { return nil }
-        return fields.map { Int($0)! } + Array(repeating: 0, count: 4 - fields.count)
+        // The public labels used 3.x through Play. The next series starts
+        // at 0.4.0, with 1.0.0.0 reserved for the first stable release.
+        // Sort labels within their series. Sparkle still requires a newer
+        // signed build number before offering the actual update.
+        let numbers = fields.map { Int($0)! }
+        let series: Int
+        if numbers[0] == 1 && numbers.count == 4 {
+            series = 2
+        } else if numbers[0] == 0 && numbers[1] >= 4 {
+            series = 1
+        } else {
+            series = 0
+        }
+        return [series] + numbers + Array(repeating: 0, count: 4 - numbers.count)
     }
 
     static func older(_ lhs: String, than rhs: String) -> Bool {

@@ -50,7 +50,7 @@ final class Reel {
     /// of a sleeping dachshund and the tip of a swaying cat tail.
     private var room: (left: Double, up: Double, right: Double, down: Double) {
         if !scene.asleep { return (0.51, 0.62, 0.51, 0.22) }
-        if family == .rabbit || family == .fox { return (0.451, 0.552, 0.451, 0.165) }
+        if family.woodland { return (0.451, 0.552, 0.451, 0.165) }
         if dressed { return dog ? (0.415, 0.505, 0.415, 0.155) : (0.391, 0.505, 0.391, 0.14) }
         return dog ? (0.41, 0.45, 0.41, 0.145) : (0.36, 0.45, 0.36, 0.13)
     }
@@ -101,7 +101,7 @@ final class Reel {
         _ count: Int, _ model: CatModel, now: Double, _ studio: CatRenderer, foresee: Foresight
     ) -> Bool {
         if bodies.isEmpty {
-            family = model.family
+            family = model.movement
             dressed = model.meme != nil || !model.finish.wardrobe.isPlain
             if scene.asleep { lip = DreamLip(model) }
         }

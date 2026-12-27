@@ -1,6 +1,6 @@
-# Dogs, foxes and rabbits
+# Dogs, foxes, rabbits, red pandas and raccoons
 
-[Open the 13 editable models](../../Blender/Animals) · [Meet the pets](../../Preview/NewPets.mp4) · [Watch the new wardrobe reactions](../../Preview/Memes37.mp4)
+[Open the 27 editable models](../../Blender/Animals) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4) · [Loading chase](../../Preview/Loading.mp4)
 
 Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Editor on **Shadow • puppet**. Search for **Bright Eyes** to select a performance. The first 59 takes correspond to the desktop movement slots. The remaining actions include greetings and the costume poses. The Text Editor contains a list of takes with their frame ranges. Keep automatic script execution off.
 
@@ -9,21 +9,29 @@ Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Edi
 | Dogs | [Yuzu](../../Blender/Animals/Yuzu.blend) | 75 | Watch and wag, Play bow, Tea break |
 | Foxes | [Ember](../../Blender/Animals/Ember.blend) | 73 | Light trot, Cheek nuzzle, Firefly leap |
 | Rabbits | [Clover](../../Blender/Animals/Clover.blend) | 73 | Hop, Forehead nudge, Binky hop |
+| Red pandas | [Jun](../../Blender/Animals/Jun.blend) | 73 | Waddle, Branch hug, Brush blanket |
+| Raccoons | [Bandit](../../Blender/Animals/Bandit.blend) | 73 | Soft steps, Paw wash, Scurry |
 
-The rigs keep all 48 bone names, the original bind matrices and the paw contacts. On dogs and foxes, **Jaw** Y scale opens the mouth. Its **Articulation** property mixes pant, call and lick. Rabbits have nine fitted **Sniff and nibble** shapes and a short tail. The Mac renderer adds fine face shading. For editable props and cloth, open a standalone costume scene.
+The rigs keep all 48 bone names, the original bind matrices and the paw contacts. Dogs, foxes, red pandas and raccoons have a hinged lower jaw. **Jaw** Y scale opens the mouth. Its **Articulation** property mixes pant, call and lick. Rabbits have nine fitted **Sniff and nibble** shapes and a short tail. The Mac renderer adds fine face shading. For editable props and cloth, open a standalone costume scene.
+
+## Woodland cast
+
+The sculpt and paint generators make every surface locally. [forest.py](forest.py) places the brush rings, masks, ear tips and coat patterns in mesh space. [ForestMotion.hpp](../../../Sources/ShadowCore/ForestMotion.hpp) gives Jun a rocking stride and Bandit a low, searching reach. Pick [Bamboo Buffet](../../Blender/Costumes/Bamboo%20Buffet.blend) to retime a stem or [Wash Day](../../Blender/Costumes/Wash%20Day.blend) for independent bubble controls.
+
+The visual references for Rowan and Radar were the [National Park Service red fox profile](https://www.nps.gov/articles/species-spotlight-red-fox.htm) and the [San Diego Zoo bat-eared fox profile](https://animals.sandiegozoo.org/animals/bat-eared-fox). Freckles draws on the [English Spot breed guide](https://arba.net/english-spot/). The mask and brush studies used [Smithsonian’s red panda profile](https://nationalzoo.si.edu/animals/red-panda) and [Pennsylvania Game Commission’s raccoon profile](https://www.pa.gov/agencies/pgc/wildlife/discover-pa-wildlife/raccoon). Coat names such as golden and charcoal describe the character palettes.
 
 ## Rebuild
 
 Run these from the project root. Use a fresh destination for each command. The native tools require a Mac with Xcode and Metal. Use Python 3 with NumPy for the model step. The release used NumPy 2.3.5. Set `PYTHON` to the desired interpreter and `BLENDER` to the executable when needed.
 
 ```sh
-# Sculpt three pets with matching menu portraits. Omit the names for all 13.
-Art/Pipeline/Looks/export.sh models staging/designs Yuzu Ember Button
+# Sculpt three pets with matching menu portraits. Omit the names for all 27.
+Art/Pipeline/Looks/export.sh models staging/designs Jun Bandit Thistle
 
-# Export a mix of original, creator and new Blender files. Omit names for all 46.
-Art/Pipeline/Looks/export.sh scenes staging/review Shadow shiba Yuzu Ember Button
+# Export a mix of original, creator and new Blender files. Omit names for all 60.
+Art/Pipeline/Looks/export.sh scenes staging/review Shadow shiba Yuzu Ember Button Jun Bandit
 
-# Draw the prop and coat checks for all 260 compatible pairings.
+# Draw the prop and coat checks for all 316 compatible pairings.
 Art/Pipeline/Looks/export.sh fittings staging/fittings
 
 # Make the pictures. With FFmpeg on PATH this also makes the short movies.

@@ -3,16 +3,16 @@
 #include <random>
 
 namespace win {
-enum class Dream { Fish, Yarn, Mouse, Butterfly, Bone, Ball, Disc };
-inline bool food(Dream d) { return d == Dream::Fish || d == Dream::Bone; }
+enum class Dream { Fish, Yarn, Mouse, Butterfly, Bone, Ball, Disc, Carrot, Berry, Bamboo, Apple };
+inline bool food(Dream d) { return d == Dream::Fish || d == Dream::Bone || d == Dream::Carrot || d == Dream::Berry || d == Dream::Bamboo || d == Dream::Apple; }
 
-/// One of each subject before repeating, with independent cat and dog sets.
+/// One of each subject before repeating, with a separate set for each family.
 class DreamPicker {
     std::optional<Dream> previous;
     vector<Dream> bag;
-    bool dog = false;
+    SCSpecies family = SCSpeciesCat;
   public:
-    Dream next(bool canine, std::mt19937 &);
+    Dream next(SCSpecies, std::mt19937 &);
 };
 
 /// Geometry in physical pixels. The offsets from the head are y-up, like the Mac artwork.

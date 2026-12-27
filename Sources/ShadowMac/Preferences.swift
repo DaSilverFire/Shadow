@@ -18,12 +18,31 @@ enum Suspension: String, Equatable {
     case screen = "Display asleep"
     case excluded = "Making way for this app"
     case ownCursor = "Making way for its cursor"
+    case fullscreen = "Making way for fullscreen"
+    case video = "Keeping video clear"
     /// Another app has the pointer, and he runs off or watches.
-    var isMakingWay: Bool { self == .game || self == .excluded || self == .ownCursor }
+    var isMakingWay: Bool { self == .game || self == .excluded || self == .ownCursor || self == .fullscreen || self == .video }
 }
 
 final class Preferences: ObservableObject {
     private let store: UserDefaults
+    let library: PetLibrary
+    @Published private(set) var incoming: PetDraft?
+    @Published var importing = false
+    @Published var fileIssue: String?
+    @Published var playScene: PlayScene = .sunroom {
+        didSet { store.set(playScene.rawValue, forKey: "playScene") }
+    }
+    @Published var independentPlay = true {
+        didSet { store.set(independentPlay, forKey: "independentPlay") }
+    }
+    @Published var roaming = RoamSettings() {
+        didSet {
+            if roaming != oldValue, let data = try? JSONEncoder().encode(roaming) {
+                write(data, "roaming.v1")
+            }
+        }
+    }
     @Published var cursorOnly: Bool { didSet { write(cursorOnly, "cursorOnly") } }
     @Published var pinned: Bool { didSet { write(pinned, "pinned") } }
     @Published var dotStyle: DotStyle {
@@ -48,7 +67,31 @@ final class Preferences: ObservableObject {
     @Published var delay: Double { didSet { write(delay, "sitAfter") } }
     @Published private var napAfter: Double { didSet { write(napAfter, "napAfter") } }
     @Published var sound: Bool { didSet { write(sound, "sound") } }
-    @Published var gamePause: Bool { didSet { write(gamePause, "gamePause") } }
+    var gamePause: Bool { followedApps.isEmpty }
+    @Published private(set) var followedApps: [String: FollowedApp] = [:] {
+        didSet {
+            if oldValue != followedApps, let data = try? JSONEncoder().encode(followedApps) {
+                write(data, "followedApps.v1")
+            }
+        }
+    }
+    var followedList: [FollowedApp] {
+        followedApps.values.sorted {
+            let order = $0.name.localizedStandardCompare($1.name)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
+    }
+    func follow(_ app: FollowedApp) {
+        guard !app.id.isEmpty, app.id != Bundle.main.bundleIdentifier else { return }
+        followedApps[app.id] = app
+    }
+    func stopFollowing(_ id: String) { followedApps.removeValue(forKey: id) }
+    var gameMode: GameMode {
+        get { gameSight.mode }
+        set { gameSight.mode = newValue }
+    }
+    /// Ephemeral foreground state, never a change to the desktop setting.
+    @Published var gameFollower: GamePointer?
     @Published var edges: EdgeHabits {
         didSet {
             if edges != oldValue, let data = try? JSONEncoder().encode(edges) {
@@ -79,8 +122,11 @@ final class Preferences: ObservableObject {
         }
     }
     @Published var page = WindowPage.cats { didSet { if page != .cats { customizing = false } } }
-    @Published var customizing = false { didSet { if !customizing { creating = false } } }
+    @Published var customizing = false { didSet {
+        if !customizing { creating = false; incoming = nil; starter = nil }
+    } }
     @Published private(set) var creating = false
+    private(set) var starter: CatModel?
     var openEditor: (() -> Void)?
     @Published private(set) var profiles: [String: PetProfile] = [:]
     private var faces: [String: NSImage] = [:]
@@ -91,14 +137,19 @@ final class Preferences: ObservableObject {
     }
     func designs(in family: PetSpecies) -> [String] {
         customIDs.filter { id in
-            guard let stem = profiles[id]?.template else { return false }
-            return CatModel.family(named: stem) == family
+            guard let p = profiles[id], let stem = p.template else { return false }
+            return group(p, base:stem) == family
         }
     }
+    private func group(_ p: PetProfile, base: String) -> PetSpecies {
+        if p.fit != nil, let moves = p.movement { return moves }
+        return CatModel.family(named:base)
+    }
     var makeTitle: String { "Create a " + family.rawValue }
-    var family: PetSpecies { CatModel.family(named: base) }
+    var family: PetSpecies { group(profile,base:base) }
+    var movement: PetSpecies { profile.movement ?? family }
     var base: String { profile.template ?? cat }
-    var isDog: Bool { family.canine }
+    var isDog: Bool { movement.canine }
     var displayName: String { name(for: cat) }
     var profile: PetProfile { profile(for: cat) }
     func profile(for id: String) -> PetProfile { profiles[id] ?? PetProfile() }
@@ -108,6 +159,9 @@ final class Preferences: ObservableObject {
     }
     func label(for id: String) -> String {
         let named = name(for: id)
+        if let p = profiles[id], let base = p.template, p.fit != nil {
+            return named + " · Imported · " + group(p,base:base).title
+        }
         if let look = profiles[id]?.finish.look { return named + " · " + look.title }
         if let stem = profiles[id]?.template {
             return named + " · Custom " + CatModel.family(named: stem).rawValue
@@ -123,16 +177,39 @@ final class Preferences: ObservableObject {
         if let id = group.first(where: { $0 == last }) ?? group.first { cat = id }
     }
     func customize() {
+        incoming = nil
+        starter = nil
         creating = false
         page = .cats
         openEditor?()
         customizing = true
     }
     func createPet() {
+        incoming = nil
+        starter = nil
+        if profile.fit != nil, let file = CatModel.files().first(where:{ CatModel.name($0) == family.favorite }) {
+            starter = CatModel(url:file)
+        }
         page = .cats
         openEditor?()
         creating = true
         customizing = true
+    }
+    func preview(_ draft: PetDraft) {
+        page = .cats
+        starter = nil
+        incoming = draft
+        creating = true
+        openEditor?()
+        customizing = true
+    }
+
+    /// Apply a saved design to a local template. Reload mesh data only when
+    /// crossing to another saved design, never on an animation tick.
+    func resolve(_ baseModel: CatModel, reusing current: String? = nil) throws -> CatModel {
+        let source = profile.fit != nil && (cat != current || baseModel.imported == nil)
+            ? try library.read(cat) : nil
+        return try baseModel.customized(profile,source:source)
     }
     func newName() -> String {
         let used = Set(customIDs.map(name(for:)))
@@ -146,36 +223,53 @@ final class Preferences: ObservableObject {
     }
     func removePet(_ id: String) {
         guard id.hasPrefix("custom-"), let template = profiles[id]?.template else { return }
+        let backed = profiles[id]?.fit != nil
         if cat == id { cat = template }
         storeProfile(PetProfile(), for: id)
+        if backed { library.remove(id) }
         faces[id] = nil
         store.removeObject(forKey: "petFace.\(id)")
     }
     func thumbnail(for id: String) -> NSImage? {
         if let image = faces[id] { return image }
-        guard profiles[id]?.finish.isPlain == false,
+        guard profiles[id]?.finish.isPlain == false || profiles[id]?.fit != nil,
             let data = store.data(forKey: "petFace.\(id)"), let image = NSImage(data: data) else { return nil }
         faces[id] = image
         return image
     }
-    func save(_ draft: PetProfile, on pet: CatModel) {
+    @discardableResult
+    func save(_ draft: PetProfile, on pet: CatModel) -> Bool {
         let base = CatModel.name(pet.url)
         let making = creating
         let id = making ? "custom-" + UUID().uuidString : (profile.template == nil ? base : cat)
         var p = draft.clean(for: id)
         if making || profiles[id]?.template != nil {
-            guard pet.family == family else { return }
+            guard incoming != nil || pet.family == (making ? family : CatModel.family(named:self.base)) else { return false }
             p.template = base
             p.created = profiles[id]?.created ?? Date()
             if p.nickname.isEmpty { p.nickname = making ? newName() : name(for: id) }
+        } else {
+            // Movement overrides and external geometry belong to a private copy.
+            p.movement = nil
+            p.fit = nil
         }
-        if p.finish != profile(for: id).finish || p.template != profiles[id]?.template {
-            let data = p.finish.isPlain ? nil : pet.wearing(p.finish).faceData()
+        if p.fit != nil {
+            guard let mesh = pet.imported, mesh.fit == p.fit else { fileIssue = PetFileError.rig.localizedDescription; return false }
+            if making {
+                do { try library.store(mesh.source,for:id) }
+                catch { fileIssue = PetFileError.storage.localizedDescription; return false }
+            }
+        }
+        if p.finish != profile(for: id).finish || p.template != profiles[id]?.template ||
+            p.fit != profiles[id]?.fit || p.movement != profiles[id]?.movement {
+            let data = p.finish.isPlain && p.fit == nil ? nil : pet.wearing(p.finish).faceData()
             store.set(data, forKey: "petFace.\(id)")
             faces[id] = nil
         }
         storeProfile(p, for: id)
         if making { cat = id }
+        else if p.fit != nil { store.set(id,forKey:family.lastKey) }
+        return true
     }
     private func storeProfile(_ p: PetProfile, for id: String) {
         guard p != profile(for: id) else { return }
@@ -190,13 +284,25 @@ final class Preferences: ObservableObject {
     @Published var watching = false
     var status: String {
         if suspension == .game && gameSight.enabled { return "Game crosshair" }
-        return watching && suspension.isMakingWay
-            ? (suspension == .game ? "Watching you play" : "Watching from over there") : suspension.rawValue
+        if suspension == .active, let gameFollower {
+            return gameFollower == .dot && cursorAvailable ? "Following your dot" : "Beside the cursor"
+        }
+        if watching && suspension.isMakingWay {
+            return roaming.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                ? "Free Roam on a spare display" : "Watching from a spare display"
+        }
+        return suspension.rawValue
     }
     var onChange: (() -> Void)?
 
-    init(store: UserDefaults = .standard) {
+    init(store: UserDefaults = .standard, library: PetLibrary = PetLibrary()) {
         self.store = store
+        self.library = library
+        playScene = PlayScene(rawValue: store.string(forKey: "playScene") ?? "") ?? .sunroom
+        independentPlay = store.object(forKey: "independentPlay") as? Bool ?? true
+        roaming = store.data(forKey: "roaming.v1").flatMap {
+            try? JSONDecoder().decode(RoamSettings.self, from: $0)
+        } ?? RoamSettings()
         let defaults = sc_defaults()
         // The previous one-second default cut off the opening idle. Retain a
         // deliberately longer wait from the earlier single-slider version.
@@ -206,7 +312,7 @@ final class Preferences: ObservableObject {
             "cursorOnly": true, "pinned": false, "enabled": true, "size": defaults.size,
             "speed": defaults.speed,
             "sensitivity": defaults.sensitivity, "sitAfter": sit, "napAfter": PetMotion.standard.napAfter,
-            "gamePause": true, "sound": false, "cat": "Shadow",
+            "sound": false, "cat": "Shadow",
             "tricks": true, "typing": true, "music": true, "power": true, "gestures": true,
         ])
         let o = sc_sanitize(
@@ -224,9 +330,18 @@ final class Preferences: ObservableObject {
         delay = o.idleDelay
         napAfter = store.double(forKey: "napAfter")
         sound = store.bool(forKey: "sound")
-        gamePause = store.bool(forKey: "gamePause")
         edges = store.data(forKey:"edges.v1").flatMap { try? JSONDecoder().decode(EdgeHabits.self, from:$0) } ?? EdgeHabits()
-        gameSight = store.data(forKey: "gameSight.v1").flatMap { try? JSONDecoder().decode(GameSight.self, from: $0) }?.safe ?? GameSight()
+        // Older records contain global follow flags. A previous global
+        // choice is not a selection of any particular app.
+        gameSight = store.data(forKey: "gameSight.v1").flatMap {
+            try? JSONDecoder().decode(GameSight.self, from: $0)
+        }?.safe ?? GameSight()
+        if let data = store.data(forKey: "followedApps.v1"),
+           let saved = try? JSONDecoder().decode([String: FollowedApp].self, from: data) {
+            followedApps = saved.filter { key, value in
+                key == value.id && !key.isEmpty && key != Bundle.main.bundleIdentifier
+            }
+        }
         exclusions = store.dictionary(forKey: "exclusions") as? [String: String] ?? [:]
         tricks = store.bool(forKey: "tricks")
         typing = store.bool(forKey: "typing")
@@ -292,15 +407,15 @@ final class Preferences: ObservableObject {
 }
 
 final class Soundboard {
-    enum Voice { case meow, purr, bark, pant, yip, chuckle, sniff, thump }
+    enum Voice { case meow, purr, bark, pant, yip, chuckle, sniff, thump, twitter, trill, chitter, patter }
     private var effects: [Voice: NSSound] = [:]
     private let motion = AnimationSounds()
     private var pet: CatModel?
-    private var family: PetSpecies { pet?.family ?? .cat }
+    private var family: PetSpecies { pet?.movement ?? .cat }
     private var purring: OpaquePointer?
     private var speed = 1.0
     func match(_ pet: CatModel, speed: Double) {
-        guard self.pet?.handle != pet.handle || self.speed != speed else { return }
+        guard self.pet?.motionHandle != pet.motionHandle || self.speed != speed else { return }
         quiet()
         effects.removeAll()
         self.pet = pet
@@ -309,6 +424,12 @@ final class Soundboard {
     /// Reject a delayed cue from a pet that has just left the page.
     func voice(for cue: Int32) -> Voice? {
         switch family {
+        case .redPanda:
+            if cue == Int32(SCVoiceTwitter.rawValue) { return .twitter }
+            if cue == Int32(SCVoiceTrill.rawValue) { return .trill }
+        case .raccoon:
+            if cue == Int32(SCVoiceChitter.rawValue) { return .chitter }
+            if cue == Int32(SCVoicePatter.rawValue) { return .patter }
         case .fox:
             if cue == Int32(SCVoiceYip.rawValue) { return .yip }
             if cue == Int32(SCVoiceChuckle.rawValue) { return .chuckle }
@@ -330,10 +451,15 @@ final class Soundboard {
         switch family {
         case .fox: cue = clip == .meow ? SCVoiceYip : SCVoiceChuckle
         case .rabbit: cue = clip == .meow ? SCVoiceSniff : SCVoiceThump
+        case .redPanda: cue = clip == .meow ? SCVoiceTwitter : SCVoiceTrill
+        case .raccoon: cue = clip == .meow ? SCVoiceChitter : SCVoicePatter
         case .dog: cue = clip == .meow ? SCVoiceBark : SCVoicePant
         case .cat: cue = clip == .meow ? SCVoiceMeow : SCVoicePurr
         }
         play(cue: Int32(cue.rawValue), allowed: allowed)
+    }
+    func playRoom(_ cue: PetEffect, volume: Double) {
+        motion.play(cue, kind: 0, volume: volume * 0.68)
     }
     func react(to frame: SCOutput, from engine: OpaquePointer, allowed: Bool, volume: Double = 0.62) {
         if allowed { motion.react(frame, from: engine, volume: volume) }
@@ -358,10 +484,10 @@ final class Soundboard {
     }
     private func play(cue: Int32, allowed: Bool, volume: Double = 0.62) {
         guard allowed, cue >= 0, let voice = voice(for: cue) else { return }
-        if effects[voice] == nil, let pet, family == .fox || family == .rabbit {
-            guard let data = WildVoice.wav(voice, pet: pet.name, speed: speed) else { return }
+        if effects[voice] == nil, let pet, family.woodland {
+            guard let data = WildVoice.wav(voice, pet: pet.actor?.name ?? pet.name, speed: speed) else { return }
             effects[voice] = NSSound(data: data)
-        } else if effects[voice] == nil, family == .dog, let dog = pet?.name {
+        } else if effects[voice] == nil, family == .dog, let dog = pet?.actor?.name ?? pet?.name {
             effects[voice] = NSSound(data: PuppyVoice.wav(bark: voice == .bark, dog: dog, speed: speed))
         } else if effects[voice] == nil, voice == .purr, let pet, let data = PetAudio.purr(pet, speed: speed) {
             effects[voice] = NSSound(data: data)

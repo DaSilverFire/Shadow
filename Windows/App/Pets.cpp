@@ -5,19 +5,31 @@ namespace win {
 namespace {
 struct Breed {
     const wchar_t *name, *breed;
-    bool dog;
     double brow;
 };
 // The same as in CatRenderer.swift.
 constexpr Breed breeds[] = {
-    {L"Biscuit", L"Corgi", true, .64},          {L"Bruno", L"Pit bull", true, .553},
-    {L"Frankie", L"Dachshund", true, .482},     {L"Koda", L"Husky", true, .64},
-    {L"Pepper", L"Dalmatian", true, .526},      {L"Sunny", L"Golden retriever", true, .526},
-    {L"Atlas", L"Maine Coon", false, .64},      {L"Chai", L"Bengal", false, .64},
-    {L"Dumpling", L"Scottish Fold", false, .526}, {L"Miso", L"Ragdoll", false, .64},
-    {L"Domino", L"Tuxedo", false, .64},         {L"Latte", L"Siamese", false, .64},
-    {L"Mango", L"Orange tabby", false, .64},    {L"Mochi", L"White longhair", false, .64},
-    {L"Pebble", L"Blue shorthair", false, .64}, {L"Poppy", L"Calico", false, .64},
+    {L"Biscuit", L"Corgi", .64},          {L"Bruno", L"Pit bull", .553},
+    {L"Frankie", L"Dachshund", .482},     {L"Koda", L"Husky", .64},
+    {L"Pepper", L"Spotted puppy", .526},      {L"Sunny", L"Golden retriever", .526},
+    {L"Atlas", L"Maine Coon", .64},      {L"Chai", L"Bengal", .64},
+    {L"Dumpling", L"Scottish Fold", .526}, {L"Miso", L"Ragdoll", .64},
+    {L"Domino", L"Tuxedo", .64},         {L"Latte", L"Siamese", .64},
+    {L"Mango", L"Orange tabby", .64},    {L"Mochi", L"White longhair", .64},
+    {L"Pebble", L"Blue shorthair", .64}, {L"Poppy", L"Calico", .64},
+    {L"Yuzu", L"Shiba Inu", .64}, {L"Ranger", L"German shepherd", .64},
+    {L"Fifi", L"Poodle", .61}, {L"Bean", L"Pug", .553},
+    {L"Dash", L"Dalmatian", .526},
+    {L"Ember", L"Red fox", .64}, {L"Cinder", L"Silver fox", .64},
+    {L"Dune", L"Fennec fox", .64}, {L"Frost", L"Arctic fox", .64},
+    {L"Clover", L"Cinnamon rabbit", .64}, {L"Maple", L"Lop rabbit", .526},
+    {L"Cloud", L"Snow rabbit", .64}, {L"Button", L"Dutch rabbit", .64},
+    {L"Sage", L"Gray fox", .64}, {L"Rowan", L"Cross fox", .64},
+    {L"Radar", L"Bat-eared fox", .64}, {L"Birch", L"Marble fox", .64},
+    {L"Pip", L"Netherland dwarf", .64}, {L"Thistle", L"Lionhead", .64},
+    {L"Freckles", L"English Spot", .64}, {L"Truffle", L"Harlequin", .64},
+    {L"Jun", L"Himalayan red panda", .593}, {L"Saffron", L"Chinese red panda", .593}, {L"Cedar", L"Golden red panda", .593},
+    {L"Bandit", L"Gray raccoon", .555}, {L"Nutmeg", L"Cinnamon raccoon", .555}, {L"Ash", L"Charcoal raccoon", .555},
 };
 /// Those who are open somewhere, and those on their way.
 struct Open {
@@ -40,6 +52,7 @@ CatRef make(const CatFile &f) {
     cat->model = m;
     cat->name = f.name;
     cat->eye = f.eye;
+    cat->family = sc_model_species(m);
     cat->dog = sc_model_is_dog(m);
     const SCMesh mesh = sc_model_mesh(m);
     if (cat->dog) {
@@ -103,10 +116,10 @@ CatRef dressed(const CatRef &c, const Finish &f) {
     auto n = std::make_shared<Cat>(*c);
     n->serial = Cat::another();
     n->finish = f;
-    const auto seen = f.appearance(n->dog);
+    const auto seen = f.appearance(n->family);
     n->paleLine = n->painted && !seen.coat && !seen.design(n->name);
-    if (!Trim::same(seen, c->finish.appearance(c->dog)))
-        n->trim = Trim::make(seen, sc_model_mesh(n->model), n->name);
+    if (!Trim::same(seen, c->finish.appearance(c->family)))
+        n->trim = Trim::make(seen, sc_model_mesh(n->model), n->name, n->dog);
     return n;
 }
 
@@ -170,10 +183,14 @@ const vector<CatFile> &CatFile::all() {
                 c.eye = {1.f, .8235f, .3412f};
             for (const auto &b : breeds)
                 if (c.name == b.name)
-                    c.breed = b.breed, c.dog = b.dog, c.brow = b.brow;
-            // He says so himself, also one that nobody has heard of.
-            if (const int says = c.inside ? sc_model_is_dog_in(c.inside.data, c.inside.size) : sc_model_file_is_dog(narrow(c.path).c_str()); says >= 0)
-                c.dog = says;
+                    c.breed = b.breed, c.brow = b.brow;
+            // External files have no resource ID, so read their own family.
+            if (!c.inside) {
+                if (SCModel *external = sc_model_open(narrow(c.path).c_str())) {
+                    c.family = sc_model_species(external);
+                    sc_model_close(external);
+                }
+            }
             found.push_back(std::move(c));
         };
         // A folder next to the app can bring more of them, or newer ones.
@@ -200,7 +217,11 @@ const vector<CatFile> &CatFile::all() {
             reinterpret_cast<LONG_PTR>(&names));
         for (const auto &name : names) {
             CatFile c;
-            c.name = name; // resources have loud names
+            // pack.py writes PET<family>_<name> for each model and its face.
+            if (name.size() <= 5 || !name.starts_with(L"PET") || name[4] != L'_' || name[3] < L'0' || size_t(name[3] - L'0') >= std::size(families))
+                continue;
+            c.family = SCSpecies(name[3] - L'0');
+            c.name = name.substr(5);
             for (size_t i = 1; i < c.name.size(); i++)
                 c.name[i] = wchar_t(towlower(c.name[i]));
             c.inside = Resource::find(name.c_str(), L"CAT");
@@ -220,10 +241,10 @@ const CatFile *CatFile::named(const wstring &name) {
             return &c;
     return all().empty() ? nullptr : &all().front();
 }
-vector<const CatFile *> CatFile::kind(bool dogs) {
+vector<const CatFile *> CatFile::kind(SCSpecies family) {
     vector<const CatFile *> some;
     for (const auto &c : all())
-        if (c.dog == dogs)
+        if (c.family == family)
             some.push_back(&c);
     return some;
 }

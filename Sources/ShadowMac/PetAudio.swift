@@ -5,10 +5,10 @@ enum PetAudio {
     /// The purr lives beside its motion in the pet file. Only ask for
     /// audio when sounds are enabled and the cat actually starts to purr.
     static func purr(_ cat: CatModel, speed: Double) -> Data? {
-        let count = sc_model_purr(cat.handle, speed, nil, 0)
+        let count = sc_model_purr(cat.motionHandle, speed, nil, 0)
         guard count > 0 else { return nil }
         var pcm = [Int16](repeating: 0, count: Int(count))
-        guard sc_model_purr(cat.handle, speed, &pcm, count) == count else { return nil }
+        guard sc_model_purr(cat.motionHandle, speed, &pcm, count) == count else { return nil }
         return wav(pcm, rate: Int(SCPurrSampleRate))
     }
 

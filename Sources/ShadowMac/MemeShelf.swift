@@ -48,6 +48,14 @@ struct MemeShelf: View {
         case .tax: frame = 0.42
         case .magic: frame = 0.534
         case .moon: frame = 0.504
+        case .buffet: frame = 0.462
+        case .fierce: frame = 0.482
+        case .sushi: frame = 0.416
+        case .lantern: frame = 0.537
+        case .bin: frame = 0.573
+        case .heist: frame = 0.532
+        case .suds: frame = 0.485
+        case .sleuth: frame = 0.585
         }
         let n = 348
         var p = SCPortrait()

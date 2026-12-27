@@ -116,6 +116,56 @@ final class MenuBar: NSObject, NSMenuDelegate {
         m.submenu = choices
         return m
     }
+    private func sizes(_ name: String, _ guide: SizeGuide, _ value: Double, key: Int) -> NSMenuItem {
+        let parent = NSMenuItem()
+        let menu = NSMenu(title: name)
+        let selected = guide.index(for: value)
+        parent.title = name + " · " + guide.labels[selected]
+        for (i, stop) in guide.stops.enumerated() {
+            let row = action(guide.labels[i], nil, #selector(change(_:)))
+            row.tag = key
+            row.representedObject = NSNumber(value: stop)
+            row.state = selected == i ? .on : .off
+            menu.addItem(row)
+        }
+        parent.submenu = menu
+        return parent
+    }
+    private func gameChoices() -> NSMenuItem {
+        let parent = NSMenuItem()
+        parent.title = "Games & Apps · " + prefs.gameMode.title
+        let menu = NSMenu(title: "Games & Apps")
+        for choice in GameMode.allCases {
+            let row = action(choice.title, choice.symbol, #selector(game(_:)))
+            row.representedObject = choice.rawValue
+            row.state = choice == prefs.gameMode ? .on : .off
+            row.toolTip = choice.detail
+            menu.addItem(row)
+        }
+        menu.addItem(.separator())
+        menu.addItem(action("Choose apps to follow…", "plus", #selector(chooseFollowers)))
+        for app in prefs.followedList {
+            let group = NSMenuItem()
+            group.title = app.name
+            let choices = NSMenu(title: app.name)
+            for cursor in GamePointer.allCases {
+                let row = action(cursor.title, cursor.symbol, #selector(appCursor(_:)))
+                var rule = app
+                rule.cursor = cursor
+                row.representedObject = rule
+                row.state = app.cursor == cursor ? .on : .off
+                choices.addItem(row)
+            }
+            choices.addItem(.separator())
+            let remove = action("Stop following", "minus", #selector(removeFollower(_:)))
+            remove.representedObject = app.id
+            choices.addItem(remove)
+            group.submenu = choices
+            menu.addItem(group)
+        }
+        parent.submenu = menu
+        return parent
+    }
     @MainActor func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let title = NSMenuItem(
@@ -178,12 +228,15 @@ final class MenuBar: NSObject, NSMenuDelegate {
             menu.addItem(who)
         }
         menu.addItem(action("Customize…", "slider.horizontal.3", #selector(customize)))
+        menu.addItem(action("Import Pet…", "tray.and.arrow.down", #selector(importPet)))
+        menu.addItem(action("Export Pet…", "square.and.arrow.up", #selector(exportPet)))
         if let item = desktop.model.meme {
             let tryIt = action("Play " + item.action, "play.fill", #selector(playCostume))
             tryIt.isEnabled = desktop.reason == .active && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             menu.addItem(tryIt)
         }
-        menu.addItem(presets("Size", [40, 54, 72, 96, 108, 132], prefs.size, { "\(Int($0)) pt" }, 0))
+        menu.addItem(sizes("Pet Size", .pet, prefs.size, key: 0))
+        menu.addItem(sizes("Dot Size", .dot, prefs.dotStyle.diameter, key: 5))
         menu.addItem(
             presets(
                 "Animation Speed", [0.5, 0.75, 1, 1.25, 1.5, 2], prefs.activeSpeed, CompanionSettings.rate, 1))
@@ -200,12 +253,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let sound = action("Sound Effects", nil, #selector(audio))
         sound.state = prefs.sound ? .on : .off
         menu.addItem(sound)
-        let games = action("Make Way for Games", nil, #selector(game))
-        games.state = prefs.gamePause ? .on : .off
-        menu.addItem(games)
-        let crosshair = action("Game Crosshair", "scope", #selector(toggleSight))
-        crosshair.state = prefs.gameSight.enabled ? .on : .off
-        menu.addItem(crosshair)
+        menu.addItem(gameChoices())
         let edges = action("Play at Screen Edges", "rectangle.leadinghalf.inset.filled", #selector(toggleEdges))
         edges.state = prefs.edges.enabled ? .on : .off
         menu.addItem(edges)
@@ -220,6 +268,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     @MainActor @objc private func checkForUpdates() { ShadowUpdates.shared.check(alert: true) }
     @objc private func customize() { prefs.customize() }
+    @MainActor @objc private func importPet() { PetExchange.choose(prefs) }
+    @MainActor @objc private func exportPet() {
+        PetExchange.save(desktop.model,name:prefs.displayName,profile:prefs.profile,prefs:prefs)
+    }
     @objc private func playCostume() { desktop.playCostume() }
     @objc private func showWindow() { openWindow() }
     @objc private func quit() { NSApp.terminate(nil) }
@@ -227,8 +279,19 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func pin() { prefs.pinned.toggle() }
     @objc private func cursorOnly() { prefs.cursorOnly.toggle() }
     @objc private func audio() { prefs.sound.toggle() }
-    @objc private func game() { prefs.gamePause.toggle() }
-    @objc private func toggleSight() { prefs.gameSight.enabled.toggle() }
+    @MainActor @objc private func chooseFollowers() {
+        for app in FollowPicker.choose() where prefs.followedApps[app.id] == nil { prefs.follow(app) }
+    }
+    @objc private func appCursor(_ item: NSMenuItem) {
+        if let rule = item.representedObject as? FollowedApp { prefs.follow(rule) }
+    }
+    @objc private func removeFollower(_ item: NSMenuItem) {
+        if let id = item.representedObject as? String { prefs.stopFollowing(id) }
+    }
+    @objc private func game(_ item: NSMenuItem) {
+        guard let value = item.representedObject as? String, let mode = GameMode(rawValue: value) else { return }
+        prefs.gameMode = mode
+    }
     @objc private func toggleEdges() { prefs.edges.enabled.toggle() }
     @objc private func chooseCat(_ item: NSMenuItem) {
         if let name = item.representedObject as? String, name != prefs.cat { prefs.cat = name }
@@ -241,6 +304,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         case 2: prefs.activeSensitivity = value
         case 3: prefs.activeDelay = value
         case 4: prefs.activeNap = value
+        case 5: prefs.dotStyle.diameter = value
         default: break
         }
     }

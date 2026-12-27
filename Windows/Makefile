@@ -2,6 +2,7 @@
 #   make -C Windows OUT=/somewhere            Shadow.exe
 #   make -C Windows OUT=/somewhere tools      and what tests it
 #   make -C Windows PETS=/a/folder            with only those who are in there, for a small one to try
+CC = x86_64-w64-mingw32-gcc
 CXX = x86_64-w64-mingw32-g++
 RC = x86_64-w64-mingw32-windres
 PYTHON ?= python3
@@ -10,13 +11,14 @@ PETS ?= ../Assets/Cats
 FLAGS = -std=c++20 -O2 -Wall -Wextra -Wno-unknown-pragmas -Wno-missing-field-initializers -Wno-cast-function-type \
 	-I ../Sources/ShadowCore/include -I ../Sources/ShadowCore -I App -MMD -MP
 LIBS = -ld3d11 -ldxgi -ld2d1 -ldwrite -lole32 -loleaut32 -luuid -lwindowscodecs -lgdi32 -luser32 -lshell32 -lshlwapi \
-	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32
+	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32 -lcrypt32 -lcomdlg32 -lbcrypt -lwinhttp -lruntimeobject
 
 core = $(patsubst ../Sources/ShadowCore/%.cpp,$(OUT)/o/core-%.o,$(wildcard ../Sources/ShadowCore/*.cpp))
-parts = $(patsubst App/%.cpp,$(OUT)/o/%.o,$(filter-out App/Main.cpp,$(wildcard App/*.cpp)))
+verify = $(OUT)/o/monocypher.o $(OUT)/o/monocypher-ed25519.o
+parts = $(verify) $(patsubst App/%.cpp,$(OUT)/o/%.o,$(filter-out App/Main.cpp,$(wildcard App/*.cpp)))
 
 app: $(OUT)/Shadow.exe
-tools: $(OUT)/Reactions.exe $(OUT)/Mouths.exe $(OUT)/Creator.exe $(OUT)/Features.exe $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe
+tools: $(OUT)/Media.exe $(OUT)/Arrows.exe $(OUT)/Wander.exe $(OUT)/Updates.exe $(OUT)/Future.exe $(OUT)/PetFiles.exe $(OUT)/Reactions.exe $(OUT)/Mouths.exe $(OUT)/Creator.exe $(OUT)/Features.exe $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe
 
 $(OUT)/Shadow.exe: $(core) $(parts) $(OUT)/o/Main.o $(OUT)/o/Shadow.res
 	$(CXX) -mwindows -municode -static -s -o $@ $^ $(LIBS)
@@ -24,6 +26,25 @@ $(OUT)/Draw.exe: $(core) $(OUT)/o/Base.o $(OUT)/o/Finish.o $(OUT)/o/Gear.o $(OUT
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 # The creator test observes gesture diagnostics in memory and needs no file logger.
 $(OUT)/Creator.exe: $(core) $(filter-out $(OUT)/o/Base.o,$(parts)) $(OUT)/o/test-Creator.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+# Offscreen update rehearsals use a small instrumented copy at each version.
+updater = $(verify) $(OUT)/o/Base.o $(OUT)/o/UpdateCatalog.o $(OUT)/o/UpdatePackage.o $(OUT)/o/UpdateInstall.o $(OUT)/o/UpdateTransport.o
+$(OUT)/Updates.exe: $(updater) $(OUT)/o/test-Updates.o $(OUT)/o/Fixture.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Future.exe: $(updater) $(OUT)/o/test-Updates.o $(OUT)/o/Next.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/o/Fixture.res: ../Tests/Windows/UpdateFixture.rc Version.h | $(OUT)/o
+	$(RC) -O coff $< -o $@
+$(OUT)/o/Next.res: ../Tests/Windows/UpdateFixture.rc Version.h | $(OUT)/o
+	$(RC) -DNEW_FIXTURE -O coff $< -o $@
+# Compile the actual media reader with a private in-memory WinRT producer.
+$(OUT)/Media.exe: $(core) $(filter-out $(OUT)/o/NowPlaying.o,$(parts)) $(OUT)/o/test-Media.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Arrows.exe: $(OUT)/o/Base.o $(OUT)/o/CursorArrows.o $(OUT)/o/ArrowSensor.o $(OUT)/o/Pointer.o $(OUT)/o/test-Arrows.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Wander.exe: $(core) $(parts) $(OUT)/o/test-Wander.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/PetFiles.exe: $(core) $(parts) $(OUT)/o/test-PetFiles.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Features.exe: $(core) $(parts) $(OUT)/o/test-Features.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
@@ -48,6 +69,8 @@ $(OUT)/Trial.exe: $(OUT)/o/Base.o $(OUT)/o/test-Trial.o
 $(OUT)/Behavior.exe: $(core) $(OUT)/o/Behavior.o
 	$(CXX) -static -s -o $@ $^
 
+$(verify): $(OUT)/o/%.o: ThirdParty/Monocypher/%.c | $(OUT)/o
+	$(CC) -std=c99 -O2 -ffunction-sections -fdata-sections -MMD -MP -c $< -o $@
 $(OUT)/o/core-%.o: ../Sources/ShadowCore/%.cpp | $(OUT)/o
 	$(CXX) $(FLAGS) -std=c++17 -c $< -o $@
 $(OUT)/o/%.o: App/%.cpp | $(OUT)/o
@@ -56,7 +79,7 @@ $(OUT)/o/test-%.o: ../Tests/Windows/%.cpp | $(OUT)/o
 	$(CXX) $(FLAGS) -c $< -o $@
 $(OUT)/o/Behavior.o: ../Tests/Core/Behavior.cpp | $(OUT)/o
 	$(CXX) $(FLAGS) -std=c++17 -c $< -o $@
-$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest $(OUT)/pets/Cats.rc $(OUT)/dreams/Dreams.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
+$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest Version.h $(OUT)/pets/Cats.rc $(OUT)/dreams/Dreams.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
 	$(RC) -I $(OUT)/pets -I $(OUT)/dreams -O coff $< -o $@
 $(OUT)/dreams/Dreams.rc: ../Sources/ShadowMac/DreamTiles.swift $(wildcard Art/Dream-*.png) ../script/windows_dreams.py | $(OUT)/o
 	$(PYTHON) -B ../script/windows_dreams.py $(OUT)/dreams

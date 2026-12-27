@@ -19,6 +19,8 @@ Shadow has its own code, models, art and animations.
 - The letters in the Windows app are [Nunito](https://github.com/googlefonts/nunito) by the Nunito Project Authors, under the [SIL Open Font License](Windows/Licenses/Nunito.txt).
 - dmgbuild, ds-store and mac-alias for the disk image.
 - [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1) for Mac updates.
+- [Monocypher 4.0.3](https://monocypher.org/download/) verifies Windows updates with Ed25519. Its [license](Windows/Licenses/Monocypher.txt) is included.
+- The Windows importer and updater use [JSON for Modern C++ 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0) by Niels Lohmann under the [MIT license](Windows/Licenses/JSON.txt).
 
 ## Notices
 

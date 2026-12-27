@@ -192,11 +192,11 @@ void check(const SCModel &m) {
         assert(same(p, base));
     };
     const double invalid = std::numeric_limits<double>::quiet_NaN();
-    for (int k : {-1, 0, 6, 8, 13, 34, 1000}) {
+    for (int k : {-1, 0, 6, 8, 13, 42, 1000}) {
         assert(memeSeconds(k) == 0 && memeLifted(k, .37, 1) == 0);
         unchanged(k, .37, 1);
     }
-    for (int kind = SCFlourishGnarp; kind <= SCFlourishMoon; ++kind) {
+    for (int kind = SCFlourishGnarp; kind <= SCFlourishSleuth; ++kind) {
         unchanged(kind, invalid, 1);
         unchanged(kind, .4, invalid);
         const bool valid = sc_meme_species(kind) == int(m.species);

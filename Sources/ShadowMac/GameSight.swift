@@ -82,7 +82,7 @@ struct GameSight: Codable, Equatable {
             let dir: Double = s.side == .left ? 1 : -1
             var p = SCPortrait()
             sc_model_flourish(
-                model.handle, Int32(SCFlourishHook.rawValue), 0.624, dir, 0.05,
+                model.motionHandle, Int32(SCFlourishHook.rawValue), 0.624, dir, 0.05,
                 dir * 0.12, s.size * 1.12, &p)
             let a = dir > 0 ? p.pools.3 : p.pools.5
             let u = Double(a.0) * cos(p.yaw) - Double(a.1) * sin(p.yaw)
@@ -216,6 +216,7 @@ final class GameMarker {
     private var image: CGImage?
     private var ceiling = 0.0
     private var frames = [CGRect]()
+    private var protectedDisplays = Set<Int>()
     private var quickChecks = 0
 
     /// Use the game window's coordinates, including on secondary monitors.
@@ -232,7 +233,7 @@ final class GameMarker {
     }
     func show(
         game: NSRunningApplication, on screens: [Display], ceiling: Double,
-        pet: CatModel, style: GameSight
+        pet: CatModel, style: GameSight, protecting: Set<Int> = []
     ) {
         let next = style.safe
         let changed = self.model !== pet || self.style.appearance != next.appearance
@@ -241,6 +242,7 @@ final class GameMarker {
         self.style = next
         self.ceiling = ceiling
         frames = screens.map(\.frame)
+        protectedDisplays = protecting
         lastWindow = .null
         if changed { image = nil }
         quickChecks = 3
@@ -270,7 +272,8 @@ final class GameMarker {
         }
         let rect = CGRect(x: box.minX, y: ceiling - box.maxY, width: box.width, height: box.height)
         if lastWindow == rect, panel?.isVisible == true { return }
-        guard let (index, viewport) = Self.placement(in: rect, screens: frames, style: style) else {
+        guard let (index, viewport) = Self.placement(in: rect, screens: frames, style: style),
+              !protectedDisplays.contains(index) else {
             panel?.orderOut(nil)
             lastWindow = .null
             return

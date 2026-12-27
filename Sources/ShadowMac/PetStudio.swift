@@ -32,6 +32,7 @@ struct PetSegments<Value: Hashable>: View {
 /// One draft, one pet. Neither the desktop nor the stored profile changes before Done.
 struct PetStudio: View {
     private enum Page: String, CaseIterable {
+        case model = "Model"
         case looks = "Looks"
         case features = "Features", colors = "Colors", details = "Details", outfit = "Outfit"
         case memes = "Memes", motion = "Personality"
@@ -64,6 +65,9 @@ struct PetStudio: View {
     @State private var reaction: Int32 = 0
     @State private var take = 0
     @State private var confirmingRemoval = false
+    @State private var audition: Clip = .walk
+    @State private var guideVisible = false
+    @State private var choosingMovement = false
     private let creating: Bool
     private let customID: String?
     private static let templates = CatModel.files()
@@ -79,12 +83,16 @@ struct PetStudio: View {
         self.prefs = prefs
         creating = prefs.creating
         customID = !prefs.creating && prefs.profile.template != nil ? prefs.cat : nil
-        _model = State(initialValue: model)
+        let original = prefs.incoming?.model ?? prefs.starter ?? model
+        let current = prefs.incoming?.profile ?? (prefs.creating ? PetProfile(nickname: prefs.newName()) : prefs.profile)
+        // Creating from an imported companion starts with a fresh local template.
+        let chosen = prefs.creating && prefs.incoming == nil
+            ? ((try? original.customized(current)) ?? original) : original
+        _model = State(initialValue: chosen)
         self.running = running
-        let current = prefs.creating ? PetProfile(nickname: prefs.newName()) : prefs.profile
-        _page = State(initialValue: prefs.creating ? .looks : .colors)
+        _page = State(initialValue: current.fit != nil ? .model : prefs.incoming != nil ? .motion : prefs.creating ? .looks : .colors)
         _draft = State(initialValue: current)
-        _dressed = State(initialValue: model.wearing(current.finish))
+        _dressed = State(initialValue: chosen.wearing(current.finish))
     }
     private var name: String {
         let n = draft.clean(for: "").nickname
@@ -94,22 +102,40 @@ struct PetStudio: View {
     private var theme: Look { Look(eye: color, dark: look.dark) }
     private var clip: Clip {
         if page == .outfit { return rack == .christmas || rack == .clothes || rack == .back ? .idle : .sit }
-        if page == .motion { return .walk }
+        if page == .motion || page == .model || choosingMovement { return audition }
         if page == .looks { return .sit }
         return paws ? (model.isDog ? .both : .duck) : .idle
     }
     private func save() {
-        prefs.save(draft, on: model)
-        prefs.customizing = false
+        do {
+            let result = try dressed.customized(draft)
+            if prefs.save(draft,on:result) { prefs.customizing = false }
+        } catch { prefs.fileIssue = error.localizedDescription }
     }
     private func reset() {
         beforeSet = nil
-        draft = PetProfile(nickname: creating ? prefs.newName() : customID.map(prefs.name(for:)) ?? "")
+        if let initial = prefs.incoming {
+            model = initial.model
+            draft = initial.profile
+            dressed = initial.model
+        } else {
+            var fresh = PetProfile(nickname: creating ? prefs.newName() : customID.map(prefs.name(for:)) ?? "")
+            if let raw = model.imported {
+                fresh.fit = ModelFit(mode:raw.source.inBindSpace ? .named : .auto)
+            }
+            draft = fresh
+            dressed = (try? model.customized(fresh)) ?? model
+        }
+        audition = .walk
+        choosingMovement = false
+        reaction = 0
         turning = -0.42
         paws = false
     }
     private var pages: [Page] {
-        Page.allCases.filter { $0 != .looks || creating || customID != nil }
+        if draft.fit != nil { return [.model,.motion] }
+        return Page.allCases.filter { $0 != .model && ($0 != .looks || creating || customID != nil)
+            && ($0 != .memes || dressed.allowsCostumes) }
     }
     private func useTemplate(_ url: URL, look: PetLook? = nil) {
         guard let next = model.url == url ? model : CatModel(url:url), next.family == model.family else { return }
@@ -117,7 +143,7 @@ struct PetStudio: View {
         finish.selectLook(look)
         model = next
         draft.finish = finish
-        dressed = next.wearing(finish)
+        dressed = (try? next.customized(draft)) ?? next.wearing(finish)
         turning = -0.34
         paws = false
         reaction = 0
@@ -151,7 +177,7 @@ struct PetStudio: View {
         .onChange(of: draft.finish) { old, new in
             // Editing a covered item should reveal it immediately. The
             // user's regular outfit is always independent of the costume.
-            if new.meme(for: model.family) != nil {
+            if dressed.allowsCostumes && new.meme(for: model.family) != nil {
                 if page == .outfit && (new.wardrobe != old.wardrobe || new.wear != old.wear ||
                     old.pattern != new.pattern || old.charm != new.charm || old.fabric != new.fabric) {
                     draft.finish.wearMeme(nil)
@@ -160,7 +186,7 @@ struct PetStudio: View {
                     draft.finish.keepMemeCoat = true
                 }
             }
-            dressed = model.wearing(draft.finish)
+            dressed = dressed.wearing(draft.finish)
         }
         .onChange(of: page) { _, _ in
             paws = false
@@ -169,6 +195,7 @@ struct PetStudio: View {
         }
         .onChange(of: rack) { _, new in turning = new.yaw }
         .onChange(of: reduced) { _, yes in if yes { paused = true } }
+        .sheet(isPresented:$guideVisible) { PetGuide() }
         .alert("Remove \(prefs.displayName) from Pets?", isPresented: $confirmingRemoval) {
             Button("Cancel", role: .cancel) {}
             Button("Remove " + model.family.rawValue, role: .destructive) {
@@ -179,8 +206,16 @@ struct PetStudio: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(creating ? prefs.makeTitle : "Customize").font(.round(19, .heavy)).accessibilityAddTraits(.isHeader)
+            Text(prefs.incoming != nil ? "Import pet" : creating ? prefs.makeTitle : "Customize")
+                .font(.round(19, .heavy)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
             Spacer()
+            Button { guideVisible = true } label: { Image(systemName:"questionmark.circle") }
+                .press(.disc(36,size:16)).accessibilityLabel("Pet creator guide").help("Making models and instructions for AI")
+            Button {
+                PetExchange.save(dressed, name:name, profile:draft, prefs:prefs)
+            } label: { Image(systemName:"square.and.arrow.up") }
+                .press(.disc(36,size:15)).accessibilityLabel("Export pet").help("Save this design as a Shadow pet")
+                .keyboardShortcut("s",modifiers:[.command,.shift])
             if customID != nil {
                 Button { confirmingRemoval = true } label: { Image(systemName: "trash") }
                     .press(.disc(36, size: 14)).accessibilityLabel("Remove " + model.family.rawValue)
@@ -232,6 +267,16 @@ struct PetStudio: View {
                 .help(paused || paws ? "Play preview" : "Pause preview")
                 Button { turning += .pi / 6 } label: { Image(systemName: "arrow.clockwise") }
                     .press(.disc(40, size: 15)).accessibilityLabel("Turn right").help("Turn right")
+                if page == .motion || page == .model {
+                    Menu {
+                        ForEach([Clip.idle,.walk,.run,.purr,.meow,.sit,.sleep,.roll],id:\.rawValue) { clip in
+                            Button(dressed.label(clip)) { audition = clip; paused = false; reaction = 0 }
+                        }
+                    } label: {
+                        Text(dressed.label(audition)).font(.round(13,.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    }.menuStyle(.borderlessButton).fixedSize(horizontal:false,vertical:true)
+                        .frame(maxWidth:113).accessibilityLabel("Preview action")
+                }
             }
         }
     }
@@ -249,12 +294,23 @@ struct PetStudio: View {
                     .onChange(of: draft.nickname) { _, value in
                         if value.count > PetProfile.nameLimit { draft.nickname = String(value.prefix(PetProfile.nameLimit)) }
                     }
+                if creating || customID != nil {
+                    MovementMenu(selected:dressed.movement, choosing:$choosingMovement)
+                }
             }
+            if choosingMovement {
+                MovementGrid(selected:dressed.movement, pick:moveLike)
+            } else {
             PetSegments(title: "Customization", items: pages, selection: $page, label: {
                 $0 == .motion ? "Motion" : $0 == .features && pages.contains(.looks) ? "Shape" : $0.rawValue
             }, spoken: { $0 == .motion && pages.contains(.looks) ? "Motion" : $0.rawValue })
             Group {
                 switch page {
+                case .model:
+                    if let mesh = dressed.imported {
+                        ModelShelf(mesh:mesh, model:dressed, compact:height < 458, apply:fitModel,
+                                   audition:audition, play: { audition = $0; paused = reduced; reaction = 0 })
+                    }
                 case .looks:
                     LookShelf(files: templates, faces: Self.faces, model: model, selected: draft.finish.look,
                               choose: useTemplate)
@@ -267,8 +323,34 @@ struct PetStudio: View {
                 case .motion: personality
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
         }
         .padding(.horizontal, 22).padding(.vertical, height < 435 ? 19 : 24)
+    }
+
+    private func moveLike(_ family: PetSpecies) {
+        choosingMovement = false
+        guard family != dressed.movement else { return }
+        var next = draft
+        next.movement = family == model.family ? nil : family
+        do {
+            dressed = try dressed.customized(next)
+            draft = next
+            if page != .model { page = .motion }
+            turning = -0.84
+            reaction = 0
+            paused = reduced
+        } catch { prefs.fileIssue = error.localizedDescription }
+    }
+
+    private func fitModel(_ fit: ModelFit) {
+        var next = draft
+        next.fit = fit
+        do {
+            dressed = try dressed.customized(next)
+            draft = next
+            reaction = 0
+        } catch { prefs.fileIssue = error.localizedDescription }
     }
 
     private var features: some View {
@@ -327,7 +409,7 @@ struct PetStudio: View {
                     .accessibilityLabel("Try the double-click reaction")
                     .help("Play the chosen reaction here")
             }.frame(height:compact ? 22:27)
-            if let worn = draft.finish.meme(for: model.family) {
+            if let worn = dressed.meme {
                 Toggle(worn.action, isOn:Binding(
                     get:{ draft.finish.useRegularReaction != true },
                     set:{ use in
@@ -336,7 +418,7 @@ struct PetStudio: View {
                     })).toggleStyle(.switch).controlSize(.small).font(.round(14,.bold))
                     .accessibilityLabel("Use " + worn.title + " on double-click")
             }
-            if draft.finish.meme(for: model.family) == nil || draft.finish.useRegularReaction == true {
+            if dressed.meme == nil || draft.finish.useRegularReaction == true {
                 greetings(compact:compact)
             }
         }
@@ -347,17 +429,17 @@ struct PetStudio: View {
 
     @ViewBuilder private func greetings(compact: Bool) -> some View {
         Choice(name:"Double-click reaction",items:Greeting.allCases.filter { $0 != .run },
-               chosen:$draft.welcome, gap:4, columns:3, words: { $0.label(for: model.family) }) {
+               chosen:$draft.welcome, gap:4, columns:3, words: { $0.label(for: dressed.movement) }) {
                 item, on, lit, focused in
                 let palette = theme.onCard
-                Text(item.label(for: model.family)).font(.round(13.5,.bold))
+                Text(item.label(for: dressed.movement)).font(.round(13.5,.bold))
                     .lineLimit(1).minimumScaleFactor(0.83).frame(maxWidth:.infinity)
                     .frame(height:compact ? 25:29)
                     .foregroundStyle(on ? palette.onStrong : palette.ink)
                     .background(Capsule().fill(on ? palette.strong : lit ? palette.paleLit : palette.pale))
                     .overlay(FocusRing(on:focused,gap:1))
             }
-        if !compact && draft.finish.meme(for: model.family) == nil {
+        if !compact && dressed.meme == nil {
             Text("Tap a paw to high five, the nose to sneeze or the tail to play.")
                 .font(.round(13,.medium)).lineLimit(1).minimumScaleFactor(0.85)
         }
@@ -372,12 +454,12 @@ struct PetStudio: View {
 
     private func previewReaction(_ item: Greeting) {
         guard !reduced else { return }
-        if let mood = draft.finish.meme(for: model.family), draft.finish.useRegularReaction != true {
+        if let mood = dressed.meme, draft.finish.useRegularReaction != true {
             previewMeme(mood)
             return
         }
         let kind = item.kind(take)
-        turning = kind == Int32(SCFlourishShow.rawValue) && !model.isDog ? -0.57 :
+        turning = kind == Int32(SCFlourishShow.rawValue) && !dressed.movement.canine ? -0.57 :
             kind == Int32(SCFlourishPlay.rawValue) ? -0.55 : -0.17
         paused = false
         reaction = kind

@@ -44,7 +44,10 @@ struct Manners {
         // Dragging a knob holds the pointer, and so does pushing against the edge.
         if moved || atEdge || pressed { stuck = 0 } else { stuck += max(0, reports) }
         let held = stuck >= Self.caught
-        guard !pressed, moved || (held && reports > 0) else { return false }
+        // A custom shape can appear over a still pointer. An invisible
+        // cursor alone may just mean a movie is playing.
+        guard !pressed, moved || (held && reports > 0) || picture == .own
+                || (makingWay && picture == .ordinary && !held) else { return false }
         if picture != .ordinary || held {
             signs += elapsed
             ordinary = 0
@@ -80,14 +83,17 @@ struct Retreat: Equatable {
             && hypot(a.look.x - b.look.x, a.look.y - b.look.y) < 2
     }
 
-    static func plan(from here: SCPoint, size: Double, game: Int, displays: [Display]) -> Retreat {
+    static func plan(from here: SCPoint, size: Double, game: Int, displays: [Display],
+                     occupied: Set<Int> = []) -> Retreat {
         guard displays.indices.contains(game) else {
             return Retreat(seat: nil, at: SCPoint(x: here.x - 3000, y: here.y), look: here)
         }
         let show = displays[game].limits
         let look = SCPoint(x: show.left + show.width / 2, y: show.top + show.height / 2)
         // The one that is closest to the game, and shares the most of an edge with it.
-        let free = displays.indices.filter { $0 != game && !same(displays[$0].limits, show) }
+        let free = displays.indices.filter {
+            $0 != game && !occupied.contains($0) && !same(displays[$0].limits, show)
+        }
         let seat = free.min { a, b in
             let p = apart(displays[a].limits, show), q = apart(displays[b].limits, show)
             if abs(p.gap - q.gap) > 1 { return p.gap < q.gap }

@@ -3,6 +3,8 @@
 // before Done. The counterpart of PetStudio.swift, WardrobeShelf.swift, StudioPreview.swift and
 // PetColors.swift. And at the end where the dot gets its colours, as in DotEditor.swift.
 #include "Pages.hpp"
+#include "PetFraming.hpp"
+#include "PetFiles.hpp"
 #include "Pointer.hpp"
 
 namespace win {
@@ -22,40 +24,6 @@ constexpr Swatch swatches[][7] = {
 };
 constexpr double facing = -.42; // how he stands at first
 
-/// Where he stands in a round picture, so that a whole turn of what he does fits into it. A wagging
-/// tail must neither be cut off nor move the camera.
-struct Framing {
-    uint64_t body = 0;
-    int clip = -1;
-    bool tall = false, costumed = false;
-    double yaw = 0, scale = 1;
-    Spot middle;
-    static double first(int clip) { return clip == SCDuck ? .405 : clip == SCBoth ? .191 : .085; }
-    void look(const Cat &c, int what, double to) {
-        if (body == c.body && clip == what && yaw == to && tall == c.finish.tall() && costumed == bool(c.finish.meme))
-            return;
-        body = c.body, clip = what, yaw = to, tall = c.finish.tall();
-        costumed = c.finish.meme != 0;
-        const int samples = what == SCBoth || what == SCDuck ? 1 : 24;
-        const double cy = std::cos(to), sy = std::sin(to);
-        double left = 0, right = 0, up = 0, down = 0;
-        for (int i = 0; i < samples; i++) {
-            SCPortrait p{};
-            sc_model_portrait(c.model, what, samples == 1 ? first(what) : double(i) / samples, to, 1, &p);
-            for (int j = 0; j < p.poolCount; j++) {
-                const double x = p.pools[j][0], y = p.pools[j][1], z = p.pools[j][2], radius = p.pools[j][3] + (j >= 7 ? .20 : .12);
-                const double across = x * cy - y * sy, high = z * std::cos(p.elevation) + (x * sy + y * cy) * std::sin(p.elevation);
-                left = std::max(left, (radius - across) * p.span);
-                right = std::max(right, (across + radius) * p.span);
-                up = std::max(up, (high + radius + (j == 2 ? (tall ? .495 : .36) : 0)) * p.span);
-                down = std::max(down, (radius - high) * p.span);
-            }
-        }
-        const double most = costumed ? .70 : samples == 1 ? 1.10 : .83;
-        scale = std::min({most, .92 / std::max(.001, left + right), .92 / std::max(.001, up + down)});
-        middle = {.5 + (left - right) * scale * .5, .5 + (up - down) * scale * .5};
-    }
-};
 Tone toneOf(uint32_t dye) {
     const auto c = Finish::rgb(dye);
     return {c[0], c[1], c[2]};
@@ -73,6 +41,9 @@ struct Pages::Draft {
     bool readFaces = false;
     std::map<wstring, Art> designs;
     Profile profile;
+    MeshRef mesh;
+    bool choosingMovement = false, guide = false, copied = false;
+    int audition = SCWalk;
     CatRef dressed;
     Sheet sheet = Sheet::Colours;
     Rack rack = Rack::Neck;
@@ -81,6 +52,18 @@ struct Pages::Draft {
     bool turning = false, paused = false, paws = false, leaving = false;
     int clip = SCIdle, reaction = 0, take = 0;
     double progress = 1;
+    Hearing beats;
+    bool heard = false;
+    void silence() {
+        if (std::exchange(heard, false))
+            Foley::quiet(true);
+    }
+    void replay() {
+        silence();
+        beats = {};
+        progress = 0;
+    }
+    ~Draft() { silence(); }
     Framing framing;
     /// What there is to wear, on himself. One for each rack.
     struct Samples {
@@ -96,7 +79,13 @@ struct Pages::Draft {
             pictures.assign(many, nullptr);
             on = f, body = c.body, side = s;
         }
-    } samples[6], costumes;
+    } samples[6], motions;
+    // Cache a cropped still of each performance for the current pet and outfit.
+    struct {
+        vector<Art> pictures;
+        Finish on;
+        uint64_t body = 0;
+    } costumes;
 };
 namespace {
 /// How he stands while one looks for something of this kind.
@@ -150,11 +139,75 @@ void Pages::customize(bool fresh) {
         d.profile.nickname = prefs.newName(), d.sheet = Sheet::Looks;
     else
         d.profile = prefs.profile();
-    d.dressed = dressed(who, d.profile.finish);
+    try {
+        if (d.profile.fit)
+            d.mesh = current && current->modelId == d.who && current->imported ? current->imported->source : exchange::stored(d.who, prefs.modelDirectory);
+        d.dressed = customized(who, d.profile, d.mesh);
+        if (d.mesh)
+            d.sheet = Sheet::Model;
+    } catch (const std::exception &e) {
+        draft.reset();
+        house.issue(wide(e.what()));
+        return;
+    }
     d.paused = ui.reduced;
     Studio::foresee();
     ui.again();
 }
+void Pages::imported(PetDraft incoming) {
+    if (!incoming.pet || draft)
+        return;
+    page = Page::Cats;
+    tidy();
+    draft = std::make_unique<Draft>();
+    auto &d = *draft;
+    d.fresh = true;
+    d.who = prefs.cat;
+    d.profile = std::move(incoming.profile);
+    d.base = d.profile.base;
+    d.mesh = std::move(incoming.mesh);
+    d.dressed = std::move(incoming.pet);
+    d.sheet = d.mesh ? Sheet::Model : Sheet::Personality;
+    d.paused = ui.reduced;
+    d.yaw = -.84;
+    d.rack = firstRack();
+    ui.again();
+}
+
+PetDraft Pages::portable() const {
+    PetDraft result;
+    auto &p = result.profile;
+    if (draft) {
+        p = draft->profile;
+        p.base = draft->base;
+        result.mesh = draft->mesh;
+    } else {
+        p = prefs.profile();
+        p.base = prefs.base(prefs.cat);
+        if (p.fit)
+            result.mesh = exchange::stored(prefs.cat, prefs.modelDirectory);
+    }
+    p = p.clean({});
+    if (p.nickname.empty())
+        p.nickname = p.base;
+    return result;
+}
+bool Pages::applyFit(const Profile &next) {
+    auto &d = *draft;
+    try {
+        d.dressed = customized(d.dressed, next, d.mesh);
+        d.profile = next;
+        d.reaction = 0;
+        d.paused = ui.reduced;
+        d.paws = false;
+        ui.again();
+        return true;
+    } catch (const std::exception &e) {
+        house.issue(wide(e.what()));
+        return false;
+    }
+}
+
 void Pages::sketch(Sheet s, const Profile &p, Rack rack, bool fresh) {
     if (!draft)
         customize(fresh);
@@ -179,7 +232,12 @@ void Pages::done() {
     Profile p = d.profile.clean(as);
     const auto *file = CatFile::named(d.base);
     CatRef he = d.dressed->name == d.base || !file ? d.dressed : file->open();
-    he = dressed(he ? he : d.dressed, p.finish);
+    try {
+        he = customized(he ? he : d.dressed, p, d.mesh);
+    } catch (const std::exception &e) {
+        house.issue(wide(e.what()));
+        return;
+    }
     if (d.fresh || was.isMade()) {
         uint64_t last = 0;
         for (const auto &id : prefs.made())
@@ -189,12 +247,24 @@ void Pages::done() {
         if (p.nickname.empty())
             p.nickname = d.fresh ? prefs.newName() : prefs.called(d.who);
     }
-    if (p.finish.plain())
+    if (p.finish.plain() && !d.mesh)
         p.face.clear();
-    else if (!(p.finish == was.finish) || p.base != was.base || p.face.empty()) {
+    else if (p.finish != was.finish || p.base != was.base || p.movement != was.movement || p.fit != was.fit || p.face.empty()) {
         ui.lift();
         p.face = studio.face(*he, file ? file->brow : .64);
         ui.lower();
+    }
+    if (d.mesh) {
+        try {
+            if (d.fresh)
+                exchange::store(as, d.mesh, prefs.modelDirectory);
+            auto tagged = std::make_shared<Cat>(*he);
+            tagged->modelId = as;
+            he = tagged;
+        } catch (const std::exception &e) {
+            house.issue(wide(e.what()));
+            return;
+        }
     }
     prefs.keep(as, p);
     if (d.fresh)
@@ -226,15 +296,22 @@ void Pages::tailor() {
             d.profile.finish.selectLook(nullptr);
         }
     }
-    d.dressed = dressed(d.dressed, d.profile.finish);
+    try {
+        d.dressed = customized(d.dressed, d.profile, d.mesh);
+    } catch (const std::exception &e) {
+        house.issue(wide(e.what()));
+        d.base = d.dressed->name;
+        d.profile.movement.reset();
+    }
     const Finish before = d.profile.finish;
     const bool made_ = !d.fresh && prefs.profile(d.who).isMade();
     const double w = std::min(all.w - 48, 1060.), h = std::min(all.h - 88, 558.), form = std::min(498., std::max(392., w * .52));
     const double left = (all.w - w) / 2, top_ = 60 + (all.h - 60 - 22 - h) / 2;
-    ui.enabled = mixing.row < 0 && !d.leaving;
+    ui.enabled = mixing.row < 0 && !d.leaving && !d.guide;
     // Its own row at the top. The three buttons of the window are to the right of it.
     const double y = 11;
-    ui.words(d.fresh ? (d.dressed->dog ? L"Create a dog" : L"Create a cat") : L"Customize", {24, y, 200, 38}, {19, 800}, ui.look.ink());
+    const wstring title = d.fresh ? (d.mesh ? L"Import a pet" : wstring(L"Create a ") + speciesInfo(d.dressed->family).noun) : L"Customize";
+    ui.words(title, {24, y, 200, 38}, ui.fitted(title, {19, 800}, 190, .85), ui.look.ink());
     double x = all.w - 3 * buttonWide - 14;
     top.clear();
     bool save = false, leave_ = false;
@@ -251,9 +328,17 @@ void Pages::tailor() {
     Press bare = Press::bare(38, 15, false);
     bare.side = 14, bare.corner = 19;
     if (button("start over", bare, L"Reset", L"Restore the original name, appearance and shared motion")) {
+        const auto was = d.profile;
         d.profile = {};
+        d.choosingMovement = false;
+        d.audition = SCWalk;
+        if (d.mesh) {
+            d.profile.base = d.base;
+            d.profile.fit = ModelFit{d.mesh->named ? SCBindNamed : SCBindAuto};
+            d.profile.nickname = was.nickname;
+        }
         d.before.reset();
-        if (d.fresh || made_)
+        if (!d.mesh && (d.fresh || made_))
             d.profile.nickname = d.fresh ? prefs.newName() : prefs.called(d.who);
         d.yaw = facing;
         d.reaction = 0;
@@ -267,6 +352,15 @@ void Pages::tailor() {
         disc.size = 15;
         if (ui.press(id("remove"), b, disc, L"", Icon::Bin, L"Remove this custom pet"))
             d.leaving = true;
+        x -= 44;
+    }
+    if (button("export pet", bare, L"Export", L"Save a portable .shadowpet file (Ctrl+S)"))
+        house.petFile(true);
+    const Box guide{x - 36, y + 1, 36, 36};
+    top.push_back(guide);
+    if (ui.press(id("pet guide"), guide, Press::disc(36), L"", Icon::Question, L"Make a model or copy instructions for an AI assistant")) {
+        d.guide = true;
+        d.copied = false;
     }
     // The words are what one writes in first, so they come before the buttons for the keyboard.
     const Box card{left + w - form, top_, form, h};
@@ -277,29 +371,66 @@ void Pages::tailor() {
     const Type label{15, 700};
     const double says = ui.wide(L"Name", label) + 12;
     ui.words(L"Name", {inner.x, inner.y, says, 38}, label, ui.look.ink());
-    save |= ui.field(id("nickname"), {inner.x + says, inner.y, inner.w - says, 38}, d.profile.nickname, d.base, {16, 700}, Profile::longest).done;
+    const bool canChoose = d.fresh || made_;
+    const double moveWidth = canChoose ? 114 : 0;
+    save |= ui.field(id("nickname"), {inner.x + says, inner.y, inner.w - says - moveWidth, 38}, d.profile.nickname, d.base, {16, 700}, Profile::longest).done;
+    if (canChoose) {
+        const Box moves{inner.right() - 106, inner.y, 106, 38};
+        if (ui.press(id("movement menu"), moves, Press::pill(), [&](const Box &b, Colour c) {
+                auto label = wstring(speciesInfo(d.dressed->movement()).noun);
+                label.front() = wchar_t(std::towupper(label.front()));
+                ui.words(L"Moves like", {b.x + 12, b.y + 2, 75, 15}, {11, 600}, ui.look.ink(.78));
+                ui.words(label, {b.x + 12, b.y + 15, 78, 20}, ui.fitted(label, {14, 800}, 73, .8), c);
+                ui.icon(d.choosingMovement ? Icon::Up : Icon::Down, {b.right() - 15, b.middle().y}, 11, c);
+            })) {
+            d.choosingMovement = !d.choosingMovement;
+            d.reaction = 0;
+            ui.again();
+        }
+        ui.help(id("movement menu"), moves, L"Choose another walk, voice, greeting and treat");
+    }
     const Sheet was = d.sheet;
     const Box tabs{inner.x, inner.y + 53, inner.w, 40};
-    if (d.fresh || made_) {
-        const int selected = d.sheet == Sheet::Looks ? 0 : int(d.sheet) + 1;
-        const int next = ui.segments(id("sheets"), tabs, {L"Looks", L"Shape", L"Colors", L"Details", L"Outfit", L"Memes", L"Motion"}, selected);
-        d.sheet = next == 0 ? Sheet::Looks : Sheet(next - 1);
-    } else
-        d.sheet = Sheet(ui.segments(id("sheets"), tabs, {L"Features", L"Colors", L"Details", L"Outfit", L"Memes", L"Motion"}, int(d.sheet)));
-    if (d.sheet != was) {
-        d.reaction = 0;
-        d.paws = false;
-        d.yaw = d.sheet == Sheet::Personality ? -1.16 : d.sheet == Sheet::Outfit ? facingFor(d.rack) : -.38;
-    }
-    const Box rest{inner.x, inner.y + 108, inner.w, inner.h - 108};
-    switch (was) {
-    case Sheet::Looks: looks(rest); break;
-    case Sheet::Features: features(rest); break;
-    case Sheet::Colours: colours(rest); break;
-    case Sheet::Details: details(rest); break;
-    case Sheet::Outfit: outfit(rest); break;
-    case Sheet::Memes: memes(rest); break;
-    case Sheet::Personality: personality(rest); break;
+    if (d.choosingMovement) {
+        movement({inner.x, tabs.y, inner.w, inner.bottom() - tabs.y});
+    } else {
+        vector<Sheet> sheets;
+        vector<wstring> titles;
+        const auto tab = [&](Sheet item, const wchar_t *name) {
+            sheets.push_back(item);
+            titles.emplace_back(name);
+        };
+        if (d.mesh)
+            tab(Sheet::Model, L"Model");
+        else {
+            if (canChoose) tab(Sheet::Looks, L"Looks");
+            tab(Sheet::Features, canChoose ? L"Shape" : L"Features");
+            tab(Sheet::Colours, L"Colors");
+            tab(Sheet::Details, L"Details");
+            tab(Sheet::Outfit, L"Outfit");
+            if (d.dressed->costumesAllowed()) tab(Sheet::Memes, L"Memes");
+        }
+        tab(Sheet::Personality, L"Motion");
+        const auto selected = std::find(sheets.begin(), sheets.end(), d.sheet);
+        const int next = ui.segments(id("sheets"), tabs, titles, selected == sheets.end() ? 0 : int(selected - sheets.begin()));
+        if (next >= 0)
+            d.sheet = sheets[size_t(next)];
+        if (d.sheet != was) {
+            d.reaction = 0;
+            d.paws = false;
+            d.yaw = d.sheet == Sheet::Personality ? -1.16 : d.sheet == Sheet::Outfit ? facingFor(d.rack) : -.38;
+        }
+        const Box rest{inner.x, inner.y + 108, inner.w, inner.h - 108};
+        switch (was) {
+        case Sheet::Model: fitModel(rest); break;
+        case Sheet::Looks: looks(rest); break;
+        case Sheet::Features: features(rest); break;
+        case Sheet::Colours: colours(rest); break;
+        case Sheet::Details: details(rest); break;
+        case Sheet::Outfit: outfit(rest); break;
+        case Sheet::Memes: memes(rest); break;
+        case Sheet::Personality: personality(rest); break;
+        }
     }
     ui.look = outer;
     preview({left, top_, w - form - 22, h});
@@ -320,10 +451,37 @@ void Pages::tailor() {
             default: f.fabric = dye;
             }
         }
+    } else if (d.guide) {
+        ui.enabled = true;
+        const Box in = ui.card(L"Make a pet", all, 480, 398, d.guide, true);
+        const wchar_t *titles[] = {L"Start with a pet", L"Bring your own model", L"Share your design"};
+        const wchar_t *lines[] = {
+            L"Choose + in Pets. Use Moves like to try a different walk, voice, greeting and treat without changing your design.",
+            L"Drop a GLB or OBJ into Shadow. A standing pose works best. GLB can include textures and named joints. Use vertex colors for OBJ.",
+            L"Export a .shadowpet file to share the look, movement and any imported model. The other person can preview it before saving."};
+        for (int i = 0; i < 3; ++i) {
+            const double line = in.y + 86 * i;
+            ui.words(titles[i], {in.x, line, in.w, 23}, {16, 800}, ui.look.ink());
+            ui.paragraph(lines[i], {in.x, line + 25, in.w, 60}, {14, 500}, ui.look.ink(.86));
+        }
+        if (ui.press(id("copy guide"), {in.x, in.bottom() - 38, in.w, 38}, Press::pale(38),
+                     d.copied ? L"Instructions copied" : L"Copy instructions for an AI assistant")) {
+            d.copied = Ui::copyText(wide(exchange::guide().c_str()));
+            if (!d.copied)
+                house.issue(L"Windows couldn’t copy the guide. Try again in a moment.");
+        }
+        ui.level = 0;
+        ui.look = outer;
+        return;
     } else if (d.leaving)
         return farewell();
-    else if (ui.take(VK_ESCAPE))
-        leave_ = true;
+    else if (ui.take(VK_ESCAPE)) {
+        if (d.choosingMovement) {
+            d.choosingMovement = false;
+            ui.again();
+        } else
+            leave_ = true;
+    }
     else if (ui.take(VK_RETURN))
         save = true;
     auto &f = d.profile.finish;
@@ -353,7 +511,7 @@ void Pages::farewell() {
     const Box in = ui.card(L"Remove " + name + L" from Pets?", all, wide, 64 + high + 20 + 40 + 18, open, false);
     ui.paragraph(says, {in.x, in.y, in.w, high}, small_, ui.look.ink(.84));
     const Press pale = Press::pale(40), strong = Press::strong(40);
-    const wchar_t *remove = d.dressed->dog ? L"Remove dog" : L"Remove cat";
+    const wstring remove = wstring(L"Remove ") + speciesInfo(d.dressed->family).noun;
     const double w = ui.widthOf(strong, remove), c = ui.widthOf(pale, L"Cancel"), y = in.bottom() - 40;
     if (ui.press(id("stay"), {in.right() - w - 8 - c, y, c, 40}, pale, L"Cancel"))
         open = false;
@@ -369,6 +527,8 @@ void Pages::farewell() {
     if (!gone)
         return;
     portraits.erase(d.who);
+    if (prefs.profile(d.who).fit)
+        exchange::forget(d.who, prefs.modelDirectory);
     prefs.remove(d.who);
     known = false;
     draft.reset();
@@ -384,9 +544,9 @@ void Pages::preview(const Box &b) {
     const Box plate{b.x + (b.w - side) / 2, y + 47, side, side};
     const Spot m = plate.middle();
     ui.disc(m, side / 2, ui.look.moon());
-    const int clip = d.sheet == Sheet::Outfit        ? d.rack == Rack::Christmas || d.rack == Rack::Clothes || d.rack == Rack::Back ? SCIdle : SCSit
+    const bool audition = d.sheet == Sheet::Model || d.sheet == Sheet::Personality || d.choosingMovement;
+    const int clip = audition ? d.audition : d.sheet == Sheet::Outfit        ? d.rack == Rack::Christmas || d.rack == Rack::Clothes || d.rack == Rack::Back ? SCIdle : SCSit
                      : d.sheet == Sheet::Looks       ? SCSit
-                     : d.sheet == Sheet::Personality ? SCWalk
                      : d.paws                        ? (d.dressed->dog ? SCBoth : SCDuck)
                                                      : SCIdle;
     if (clip != d.clip)
@@ -404,6 +564,9 @@ void Pages::preview(const Box &b) {
     if (!d.turning)
         ui.help(one, plate, L"Drag to turn " + name);
     const bool plays = !d.paused && !d.paws;
+    const bool audible = plays && prefs.sound && !ui.reduced && d.reaction && clip == SCIdle;
+    if (!audible)
+        d.silence();
     const double dt = std::clamp(now - d.last, 0., .08);
     d.last = now;
     if (plays) {
@@ -412,24 +575,55 @@ void Pages::preview(const Box &b) {
     }
     d.framing.look(*d.dressed, clip, d.yaw);
     SCPortrait p{};
-    sc_model_portrait(d.dressed->model, clip, d.phase, d.yaw, d.framing.scale * side * k, &p);
+    sc_model_portrait(d.dressed->motion(), clip, d.phase, d.yaw, d.framing.scale * side * k, &p);
     if (d.reaction && d.progress < 1 && clip == SCIdle) {
-        if (plays)
+        if (plays) {
             d.progress = std::min(1., d.progress + dt * d.profile.motion.value_or(prefs.shared).speed / std::max(.01, sc_flourish_seconds(d.reaction)));
-        sc_model_flourish(d.dressed->model, d.reaction, d.progress, -1, d.phase, d.yaw, d.framing.scale * side * k, &p);
+            const auto cue = d.beats.accent(d.reaction, d.progress);
+            if (audible && cue != Noise::None) {
+                Foley::play(cue, .62, d.reaction, true);
+                d.heard = true;
+            }
+        }
+        sc_model_flourish(d.dressed->motion(), d.reaction, d.progress, -1, d.phase, d.yaw, d.framing.scale * side * k, &p);
     }
     const RECT within{LONG(plate.x * k), LONG(plate.y * k), LONG(plate.right() * k), LONG(plate.bottom() * k)};
     ui.lift();
     studio.draw(*d.dressed, p, *ui.page, (plate.x + d.framing.middle.x * side) * k, (plate.y + d.framing.middle.y * side) * k, !d.dressed->paleLine, true, &within);
     ui.lower();
     const Press disc = [] { Press s = Press::disc(40); s.size = 15; return s; }();
-    const double row = plate.bottom() + 10, x = m.x - 20;
+    const double row = plate.bottom() + 10, x = m.x - 20 - (audition ? 57 : 0);
     if (ui.press(id("turn left"), {x - 52, row, 40, 40}, disc, L"", Icon::Undo, L"Turn left"))
         d.yaw -= pi / 6;
     if (ui.press(id("still"), {x, row, 40, 40}, disc, L"", plays ? Icon::Pause : Icon::Play, plays ? L"Pause preview" : L"Play preview"))
         d.paws ? d.paws = false : d.paused = !d.paused;
     if (ui.press(id("turn right"), {x + 52, row, 40, 40}, disc, L"", Icon::Redo, L"Turn right"))
         d.yaw += pi / 6;
+    if (audition) {
+        constexpr int clips[] = {SCIdle, SCWalk, SCRun, SCPurr, SCMeow, SCSit, SCSleep, SCRoll};
+        vector<wstring> titles;
+        int selected = 0;
+        for (int sample : clips) {
+            if (d.audition == sample)
+                selected = int(titles.size());
+            titles.emplace_back(wide(sc_model_clip(d.dressed->motion(), sample).title));
+        }
+        const Box action{x + 101, row + 3, 105, 34};
+        if (ui.press(id("audition"), action, Press::pill(), [&](const Box &q, Colour c) {
+                const auto &word = titles[size_t(selected)];
+                ui.words(word, {q.x + 7, q.y, q.w - 25, q.h}, ui.fitted(word, {13, 700}, q.w - 25, .65), c, Side::Middle);
+                ui.icon(Icon::Down, {q.right() - 14, q.middle().y}, 10, c);
+            })) {
+            const int next = house.audition(titles);
+            if (next >= 0 && size_t(next) < std::size(clips)) {
+                d.audition = clips[next];
+                d.paused = d.paws = false;
+                d.phase = 0;
+                d.reaction = 0;
+                ui.again();
+            }
+        }
+    }
 }
 
 bool Pages::blend() {
@@ -514,7 +708,7 @@ void Pages::previewMeme(const Costume *style) {
     if (d.reaction)
         note("costume preview %d", d.reaction);
     d.dressed = dressed(d.dressed, d.profile.finish);
-    d.progress = 0;
+    d.replay();
     d.paws = false;
     if (d.reaction)
         d.paused = false;
@@ -524,49 +718,68 @@ void Pages::previewMeme(const Costume *style) {
 void Pages::memes(const Box &b) {
     auto &d = *draft;
     auto &f = d.profile.finish;
-    const bool dog = d.dressed->dog;
-    const auto *selected = costume(f.meme, dog);
+    const auto family = d.dressed->family;
+    const auto *selected = costume(f.meme, family);
     vector<const Costume *> choices;
     vector<wstring> hints;
     vector<Box> boxes;
     int current = -1;
-    const double gap = 8, wide = (b.w - gap) / 2, height = (b.h - 42 - gap) / 2;
+    const int columns = woodland(family) ? 2 : 3;
+    const double gap = 8, wide = (b.w - (columns - 1) * gap) / columns, height = (b.h - 42 - gap) / 2;
     for (const auto &style : costumes) {
-        if (style.dog != dog)
+        if (style.family != family)
             continue;
         const int i = int(choices.size());
         if (&style == selected)
             current = i;
         choices.push_back(&style);
         hints.push_back(wstring(L"Wear ") + style.title + L" and try " + style.action);
-        boxes.push_back({b.x + (i % 2) * (wide + gap), b.y + (i / 2) * (height + gap), wide, height});
+        boxes.push_back({b.x + (i % columns) * (wide + gap), b.y + (i / columns) * (height + gap), wide, height});
     }
     // Render each tile on the current pet once per change of coat, body or scale.
     // Selecting a different card only restarts the large preview.
     const double side = std::max(1., std::min(height - 43, wide - 12));
-    const int pixels = std::clamp(int(std::lround(side * std::max(2., k))), 64, 512);
+    constexpr int pixels = 348;
     auto &cache = d.costumes;
     Finish recipe = f;
     recipe.meme = 0;
     recipe.regularReaction = false;
-    cache.of(*d.dressed, recipe, pixels, choices.size());
-    if (std::find(cache.pictures.begin(), cache.pictures.end(), nullptr) != cache.pictures.end()) {
+    if (cache.body != d.dressed->body || cache.on != recipe || cache.pictures.size() != choices.size()) {
+        cache.pictures.assign(choices.size(), {});
+        cache.body = d.dressed->body;
+        cache.on = recipe;
+    }
+    if (std::any_of(cache.pictures.begin(), cache.pictures.end(), [](const Art &a) { return !a; })) {
         ui.lift();
+        auto page = studio.canvas({pixels, pixels});
+        vector<uint8_t> data(pixels * pixels * 4);
         for (size_t i = 0; i < choices.size(); ++i) {
             if (cache.pictures[i])
                 continue;
             const auto &style = *choices[i];
             recipe.wearMeme(&style);
             const auto pet = dressed(d.dressed, recipe);
-            auto page = studio.canvas({pixels, pixels});
             if (!page)
-                continue;
+                break;
             SCPortrait p{};
-            const double size = pixels * (style.high() ? 187. : 205.) / 254.;
-            sc_model_flourish(pet->model, style.kind, style.moment, -1, .06, style.heading, size, &p);
+            const double size = pixels * .625;
+            sc_model_flourish(pet->motion(), style.kind, style.moment, -1, .06, style.heading, size, &p);
             studio.clear(*page);
-            if (studio.draw(*pet, p, *page, .5 * pixels, pixels * 208. / 254., !pet->paleLine))
-                cache.pictures[i] = std::move(page);
+            if (!studio.draw(*pet, p, *page, .5 * pixels, pixels * sc_pivot_y(), !pet->paleLine) ||
+                !studio.read(*page, page->size, data.data(), pixels * 4))
+                continue;
+            int x0 = pixels, y0 = pixels, x1 = -1, y1 = -1;
+            for (int y = 0; y < pixels; ++y)
+                for (int x = 0; x < pixels; ++x)
+                    if (data[(y * pixels + x) * 4 + 3] > 16) {
+                        x0 = std::min(x0, x); x1 = std::max(x1, x);
+                        y0 = std::min(y0, y); y1 = std::max(y1, y);
+                    }
+            if (x1 < x0 || y1 < y0)
+                continue;
+            x0 = std::max(0, x0 - 7); y0 = std::max(0, y0 - 7);
+            x1 = std::min(pixels, x1 + 8); y1 = std::min(pixels, y1 + 8);
+            cache.pictures[i] = ui.art(data.data() + (y0 * pixels + x0) * 4, x1 - x0, y1 - y0, pixels * 4, 2, .5, .5);
         }
         ui.lower();
     }
@@ -576,10 +789,10 @@ void Pages::memes(const Box &b) {
         if (on)
             ui.edge(at.in(1), ui.look.strong(), 2, 16);
         if (const auto &image = cache.pictures[size_t(i)])
-            ui.picture(image->page.get(), {at.middle().x - side / 2, at.y + 2, side, side});
+            ui.place(image, {at.middle().x, at.y + 2 + side / 2}, std::min((at.w - 12) / image.w, side / image.h));
         ui.words(style.title, {at.x, at.bottom() - 41, at.w, 19},
-                 ui.fitted(style.title, {15, 800}, at.w - 14, .78), ui.look.ink(), Side::Middle);
-        ui.words(style.action, {at.x, at.bottom() - 23, at.w, 16}, {12.5, 600}, ui.look.ink(.78), Side::Middle);
+                 ui.fitted(style.title, {15, 800}, at.w - 8, .64), ui.look.ink(), Side::Middle);
+        ui.words(style.action, {at.x, at.bottom() - 23, at.w, 16}, ui.fitted(style.action, {12.5, 600}, at.w - 10, .76), ui.look.ink(.78), Side::Middle);
         if (on) {
             const Spot check{at.right() - 17, at.y + 17};
             ui.disc(check, 8.5, ui.look.strong());
@@ -587,7 +800,7 @@ void Pages::memes(const Box &b) {
         }
         if (focus)
             ui.focusRing(at, 17, 1.5);
-    }, hints, 2);
+    }, hints, columns);
     if (next >= 0 && current != next) {
         selected = choices[size_t(next)];
         f.wearMeme(selected);
@@ -618,7 +831,7 @@ void Pages::details(const Box &b) {
     Draft &d = *draft;
     Finish &f = d.profile.finish;
     const auto was = f;
-    const auto *worn = costume(f.meme, d.dressed->dog);
+    const auto *worn = d.dressed->costumesAllowed() ? costume(f.meme, d.dressed->family) : nullptr;
     const bool compact = b.h < 302 || worn;
     const double gap = compact ? 3. : 6.;
     double y = b.y;
@@ -647,8 +860,8 @@ void Pages::details(const Box &b) {
             return previewMeme(worn);
         d.reaction = reaction(greeting, d.take);
         d.take = (d.take + 1) % int(std::size(surprises));
-        d.yaw = d.reaction == SCFlourishShow && !d.dressed->dog ? -.57 : d.reaction == SCFlourishPlay ? -.55 : -.17;
-        d.progress = 0;
+        d.yaw = d.reaction == SCFlourishShow && !canine(d.dressed->movement()) ? -.57 : d.reaction == SCFlourishPlay ? -.55 : -.17;
+        d.replay();
         d.paused = d.paws = false;
         ui.again();
     };
@@ -669,7 +882,7 @@ void Pages::details(const Box &b) {
             return;
         y += 26 + gap;
     }
-    const auto labels = greetings(d.dressed->dog);
+    const auto labels = greetings(d.dressed->movement());
     const double each = (b.w - 8) / 3, height = std::clamp((b.bottom() - y - 8 - (compact ? 0 : 20)) / 3, 21., 30.);
     vector<Box> slots;
     int current = 0;
@@ -742,11 +955,136 @@ void Pages::colours(const Box &b) {
     row(4, L"Page", Paper, d.profile.page);
 }
 /// The creator shows designs and original pets in two independent keyboard groups.
+void Pages::movement(const Box &b) {
+    auto &d = *draft;
+    ui.words(L"Choose a movement style", {b.x, b.y, b.w, 24}, {17, 800}, ui.look.ink());
+    ui.paragraph(L"Changes the walk, reactions, sounds and treats. Your design stays the same.",
+                 {b.x, b.y + 27, b.w, 40}, {13, 500}, ui.look.ink(.84));
+    const double gap = 7, width = (b.w - 2 * gap) / 3, high = (b.h - 71 - gap) / 2;
+    vector<Box> cards;
+    vector<wstring> titles;
+    vector<SCSpecies> available;
+    int selected = -1;
+    for (auto f : families) {
+        const auto *file = CatFile::named(speciesInfo(f).favorite);
+        if (!file || file->family != f)
+            continue;
+        const int i = int(available.size());
+        if (f == d.dressed->movement())
+            selected = i;
+        available.push_back(f);
+        cards.push_back({b.x + i % 3 * (width + gap), b.y + 71 + i / 3 * (high + gap), width, high});
+        auto &title = titles.emplace_back(speciesInfo(f).noun);
+        title.front() = wchar_t(std::towupper(title.front()));
+    }
+    const int next = ui.choice(id("move like"), cards, selected, [&](int i, const Box &card, bool on, double lit, bool focus) {
+        const auto *file = CatFile::named(speciesInfo(available[size_t(i)]).favorite);
+        ui.fill(card, on ? ui.look.strong() : mix(ui.look.pale(), ui.look.paleLit(), lit), 18);
+        const double side = std::min({68., high - 38, width - 18});
+        const Spot center{card.middle().x, card.middle().y - 11};
+        ui.disc(center, side / 2, with(white, .94));
+        if (const auto &art = portrait(L"/" + file->name, file->face))
+            ui.place(art, {center.x, center.y + side * .08}, .84 * side / art.w);
+        const auto &title = titles[size_t(i)];
+        ui.words(title, {card.x, center.y + side / 2 + 3, card.w, 21},
+                 ui.fitted(title, {14, 800}, width - 12, .8), on ? ui.look.onStrong() : ui.look.ink(), Side::Middle);
+        if (focus)
+            ui.focusRing(card, 18, 1);
+    }, titles, 3);
+    if (next != selected && next >= 0) {
+        const auto family = available[size_t(next)];
+        auto p = d.profile;
+        p.movement = family == d.dressed->family ? std::nullopt : std::optional(family);
+        if (applyFit(p)) {
+            d.choosingMovement = false;
+            d.sheet = d.mesh ? Sheet::Model : Sheet::Personality;
+            d.yaw = -.84;
+            d.audition = SCWalk;
+        }
+    }
+}
+
+void Pages::fitModel(const Box &b) {
+    auto &d = *draft;
+    if (!d.mesh || !d.profile.fit)
+        return;
+    ModelFit fit = *d.profile.fit;
+    const bool named = d.mesh->named, compact = b.h < 280;
+    const double top = b.y + 38, row = top + (compact ? 40 : 49);
+    vector<wstring> labels{L"Auto fit"};
+    vector<SCBindMode> modes{SCBindAuto};
+    if (named) {
+        labels.emplace_back(L"Shadow rig");
+        modes.push_back(SCBindNamed);
+    }
+    labels.emplace_back(L"Solid");
+    modes.push_back(SCBindSolid);
+    const auto was = int(std::find(modes.begin(), modes.end(), fit.mode) - modes.begin());
+    const auto mode = ui.segments(id("fit mode"), {b.x, b.y, b.w, 32}, labels, was);
+    if (mode != was && mode >= 0)
+        fit = ModelFit{modes[size_t(mode)]};
+    const wchar_t *hint = fit.mode == SCBindNamed ? L"Uses the joint names, weights and proportions in your model." :
+                           fit.mode == SCBindSolid ? L"Keeps the whole shape together like a toy." :
+                           named ? L"Fits your model to the paws and keeps its named joints." :
+                                   L"Fits the legs, ears and tail to a standing four-legged pet.";
+    ui.paragraph(hint, {b.x, top, b.w, 38}, {13, 600}, ui.look.ink(.84));
+    if (fit.mode == SCBindNamed) {
+        constexpr int clips[] = {SCWalk, SCRun, SCPurr, SCSleep};
+        const vector<wstring> names{L"Walk", L"Run", L"Affection", L"Sleep"};
+        const double width = (b.w - 21) / 4, high = std::min(b.bottom() - row - 62, width + 24);
+        const int pixels = int(std::ceil(k * std::max(36., std::min(width - 6, high - 23))));
+        auto &samples = d.motions;
+        samples.of(*d.dressed, d.dressed->finish, pixels, 4);
+        vector<Box> boxes;
+        int selected = -1;
+        ui.lift();
+        for (int i = 0; i < 4; ++i) {
+            if (d.audition == clips[i])
+                selected = i;
+            boxes.push_back({b.x + (width + 7) * i, row, width, high});
+            if (!samples.pictures[size_t(i)])
+                samples.pictures[size_t(i)] = sample(*d.dressed, clips[i], -.71, pixels);
+        }
+        ui.lower();
+        const int next = ui.choice(id("model pose"), boxes, selected, [&](int i, const Box &card, bool on, double lit, bool focus) {
+            tile(card, samples.pictures[size_t(i)], pixels, names[size_t(i)].c_str(), on, lit, focus, false);
+        }, names, 4);
+        if (next >= 0 && next != selected) {
+            d.audition = clips[next];
+            d.paused = false;
+            d.phase = 0;
+            ui.again();
+        }
+    } else {
+        ui.words(L"Up", {b.x, row, 43, 34}, {15, 700}, ui.look.ink());
+        fit.zUp = ui.segments(id("model up"), {b.x + 43, row, b.w - 181, 34}, {L"Y", L"Z"}, fit.zUp) == 1;
+        if (ui.press(id("rotate model"), {b.right() - 128, row, 128, 34}, Press::pill(), L"Rotate 90°", Icon::Redo))
+            fit.turns = (fit.turns + 1) % 4;
+        const double y = row + (compact ? 40 : 48);
+        ui.words(L"Fit", {b.x, y, 43, 34}, {15, 700}, ui.look.ink());
+        const double sizes[] = {.82, 1, 1.13};
+        const int selected = fit.scale < .91 ? 0 : fit.scale < 1.065 ? 1 : 2;
+        const int next = ui.segments(id("model size"), {b.x + 43, y, b.w - 43, 34}, {L"Smaller", L"Original", L"Larger"}, selected);
+        if (next >= 0 && next != selected)
+            fit.scale = sizes[next];
+    }
+    if (fit != *d.profile.fit) {
+        auto p = d.profile;
+        p.fit = fit;
+        if (applyFit(p))
+            d.yaw = -.42;
+    }
+    const auto label = fit.mode == SCBindSolid ? L"One piece" : named ? L"Named joints" : L"Automatic joints";
+    ui.words(label, {b.x, b.bottom() - 54, b.w, 20}, {14, 800}, ui.look.ink());
+    ui.paragraph(L"Try a walk, a run and a nap. Drag the pet to check each side.",
+                 {b.x, b.bottom() - 32, b.w, 35}, {12.5, 600}, ui.look.ink(.78));
+}
+
 void Pages::looks(const Box &b) {
     Draft &d = *draft;
     auto &f = d.profile.finish;
     const bool dog = d.dressed->dog;
-    const auto files = CatFile::kind(dog);
+    const auto files = CatFile::kind(d.dressed->family);
     if (files.empty())
         return;
     const auto choose = [&](const wstring &base, const PetDesign *look) {
@@ -757,6 +1095,45 @@ void Pages::looks(const Box &b) {
         d.reaction = 0;
         ui.again();
     };
+    if (woodland(d.dressed->family)) {
+        // Each of these breeds has its own body. Choose it directly, without
+        // borrowing a cat or dog coat from the designs atlas.
+        vector<Box> cards;
+        vector<wstring> labels;
+        const double gap = 9, width = (b.w - gap) / 2;
+        const int rows = (int(files.size()) + 1) / 2;
+        const double high = (b.h - (rows - 1) * gap) / rows;
+        const double side = std::min({88., high - 34, width - 28});
+        int current = -1;
+        for (int i = 0; i < int(files.size()); ++i) {
+            const auto &file = *files[size_t(i)];
+            cards.push_back({b.x + i % 2 * (width + gap), b.y + i / 2 * (high + gap), width, high});
+            labels.emplace_back(*file.breed ? file.breed : file.name);
+            if (file.name == d.base)
+                current = i;
+        }
+        const int next = ui.choice(id("base"), cards, current, [&](int i, const Box &at, bool on, double lit, bool focused) {
+            const auto &file = *files[size_t(i)];
+            const Spot m{at.middle().x, at.middle().y - 12};
+            ui.fill(at, on ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), lit), 18);
+            ui.disc(m, side / 2, with({file.eye[0], file.eye[1], file.eye[2]}));
+            if (const auto &art = portrait(L"/" + file.name, file.face))
+                ui.place(art, m, (side - 6) / art.w);
+            const auto &label = labels[size_t(i)];
+            ui.words(label, {at.x, m.y + side / 2 + 3, at.w, 20}, ui.fitted(label, {15, 800}, width - 14, .72), ui.look.ink(), Side::Middle);
+            if (on) {
+                ui.edge(at.in(1), ui.look.strong(), 2, 17);
+                Spot check{at.right() - 17, at.y + 17};
+                ui.disc(check, 8.5, ui.look.strong());
+                ui.icon(Icon::Check, check, 10, ui.look.onStrong());
+            }
+            if (focused)
+                ui.focusRing(at, 18, 1.5);
+        }, labels, 2);
+        if (next != current && next >= 0)
+            choose(files[size_t(next)]->name, nullptr);
+        return;
+    }
     // The shared Looks.png contains four tightly packed columns. A reduced build may lack
     // the atlas, in which case each design still has its name and its base pet's portrait.
     if (!std::exchange(d.readFaces, true)) {
@@ -977,7 +1354,7 @@ std::shared_ptr<Studio::Canvas> Pages::sample(const Cat &c, int clip, double yaw
     Framing framing;
     framing.look(c, clip, yaw);
     SCPortrait p{};
-    sc_model_portrait(c.model, clip, Framing::first(clip), yaw, framing.scale * side, &p);
+    sc_model_portrait(c.motion(), clip, Framing::first(clip), yaw, framing.scale * side, &p);
     auto made_ = studio.canvas({side, side});
     if (made_) {
         studio.clear(*made_);
@@ -1227,6 +1604,65 @@ void Pages::dotButton(double right, double y, double high) {
         editing = true;
     ui.help(id("dot"), b, L"Customize the inner circle, outline and outer ring");
 }
+// The preview uses the same five bitmaps as the operating system. The
+// divider beneath the controls really resizes the two example panes.
+void Pages::arrowControls(const Box &b, double gap) {
+    auto &s = prefs.dot;
+    if (!arrows.front() || arrowStyle != s) {
+        arrowStyle = s;
+        constexpr Arrow roles[]{Arrow::Horizontal, Arrow::Vertical, Arrow::Falling, Arrow::Rising, Arrow::Move};
+        constexpr int side = 128;
+        for (size_t k = 0; k < arrows.size(); ++k) {
+            auto pixels = arrowPixels(side, roles[k], s);
+            for (size_t i = 0; i < pixels.size(); i += 4)
+                for (int c = 0; c < 3; ++c)
+                    pixels[i + c] = uint8_t((pixels[i + c] * pixels[i + 3] + 127) / 255);
+            arrows[k] = ui.art(pixels.data(), side, side, side * 4, 4, .5, .5);
+        }
+    }
+    const double step = b.w / arrows.size();
+    ui.fill(b, with(toneOf(0xfff9f1)), 19);
+    ui.fill({b.x + 2 * step, b.y, 3 * step, b.h}, with(toneOf(0x282434)), 19);
+    ui.fill({b.x + 2 * step, b.y, 20, b.h}, with(toneOf(0x282434)));
+    for (size_t i = 0; i < arrows.size(); ++i)
+        ui.place(arrows[i], {b.x + step * (i + .5), b.middle().y}, std::min(1.75, (step - 12) / 32));
+    auto &a = s.arrows;
+    const double x = b.x, w = b.w;
+    double y = b.bottom() + gap;
+    a.open = ui.segments(id("arrow shape"), {x, y, w, 32}, {L"Solid tips", L"Open tips"}, a.open) == 1;
+    y += 32 + gap;
+    ui.bar(id("arrow span"), {x, y, w, 36}, L"Arrow size", std::to_wstring(int(a.span())) + L" px", a.length, 20, 28, 1);
+    y += 36 + gap;
+    ui.tile(id("arrow title"), {x, y, w, 36}, L"Move arrows on title bars", a.titleBars,
+            L"Show four directions when a window can be dragged.");
+    y += 36 + gap;
+    const Box sample{x, y, w, 58};
+    const auto handle = id("practice divider");
+    const auto grip = [&] { return Box::around({x + w * split, sample.middle().y}, 22, sample.h); };
+    const bool held = ui.isDown(handle);
+    ui.hit(handle, grip());
+    if (held || ui.isDown(handle))
+        split = std::clamp((ui.in.at.x - x) / w, .20, .80);
+    if (ui.selected(handle))
+        split = std::clamp(split + (ui.take(VK_LEFT) ? -.04 : ui.take(VK_RIGHT) ? .04 : 0.), .20, .80);
+    divider = grip();
+    const bool over = ui.over(divider) || ui.isDown(handle);
+    const auto cx = divider.middle().x;
+    ui.fill(sample, ui.look.pale(), 15);
+    ui.fill({x + 5, y + 5, w * split - 10, 48}, ui.look.groove(), 11);
+    const auto ink = ui.look.soft();
+    for (int j = 0; j < 3; ++j) {
+        const double length = std::min(79., (w * split - 34) * (j == 1 ? .65 : 1));
+        ui.fill({x + 16, y + 16 + 11 * j, length, 4}, ink, 2);
+    }
+    ui.fill({cx + 15, y + 16, std::min(110., (w * (1 - split) - 30) * .84), 6}, ink, 3);
+    ui.fill({cx + 15, y + 32, std::min(72., (w * (1 - split) - 30) * .60), 4}, ink, 2);
+    ui.fill({cx - 2, y + 8, 4, 42}, over ? ui.look.strong() : ui.look.ink(), 2);
+    if (ui.focus(handle))
+        ui.focusRing(divider.in(3), 8, 1);
+    ui.words(L"Drag the divider to try your arrows.", {x, sample.bottom() + 5, w, 21}, {14, 600}, ui.look.ink(), Side::Middle);
+    ui.words(L"Colors follow the Dot tab.", {x, sample.bottom() + 26, w, 19}, {13, 500}, ui.look.soft(), Side::Middle);
+}
 /// In place of the settings. The real pointer changes along with it, as it is the dot over the app.
 void Pages::editDot() {
     const bool window = where == Where::Window;
@@ -1243,18 +1679,36 @@ void Pages::editDot() {
     bare.side = 12;
     const double done_ = ui.widthOf(strong, L"Done"), reset = ui.widthOf(bare, L"Reset");
     if (ui.press(id("dot reset"), {left + w - done_ - 8 - reset, y, reset, 36}, bare, L"Reset", Icon::None,
-                 editingText ? L"Restore the text cursor" : L"Restore the gold dot")) {
-        if (editingText)
+                 cursorSheet == 2 ? L"Restore the arrows" : cursorSheet == 1 ? L"Restore the text cursor" : L"Restore the gold dot")) {
+        if (cursorSheet == 2)
+            s.arrows = {};
+        else if (cursorSheet == 1)
             s.text = {};
         else {
             s = {};
             s.text = before.text;
+            s.arrows = before.arrows;
         }
     }
     bool leave_ = ui.press(id("dot done"), {left + w - done_, y, done_, 36}, strong, L"Done");
     y += 36 + gap;
-    editingText = ui.segments(id("cursor type"), {left, y, w, 32}, {L"Dot", L"Text cursor"}, editingText) == 1;
+    cursorSheet = ui.segments(id("cursor type"), {left, y, w, 32}, {L"Dot", L"Text cursor", L"Arrows"}, cursorSheet);
     y += 32 + gap;
+    if (cursorSheet == 2) {
+        arrowControls({left, y, w, shown}, gap);
+        if (!(s == before))
+            changed();
+        if (leave_ || ui.take(VK_ESCAPE) || ui.take(VK_RETURN)) {
+            editing = false;
+            cursorSheet = 0;
+            divider = {};
+            split = .38;
+            ui.forget();
+            ui.again();
+        }
+        return;
+    }
+    const bool editingText = cursorSheet == 1;
     if (editingText && (!textPreview || !(previewStyle == s))) {
         const int side = Pointer::textSide(128, s);
         auto pixels = Pointer::picture(side, previewStyle = s, false, TextMouse::Phase::Hover);
@@ -1286,8 +1740,8 @@ void Pages::editDot() {
         y += 34 + gap;
         if (pen.beam()) {
             dyes(13, {left, y, w, 42}, L"Ink", Mark, pen.color, DotStyle::ink);
-            ui.bar(id("text height"), {left, y + 48, w, 38}, L"Height", number(pen.height) + L" px", pen.height, 14, 32, 1);
-            ui.bar(id("text weight"), {left, y + 93, w, 38}, L"Weight", number(pen.weight) + L" px", pen.weight, 1, 3, .5);
+            ui.bar(id("text height"), {left, y + 48, w, 38}, L"Height", beamSize.label(pen.height), pen.height, 14, 32, 1);
+            ui.bar(id("text weight"), {left, y + 93, w, 38}, L"Weight", penWeight.label(pen.weight), pen.weight, 1, 3, .5);
         } else {
             ui.words(L"Try selecting a word or typing here.", {left, y + 8, w, 24}, {15, 700}, ui.look.ink(), Side::Middle);
             leave_ |= ui.field(id("practice"), {left, y + 42, w, 40}, practice, L"Try your text cursor", {16, 500}, 80).done;
@@ -1305,8 +1759,8 @@ void Pages::editDot() {
         dyes(11, {left, y + each + 1, w, each}, L"Outline", Mark, s.outline, DotStyle::ink);
         dyes(12, {left, y + 2 * (each + 1), w, each}, L"Inner", Mark, s.inner, DotStyle::gold);
         y += rows + gap;
-        ui.bar(id("dot size"), {left, y, w, 38}, L"Dot size", std::to_wstring(int(s.diameter)) + L" px", s.diameter, DotStyle::least, DotStyle::most, 1);
-        ui.bar(id("dot inside"), {left, y + 45, w, 38}, L"Inner circle", std::to_wstring(int(s.innerPercent)) + L"%", s.innerPercent, DotStyle::leastInner, DotStyle::mostInner, 5);
+        ui.bar(id("dot size"), {left, y, w, 38}, L"Dot size", dotSize.label(s.diameter), s.diameter, DotStyle::least, DotStyle::most, 1);
+        ui.bar(id("dot inside"), {left, y + 45, w, 38}, L"Inner circle", insideSize.label(s.innerPercent), s.innerPercent, DotStyle::leastInner, DotStyle::mostInner, 5);
         y += 83 + gap;
         ui.words(L"The center stays on your click point for every pet.", {left, y, w, 17}, {14, 500}, ui.look.ink(), Side::Middle);
     }
@@ -1318,7 +1772,10 @@ void Pages::editDot() {
     if (!(s == before))
         changed();
     if (leave_) {
-        editing = editingText = false;
+        editing = false;
+        cursorSheet = 0;
+        split = .38;
+        divider = {};
         practice = L"Shadow is sleeping.";
         ui.forget();
         ui.again();

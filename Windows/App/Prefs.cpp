@@ -3,8 +3,10 @@
 
 namespace win {
 namespace {
-constexpr auto home = L"Software\\ShadowCat\\Companion", apart = L"Software\\ShadowCat\\Companion\\MakeWay",
+constexpr auto home = L"Software\\ShadowCat\\Companion",
+               apart = L"Software\\ShadowCat\\Companion\\MakeWay",
                games = L"Software\\ShadowCat\\Companion\\SightGames",
+               following = L"Software\\ShadowCat\\Companion\\FollowApps",
                pound = L"Software\\ShadowCat\\Companion\\Pets";
 std::optional<uint32_t> ask(const wstring &key, const wchar_t *name) {
     DWORD v = 0, size = sizeof v;
@@ -80,6 +82,13 @@ Profile profile(const wstring &key, const wstring &id) {
     if (p.favorite == Greeting::Run)
         p.favorite = Greeting::Surprise;
     p.base = words(key, L"Base", {}), p.made = ask(key, L"Made").value_or(0);
+    if (const auto actor = ask(key, L"Movement"); actor && *actor < std::size(families))
+        p.movement = SCSpecies(*actor);
+    if (const auto fit = ask(key, L"ModelFit"); p.isMade() && fit && *fit <= SCBindSolid) {
+        ModelFit f{SCBindMode(*fit), int(one(L"Turns", 4, 0)), ask(key, L"Scale").value_or(1000000) / 1e6, one(L"ZUp", 2, 0) != 0};
+        if (f.valid())
+            p.fit = f;
+    }
     p.finish.lookKey = p.isMade() ? words(key, L"Design", {}) : wstring{};
     const bool missing = !p.finish.lookKey.empty() && !p.finish.design(p.base);
     if (missing)
@@ -96,7 +105,7 @@ Profile profile(const wstring &key, const wstring &id) {
         p.motion = Motion{*speed / 100., ask(key, L"Sensitivity").value_or(100) / 100., double(ask(key, L"SitAfter").value_or(15)),
                           double(ask(key, L"SleepAfter").value_or(60))};
     DWORD size = 0;
-    if (!missing && (saved.empty() || style) && !p.finish.plain() && RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", RRF_RT_REG_BINARY, nullptr, nullptr, &size) == ERROR_SUCCESS &&
+    if (!missing && (saved.empty() || style) && (p.fit || !p.finish.plain()) && RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", RRF_RT_REG_BINARY, nullptr, nullptr, &size) == ERROR_SUCCESS &&
         size > 0 && size < 1u << 20) {
         p.face.resize(size);
         if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", RRF_RT_REG_BINARY, nullptr, p.face.data(), &size) != ERROR_SUCCESS)
@@ -144,7 +153,15 @@ void write(const wstring &key, const Profile &p) {
         write(key, L"Base", p.base), write(key, L"Made", uint32_t(p.made));
     if (p.motion)
         write(key, *p.motion);
-    if (!p.finish.plain() && !p.face.empty())
+    if (p.movement)
+        write(key, L"Movement", uint32_t(*p.movement));
+    if (p.fit) {
+        write(key, L"ModelFit", uint32_t(p.fit->mode));
+        write(key, L"Turns", uint32_t(p.fit->turns));
+        write(key, L"Scale", uint32_t(std::lround(p.fit->scale * 1e6)));
+        write(key, L"ZUp", uint32_t(p.fit->zUp));
+    }
+    if ((p.fit || !p.finish.plain()) && !p.face.empty())
         RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", REG_BINARY, p.face.data(), DWORD(p.face.size()));
 }
 /// What there is in the registry now, so that only what has changed is written again.
@@ -152,6 +169,7 @@ struct {
     bool known = false;
     std::map<wstring, Profile> pets;
     std::map<wstring, wstring> excluded, marked;
+    FollowList followed;
 } kept;
 } // namespace
 
@@ -176,13 +194,22 @@ Profile Profile::clean(const wstring &id) const {
     if (p.finish.meme) {
         const auto &original = p.isMade() ? p.base : id;
         const auto *file = CatFile::named(original);
-        if (!file || file->name != original || !costume(p.finish.meme, file->dog)) {
+        if (!file || file->name != original || !costume(p.finish.meme, file->family)) {
             p.finish.wearMeme(nullptr);
             p.face.clear();
         }
     } else
         p.finish.wearMeme(nullptr);
-    if (p.finish.plain())
+    if (p.movement) {
+        const auto *base = CatFile::named(p.isMade() ? p.base : id);
+        if (size_t(*p.movement) >= std::size(families) || (base && *p.movement == base->family))
+            p.movement.reset();
+    }
+    if (p.fit && (!p.fit->valid() || !p.isMade()))
+        p.fit.reset();
+    if (p.fit)
+        p.finish = {};
+    if (p.finish.plain() && !p.fit)
         p.face.clear();
     return p;
 }
@@ -214,12 +241,12 @@ vector<wstring> Prefs::made() const {
         ids.push_back(one.second);
     return ids;
 }
-vector<wstring> Prefs::everyone(bool dogs) const {
+vector<wstring> Prefs::everyone(SCSpecies species) const {
     vector<wstring> ids;
-    for (const auto *f : CatFile::kind(dogs))
+    for (const auto *f : CatFile::kind(species))
         ids.push_back(f->name);
     for (auto &id : made())
-        if (file(id)->dog == dogs)
+        if (file(id)->family == species)
             ids.push_back(std::move(id));
     return ids;
 }
@@ -233,7 +260,7 @@ wstring Prefs::newId() {
 wstring Prefs::newName() const {
     const auto all = made();
     const auto taken = [&](const wstring &name) { return std::any_of(all.begin(), all.end(), [&](const wstring &id) { return called(id) == name; }); };
-    const wstring stem = isDog() ? L"My dog" : L"My cat";
+    const wstring stem = wstring(L"My ") + speciesInfo(family()).noun;
     wstring name = stem;
     for (int n = 2; taken(name); n++)
         name = stem + L" " + std::to_wstring(n);
@@ -245,15 +272,10 @@ void Prefs::remove(const wstring &id) {
         return;
     if (cat == id)
         choose(p.base);
-    if (lastCat == id)
-        lastCat = p.base;
-    if (lastDog == id)
-        lastDog = p.base;
+    for (auto &last : lastPet)
+        if (last == id)
+            last = p.base;
     pets.erase(id);
-}
-bool Prefs::isDog() const {
-    const auto *f = file();
-    return f && f->dog;
 }
 wstring Prefs::called(const wstring &id) const {
     const auto &n = profile(id).nickname;
@@ -264,7 +286,7 @@ wstring Prefs::label(const wstring &id) const {
     if (const auto *d = profile(id).finish.design(profile(id).base))
         return name + L" · " + d->title;
     if (profile(id).isMade())
-        return name + (file(id) && file(id)->dog ? L" · Custom dog" : L" · Custom cat");
+        return name + L" · Custom " + speciesInfo(file(id) ? file(id)->family : SCSpeciesCat).noun;
     const auto *f = CatFile::named(id);
     if (f && f->name == id && *f->breed)
         return name + L" · " + f->breed;
@@ -272,13 +294,13 @@ wstring Prefs::label(const wstring &id) const {
 }
 void Prefs::choose(const wstring &id) {
     cat = id;
-    (isDog() ? lastDog : lastCat) = id;
+    lastPet[family()] = id;
 }
-void Prefs::chooseKind(bool dogs) {
-    const auto some = everyone(dogs);
-    if (dogs == isDog() || some.empty())
+void Prefs::chooseKind(SCSpecies next) {
+    const auto some = everyone(next);
+    if (next == family() || some.empty())
         return;
-    const auto last = std::find(some.begin(), some.end(), dogs ? lastDog : lastCat);
+    const auto last = std::find(some.begin(), some.end(), lastPet[next]);
     choose(last == some.end() ? some.front() : *last);
 }
 void Prefs::motion(const Motion &m) {
@@ -308,7 +330,10 @@ Prefs Prefs::load() {
     p.shared = Motion{read(L"Speed", 100) / 100., read(L"Sensitivity", 100) / 100., double(read(L"SitAfter", before > d.idleDelay ? before : 15)),
                       double(read(L"SleepAfter", 60))}.safe();
     p.enabled = read(L"Enabled", 1), p.cursorOnly = read(L"CatCursor", 1), p.pinned = read(L"Pin", 0);
-    p.games = read(L"Games", 1), p.sound = read(L"Audio", 0);
+    p.sound = read(L"Audio", 0);
+    p.playScene = int(std::min<DWORD>(2, read(L"PlayScene", 0)));
+    p.independentPlay = read(L"SoloPlay", 1);
+    p.playInverted = read(L"PlayInverted", 0);
     p.tricks = read(L"Tricks", 1), p.typing = read(L"Typing", 1), p.music = read(L"Music", 1);
     p.power = read(L"Power", 1), p.gestures = read(L"Gestures", 1), p.told = read(L"Told", 0);
     const auto dye = [](const wchar_t *name) {
@@ -318,6 +343,9 @@ Prefs Prefs::load() {
     p.dot.outer = dye(L"DotOuter"), p.dot.outline = dye(L"DotOutline"), p.dot.inner = dye(L"DotInner");
     p.dot.diameter = std::clamp(double(read(L"DotSize", 9)), DotStyle::least, DotStyle::most);
     p.dot.innerPercent = std::clamp(double(read(L"DotInnerSize", 80)), DotStyle::leastInner, DotStyle::mostInner);
+    p.dot.arrows.length = std::clamp(double(read(L"ArrowLength", 24)), 20., 28.);
+    p.dot.arrows.open = read(L"ArrowOpen", 0) != 0;
+    p.dot.arrows.titleBars = read(L"TitleBarArrows", 1) != 0;
     const DWORD style = read(L"TextCursor", 0);
     p.dot.text.kind = style <= TextPointer::Ring ? TextPointer::Kind(style) : TextPointer::Dot;
     p.dot.text.color = dye(L"TextInk");
@@ -334,6 +362,30 @@ Prefs Prefs::load() {
     edges.zoom.end = Landing(std::min<DWORD>(read(L"ZoomLanding", 0), DWORD(Landing::Bounce)));
     edges.zoom.spare = read(L"ZoomSpare", 1);
     auto &s = p.sight;
+    s.roam.enabled = read(L"SpareRoam", 1);
+    s.roam.windows = read(L"SpareWindows", 1);
+    s.roam.play = read(L"SparePlay", 1);
+    s.roam.wallpaper = read(L"SpareWallpaper", 1);
+    s.roam.fullscreen = read(L"FullScreenRoam", 1);
+    // The retired GamePointer and FollowCustom values carry no app
+    // identity. Leave them untouched for rollback, never opt an app in.
+    HKEY followKey{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, following, 0, KEY_READ, &followKey) == ERROR_SUCCESS) {
+        for (DWORD i = 0; i < 1024; ++i) {
+            wchar_t id[4097]{}, record[514]{};
+            DWORD a = std::size(id), b = sizeof record - sizeof(wchar_t), kind = 0;
+            const auto rc = RegEnumValueW(followKey, i, id, &a, nullptr, &kind,
+                                          reinterpret_cast<BYTE *>(record), &b);
+            if (rc == ERROR_NO_MORE_ITEMS)
+                break;
+            if (rc != ERROR_SUCCESS || kind != REG_SZ || !Program::validId(id) ||
+                (record[0] != L'A' && record[0] != L'D') || record[1] != L'|')
+                continue;
+            p.follow(id, record + 2);
+            p.followed.at(id).cursor = record[0] == L'D' ? GameMode::Dot : GameMode::Beside;
+        }
+        RegCloseKey(followKey);
+    }
     s.enabled = read(L"SightEnabled", 0), s.right = read(L"SightRight", 0);
     const DWORD shape = read(L"SightShape", 0);
     s.shape = shape <= GameSight::Dot ? GameSight::Kind(shape) : GameSight::Pet;
@@ -341,7 +393,9 @@ Prefs Prefs::load() {
     s.size = read(L"SightSize", 28), s.opacity = read(L"SightOpacity", 95);
     s.x = read(L"SightX", 500000) / 1e6, s.y = read(L"SightY", 500000) / 1e6;
     s.sanitize();
-    p.cat = words(home, L"Cat", p.cat), p.lastCat = words(home, L"LastCat", p.lastCat), p.lastDog = words(home, L"LastDog", p.lastDog);
+    p.cat = words(home, L"Cat", p.cat);
+    for (auto family : families)
+        p.lastPet[family] = words(home, speciesInfo(family).lastKey, speciesInfo(family).favorite);
     for (const auto &id : within(pound))
         if (const auto one = win::profile(wstring(pound) + L"\\" + id, id); !(one == Profile{}))
             p.pets[id] = one;
@@ -362,18 +416,40 @@ Prefs Prefs::load() {
     apps(apart, p.excluded);
     apps(win::games, s.games);
     kept.known = true, kept.pets = p.pets, kept.excluded = p.excluded, kept.marked = s.games;
+    kept.followed = p.followed;
     return p;
 }
 void Prefs::save() const {
     write(L"Size", size), write(home, shared);
     write(L"Enabled", enabled), write(L"CatCursor", cursorOnly), write(L"Pin", pinned);
-    write(L"Games", games), write(L"Audio", sound), write(L"Tricks", tricks), write(L"Typing", typing);
+    write(L"FullScreenRoam", sight.roam.fullscreen);
+    if (!kept.known || kept.followed != followed) {
+        for (const auto &[id, rule] : kept.followed)
+            if (!followed.count(id))
+                RegDeleteKeyValueW(HKEY_CURRENT_USER, following, id.c_str());
+        for (const auto &[id, rule] : followed)
+            if (Program::validId(id))
+                write(following, id.c_str(),
+                      (rule.cursor == GameMode::Dot ? L"D|" : L"A|") + rule.name.substr(0, 500));
+        kept.followed = followed;
+    }
+    write(L"SpareRoam", sight.roam.enabled);
+    write(L"SpareWindows", sight.roam.windows);
+    write(L"SparePlay", sight.roam.play);
+    write(L"SpareWallpaper", sight.roam.wallpaper);
+    write(L"PlayScene", playScene);
+    write(L"SoloPlay", independentPlay);
+    write(L"PlayInverted", playInverted);
+    write(L"Audio", sound), write(L"Tricks", tricks), write(L"Typing", typing);
     write(L"Music", music), write(L"Power", power), write(L"Gestures", gestures), write(L"Told", told);
-    write(home, L"Cat", cat), write(home, L"LastCat", lastCat), write(home, L"LastDog", lastDog);
+    write(home, L"Cat", cat);
+    for (auto family : families)
+        write(home, speciesInfo(family).lastKey, lastPet[family]);
     for (const auto &[name, dye] : {std::pair{L"DotOuter", dot.outer}, {L"DotOutline", dot.outline}, {L"DotInner", dot.inner}, {L"TextInk", dot.text.color}, {L"SightColor", sight.color}})
         dye ? write(home, name, *dye) : void(RegDeleteKeyValueW(HKEY_CURRENT_USER, home, name));
     write(L"TextCursor", dot.text.kind), write(L"TextHeight", dot.text.length()), write(L"TextWeight", dot.text.width() * 2);
     write(L"DotSize", dot.diameter), write(L"DotInnerSize", dot.innerPercent);
+    write(L"ArrowLength", dot.arrows.span()), write(L"ArrowOpen", dot.arrows.open), write(L"TitleBarArrows", dot.arrows.titleBars);
     write(L"EdgePlay", edges.enabled), write(L"EdgeBottom", edges.bottom), write(L"EdgeGame", edges.game);
     write(L"EdgeGreeting", int(edges.greeting)), write(L"EdgeDelay", edges.wait() * 1000);
     write(L"ZoomChance", edges.zoom.frequency), write(L"ZoomLength", edges.zoom.length);

@@ -1,14 +1,13 @@
 #pragma once
-// While he is the pointer, Windows' own one is a small dot, wherever it goes: over other
-// programs, the Start menu and everything else he can't be on top of himself. It is the real
-// pointer, so it is exact and never late, and nobody has to draw it.
+// The system pointer carries the click dot, the text mark and the other standard
+// cursor roles. It stays at the real hot spot, including on menus above the pet overlay.
 //
 // Windows keeps the pictures of its cursors for as long as the session lasts, so they have to be
 // put back by all means. A second Shadow.exe does nothing but wait for the first one to end,
 // however that happens, and then has Windows load the pointers you have chosen again. It is on its
 // own, so that ending the first one in the Task Manager doesn't end both. And should it be the one
 // that is ended, the first one notices at once and gets another.
-#include "Dot.hpp"
+#include "CursorArrows.hpp"
 
 namespace win {
 class Pointer {
@@ -16,7 +15,7 @@ class Pointer {
     ~Pointer();
     /// How the dot looks from now on, also if it is there already.
     void style(const DotStyle &, UINT dpi);
-    /// The dot instead of the arrow, and of every other shape. False if that isn't possible.
+    /// Use the themed system cursors. False if that is not possible.
     bool take(UINT dpi);
     void giveBack();
     bool taken() const { return active && !alone; }
@@ -47,7 +46,10 @@ class Pointer {
     /// Use textSide for text phases. The returned pixels use straight alpha, BGRA.
     static vector<uint8_t> picture(int side, const DotStyle & = {}, bool hollow = false, TextMouse::Phase = TextMouse::Phase::Plain);
     static HCURSOR make(UINT dpi, const DotStyle &, bool hollow = false);
-    /// Every shape that Windows has a name for, and that is the dot now.
+    static vector<uint8_t> forRole(DWORD role, int side, const DotStyle &, bool typing = false,
+                                   TextMouse::Phase = TextMouse::Phase::Plain);
+    static int cursorSide(UINT dpi);
+    /// Every standard role managed by Shadow.
     static bool isOrdinary(HCURSOR);
     static void restore();
     /// What the second one does. First it only starts the one that stays, and tells its number.
@@ -65,6 +67,7 @@ class Pointer {
     vector<uint8_t> dot;
     int dotSide = 0;
     UINT dotFor = 0;
+    DWORD wornRole = 0;
     // Only the current cursor can briefly be hidden or shrunken during selection.
     DWORD changedShape = 0;
     TextMouse::Phase changedPhase = TextMouse::Phase::Plain;

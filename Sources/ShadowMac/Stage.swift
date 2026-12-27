@@ -9,15 +9,18 @@ final class StageView: NSView {
     private let keyboard = Keyboard(frame: .zero)
     private let marks = PointerMark(frame: .zero)
     private let cat = CatView(frame: .zero)
+    private var scenery: RoamArt?
+    func followPointer() { cat.followsPointer = true }
     private let dot = PointerDot(frame: .zero)
     var dotStyle = DotStyle()
     var textCursor = TextMouse.Phase.plain
+    var pointerMark: CursorGlyph?
     var dreamsEnabled = true
     var dreaming: DreamKind? { cat.dreaming }
     private let bubble = SpeechBubble(frame: NSRect(origin: .zero, size: SpeechBubble.size))
     /// Only the dot is here, and he is somewhere else.
     private var alone = false
-    var isEmpty: Bool { cat.isEmpty && !alone }
+    var isEmpty: Bool { cat.isEmpty && !alone && scenery == nil }
     /// Where his root was drawn last, in this view.
     private(set) var root = CGPoint.zero
 
@@ -48,7 +51,9 @@ final class StageView: NSView {
     func show(
         _ model: CatModel, _ portrait: SCPortrait, _ f: SCOutput, dotted: Bool, speaks: Bool = true,
         at spot: CGPoint? = nil, now: Double = 0, outline: Bool = true, foresee: Reel.Foresight? = nil,
-        repeatY: Double? = nil,
+        repeatY: Double? = nil, chase: LoadingChase? = nil,
+        roaming: SCRoamFrame? = nil, work: SCDisplay? = nil,
+        covers: [SCDisplay]? = nil,
         place: (SCPoint) -> CGPoint
     ) {
         alone = false
@@ -56,22 +61,56 @@ final class StageView: NSView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         root = spot ?? place(f.anchor)
+        var drawAt = root
+        if let scene = roaming, let work {
+            let art = scenery ?? RoamArt()
+            if scenery == nil {
+                addSubview(art.back, positioned: .below, relativeTo: cat)
+                cover(with: art.front)
+                scenery = art
+                cat.clipsToBounds = true
+            }
+            let corner = place(SCPoint(x: work.left, y: work.top + work.height))
+            let clip = CGRect(origin: corner, size: CGSize(width: work.width, height: work.height))
+            art.paint(scene, pose: portrait, family: model.movement, root: root, in: clip,
+                      longEars: model.longEars, covers: covers, live: cat.followsPointer)
+            if scene.sink > 0 {
+                drawAt.x += scene.direction * 1.88 * scene.size * scene.sink
+            }
+            var visible = clip
+            if scene.activity == SCRoamDive || scene.activity == SCRoamEmerge {
+                let lip = min(clip.maxX, max(clip.minX, root.x + scene.direction * 0.94 * scene.size))
+                if scene.direction > 0 {
+                    visible.size.width = lip - clip.minX
+                } else {
+                    visible.origin.x = lip
+                    visible.size.width = clip.maxX - lip
+                }
+            }
+            if cat.frame != visible { cat.frame = visible }
+            drawAt.x -= visible.minX
+            drawAt.y -= visible.minY
+        } else {
+            endRoam()
+        }
         keyboard.show(portrait, at: root)
         marks.update(f, place: place)
-        if f.breath > 0, f.opacity >= 1, let foresee {
-            if !cat.leave(model, portrait, f, at: root, now: now,
+        if let scene = roaming, scene.sink >= 0.999 {
+            cat.clear()
+        } else if f.breath > 0, f.opacity >= 1, chase == nil, let foresee {
+            if !cat.leave(model, portrait, f, at: drawAt, now: now,
                           allowDreams: speaks && dreamsEnabled && f.clip == Clip.sleep.rawValue,
                           foresee: foresee) {
-                cat.show(model, portrait, at: root, outline: outline)
+                cat.show(model, portrait, at: drawAt, outline: outline)
             }
         } else {
             cat.takeBack()
-            cat.show(model, portrait, at: root, opacity: f.opacity, outline: outline, repeatY:repeatY)
+            cat.show(model, portrait, at: drawAt, opacity: f.opacity, outline: outline, repeatY:repeatY, chase:chase)
         }
         let typing = f.clip == Clip.type.rawValue && f.marker > 0.8
         dot.show(at: dotted ? place(f.hotspot) : nil, away: f.marker, typing: typing, style: dotStyle,
-                 textCursor: typing && textCursor == .plain ? .hover : textCursor)
-        bubble.isDog = model.isDog
+                 textCursor: typing && textCursor == .plain ? .hover : textCursor, mark: pointerMark)
+        bubble.isDog = model.movement == .dog
         bubble.say(f, aloud: speaks && f.speech > 0.01, within: bounds, place: place)
     }
     /// He is at home in a window of ours, and the dot by itself is the pointer.
@@ -80,10 +119,17 @@ final class StageView: NSView {
         if fresh { clear() }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        dot.show(at: p, away: 1.6, style: dotStyle, textCursor: textCursor)
-        if fresh && textCursor == .plain { dot.bloom() }
+        dot.show(at: p, away: 1.6, style: dotStyle, textCursor: textCursor, mark: pointerMark)
+        if fresh && textCursor == .plain && pointerMark == nil { dot.bloom() }
         CATransaction.commit()
         alone = true
+    }
+    private func endRoam() {
+        guard let scenery else { return }
+        scenery.clear()
+        self.scenery = nil
+        cat.frame = bounds
+        cat.clipsToBounds = false
     }
     func clear() {
         alone = false
@@ -91,6 +137,7 @@ final class StageView: NSView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         keyboard.clear()
+        endRoam()
         marks.clear()
         cat.clear()
         dot.show(at: nil, away: 0)
@@ -112,6 +159,7 @@ final class CompanionPanel: NSPanel {
     private var lofty = false
     init(on display: Display, lofty wanted: Bool = false) {
         surface = StageView(frame: NSRect(origin: .zero, size: display.frame.size))
+        surface.followPointer()
         super.init(
             contentRect: display.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
             defer: false)
@@ -161,8 +209,12 @@ final class CompanionPanel: NSPanel {
     /// it is kept until a second has passed or the Space has changed.
     private var seenAt = -Double.infinity
     private var seen = false
-    func isShowing(now: Double) -> Bool {
+    func isShowing(now: Double, switching: Bool = false) -> Bool {
         guard isVisible, !surface.isEmpty else { return false }
+        // The same stationary panel spans both Spaces. A membership query
+        // during the slide can wait on the Dock. Verify again at the end.
+        // A new panel or a security prompt always needs a real first check.
+        if switching && seen && !lofty { return true }
         if now - seenAt > 1 || !seen {
             if lofty {
                 // Membership in a special Space isn't evidence that a sensitive
@@ -182,6 +234,7 @@ final class CompanionPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     func hideCat() {
+        seen = false
         if isVisible { orderOut(nil) }
         surface.clear()
     }

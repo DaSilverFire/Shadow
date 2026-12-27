@@ -17,7 +17,7 @@ from surface import bridge_head,closed,normals,surface_y,shell,sweep
 
 VERTEX=np.dtype([("co","<f4",3),("n","<f4",3),("dye","<f4",2),("bone","u1",4),("w","u1",4)])
 CENTRE=np.array([0.,-.664,1.484])
-SPECIES={"dog":1,"fox":2,"rabbit":3}
+SPECIES={"dog":1,"fox":2,"rabbit":3,"redPanda":4,"raccoon":5}
 
 
 def paint(v,dye):
@@ -115,6 +115,8 @@ def sculpt(source,key,dest):
         lift=smooth(.493,.779,a)*smooth(-.462,-.218,q[:,1])
     elif d.species=="rabbit":
         lift=smooth(.376,.825,q[:,2])*smooth(.041,.167,a)
+    elif d.silhouette in ("panda","raccoon"):
+        lift=smooth(.276,.617,q[:,2])*smooth(.228,.465,a)
     elif d.ears:
         lift=smooth(.229,.80*d.ears[1],q[:,2])*smooth(.111,.298,a)
     else:lift=np.zeros(len(q))
@@ -168,7 +170,7 @@ def sculpt(source,key,dest):
     if not canine:
         struct.pack_into('<4f',paints,1*32+16,*rgb("50303B"),1.)
         struct.pack_into('<4f',paints,3*32+16,*rgb("302537"),1.)
-    elif key in ("Bean","Ranger","Cinder"):
+    elif key in ("Bean","Ranger","Cinder","Rowan","Radar","Bandit","Ash","Nutmeg","Saffron","Jun"):
         struct.pack_into('<4f',paints,1*32+16,*rgb("F9D592"),1.)
     # Keep bit 0 compatible with older consumers. The other reserved word
     # gives the actor, so no nickname or translation controls behaviour.

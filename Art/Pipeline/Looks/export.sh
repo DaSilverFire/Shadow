@@ -58,6 +58,7 @@ PLIST
     fi
     "$app/Contents/MacOS/gallery" "$out"
     "$app/Contents/MacOS/gallery" "$out" --families
+    "$app/Contents/MacOS/gallery" "$out" --arrivals
     if command -v ffmpeg >/dev/null; then
         movie() {
             "$app/Contents/MacOS/gallery" "$out" "$1" | ffmpeg -v error -f rawvideo -s 1280x720 \

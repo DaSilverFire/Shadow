@@ -7,6 +7,7 @@ enum PetEffect: CaseIterable {
     case paw, paws, roll, spin, land, pop, nibble, boop, leap, stretch
     case highPing, lowPing, tonic, third, fifth, sixth, chord, sniff
     case drumL, drumR, flam, question, clink, squeak, yipUp, yipDown, snow, shutter, leaves, flip, crunch, chime, dough
+    case buzz, tin, bubble, rustle, twinkle
 
     private var duration: Double {
         switch self {
@@ -29,6 +30,9 @@ enum PetEffect: CaseIterable {
         case .squeak, .yipDown, .yipUp, .flip, .dough: return 0.169
         case .question, .chime: return 0.389
         case .shutter, .crunch: return 0.121
+        case .buzz: return 0.427
+        case .tin, .twinkle: return 0.286
+        case .bubble, .rustle: return 0.148
         }
     }
 
@@ -138,6 +142,23 @@ enum PetEffect: CaseIterable {
             case .crunch:
                 let bites = exp(-127*abs(t-0.008)) + 0.76*exp(-158*abs(t-0.049))
                 raw = (air*0.76+low*0.61)*bites*1677+799*touch(0,261)
+            case .buzz:
+                let tone = wave(193 + 57*sin(f*5.3) + 5*sin(t*189))
+                let buzz = tone + 0.45*sin(2*phase) + 0.24*sin(3*phase) + 0.38*low
+                raw = buzz * pow(sin(.pi*f), 1.6) * 649
+            case .tin:
+                let a = t * .pi * 2 * 504
+                let lid = sin(a) + 0.48*sin(1.73*a) + 0.28*sin(2.61*a)
+                raw = 759 * lid * exp(-15*t) + 656 * air * exp(-60*t)
+            case .bubble:
+                let blip = wave(414 + 613*(1-exp(-45*t)))
+                raw = (blip + 0.23*low) * 1480 * exp(-24*t)
+            case .rustle:
+                let brush = 0.71*low + 0.52*velvet + 0.19*air
+                raw = brush * sin(.pi*f) * 1516
+            case .twinkle:
+                let glint = wave(994 + 496*pow(f, 0.41))
+                raw = (glint + 0.44*sin(phase*2)) * 930 * exp(-10*t)
             }
             let fade = min(1, Double(i)/34, Double(count-1-i)/142)
             samples.append(Int16((raw * fade).rounded()))
@@ -219,6 +240,32 @@ struct EffectTiming {
             if crossed(0.341) { return .chime }
             return crossed(0.682) ? .paws : nil
         case Int32(SCFlourishMoon.rawValue): return crossed(0.283) || crossed(0.479) || crossed(0.674) ? .dough : nil
+        case Int32(SCFlourishBamboo.rawValue):
+            if crossed(0.253) || crossed(0.651) { return .nibble }
+            return crossed(0.442) ? .crunch : nil
+        case Int32(SCFlourishBee.rawValue):
+            if crossed(0.121) { return .buzz }
+            if crossed(0.373) { return .squeak }
+            return crossed(0.735) ? .paws : nil
+        case Int32(SCFlourishSushi.rawValue):
+            if crossed(0.293) { return .flip }
+            return crossed(0.63) ? .dough : nil
+        case Int32(SCFlourishLantern.rawValue):
+            if crossed(0.23) { return .third }
+            if crossed(0.421) { return .fifth }
+            return crossed(0.719) ? .twinkle : nil
+        case Int32(SCFlourishBin.rawValue):
+            if crossed(0.211) || crossed(0.33) { return .tin }
+            return crossed(0.532) ? .pop : nil
+        case Int32(SCFlourishCookie.rawValue):
+            if crossed(0.232) { return .rustle }
+            if crossed(0.519) { return .paws }
+            return crossed(0.668) ? .crunch : nil
+        case Int32(SCFlourishSplash.rawValue):
+            return crossed(0.225) || crossed(0.423) || crossed(0.622) || crossed(0.76) ? .bubble : nil
+        case Int32(SCFlourishSleuth.rawValue):
+            if crossed(0.192) || crossed(0.401) { return .rustle }
+            return crossed(0.644) ? .twinkle : nil
         case Int32(SCBrakeFinish): return crossed(0.27) ? .paws:nil
         case Int32(SCSlideFinish): return crossed(0.30) ? .roll:nil
         case Int32(SCBounceFinish): return crossed(0.55) ? .land:nil
