@@ -42,8 +42,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     func remove() { NSStatusBar.system.removeStatusItem(item) }
     func update() {
-        item.button?.image = prefs.isDog
-            ? NSImage(systemSymbolName: "dog.fill", accessibilityDescription: nil) ?? Self.symbol()
+        item.button?.image = prefs.family != .cat
+            ? NSImage(systemSymbolName: prefs.family.symbol + ".fill", accessibilityDescription: nil) ?? Self.symbol()
             : Self.symbol()
         item.button?.toolTip = prefs.displayName + " · " + prefs.status
         item.button?.setAccessibilityLabel("Shadow")
@@ -116,7 +116,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         m.submenu = choices
         return m
     }
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    @MainActor func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let title = NSMenuItem(
             title: prefs.displayName + " · " + prefs.status, action: nil, keyEquivalent: "")
@@ -139,12 +139,18 @@ final class MenuBar: NSObject, NSMenuDelegate {
         if cats.count > 1 {
             let who = NSMenuItem()
             who.title = "Pet · " + prefs.displayName
-            who.image = NSImage(systemSymbolName: prefs.isDog ? "dog" : "cat", accessibilityDescription: nil)
+            who.image = NSImage(systemSymbolName: prefs.family.symbol, accessibilityDescription: nil)
             let choices = NSMenu()
-            for dogs in [false, true] {
-                let group = cats.filter { CatModel.isDog(named: CatModel.name($0)) == dogs }
+            for family in PetSpecies.allCases {
+                let group = cats.filter { CatModel.family(named: CatModel.name($0)) == family }
                 guard !group.isEmpty else { continue }
-                choices.addItem(.sectionHeader(title: dogs ? "Dogs" : "Cats"))
+                let section = NSMenuItem()
+                section.title = family.title
+                section.image = NSImage(systemSymbolName: family.symbol, accessibilityDescription: nil)
+                section.state = prefs.family == family ? .on : .off
+                let rows = NSMenu()
+                section.submenu = rows
+                choices.addItem(section)
                 for url in group {
                     let id = CatModel.name(url)
                     let row = action(prefs.label(for: id), nil, #selector(chooseCat(_:)))
@@ -154,9 +160,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
                         face.size = NSSize(width: 22, height: 22)
                         row.image = face
                     }
-                    choices.addItem(row)
+                    rows.addItem(row)
                 }
-                for id in prefs.designs(dogs:dogs) {
+                for id in prefs.designs(in: family) {
                     let row = action(prefs.label(for: id), nil, #selector(chooseCat(_:)))
                     row.representedObject = id
                     row.state = id == prefs.cat ? .on : .off
@@ -165,7 +171,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
                         face.size = NSSize(width: 22, height: 22)
                         row.image = face
                     }
-                    choices.addItem(row)
+                    rows.addItem(row)
                 }
             }
             who.submenu = choices
@@ -204,8 +210,15 @@ final class MenuBar: NSObject, NSMenuDelegate {
         edges.state = prefs.edges.enabled ? .on : .off
         menu.addItem(edges)
         menu.addItem(.separator())
+        let updates = ShadowUpdates.shared
+        let check = action(updates.looking ? "Checking for Updates…" :
+            (updates.available == nil ? "Check for Updates…" : "Update Shadow…"),
+            "arrow.down.circle", #selector(checkForUpdates))
+        check.isEnabled = !updates.looking
+        menu.addItem(check)
         menu.addItem(action("Quit Shadow", "power", #selector(quit), "q"))
     }
+    @MainActor @objc private func checkForUpdates() { ShadowUpdates.shared.check(alert: true) }
     @objc private func customize() { prefs.customize() }
     @objc private func playCostume() { desktop.playCostume() }
     @objc private func showWindow() { openWindow() }

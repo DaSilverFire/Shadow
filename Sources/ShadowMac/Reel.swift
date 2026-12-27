@@ -50,10 +50,12 @@ final class Reel {
     /// of a sleeping dachshund and the tip of a swaying cat tail.
     private var room: (left: Double, up: Double, right: Double, down: Double) {
         if !scene.asleep { return (0.51, 0.62, 0.51, 0.22) }
+        if family == .rabbit || family == .fox { return (0.451, 0.552, 0.451, 0.165) }
         if dressed { return dog ? (0.415, 0.505, 0.415, 0.155) : (0.391, 0.505, 0.391, 0.14) }
         return dog ? (0.41, 0.45, 0.41, 0.145) : (0.36, 0.45, 0.36, 0.13)
     }
-    private var dog = false
+    private var family: PetSpecies = .cat
+    private var dog: Bool { family.canine }
     private var dressed = false
     /// The z's, from the middle of his head.
     private static let air = (left: -0.10, up: 0.44, right: 0.28, down: -0.06)
@@ -99,8 +101,8 @@ final class Reel {
         _ count: Int, _ model: CatModel, now: Double, _ studio: CatRenderer, foresee: Foresight
     ) -> Bool {
         if bodies.isEmpty {
-            dog = model.isDog
-            dressed = !model.finish.wardrobe.isPlain
+            family = model.family
+            dressed = model.meme != nil || !model.finish.wardrobe.isPlain
             if scene.asleep { lip = DreamLip(model) }
         }
         for _ in 0..<count where !isReady {
@@ -213,7 +215,7 @@ final class Reel {
                 head: head, root: scene.root, tile: scene.span * 4.76, bounds: layer.bounds)
         else { return }
         var random = SystemRandomNumberGenerator()
-        let kind = picker.next(dog: dog, using: &random)
+        let kind = picker.next(for: family, using: &random)
         let duration = Double.random(in: 6.2...8.6, using: &random)
         let motion = DreamMotion(kind: kind, layout: layout, duration: duration)
         let mouth =

@@ -13,7 +13,8 @@ struct CompanionSettings: View {
     @State private var editingDot = false
     @State private var editingSight = false
     @State private var editingEdges = false
-    private var editing: Bool { editingDot || editingSight || editingEdges }
+    @State private var editingUpdates = false
+    private var editing: Bool { editingDot || editingSight || editingEdges || editingUpdates }
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
 
@@ -56,7 +57,9 @@ struct CompanionSettings: View {
         .opacity(editing ? 0 : 1)
         .background(look.page)
         .overlay {
-            if editingEdges {
+            if editingUpdates {
+                UpdatePage(panel: place == .panel, close: { editingUpdates = false })
+            } else if editingEdges {
                 EdgeEditor(prefs:prefs, model:album.model, panel:place == .panel,
                            running:running, close:{ editingEdges = false })
             } else if editingSight {
@@ -136,6 +139,8 @@ struct CompanionSettings: View {
                     .accessibilityElement(children: .contain).accessibilityLabel("Pointer and habits")
                 }
                 .padding(.leading, plan.left)
+                UpdateButton(panel: false) { editingUpdates = true }
+                    .padding(.leading, 98).frame(height: AppPages.head)
             }
         }
     }
@@ -157,7 +162,9 @@ struct CompanionSettings: View {
             manners(height: row, gap: 6)
             HStack {
                 Button("Make way in apps…") { apps = true }.press(.pill())
-                Spacer()
+                Spacer(minLength: 0)
+                UpdateButton(panel: true) { editingUpdates = true }
+                Spacer(minLength: 0)
                 Button("Reset motion") { prefs.resetMotion() }.press(.pill())
                     .help("Restore size, animation speed, sensitivity and rest times")
             }.padding(.top, 3)
@@ -265,7 +272,7 @@ struct CompanionSettings: View {
                         "Goes along with your fingers when you pinch, twist or swipe on the trackpad."
                     )
                 Toggle("Sounds", isOn: $prefs.sound).help(
-                    prefs.isDog ? "Barks, excited huffs and soft movement sounds" : "Meows, purrs and soft movement sounds")
+                    prefs.family.sounds)
             }
             Toggle("Make way for games", isOn: $prefs.gamePause)
                 .help(

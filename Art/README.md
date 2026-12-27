@@ -1,6 +1,37 @@
 # Shadow and friends
 
-## Mac 3.6
+## Four families on Mac 3.7
+
+[![Five dogs, four foxes and four rabbits](Preview/NewPets.png)](Preview/NewPets.mp4)
+
+In **Pets**, switch between Cats, Dogs, Foxes and Rabbits. Pick an animal to meet them or use **+** to make a pet of your own. Mac has 30 base models. The 16 extra cat and dog Looks are still in the creator.
+
+| Family | New pets | Try this |
+| --- | --- | --- |
+| Dogs | [Yuzu](Blender/Animals/Yuzu.blend), [Fifi](Blender/Animals/Fifi.blend), [Bean](Blender/Animals/Bean.blend), [Ranger](Blender/Animals/Ranger.blend), [Dash](Blender/Animals/Dash.blend) | Compare the Shiba's curl, the poodle's pom, the pug's short muzzle, the shepherd's ears and the Dalmatian's spotted coat. |
+| Foxes | [Ember](Blender/Animals/Ember.blend), [Cinder](Blender/Animals/Cinder.blend), [Frost](Blender/Animals/Frost.blend), [Dune](Blender/Animals/Dune.blend) | Stroke a red, silver, arctic or fennec fox. Watch the cheek lean in, then the tail sweep around. |
+| Rabbits | [Clover](Blender/Animals/Clover.blend), [Button](Blender/Animals/Button.blend), [Cloud](Blender/Animals/Cloud.blend), [Maple](Blender/Animals/Maple.blend) | Try a cinnamon, Dutch, snow or lop rabbit. Watch the nose as it sniffs and the ears as it lands. |
+
+[Watch the twelve new wearable reactions with sound](Preview/Memes37.mp4). Choose **Customize → Memes**. Replay a trick, choose **My colors** to keep a favourite coat, then save and double-click the pet. Each family has its own wardrobe of tricks.
+
+| Cats | Dogs | Foxes | Rabbits |
+| --- | --- | --- | --- |
+| Bongo Beat | This Is Fine | Fox Says | Pancake Bun |
+| Huh? | Bonk | Snow Dive | Carrot Tax |
+| | | Phone Thief | Hat Trick |
+| | | Leaf Mode | Moon Bunny |
+
+Cats and dogs also have their [eight earlier costumes](Preview/Memes.mp4). See the [3.7 models and export guide](Pipeline/Animals/README.md) to edit the shapes, try on every costume or rebuild the Blender scenes.
+
+## Mac updates
+
+Open [Settings → Updates](Preview/Updates.png) or the [circular arrows in the menu panel](Preview/UpdatesPanel.png). **Check for Updates…** is also in both menus. Checks are manual unless you turn on **Check daily**. The updater contacts GitHub for releases. Your pet, preferences and input stay local. You decide whether to install. The [distribution guide](Pipeline/Updates/README.md) covers signed feeds and the test app.
+
+## Cat expressions
+
+[Watch the new cat faces](Preview/CatFaces.mp4). The nose and two cheek curves appear together during a smile. The lower lip opens beneath them for a meow or a yawn. The eye surfaces narrow into curved lids, with a separate colour for each side when a patch crosses one eye. Shadow keeps his original black coat and gold eyes at rest.
+
+## Mac and Windows 3.6
 
 Choose **Pets → Customize → Memes**. Selecting a look plays its own short action. **My colors** keeps your pet's coat and eyes. **Replay** runs the gesture again. Use **Done** to save and **Take off** to restore the previous outfit. Changing an outfit piece while wearing a costume returns to regular clothes. The sixteen creator designs and seventeen original pets keep their own places.
 
@@ -21,7 +52,7 @@ The [Windows 3.6.1 release](https://github.com/DaSilverFire/Shadow/tree/windows-
 
 Watch [mouse movement, turns, clicks and a tumble](Preview/Shadow.mp4) or [a full minute of rest and the wake-up](Preview/Settle.mp4). Both movies replay pointer input at normal speed in the live renderer.
 
-The app draws one puppet at a time from a local `.cat` file. Each file holds a skinned 3D model, its colours and 59 performances. A dog uses the same file extension so it can come along in the existing app bundle. The editable sources are in [Blender](Blender).
+The app draws one puppet at a time from a local `.cat` file. Each file holds a skinned 3D model, its colours and 59 movement slots. All four families use the same file extension. The editable sources are in [Blender](Blender).
 
 ## Getting to know the pets
 
@@ -172,7 +203,9 @@ Each daily uses a clip key, camera index and number of poses. Camera positions a
 | --- | --- |
 | [A swimming fish](Dreams/Fish.blend), [a ball of yarn](Dreams/Yarn.blend), [a toy mouse](Dreams/Mouse.blend) or [a butterfly](Dreams/Butterfly.blend) | [A biscuit](Dreams/Bone.blend), [a tennis ball](Dreams/Ball.blend), [a flying disc](Dreams/Disc.blend) or [a butterfly](Dreams/Butterfly.blend) |
 
-The fish and biscuit make a little droplet grow and shrink at the mouth. The position comes from the model's own jaw vertices and the head transform for each breathing pose. No droplet is drawn when the face points away. [Dreams.swift](../Sources/ShadowMac/Dreams.swift) places the cloud on the side with room. [Reel.swift](../Sources/ShadowMac/Reel.swift) keeps the breathing and Z cycles going while the window server animates the dream. There is no new timer.
+Foxes dream about a [strawberry](Dreams/Berry.blend), a mouse, a ball or a butterfly. Rabbits dream about a [carrot](Dreams/Carrot.blend), a butterfly, yarn or a ball. Try feeding them their favourite treat in Play.
+
+When a pet dreams of food, a little droplet grows and shrinks at the mouth. The position comes from the model's own jaw vertices and the head transform for each breathing pose. No droplet is drawn when the face points away. [Dreams.swift](../Sources/ShadowMac/Dreams.swift) places the cloud on the side with room. [Reel.swift](../Sources/ShadowMac/Reel.swift) keeps the breathing and Z cycles going while the window server animates the dream. There is no new timer.
 
 ![Miniatures rendered in Blender](Preview/DreamToys.png)
 
@@ -186,7 +219,7 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
 xcrun swift Art/Pipeline/Dreams/pack.swift staging/dreams staging/DreamTiles.swift
 ```
 
-Review the renders from three angles and the small images in `staging/proof`. After review, replace [DreamTiles.swift](../Sources/ShadowMac/DreamTiles.swift) with the generated file. It contains 17 small transparent images, decoded as needed. Keep the editable toy scenes separate from the 48-bone pets in `Art/Blender`. Before publishing any new Blender files, check the embedded file paths for machine-specific information.
+Review the renders from three angles and the small images in `staging/proof`. After review, replace [DreamTiles.swift](../Sources/ShadowMac/DreamTiles.swift) with the generated file. It contains 19 small transparent images, decoded as needed. Keep the editable toy scenes separate from the 48-bone pets in `Art/Blender`. Before publishing any new Blender files, check the embedded file paths for machine-specific information.
 
 ## Balloon pop
 
@@ -232,4 +265,4 @@ For the exact Windows download, use the [Windows 3.6.1 source tag](https://githu
 
 ## Credits
 
-The animals, models, rig, markings and performances were made for Shadow. The interaction reference was [Cat Cursor](https://cat-cursor-xi.vercel.app/) by @bitan_builds. The owner's description of Offscript's cat inspired the balloon trick and vertical sprint. Both use Shadow's own rig and choreography. OpenAI Sound supplied the source for the new purr. The edit, fades and level matching were done locally. The Mac preview movies use the project's live renderer and FFmpeg. See [project credits](../CREDITS.md) and [license](../LICENSE.md).
+The animals, models, rig, markings and performances were made for Shadow. The interaction reference was [Cat Cursor](https://cat-cursor-xi.vercel.app/) by @bitan_builds. Offscript's cat inspired the balloon trick and vertical sprint. Both use Shadow's own rig and choreography. OpenAI Sound supplied the source for the new purr. The edit, fades and level matching were done locally. The Mac preview movies use the project's live renderer and FFmpeg. See [project credits](../CREDITS.md) and [license](../LICENSE.md).

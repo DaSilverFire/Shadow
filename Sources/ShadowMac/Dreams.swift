@@ -3,10 +3,15 @@ import ShadowCore
 import simd
 
 enum DreamKind: String, CaseIterable {
-    case fish, yarn, mouse, butterfly, bone, ball, disc
-    var food: Bool { self == .fish || self == .bone }
-    static func subjects(dog: Bool) -> [Self] {
-        dog ? [.bone, .ball, .disc, .butterfly] : [.fish, .yarn, .mouse, .butterfly]
+    case fish, yarn, mouse, butterfly, bone, ball, disc, carrot, berry
+    var food: Bool { self == .fish || self == .bone || self == .carrot || self == .berry }
+    static func subjects(for family: PetSpecies) -> [Self] {
+        switch family {
+        case .cat: return [.fish, .yarn, .mouse, .butterfly]
+        case .dog: return [.bone, .ball, .disc, .butterfly]
+        case .fox: return [.berry, .mouse, .ball, .butterfly]
+        case .rabbit: return [.carrot, .butterfly, .yarn, .ball]
+        }
     }
 }
 
@@ -14,16 +19,16 @@ enum DreamKind: String, CaseIterable {
 struct DreamPicker {
     private var previous: DreamKind?
     private var bag: [DreamKind] = []
-    private var canine: Bool?
+    private var lastFamily: PetSpecies?
 
-    mutating func next<R: RandomNumberGenerator>(dog: Bool, using random: inout R) -> DreamKind {
-        if canine != dog {
+    mutating func next<R: RandomNumberGenerator>(for family: PetSpecies, using random: inout R) -> DreamKind {
+        if lastFamily != family {
             previous = nil
             bag.removeAll()
-            canine = dog
+            lastFamily = family
         }
         if bag.isEmpty {
-            bag = DreamKind.subjects(dog: dog).shuffled(using: &random)
+            bag = DreamKind.subjects(for: family).shuffled(using: &random)
             if previous == nil && Bool.random(using: &random),
                 let food = bag.firstIndex(where: \.food)
             {
@@ -276,6 +281,17 @@ struct DreamMotion {
                 dx = 7 * cos(1.75 * w)
                 dy = 2 + 5 * sin(2.3 * w)
                 angle = 0.14 * cos(2 * w)
+            case .carrot:
+                let nudge = pow(max(0, sin(3*w)), 4)
+                angle = -0.18 + 0.15 * sin(2.25*w) + 0.12 * nudge
+                dx = 1.1 + 3.1 * nudge
+                dy = 1.7 * cos(2.25*w) + 2.5 * nudge
+            case .berry:
+                dx = -3.5 * sin(1.3*w)
+                dy = 3.2 * cos(2.1*w)
+                angle = 0.21 * sin(1.7*w)
+                sx = 1 + 0.072 * sin(3.2*w)
+                sy = 2 - sx
             case .bone:
                 angle = 0.32 + 0.11 * sin(2.4 * w)
                 dy = 1.7 + 2.8 * cos(2.4 * w)

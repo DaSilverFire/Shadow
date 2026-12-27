@@ -2,6 +2,7 @@
 #include "Purr.hpp"
 #include "Packed.hpp"
 #include "Voice.hpp"
+#include "WildMotion.hpp"
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -198,9 +199,14 @@ bool SCModel::parse() {
         return false;
 
     const auto *rows = reinterpret_cast<const ClipRow *>(body + h.clipTable);
-    // Bit zero of the idle row is the species flag. Older cat files left
-    // this word at zero. Names, nicknames and translations are independent.
+    // Bit zero describes the rig even when reading the short packed header.
+    // Legacy files leave the species word zero, including the six dogs.
     dog = (rows[SCIdle].spare[0] & 1u) != 0;
+    species = dog ? SCSpeciesDog : SCSpeciesCat;
+    const auto family = rows[SCIdle].spare[1];
+    if (dog && family == SCSpeciesFox) species = SCSpeciesFox;
+    if (!dog && family == SCSpeciesRabbit) species = SCSpeciesRabbit;
+    speciesVersion = family != 0 && family == static_cast<uint32_t>(species);
     for (int i = 0; i < SCClipCount; i++) {
         const auto &r = rows[i];
         if (std::strncmp(r.key, sc_clip(i).key, sizeof r.key) || !(r.seconds > 0) || r.frames < 2 ||
@@ -211,7 +217,7 @@ bool SCModel::parse() {
     }
     tracks = reinterpret_cast<const float *>(body + h.tracks);
     const auto *voice = rows[SCPurr].spare;
-    if (!dog && voice[0] == SCPurrSampleRate) {
+    if (species == SCSpeciesCat && voice[0] == SCPurrSampleRate) {
         const uint64_t first = h.tracks + uint64_t(h.frames) * h.channels * sizeof(float);
         if (voice[1] < SCPurrSampleRate || voice[1] > 6 * SCPurrSampleRate ||
             first + uint64_t(voice[1]) * sizeof(int16_t) > h.vertexData)
@@ -258,7 +264,7 @@ Pose SCModel::at(int clip, double phase) const {
     if (!std::isfinite(phase))
         phase = 0;
     phase = c.loops ? phase - std::floor(phase) : std::clamp(phase, 0., 1.);
-    if (clip == SCPurr && !dog) {
+    if (clip == SCPurr && species == SCSpeciesCat) {
         Pose p = standing;
         shadow::purrPose(p, *this, phase, 0);
         return p;
@@ -271,6 +277,7 @@ Pose SCModel::at(int clip, double phase) const {
     double *v = p.values();
     for (int k = 0; k < Pose::channels; k++)
         v[k] = a[k] + (double(b[k]) - a[k]) * f;
+    wildMotion(p, *this, clip, phase);
     return p;
 }
 
@@ -287,6 +294,7 @@ void SCModel::study() {
             low = std::min(low, double(v.position[2]));
         }
     }
+    earCrown = high;
     earDrop = shadow::detail::eased(1.6, 1.13, low);
     earFold = (1 - earDrop) * shadow::detail::eased(2.28, 2.09, high);
     standing = at(SCIdle, 0);
@@ -317,6 +325,9 @@ SCModel *sc_model_open(const char *path) {
     return SCModel::open(path).release();
 }
 int32_t sc_tail_joints(const SCModel *model) { return model ? model->tailLength : 0; }
+SCSpecies sc_model_species(const SCModel *model) {
+    return model ? model->species : SCSpeciesCat;
+}
 int sc_model_is_dog(const SCModel *model) {
     return model && model->dog;
 }
@@ -363,8 +374,11 @@ SCClipInfo sc_model_clip(const SCModel *model, int32_t id) {
     auto info = sc_clip(id);
     if (model && id >= 0 && id < SCClipCount)
         info.title = model->clips[id].title;
-    if (id == SCPurr && model && !model->dog)
+    if (id == SCPurr && model && model->species == SCSpeciesCat)
         info.title = "Purr and knead";
+    if (model)
+        if (const char *title = wildTitle(*model, id))
+            info.title = title;
     return info;
 }
 SCModel *sc_model_load(const void *file, uint64_t size) {

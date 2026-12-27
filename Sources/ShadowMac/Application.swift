@@ -75,6 +75,10 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
             self?.menuBar?.update()
         }
         engine.start()
+        ShadowUpdates.shared.start { [weak self] in
+            guard let prefs = self?.prefs else { return false }
+            return !prefs.customizing && (prefs.suspension == .active || prefs.suspension == .disabled)
+        }
         #if SHADOW_AUDIT
             // Test builds can be told what to do, as nothing here may press a button.
             DistributedNotificationCenter.default().addObserver(
@@ -162,6 +166,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
         let settings = app.addItem(withTitle: "Settings…", action: #selector(turn(_:)), keyEquivalent: ",")
         settings.target = self
         settings.tag = WindowPage.settings.rawValue
+        app.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
         app.addItem(.separator())
         app.addItem(
             withTitle: "Quit Shadow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -190,6 +195,10 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
             withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         NSApp.mainMenu = main
     }
+    @MainActor @objc private func checkForUpdates() {
+        ShadowUpdates.shared.check(alert: true)
+    }
+
     /// To another page, wherever the app is open.
     @objc private func turn(_ row: NSMenuItem) {
         guard let page = WindowPage(rawValue: row.tag) else { return }
@@ -198,6 +207,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) {
+        ShadowUpdates.shared.stop()
         window?.activity.visible = false
         transport.visible(false)
         desktop?.stop()

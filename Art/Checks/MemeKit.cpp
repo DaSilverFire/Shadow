@@ -18,7 +18,7 @@ void check(const SCModel &model, const SCVertex *skin, int kind, const char *lab
     SCMemeMesh kit{};
     const auto &mesh = model.mesh;
     auto *owner = sc_meme_make(&model,kind,skin,mesh.vertexCount,&kit);
-    if ((kind >= SCFlourishGeeble) != model.dog) {
+    if (sc_meme_species(kind) != int(model.species)) {
         assert(!owner && !kit.vertices && !kit.indexCount);
         return;
     }
@@ -74,7 +74,7 @@ int main(int argc,char **argv) {
             if (k && std::strcmp(look.base,m->name)) continue;
             std::vector<SCVertex> fitted(mesh.vertexCount);
             if (k) assert(sc_model_look(m.get(),k,-1,fitted.data(),mesh.vertexCount));
-            for (int id = SCFlourishGnarp; id<=SCFlourishSnoop; ++id)
+            for (int id = SCFlourishGnarp; id<=SCFlourishMoon; ++id)
                 check(*m,k?fitted.data():mesh.vertices,id,k?look.key:m->name);
         }
     }

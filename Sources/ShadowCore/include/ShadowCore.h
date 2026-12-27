@@ -78,7 +78,10 @@ enum SCHold { SCHoldNothing, SCHoldNote, SCHoldBall };
 enum { SCRingCount = 3 };
 // Sound events have their own namespace. Older adapters only recognize the
 // two feline cues and will stay quiet when the pet is a dog.
-enum SCVoiceCue { SCVoicePurr = SCPurr, SCVoiceMeow = SCMeow, SCVoiceBark = 256, SCVoicePant };
+enum SCVoiceCue {
+    SCVoicePurr = SCPurr, SCVoiceMeow = SCMeow, SCVoiceBark = 256, SCVoicePant,
+    SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump
+};
 
 typedef struct {
     const char *key;
@@ -271,14 +274,17 @@ enum SCFlourish {
     SCFlourishHop, SCFlourishSnuggle, SCFlourishPlay,
     // Values 7–9 are reserved for the three sprint finishes.
     SCFlourishSneeze = 10, SCFlourishCatch, SCFlourishKiss, SCFlourishShow,
-    // Wearable reactions. Cats first, then dogs. Never chosen by a random greeting.
+    // Wearables stay out of the random greeting deck. Preserve saved numeric IDs.
     SCFlourishGnarp = 14, SCFlourishKeys, SCFlourishBanana, SCFlourishToast,
-    SCFlourishGeeble, SCFlourishWow, SCFlourishFetch, SCFlourishSnoop
+    SCFlourishGeeble, SCFlourishWow, SCFlourishFetch, SCFlourishSnoop,
+    SCFlourishBongo, SCFlourishHuh, SCFlourishSip, SCFlourishBonk,
+    SCFlourishSong, SCFlourishDive, SCFlourishPhone, SCFlourishLeaves,
+    SCFlourishStack, SCFlourishCarrot, SCFlourishMagic, SCFlourishMoon
 };
 double sc_flourish_seconds(int32_t kind);
 void sc_flourish(SCCompanion *, int32_t kind, double side);
 int32_t sc_flourish_active(const SCCompanion *);
-// Progress for optional sound accents. Values 1–6 and 10–21 are SCFlourish.
+// Progress for optional sound accents. Values 1–6 and 10–33 are SCFlourish.
 enum { SCBrakeFinish = 7, SCSlideFinish, SCBounceFinish };
 int32_t sc_motion_progress(const SCCompanion *, double *phase);
 // Start a short trip beyond an outer screen edge. The regular follow
@@ -317,6 +323,9 @@ SCDisplay sc_cursor_bounds(SCPoint point, SCDisplay display, const SCDisplay *di
 SCPoint sc_tile_origin(SCPoint anchor, double tile);
 
 // ---- Drawing him live ------------------------------------------------------
+// Species and skeleton are independent. A fox uses the canine head and
+// a rabbit uses the round face, each with its own sounds and acting.
+enum SCSpecies { SCSpeciesCat, SCSpeciesDog, SCSpeciesFox, SCSpeciesRabbit };
 // A model file holds one cat: his shape, bones, paint and movements. The engine
 // poses him from it on every step, and an adapter draws the result with nothing
 // more than a skinned mesh, small texture maps and a handful of soft shadows.
@@ -348,6 +357,8 @@ typedef struct {
     int32_t vertexCount, indexCount, partCount, paintCount, pictureCount, pictureSide, boneCount;
 } SCMesh;
 SCModel *sc_model_open(const char *utf8path);
+enum SCSpecies sc_model_species(const SCModel *);
+// Legacy bit for the canine rig. Foxes use it for the muzzle and eye geometry.
 int sc_model_is_dog(const SCModel *);
 int32_t sc_tail_joints(const SCModel *);
 // Lightweight picker lookup. Reads the idle row without loading a mesh.
@@ -467,6 +478,7 @@ typedef struct {
     const uint32_t *indices;
     int32_t vertexCount, indexCount;
 } SCMemeMesh;
+int32_t sc_meme_species(int32_t kind); // SCSpecies, or -1 for a non-costume gesture
 SCMemeKit *sc_meme_make(const SCModel *, int32_t kind, const SCVertex *fitted, int32_t count, SCMemeMesh *);
 void sc_meme_free(SCMemeKit *);
 // Apply after any muzzle pass. Result is the extra length of the sniffing

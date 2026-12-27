@@ -26,6 +26,11 @@ enum PuppyVoice {
         case "Koda": voice = 0.86
         case "Pepper": voice = 1.06
         case "Sunny": voice = 0.91
+        case "Ranger": voice = 0.81
+        case "Dash": voice = 0.955
+        case "Bean": voice = 0.901
+        case "Yuzu": voice = 1.071
+        case "Fifi": voice = 1.16
         default: voice = 1.0
         }
         // Follow the jaw beats without shifting pitch as the animation rate changes.

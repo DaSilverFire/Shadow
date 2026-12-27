@@ -17,7 +17,9 @@ struct SCModel {
     const uint8_t *data = nullptr;
     size_t size = 0;
     char name[33] = {};
-    bool dog = false;
+    bool dog = false; // canine rig, including foxes
+    SCSpecies species = SCSpeciesCat;
+    bool speciesVersion = false; // fitted to the second generation of rig shapes
     shadow::Skeleton rig;
     std::array<Clip, SCClipCount> clips{};
     const float *tracks = nullptr;
@@ -26,6 +28,7 @@ struct SCModel {
     SCMesh mesh{};
     int tailLength = 0; // last joint carrying fur, even on a bobtail with all twelve bones
     double earDrop = 0, earFold = 0; // measured from the weighted tips, in the rest pose
+    double earCrown = 0;
 
     // Worked out from the movements themselves, so another cat can differ.
     shadow::Pose standing;

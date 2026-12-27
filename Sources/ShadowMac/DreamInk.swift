@@ -161,6 +161,8 @@ enum DreamInk {
         case .yarn: side = 74
         case .butterfly: side = 80
         case .bone: side = 78
+        case .carrot: side = 79
+        case .berry: side = 73
         }
         content.append(
             Cut(part: .subject, frames: frames, bounds: CGRect(x: 0, y: 0, width: side, height: side)))

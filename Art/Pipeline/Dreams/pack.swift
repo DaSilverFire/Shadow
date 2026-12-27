@@ -51,7 +51,7 @@ var text = """
             switch kind {
 
     """
-for name in ["fish", "yarn", "mouse", "butterfly", "bone", "ball", "disc"] {
+for name in ["fish", "yarn", "mouse", "butterfly", "bone", "ball", "disc", "carrot", "berry"] {
     let count = (name == "fish" || name == "butterfly") ? 6 : 1
     text += "        case .\(name):\n            art = [\n"
     for i in 0..<count {

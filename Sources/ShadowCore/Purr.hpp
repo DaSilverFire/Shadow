@@ -92,7 +92,7 @@ inline unsigned purrLifted(double phase, double /* side */, unsigned stroke = 0)
 
 inline void purrPose(Pose &p, const SCModel &m, double phase, double side, double up = 0., double back = 0.,
                      unsigned stroke = 0) {
-    if (m.dog || !(phase > 0 && phase < 1))
+    if (m.species != SCSpeciesCat || !(phase > 0 && phase < 1))
         return;
     using namespace purr_detail;
     const double t = phase;

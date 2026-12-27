@@ -108,7 +108,7 @@ final class PlayView: NSView {
         if props == nil {
             let objects = PlayProps(frame: .zero)
             objects.fit(model)
-            toys.dog = model.isDog
+            toys.family = model.family
             stage.cover(with: objects.mouth)
             objects.didPlay = { [weak self] text in
                 DispatchQueue.main.async { [weak self] in self?.room?.event(text) }
@@ -222,7 +222,7 @@ final class PlayView: NSView {
             let old = self.model
             self.model = next
             self.nosePress = nil
-            if old.isDog != next.isDog {
+            if old.family != next.family {
                 self.sound.match(next, speed: self.options.speed)
                 self.toys.reset()
                 self.sample = MouseSample()
@@ -231,7 +231,7 @@ final class PlayView: NSView {
                 sc_lure(self.engine, SCLure())
             }
             self.props?.fit(next)
-            self.toys.dog = next.isDog
+            self.toys.family = next.family
             if old.url != next.url, self.portraitStyle != nil { self.takeTheStage(from: old) }
             self.pulse.quicken()
         }

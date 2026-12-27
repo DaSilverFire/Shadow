@@ -31,7 +31,17 @@ enum Greeting: String, CaseIterable, Codable {
             return Self.surprises[max(0, turn) % Self.surprises.count].kind(0)
         }
     }
-    func label(dog: Bool) -> String {
+    func label(for family: PetSpecies) -> String {
+        if let index = Self.surprises.firstIndex(of: self) {
+            switch family {
+            case .fox: return ["Brush wave", "Nose kiss", "Firefly leap", "Cheek press",
+                               "Turn and yip", "Pounce twice", "Sneeze", "Snow dig"][index]
+            case .rabbit: return ["Paw hello", "Bunny kiss", "Butterfly tap", "Ear cuddle",
+                                  "Ear salute", "Binky hop", "Sniffle", "Burrow"][index]
+            default: break
+            }
+        }
+        let dog = family == .dog
         if dog && self == .snuggle { return "Tilt" }
         if self == .play { return dog ? "Bow" : "Pounce" }
         if self == .grab { return dog ? "Air catch" : "Flycatcher" }

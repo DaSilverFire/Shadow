@@ -62,6 +62,11 @@ struct SCCompanion {
     const SCModel *model = nullptr;
     bool dogBubbles = false;
     bool dog() const { return model && model->dog; }
+    bool wild() const { return model && (model->species == SCSpeciesFox || model->species == SCSpeciesRabbit); }
+    int affection() const {
+        if (wild()) return dog() ? SCVoiceChuckle : SCVoiceThump;
+        return dog() ? SCVoicePant : SCVoicePurr;
+    }
     int pointerMode = 0;
     bool placed = false;
     double now = 0, last = -1, appeared = 0;
@@ -433,7 +438,7 @@ struct SCCompanion {
             petting = 0;
             lastStroke = now;
             armed = true;
-            cue = dog() ? SCVoicePant : SCVoicePurr;
+            cue = affection();
         }
         answered = true;
         meow = -1;
@@ -599,7 +604,7 @@ struct SCCompanion {
         if (!quietVoice)
             still();
         meow = 0;
-        cue = dog() ? SCVoiceBark : SCVoiceMeow;
+        cue = wild() ? (dog() ? SCVoiceYip : SCVoiceSniff) : (dog() ? SCVoiceBark : SCVoiceMeow);
         // Nobody should miss it, so he turns round if his back is to the viewer.
         if (mode == Mode::Stand && gait == Still && !body.orbit.active && std::cos(body.yaw) < .45)
             body.orbit = {comfortable(), 7.9, true};
@@ -1198,7 +1203,7 @@ struct SCCompanion {
                     purrAt = pointer;
                     petting = 1;
                     meow = -1;
-                    cue = dog() ? SCVoicePant : SCVoicePurr;
+                    cue = affection();
                 }
                 lastStroke = now;
                 amuseDue = now + 9;
@@ -1263,7 +1268,7 @@ struct SCCompanion {
                     if (near && now - lastStroke < .34) {
                         phase -= 1.;
                         ++petting;
-                        cue = SCVoicePurr;
+                        cue = affection();
                     } else {
                         play(Mode::Stand, .16);
                         purrFrom = now + 1.2;
@@ -2086,7 +2091,11 @@ struct SCCompanion {
         stroke.pressure = stroke.pressure + (stroke.point - stroke.pressure) * closing(dt, .082);
         const double side = stroke.pressure.x, up = stroke.pressure.y, back = stroke.pressure.z;
         const double seconds = now - stroke.began;
-        if (dog()) {
+        if (wild()) {
+            p = model->at(SCPurr, phase);
+            p.head = p.head + V3{.071 * side, -.028 * back, .031 * up};
+            p.face = p.face + V3{-5 * up, -9 * side, 6 * side};
+        } else if (dog()) {
             // Use this dog's own tail shape and wag, with a little bounce
             // through the shoulders. Keep four paws down under the hand.
             p = model->at(SCIdle, seconds * .37);
@@ -2196,7 +2205,7 @@ struct SCCompanion {
         posture.apply(p, *model, gait != Still);
         if (stroke.active)
             scritch(p, dt);
-        else if (mode == Mode::Purr && !dog())
+        else if (mode == Mode::Purr && !dog() && !wild())
             nuzzle(p, dt);
         if (mode == Mode::Stand) {
             wobble(p);
@@ -2251,7 +2260,7 @@ struct SCCompanion {
         s.lifted = mode == Mode::Stand ? striking() | (grasp > .02 ? 3u : 0u) : 0u;
         if (greeting.active)
             s.lifted |= flourishLifted(greeting.active, greeting.phase, greeting.side);
-        if (mode == Mode::Purr && !dog())
+        if (mode == Mode::Purr && !dog() && !wild())
             s.lifted |= purrLifted(phase, cheek, petting);
         feet.place(p, dt, s);
         Vec along{};
@@ -2273,7 +2282,7 @@ struct SCCompanion {
         if (easing.busy() && mode != Mode::Fall)
             Feet::keepAbove(p);
         if (balloon.playing())
-            balloon.pose(p, model->standing);
+            balloon.pose(p, model->standing, model->speciesVersion && model->tailLength >= 10);
         drawn = p;
         solve(model->rig, drawn, bones);
         expression.finish(model->rig, drawn, bones);
@@ -2407,7 +2416,7 @@ struct SCCompanion {
         out.lift = hop * unit;
         out.holding = holding || grasp > 0 ? carrying : SCHoldNothing; // until his paws let go
         out.grasp = grasp;
-        if (meow >= 0) {
+        if (meow >= 0 && !wild()) {
             if (!dog())
                 out.speech = ramp(.06, .15, meow) * (1 - ramp(.80, .93, meow));
             else if (dogBubbles) {
@@ -2867,6 +2876,48 @@ void reactionMarks(SCPortrait &out, const SCModel &m, const Bones &bones, int ac
     case SCFlourishWow:
         drift(head,SCMarkStar,.642,.263,-.915,-.218,.268,2.7);
         break;
+    case SCFlourishBongo:
+        for (int i=0; i<4; ++i) {
+            const double s=i%2 ? -1. : 1.;
+            drift(point(m.rig.hand[i%2]),SCMarkNote,.178+.18*i,.227,.587*s,-1.026,.264,s*.65);
+        }
+        break;
+    case SCFlourishHuh:
+        drift(head,SCMarkQuestion,.154,.242,-.865,-.51,.34,-.53);
+        break;
+    case SCFlourishSip:
+        drift(head,SCMarkHeart,.731,.232,-.828,-.473,.254,-.58);
+        break;
+    case SCFlourishBonk:
+        for (double s : {-1.,1.})
+            drift({head.x,head.y-u*.678},SCMarkStar,s<0?.368:.637,.216,.92*s,-.236,.35,2.4*s);
+        break;
+    case SCFlourishSong:
+        drift(nose,SCMarkNote,.641,.308,-1.061,-.815,.285,-1.1);
+        break;
+    case SCFlourishDive:
+        for (double s : {-1.,1.})
+            drift(nose,SCMarkPuff,.413,.357,1.1*s,-.16,.425,-s*.828);
+        break;
+    case SCFlourishPhone:
+        drift(head,SCMarkHeart,.612,.284,.844,-.731,.317,.529);
+        break;
+    case SCFlourishLeaves:
+        drift(head,SCMarkQuestion,.41,.247,-.868,-.623,.297,-.746);
+        break;
+    case SCFlourishStack:
+        drift(head,SCMarkBolt,.337,.214,.91,-.599,.301,.768);
+        break;
+    case SCFlourishCarrot:
+        drift(nose,SCMarkHeart,.637,.27,-.76,-.689,.34,-.624);
+        break;
+    case SCFlourishMagic:
+        for (double s : {-1.,1.})
+            drift(head,SCMarkStar,.424,.32,s*.938,-.66,.27,s*3.81);
+        break;
+    case SCFlourishMoon:
+        drift(point(m.rig.hand[0]),SCMarkRipple,.668,.258,.633,-.375,.352,.611);
+        break;
     case SCFlourishSneeze:
         for (int n = 0; n < (m.dog ? 2:1); ++n) {
             const double when = n ? .674 : .452;
@@ -3190,7 +3241,7 @@ void SCCompanion::portraitOfPop(SCPortrait &out) const {
     // A drawing-only copy. Shrinking the actual rig would move the anchor at
     // screen edges and leave the unused toy bones tiny after the pop.
     Bones there = bones;
-    balloon.shape(model->rig, there);
+    balloon.shape(model->rig, there, wild() ? model->earCrown : 0.);
     paint(*model, drawn, there, body.yaw, size, out);
     out.face = expression.material(drawn);
     // A fresh click takes over the gaze immediately. Only the round mouth
@@ -3231,7 +3282,7 @@ void SCCompanion::marks(SCPortrait &out) const {
                 tile * (i ? .071 : .091) * k, k, sign * (.14 - .37 * age));
         }
     } else {
-        performanceMarks(out, clip, at, head, tile, dog());
+        if (!wild() || clip != SCPurr) performanceMarks(out, clip, at, head, tile, dog());
     }
     if (world.tired && mode == Mode::Aside && aside == SCYawn)
         flat(out, at, head, tile);
@@ -3287,7 +3338,7 @@ void sc_use_model(SCCompanion *c, const SCModel *model) {
     c->greeting = {};
     c->expression = {};
     c->earFollow = {};
-    const bool newSpecies = c->model && model && c->dog() != model->dog;
+    const bool newSpecies = c->model && model && c->model->species != model->species;
     if (newSpecies) {
         // Keep the route and the clock while dropping gestures, sound and
         // pose history that belonged to the previous animal.
@@ -3560,7 +3611,8 @@ void sc_model_portrait(const SCModel *m, int32_t clip, double phase, double yaw,
     out->face = expression.material(p);
     const double span = spanFor(size), tile = sc_tile_for_size(size);
     const SCPoint head = out->head = seen(bones[m->rig.head].at, yaw, span);
-    performanceMarks(*out, clip, phase, head, tile, m->dog);
+    if (clip != SCPurr || m->species == SCSpeciesCat || m->species == SCSpeciesDog)
+        performanceMarks(*out, clip, phase, head, tile, m->dog);
     if (clip == SCSleep)
         for (int j = 0; j < 3; j++) {
             const double clock = phase * sc_clip(SCSleep).seconds / 2.2 + j / 3. + .24, age = clock - std::floor(clock);

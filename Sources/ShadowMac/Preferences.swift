@@ -74,7 +74,7 @@ final class Preferences: ObservableObject {
     @Published var cat: String {
         didSet {
             if cat != oldValue { customizing = false }
-            store.set(cat, forKey: isDog ? "lastDog" : "lastCat")
+            store.set(cat, forKey: family.lastKey)
             write(cat, "cat")
         }
     }
@@ -89,15 +89,16 @@ final class Preferences: ObservableObject {
             (profiles[$0]?.created ?? .distantPast, $0) < (profiles[$1]?.created ?? .distantPast, $1)
         }
     }
-    func designs(dogs: Bool) -> [String] {
+    func designs(in family: PetSpecies) -> [String] {
         customIDs.filter { id in
             guard let stem = profiles[id]?.template else { return false }
-            return CatModel.isDog(named:stem) == dogs
+            return CatModel.family(named: stem) == family
         }
     }
-    var makeTitle: String { isDog ? "Create a dog" : "Create a cat" }
+    var makeTitle: String { "Create a " + family.rawValue }
+    var family: PetSpecies { CatModel.family(named: base) }
     var base: String { profile.template ?? cat }
-    var isDog: Bool { CatModel.isDog(named: base) }
+    var isDog: Bool { family.canine }
     var displayName: String { name(for: cat) }
     var profile: PetProfile { profile(for: cat) }
     func profile(for id: String) -> PetProfile { profiles[id] ?? PetProfile() }
@@ -109,17 +110,17 @@ final class Preferences: ObservableObject {
         let named = name(for: id)
         if let look = profiles[id]?.finish.look { return named + " · " + look.title }
         if let stem = profiles[id]?.template {
-            return named + (CatModel.isDog(named:stem) ? " · Custom dog":" · Custom cat")
+            return named + " · Custom " + CatModel.family(named: stem).rawValue
         }
         if let breed = CatModel.breeds[id] { return "\(named) · \(breed)" }
         return named == id ? id : "\(named) · \(id)"
     }
-    func chooseDogs(_ dogs: Bool) {
-        guard dogs != isDog else { return }
-        let group = CatModel.files().map(CatModel.name).filter { CatModel.isDog(named: $0) == dogs }
-            + designs(dogs:dogs)
-        let last = store.string(forKey: dogs ? "lastDog" : "lastCat")
-        if let next = group.first(where: { $0 == last }) ?? group.first { cat = next }
+    func choose(_ next: PetSpecies) {
+        guard next != family else { return }
+        let group = CatModel.files().map(CatModel.name).filter { CatModel.family(named: $0) == next }
+            + designs(in: next)
+        let last = store.string(forKey: next.lastKey) ?? next.favorite
+        if let id = group.first(where: { $0 == last }) ?? group.first { cat = id }
     }
     func customize() {
         creating = false
@@ -135,7 +136,7 @@ final class Preferences: ObservableObject {
     }
     func newName() -> String {
         let used = Set(customIDs.map(name(for:)))
-        let stem = isDog ? "My dog" : "My cat"
+        let stem = "My " + family.rawValue
         var name = stem, suffix = 2
         while used.contains(name) {
             name = "\(stem) \(suffix)"
@@ -163,7 +164,7 @@ final class Preferences: ObservableObject {
         let id = making ? "custom-" + UUID().uuidString : (profile.template == nil ? base : cat)
         var p = draft.clean(for: id)
         if making || profiles[id]?.template != nil {
-            guard pet.isDog == isDog else { return }
+            guard pet.family == family else { return }
             p.template = base
             p.created = profiles[id]?.created ?? Date()
             if p.nickname.isEmpty { p.nickname = making ? newName() : name(for: id) }
@@ -291,11 +292,11 @@ final class Preferences: ObservableObject {
 }
 
 final class Soundboard {
-    enum Voice { case meow, purr, bark, pant }
+    enum Voice { case meow, purr, bark, pant, yip, chuckle, sniff, thump }
     private var effects: [Voice: NSSound] = [:]
     private let motion = AnimationSounds()
     private var pet: CatModel?
-    private var dog: String? { pet?.isDog == true ? pet?.name : nil }
+    private var family: PetSpecies { pet?.family ?? .cat }
     private var purring: OpaquePointer?
     private var speed = 1.0
     func match(_ pet: CatModel, speed: Double) {
@@ -307,10 +308,17 @@ final class Soundboard {
     }
     /// Reject a delayed cue from a pet that has just left the page.
     func voice(for cue: Int32) -> Voice? {
-        if dog != nil {
+        switch family {
+        case .fox:
+            if cue == Int32(SCVoiceYip.rawValue) { return .yip }
+            if cue == Int32(SCVoiceChuckle.rawValue) { return .chuckle }
+        case .rabbit:
+            if cue == Int32(SCVoiceSniff.rawValue) { return .sniff }
+            if cue == Int32(SCVoiceThump.rawValue) { return .thump }
+        case .dog:
             if cue == Int32(SCVoiceBark.rawValue) { return .bark }
             if cue == Int32(SCVoicePant.rawValue) { return .pant }
-        } else {
+        case .cat:
             if cue == Int32(SCVoiceMeow.rawValue) { return .meow }
             if cue == Int32(SCVoicePurr.rawValue) { return .purr }
         }
@@ -318,8 +326,14 @@ final class Soundboard {
     }
     func preview(_ clip: Clip, allowed: Bool) {
         guard clip == .purr || clip == .meow else { return }
-        let cue = dog == nil ? clip.rawValue : Int32((clip == .meow ? SCVoiceBark : SCVoicePant).rawValue)
-        play(cue: cue, allowed: allowed)
+        let cue: SCVoiceCue
+        switch family {
+        case .fox: cue = clip == .meow ? SCVoiceYip : SCVoiceChuckle
+        case .rabbit: cue = clip == .meow ? SCVoiceSniff : SCVoiceThump
+        case .dog: cue = clip == .meow ? SCVoiceBark : SCVoicePant
+        case .cat: cue = clip == .meow ? SCVoiceMeow : SCVoicePurr
+        }
+        play(cue: Int32(cue.rawValue), allowed: allowed)
     }
     func react(to frame: SCOutput, from engine: OpaquePointer, allowed: Bool, volume: Double = 0.62) {
         if allowed { motion.react(frame, from: engine, volume: volume) }
@@ -344,7 +358,10 @@ final class Soundboard {
     }
     private func play(cue: Int32, allowed: Bool, volume: Double = 0.62) {
         guard allowed, cue >= 0, let voice = voice(for: cue) else { return }
-        if effects[voice] == nil, let dog {
+        if effects[voice] == nil, let pet, family == .fox || family == .rabbit {
+            guard let data = WildVoice.wav(voice, pet: pet.name, speed: speed) else { return }
+            effects[voice] = NSSound(data: data)
+        } else if effects[voice] == nil, family == .dog, let dog = pet?.name {
             effects[voice] = NSSound(data: PuppyVoice.wav(bark: voice == .bark, dog: dog, speed: speed))
         } else if effects[voice] == nil, voice == .purr, let pet, let data = PetAudio.purr(pet, speed: speed) {
             effects[voice] = NSSound(data: data)

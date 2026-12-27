@@ -70,7 +70,18 @@ void eyes(const SCModel &m) {
         sc_model_flourish(&m, kind, at, 1, .14, 0., 108, &p);
         return p.face;
     };
-    if (m.dog) {
+    if (m.species == SCSpeciesRabbit) {
+        // The kiss is an ear fold with two small nose twitches.
+        const auto hello = react(SCFlourishKiss,.383);
+        assert(hello.jaw > .025 && hello.jaw < .04);
+        assert(react(SCFlourishKiss,.617).jaw < .04);
+        assert(react(SCFlourishShow,.48).articulation == 0);
+    } else if (m.species == SCSpeciesFox) {
+        assert(react(SCFlourishKiss,.459).jaw < .1);
+        assert(react(SCFlourishKiss,.694).jaw < .1);
+        assert(react(SCFlourishShow,.381).jaw > .8);
+        assert(react(SCFlourishShow,.557).jaw > .64);
+    } else if (m.dog) {
         assert(react(SCFlourishKiss,.474).articulation < -.99);
         assert(react(SCFlourishKiss,.704).articulation < -.99);
         assert(react(SCFlourishShow,.48).articulation > .99);

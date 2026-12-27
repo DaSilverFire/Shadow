@@ -105,7 +105,7 @@ import ShadowCore
         panel.close()
 
         let biscuit = CatModel(url: files.first { CatModel.name($0) == "Biscuit" }!)!
-        prefs.chooseDogs(true)
+        prefs.choose(.dog)
         prefs.createPet()
         var costume = ChristmasLook.deer.clothes
         costume.tip = .rings
@@ -117,16 +117,16 @@ import ShadowCore
         prefs.save(dog, on: biscuit)
         let created = prefs.cat
         precondition(
-            prefs.isDog && prefs.designs(dogs: true) == [created] && prefs.designs(dogs: false).isEmpty)
-        prefs.chooseDogs(false)
+            prefs.isDog && prefs.designs(in: .dog) == [created] && prefs.designs(in: .cat).isEmpty)
+        prefs.choose(.cat)
         precondition(!prefs.isDog && prefs.cat == "Shadow")
-        prefs.chooseDogs(true)
+        prefs.choose(.dog)
         let again = Preferences(store: store)
         precondition(
             again.cat == created && again.profile.finish == costume && again.profile.welcome == .hop)
         precondition(again.thumbnail(for: created) != nil)
         again.removePet(created)
-        precondition(again.cat == "Biscuit" && again.designs(dogs: true).isEmpty)
+        precondition(again.cat == "Biscuit" && again.designs(in: .dog).isEmpty)
         precondition(again.profile(for: "Biscuit") == PetProfile())
 
         let points = [SCPoint(x: -1538, y: 345), mouse, below]

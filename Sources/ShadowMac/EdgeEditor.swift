@@ -143,10 +143,10 @@ struct EdgeEditor: View {
             Text("On the way back").font(.round(15, .bold))
             Choice(
                 name: "Return greeting", items: Greeting.allCases, chosen: $prefs.edges.greeting,
-                gap: 4, columns: 5, words: { $0.label(dog: model.isDog) }
+                gap: 4, columns: 5, words: { $0.label(for: model.family) }
             ) { item, on, lit, focused in
                 let shape = Capsule()
-                Text(item.label(dog: model.isDog)).font(.round(13, .bold))
+                Text(item.label(for: model.family)).font(.round(13, .bold))
                     .lineLimit(1).minimumScaleFactor(0.76).padding(.horizontal, 3)
                     .frame(maxWidth: .infinity).frame(height: panel ? 29 : 32)
                     .foregroundStyle(on ? look.onStrong : look.ink)

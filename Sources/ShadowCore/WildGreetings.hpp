@@ -1,0 +1,510 @@
+#pragma once
+// Greetings are played over a moving idle. Keep the existing foot-release
+// windows, sound cues and prop contacts, including during a change of pet.
+#include "WildMotion.hpp"
+
+namespace shadow {
+namespace wild_greeting {
+using wild_detail::arc;
+using wild_detail::closeEyes;
+using wild_detail::cycle;
+using wild_detail::hold;
+using wild_detail::swing;
+using wild_detail::twitch;
+
+struct Greeting {
+    Pose &p;
+    const SCModel &m;
+    const bool fox;
+    const int hand;
+    const double t, aim, sign, weight;
+
+    void attend() {
+        // Give the new target the eyes before the head follows.
+        const auto &rest = m.standing;
+        p.shiftHip((rest.hip - p.hip) * (.67 * weight));
+        p.shiftChest((rest.chest - p.chest) * (.85 * weight));
+        p.head = p.head + (rest.head - p.head) * (.84 * weight);
+        p.face = p.face * (1 - .97 * weight);
+        p.gaze = p.gaze * (1 - weight);
+        p.jaw *= 1 - weight;
+        for (int i = 0; i < 2; ++i) {
+            p.ears[i] = p.ears[i] + (rest.ears[i] - p.ears[i]) * (.84 * weight);
+            p.blink[i] *= 1 - weight;
+        }
+    }
+
+    // Offset a lifted paw along an arc around the face, then solve the
+    // elbow after all the shoulder and ribcage motion is known.
+    void paw(int i, double u, V3 goal, V3 toe, double around = .08) {
+        auto &arm = p.legs[i];
+        const double s = i ? -1 : 1;
+        arm.paw = arm.paw + (goal - arm.paw) * u;
+        arm.paw.x += s * around * 4 * u * (1 - u);
+        arm.toe = arm.toe + (toe - arm.toe) * u;
+    }
+
+    void finish() {
+        p.jaw = std::clamp(p.jaw, 0., 1.);
+        const double loft = detail::eased(1.564, 2.057, p.head.z + p.offset.z);
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            auto &ear = p.ears[i];
+            if (m.earDrop > .5) {
+                // The free end of a lop hangs below its pivot. It flies
+                // out from a nod before it settles against the cheek.
+                const double bob = std::clamp(.12 * (p.face.x + 4), -1., 1.);
+                V3 flop{-.52 * ear.x + 7 * bob, -.64 * ear.y - 4 * s * bob, -.57 * ear.z};
+                ear = ear + (flop - ear) * weight;
+            } else {
+                const double high = std::min(ear.x, 11 - 71 * loft);
+                ear.x += (high - ear.x) * weight;
+            }
+            auto &arm = p.legs[i];
+            const V3 delta = arm.paw - arm.root;
+            const double span = std::max(.001, length(delta));
+            const V3 axis = delta * (1 / span);
+            const double slide = std::clamp(span - .762, 0., .139);
+            const double d = span - slide;
+            const double along = std::clamp(.5 * d - .015 / d, .33 * d, .487 * d);
+            const double out =
+                std::min(.313, std::sqrt(.005 + std::max(0., .379 * .379 - along * along)));
+            const V3 pole{.39 * s, .83, -.54};
+            const auto normal = sprint_detail::direction(pole - axis * dot(axis, pole));
+            const auto elbow = arm.root + axis * (slide + along) + normal * out;
+            arm.root = arm.root + axis * (slide * weight);
+            arm.bend = arm.bend + (elbow - arm.bend) * weight;
+            auto &leg = p.legs[i + 2];
+            auto fitted = leg;
+            sprint_detail::hindleg(fitted, s, detail::eased(.164, .419, leg.paw.z));
+            leg.hock = leg.hock + (fitted.hock - leg.hock) * weight;
+            leg.bend = leg.bend + (fitted.bend - leg.bend) * weight;
+            leg.root = leg.root + (fitted.root - leg.root) * weight;
+        }
+    }
+
+    // Set the angle of each link, keeping its live length. The brush
+    // answers a turn in a broad arc. The puff flicks once at its base.
+    void follow(double lift, double sweep) {
+        V3 from{}, point{};
+        for (int j = 0; j < tailJoints; ++j) {
+            const double u = std::min(1., (j + .5) / std::max(1, m.tailLength));
+            const V3 was = p.tail[j], segment = was - from;
+            const double wave = swing(2 * t - .27 * u);
+            const double yaw =
+                fox ? .54 + 1.03 * u + .57 * sweep * (.48 + .52 * u) + .146 * wave : .29 * sweep;
+            const double rise = fox ? -.19 + .69 * lift + .28 * detail::eased(.39, .95, u) + .14 * wave
+                                    : .65 + .29 * lift + .055 * wave - .042 * u;
+            const V3 dir{std::sin(yaw) * std::cos(rise), std::cos(yaw) * std::cos(rise), std::sin(rise)};
+            const double span = length(segment);
+            point =
+                point + sprint_detail::direction(segment * (1 - weight) + dir * (span * weight)) * span;
+            p.tail[j] = point;
+            from = was;
+        }
+    }
+
+    // At the edge the eye must look out before the nose crosses the lip.
+    void peek() {
+        const double shy = arc(t, 0, .094, .209);
+        const double reveal = hold(t, .122, .344, .682, .948);
+        const double test = arc(t, .344, .442, .531) + .73 * arc(t, .493, .582, .71);
+        const double heard = arc(t, .579, .71, .856);
+        const double look = aim * (reveal - .24 * shy);
+        p.gaze =
+            p.gaze + V3{aim * hold(t, .014, .122, .629, .82), .64 * heard - .44 * test, .82 * reveal};
+        p.shiftHip({-.051 * look, .041 * shy, -.033 * reveal});
+        p.shiftChest({.211 * look, -.049 * reveal, -.11 * shy - .058 * test});
+        p.head = p.head +
+                 V3{.439 * look, -(fox ? .108 : .053) * test, -.132 * shy - .093 * test + .119 * heard};
+        p.face = p.face + V3{11 * test - 12 * heard, aim * ((fox ? 14 : 21) * reveal - 17 * heard),
+                             aim * (27 * reveal - 8 * test)};
+        p.bodyTwist += 11 * look;
+        p.ears[hand].z += 20 * sign * reveal;
+        p.ears[1 - hand].x -= (fox ? 16 : 31) * reveal - 16 * heard;
+        if (!fox)
+            p.jaw += twitch(1.62 * t - .499);
+        closeEyes(p, .98 * arc(t, .719, .796, .86));
+        follow(.28 * reveal, .59 * look);
+    }
+    void hook() {
+        const double reach = hold(t, .104, .359, .713, .927);
+        const double ready = arc(t, .01, .123, .32);
+        const double curl = arc(t, .309, .397, .508);
+        const double high = arc(t, .168, .298, .398);
+        const double bat = arc(t, .501, .624, .738);
+        const double back = arc(t, .716, .808, .951);
+        p.shiftChest({.114 * sign * reach, -.107 * reach, -.083 * ready + .072 * high - .058 * curl});
+        p.shiftHip({-.051 * sign * reach, 0, -.062 * reach});
+        p.head = p.head + V3{.06 * sign * bat, -.101 * bat, .109 * high - .143 * curl - .108 * ready};
+        p.face = p.face + V3{13 * curl + 10 * bat, sign * (16 * reach - 14 * back),
+                             aim * (26 * reach - 9 * curl)};
+        p.gaze = p.gaze + V3{aim * weight, -.67 * reach, .61 * reach};
+        p.ears[hand].y -= 16 * sign * bat;
+        p.ears[1 - hand].x -= (fox ? 18 : 35) * curl;
+        p.jaw += fox ? .163 * back : twitch(1.42 * t - .502);
+        paw(hand, reach,
+            {sign * (.87 + .136 * bat - .054 * high), -.872 - .133 * bat,
+             .947 + .252 * high - .109 * curl + .057 * bat},
+            {23 + 26 * curl - 59 * high - 31 * bat, sign * 14 * bat, sign * 28}, .16);
+        closeEyes(p, .93 * arc(t, .749, .819, .897));
+        follow(.28 * high + .39 * bat, -.37 * sign * reach);
+    }
+
+    // A high pad salutes. A fox repeats the gesture with its brush,
+    // a rabbit with the opposite ear, a fraction of a beat later.
+    void wave() {
+        const double up = hold(t, .123, .371, .711, .907);
+        const double prep = arc(t, 0, .123, .326);
+        const double down = arc(t, .784, .899, 1);
+        const double hello = arc(t, .288, .394, .511);
+        const double reply = arc(t, .513, .631, .775);
+        const double tap = hello + reply;
+        const double echo = arc(t, .32, .473, .624) + .8 * arc(t, .586, .729, .853);
+        p.shiftHip({-.061 * sign * weight, 0, -.091 * weight});
+        p.shiftChest(
+            {-.091 * sign * weight, -.124 * up, (fox ? .061 : .153) * up - .098 * prep - .069 * down});
+        p.head = p.head + V3{-.185 * sign * weight, -.093 * up,
+                             (fox ? .094 : .152) * up - .123 * prep - .117 * down};
+        p.face =
+            p.face + V3{-8 * up + 4 * echo, -sign * (15 * hello + 7 * reply), aim * (13 * up - 7 * tap)};
+        p.gaze = p.gaze + V3{aim * .61 * up, .48 * up, .89 * up};
+        p.bodyTwist -= 11 * sign * up;
+        p.ears[hand].x += 12 * prep - 14 * hello + 8 * reply;
+        p.ears[1 - hand].y -= sign * (fox ? 11 : 27) * echo;
+        p.ears[1 - hand].x -= (fox ? 9 : 23) * echo;
+        p.jaw += fox ? .19 * tap : twitch(1.68 * t - .67);
+        const double turn = tap - .85 * arc(t, .384, .509, .629);
+        paw(hand, up,
+            {sign * ((fox ? .737 : .629) + (fox ? .045 : .101) * turn), -.947 - .079 * hello,
+             1.227 + .119 * tap},
+            {-83 + 9 * turn, sign * 20 * turn, sign * (12 + 11 * turn)}, .141);
+        closeEyes(p, .89 * arc(t, .807, .883, .949));
+        follow(.11 + 1.06 * echo - .22 * down, sign * (.95 * turn - .063 * up));
+    }
+
+    void jump() {
+        const double load = arc(t, 0, .135, .245);
+        const double first = arc(t, .193, .335, .502), second = arc(t, .571, .666, .782);
+        const double air = first + second;
+        const double launch = first + (fox ? .94 : .624) * second;
+        const double land = arc(t, .429, .523, .621) + .73 * arc(t, .715, .805, .941);
+        const double bank = sign * (first - .79 * second);
+        const double nose = fox ? arc(t, .324, .469, .59) + .68 * arc(t, .65, .739, .851) : 0;
+        const double tuck = load + .81 * land;
+        p.shiftHip(
+            {(fox ? .049 : .122) * bank, -.053 * load, .194 * launch - .138 * tuck + .069 * nose});
+        p.shiftChest(
+            {-(fox ? .05 : .096) * bank, -.059 * launch, .116 * launch - .212 * tuck - .042 * nose});
+        p.offset.z += (fox ? .193 : .206) * launch;
+        p.head = p.head + V3{-.121 * bank, -.092 * launch, .111 * launch - .259 * tuck - .088 * nose};
+        p.face =
+            p.face + V3{8 * tuck - 11 * launch + 21 * nose, -13 * bank, fox ? 6 * bank : -14 * bank};
+        p.haunchTwist += 18 * bank;
+        p.bodyTwist -= 14 * bank;
+        p.back.z += .056 * load - .038 * launch;
+        p.squeeze += .073 * land - .037 * launch;
+        p.gaze = p.gaze + V3{.43 * bank, .64 * launch - .78 * nose, .83 * launch};
+        p.jaw += fox ? .21 * launch : twitch(1.12 * t - .748);
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            const double kick = i == hand ? first : second;
+            const double out = fox ? .047 : .117;
+            p.shiftPaw(i, {.049 * s * air, (fox ? -.272 : -.125) * launch, .239 * launch + .072 * kick});
+            p.shiftPaw(i + 2,
+                       {out * s * air, .179 * launch, (fox ? .212 : .264) * launch + .074 * kick});
+            p.legs[i].toe.x += (fox ? -22 : 33) * air;
+            p.legs[i + 2].toe.x += 29 * air;
+            p.ears[i] =
+                p.ears[i] + V3{12 * land - (fox ? 19 : 38) * air, s * 9 * air + 16 * bank, -11 * bank};
+        }
+        closeEyes(p, .94 * land);
+        follow(.19 + .57 * nose + .12 * bank, -.66 * bank);
+    }
+
+    void nestle() {
+        const double lower = arc(t, .012, .103, .211);
+        const double first = hold(t, .067, .269, .334, .493);
+        const double other = hold(t, .408, .583, .689, .875);
+        const double soft = hold(t, .085, .26, .599, .815);
+        const double nudge = hold(t, .129, .396, .518, .799);
+        const double lift = arc(t, .393, .601, .786);
+        const double release = arc(t, .683, .809, .973);
+        const double lean = sign * (fox ? first - other : nudge);
+        const double press = fox ? first + other : soft;
+        p.shiftHip({-.044 * lean, .038 * lower, -.095 * soft});
+        p.shiftChest(
+            {(fox ? .126 : .177) * lean, -.086 * press, -.083 * lower - .092 * soft + .042 * lift});
+        p.head = p.head + V3{(fox ? .266 : .361) * lean, -.197 * press,
+                             -.141 * lower - .126 * soft + .094 * lift};
+        p.face = p.face + V3{9 * lower - 9 * press - 13 * lift, (fox ? 25 : -16) * lean,
+                             8 * lean + 7 * sign * release};
+        p.bodyTwist += (fox ? 12 : -12) * lean;
+        p.gaze = p.gaze + V3{.36 * lean, .27 * release, .43 * press};
+        p.squeeze += .055 * press;
+        if (fox) {
+            closeEyes(p, hold(t, .106, .225, .358, .458) + hold(t, .461, .546, .724, .872));
+            p.jaw += .55 * arc(t, .571, .659, .744);
+        } else {
+            closeEyes(p, hold(t, .118, .252, .656, .842));
+            p.jaw += twitch(2.08 * t - .337) + .78 * twitch(2.08 * t - 1.211);
+        }
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            const double ear = i == hand ? soft : hold(t, .162, .361, .691, .868);
+            p.ears[i] = p.ears[i] +
+                        V3{-(fox ? 17 : 57) * ear + 13 * release, s * (12 * ear + 5 * lean), -11 * lean};
+        }
+        follow(.31 + .42 * lift, .62 * lean);
+    }
+
+    void dig() {
+        const double focus = hold(t, .031, .227, .741, .943);
+        const double left = arc(t, .357, .482, .582);
+        const double right = arc(t, .584, .658, .739);
+        const double shift = sign * (arc(t, .239, .392, .48) - arc(t, .487, .59, .699));
+        const double press = arc(t, .469, .569, .651) + .84 * arc(t, .674, .754, .851);
+        const double look = arc(t, .714, .836, .974);
+        const double scratch = left + right;
+        p.shiftHip({(fox ? .064 : .146) * shift, -.057 * focus, .112 * focus - .034 * press});
+        p.shiftChest({-.069 * shift, -.141 * focus,
+                      -(fox ? .266 : .183) * focus + .067 * scratch - .048 * press});
+        p.head = p.head + V3{-.076 * shift - .139 * sign * (left - right), -.13 * focus,
+                             -(fox ? .314 : .253) * focus + .113 * scratch - .066 * press + .054 * look};
+        p.face =
+            p.face + V3{8 * focus + 9 * press - 11 * look, 13 * shift, -12 * shift + 9 * sign * look};
+        p.bodyTwist += 10 * shift;
+        p.haunchTwist -= 12 * shift;
+        p.gaze = p.gaze + V3{.67 * sign * (left - right), -.78 * focus, .7 * look};
+        p.back.z += .084 * focus;
+        p.jaw += fox ? .189 * press : twitch(1.8 * t - .399) + twitch(1.8 * t - 1.24);
+        closeEyes(p, .942 * arc(t, .693, .762, .821));
+        for (int i = 0; i < 2; ++i) {
+            const bool lead = i == hand;
+            const double s = i ? -1 : 1;
+            const double u = lead ? left : right;
+            const double rake = lead ? detail::eased(.433, .561, t) : detail::eased(.62, .713, t);
+            const double reach = fox ? .664 : .572;
+            p.shiftPaw(i, {s * .173 * u, (-reach + .577 * rake) * u, (.318 - .095 * rake) * u});
+            p.legs[i].toe.x += (47 * rake - 15) * u;
+            p.ears[i] =
+                p.ears[i] + V3{(fox ? 9 : -26) * focus + 14 * u, s * (9 * press - 11 * u), 9 * shift};
+        }
+        follow(.46 + .24 * scratch, -.67 * shift);
+    }
+
+    void sneeze() {
+        const double tickle = arc(t, .012, .091, .184);
+        const double catchBreath = arc(t, .115, .209, .289);
+        const double inhale = arc(t, .212, .343, .441);
+        const double first = arc(t, .376, .452, .549);
+        const double next = fox ? .81 * arc(t, .592, .671, .751) : 0;
+        const double snap = first + next;
+        const double rebound = arc(t, .467, .568, .689);
+        const double dab = hold(t, .535, .636, .757, .928);
+        const double tremor = hold(t, .091, .198, .334, .428) * swing(t * 13.39);
+        const double touch = fox ? 0 : dab;
+        p.shiftHip({-.044 * sign * dab, .028 * inhale, -.093 * snap});
+        p.shiftChest({-.078 * sign * dab, -.093 * snap, .098 * inhale - .207 * snap});
+        p.head =
+            p.head + V3{-.089 * sign * dab, -.18 * snap + .062 * inhale,
+                        .093 * catchBreath + .195 * inhale - .323 * snap + .017 * tremor - .082 * touch};
+        p.face = p.face + V3{-13 * catchBreath - 21 * inhale + 19 * snap + 8 * tickle,
+                             sign * (8 * tickle - 9 * snap + 11 * touch), 10 * sign * rebound};
+        p.squeeze += .114 * snap - .054 * inhale;
+        p.back.z += .07 * snap;
+        p.gaze = p.gaze + V3{-.42 * sign * tickle, .78 * inhale, .81 * tickle};
+        p.jaw += .91 * snap + (fox ? .154 * catchBreath : .032 * tickle);
+        closeEyes(p, hold(t, .341, .423, .47, .558));
+        if (fox)
+            closeEyes(p, hold(t, .59, .654, .688, .749));
+        else
+            p.blink[hand] = std::max(p.blink[hand], .863 * dab);
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            p.ears[i] =
+                p.ears[i] + V3{9 * inhale - 26 * snap + 19 * rebound,
+                               s * (13 * snap - (fox ? 11 : 5) * inhale + (fox ? 6 : 3) * tremor),
+                               s * 14 * catchBreath};
+        }
+        paw(hand, dab,
+            fox ? V3{.433 * sign, -.783, .498 + .14 * next}
+                : V3{.27 * sign, -1.164, 1.09 + .104 * rebound},
+            fox ? V3{33, 0, 9 * sign} : V3{63, 17 * sign, -12 * sign}, .14);
+        follow(.35 + .41 * snap, .37 * sign * (inhale - rebound));
+    }
+
+    // The glint meets a fox's nose or the space between two rabbit
+    // paws at .43. It escapes only once they have landed and looked.
+    void catchLight() {
+        const double trace = hold(t, .015, .109, .236, .369);
+        const double crouch = arc(t, .084, .202, .325);
+        const double jump = arc(t, .304, .407, .521);
+        const double up = hold(t, .215, .36, .46, .572);
+        const double land = arc(t, .458, .552, .683);
+        const double followUp = hold(t, .592, .711, .817, .98);
+        const double close = arc(t, .359, .452, .562);
+        const double nose = fox ? arc(t, .302, .394, .49) : 0;
+        const double flick = sign * (arc(t, 0, .107, .218) - arc(t, .138, .233, .343));
+        p.shiftHip({-.043 * flick, -.061 * crouch, -.128 * crouch + .113 * jump - .121 * land});
+        p.shiftChest({.071 * flick, -.086 * up, -.192 * crouch + .119 * up - .158 * land});
+        p.offset.z += (fox ? .188 : .217) * jump;
+        p.head = p.head + V3{.144 * flick - .145 * sign * followUp, -.132 * nose + .051 * close,
+                             -.231 * crouch + .187 * up - .201 * land + .056 * followUp};
+        p.face = p.face + V3{-9 * trace - (fox ? 21 : 8) * up + 11 * land - 12 * followUp,
+                             11 * flick + 8 * sign * close, 23 * flick - 19 * sign * followUp};
+        p.gaze = p.gaze + V3{.96 * flick - .91 * sign * followUp, .76 * trace + .86 * up - .67 * land,
+                             .89 * followUp};
+        p.squeeze += .068 * land - .039 * jump;
+        p.jaw +=
+            fox ? .979 * hold(t, .289, .361, .394, .451) + .223 * followUp : twitch(2.12 * t - 1.267);
+        closeEyes(p, .98 * arc(t, .424, .494, .592));
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            const double lift =
+                i == hand ? hold(t, .197, .363, .764, .908) : hold(t, .239, .392, .748, .873);
+            const double u = fox ? lift * (1 - detail::eased(.457, .571, t)) : lift;
+            const double open = detail::eased(.595, .753, t);
+            const V3 reach = fox ? V3{.342 * s, -.742, .527 + .19 * jump}
+                                 : V3{s * (.245 + .412 * open), -1.168 + .084 * open,
+                                      1.041 + .183 * open - .138 * land};
+            paw(i, u, reach, fox ? V3{28, 0, -7 * s} : V3{24 - 87 * open, -28 * s, 9 * s}, .076);
+            p.shiftPaw(i + 2, {s * .109 * jump, .172 * jump, .224 * jump});
+            p.legs[i + 2].toe.x += 22 * jump;
+            p.ears[i] = p.ears[i] + V3{(fox ? -19 : -37) * jump + 14 * land,
+                                       s * (13 * followUp - 7 * close), -15 * flick};
+        }
+        follow(.24 + .42 * land, -.57 * sign * followUp + .33 * flick);
+    }
+
+    void kiss() {
+        const double u = hold(t, .163, .344, .737, .904);
+        const double expect = arc(t, .012, .177, .418);
+        const double first = arc(t, .284, .459, .57);
+        const double second = arc(t, .564, .694, .834);
+        const double close = hold(t, .174, .34, .64, .822);
+        const double send = detail::eased(.487, .683, t);
+        const double press = fox ? first + .8 * second : first;
+        p.shiftHip({-.054 * sign * close, .024 * expect, -.066 * close});
+        p.shiftChest({-.048 * sign * close, -(fox ? .179 : .093) * close, .083 * close - .06 * expect});
+        p.head = p.head + V3{(fox ? .078 : -.086) * sign * press, -(fox ? .352 : .158) * press,
+                             .107 * close - .047 * expect - .021 * press};
+        p.face = p.face + V3{-13 * press + 6 * expect, sign * (11 * first - 12 * second),
+                             sign * (9 * second - 6 * expect)};
+        p.gaze = p.gaze + V3{.48 * sign * close, .45 * press, .67 * close};
+        p.squeeze += .052 * press;
+        if (fox) {
+            p.jaw += .068 * first + .047 * second;
+            closeEyes(p, hold(t, .296, .421, .492, .574) + hold(t, .568, .658, .723, .828));
+            paw(hand, u, {.424 * sign, -.821 - .171 * press, .603 + .132 * first},
+                {22, 16 * sign, 7 * sign});
+        } else {
+            p.jaw += twitch(2.04 * t - .698) + .76 * twitch(2.04 * t - 1.331);
+            closeEyes(p, hold(t, .229, .379, .558, .776));
+            paw(hand, u, {(.209 + .544 * send) * sign, -1.204 + .24 * send, 1.028 + .166 * send},
+                {42 - 113 * send, -19 * sign, (27 * send - 17) * sign}, .108);
+        }
+        p.ears[hand].x -= (fox ? 16 : 34) * first;
+        p.ears[1 - hand].x -= (fox ? 14 : 29) * second;
+        p.ears[1 - hand].z += 17 * sign * close;
+        follow(.079 + .41 * first + .34 * second, .34 * sign * (first - second));
+    }
+
+    // Two diagonal foot placements change the heading. A supporting pad
+    // counter-rotates by the exact body angle until its next actual step.
+    void show() {
+        const double turn = hold(t, .087, .329, .64, .879);
+        const double angle = (fox ? 46 : 52) * sign;
+        const double hear = arc(t, .018, .149, .306);
+        const double first = arc(t, .236, .381, .485);
+        const double next = arc(t, .441, .557, .703);
+        const double echo = arc(t, .602, .731, .851);
+        const double song = first + .87 * next;
+        const double up = hold(t, .148, .306, .604, .813);
+        p.turn.z += turn * angle;
+        p.shiftHip({.054 * sign * turn, -.079 * up, -(fox ? .121 : .068) * up});
+        p.shiftChest({-.048 * sign * turn, .039 * up, (fox ? .109 : .143) * up - .049 * hear});
+        p.head = p.head + V3{-.067 * sign * turn, -.044 * up, .132 * up + .059 * song - .079 * echo};
+        p.face =
+            p.face + V3{-(fox ? 12 : 7) * up - (fox ? 19 : 5) * song, sign * (13 * hear - 12 * echo),
+                        -sign * ((fox ? 17 : 29) * turn - 9 * echo)};
+        p.gaze = p.gaze + V3{-sign * .78 * turn, .76 * up, .92 * echo};
+        p.back.z += .092 * up;
+        if (fox) {
+            p.jaw += .84 * first + .69 * next;
+            closeEyes(p, .89 * first + .79 * next);
+        } else {
+            p.jaw += twitch(2.32 * t - .772) + twitch(2.32 * t - 1.241);
+            closeEyes(p, .99 * arc(t, .704, .776, .845));
+        }
+        for (int i = 0; i < 2; ++i) {
+            const double s = i ? -1 : 1;
+            const double wave = i == hand ? first : next;
+            p.ears[i] = p.ears[i] + V3{9 * hear - (fox ? 13 : 32) * wave + 8 * echo,
+                                       s * ((fox ? 11 : 42) * wave - 4 * up), s * 13 * echo};
+        }
+        for (int i = 0; i < 4; ++i) {
+            const bool lead = (i % 2 == hand) == (i < 2);
+            const double u = lead ? hold(t, .061, .198, .762, .896) : hold(t, .212, .349, .61, .746);
+            const double step = 4 * u * (1 - u);
+            const double delta = angle * (u - turn);
+            const double s = i % 2 ? -1 : 1;
+            const auto pad = p.legs[i].paw;
+            p.shiftPaw(i, matrix(turnBy(0, 0, delta)) * pad - pad +
+                              V3{.073 * s * step, 0, (i < 2 ? .19 : .138) * step});
+            p.legs[i].toe.z += delta;
+            p.legs[i].toe.x += (i < 2 ? -18 : 18) * step;
+        }
+        follow(.34 + .47 * song, .62 * turn - .41 * sign * echo);
+    }
+};
+} // namespace wild_greeting
+
+// True when this species owns the whole greeting. Leave costume acts,
+// sprint finishes and the original cat and dog reactions to their callers.
+inline bool wildGreeting(Pose &p, const SCModel &m, int kind, double t, double side) {
+    if ((m.species != SCSpeciesFox && m.species != SCSpeciesRabbit) || !(t > 0 && t < 1) ||
+        !std::isfinite(side) ||
+        !((kind >= SCFlourishPeek && kind <= SCFlourishPlay) ||
+          (kind >= SCFlourishSneeze && kind <= SCFlourishShow)))
+        return false;
+    const double aim = std::clamp(side, -1., 1.);
+    wild_greeting::Greeting a{p, m,   m.species == SCSpeciesFox, aim < 0 ? 1 : 0,
+                              t, aim, aim < 0 ? -1. : 1.,        wild_detail::hold(t, 0, .184, .818, 1)};
+    a.attend();
+    switch (kind) {
+    case SCFlourishPeek:
+        a.peek();
+        break;
+    case SCFlourishHook:
+        a.hook();
+        break;
+    case SCFlourishWave:
+        a.wave();
+        break;
+    case SCFlourishHop:
+        a.jump();
+        break;
+    case SCFlourishSnuggle:
+        a.nestle();
+        break;
+    case SCFlourishPlay:
+        a.dig();
+        break;
+    case SCFlourishSneeze:
+        a.sneeze();
+        break;
+    case SCFlourishCatch:
+        a.catchLight();
+        break;
+    case SCFlourishKiss:
+        a.kiss();
+        break;
+    case SCFlourishShow:
+        a.show();
+        break;
+    }
+    a.finish();
+    return true;
+}
+} // namespace shadow

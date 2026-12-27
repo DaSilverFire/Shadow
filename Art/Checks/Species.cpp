@@ -35,14 +35,33 @@ struct Take {
     }
 };
 
+int affection(const SCModel *m) {
+    constexpr int cues[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump};
+    return cues[sc_model_species(m)];
+}
+
+int voiceCue(const SCModel *m) {
+    constexpr int cues[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff};
+    return cues[sc_model_species(m)];
+}
+
 void reaction(const SCModel *m) {
     const bool dog = sc_model_is_dog(m);
     const auto name = [&](int id) { return std::string(sc_model_clip(m, id).title); };
-    assert(name(SCPurr) == (dog ? "Play bow" : "Purr and knead"));
-    assert(name(SCMeow) == (dog ? "Bark" : "Meow"));
-    assert(name(SCKnead) == (dog ? "Dig" : "Make biscuits"));
-    assert(name(SCGroom) == (dog ? "Shake off" : "Wash a paw"));
-    assert(name(SCYarn) == (dog ? "Chase ball" : "Chase yarn"));
+    const bool wild = m->species == SCSpeciesFox || m->species == SCSpeciesRabbit;
+    if (wild) {
+        assert(name(SCPurr) == (dog ? "Cheek nuzzle" : "Forehead nudge"));
+        assert(name(SCMeow) == (dog ? "Yip" : "Nose twitch"));
+        assert(name(SCWalk) == (dog ? "Light trot" : "Hop"));
+        assert(name(SCRun) == (dog ? "Dash" : "Bound"));
+        assert(name(SCGroom) != "Wash a paw" && name(SCKnead) != "Make biscuits");
+    } else {
+        assert(name(SCPurr) == (dog ? "Play bow" : "Purr and knead"));
+        assert(name(SCMeow) == (dog ? "Bark" : "Meow"));
+        assert(name(SCKnead) == (dog ? "Dig" : "Make biscuits"));
+        assert(name(SCGroom) == (dog ? "Shake off" : "Wash a paw"));
+        assert(name(SCYarn) == (dog ? "Chase ball" : "Chase yarn"));
+    }
 
     // Genuine back-and-forth mouse samples. The user did not press a
     // performance button. Track the animal all the way through the reply.
@@ -54,7 +73,7 @@ void reaction(const SCModel *m) {
             take.in.pointer.x = 500 + 22 * std::sin(shadow::tau * 2.4 * i / 60);
         const auto f = take.tick();
         if (f.cue >= 0) {
-            assert(f.cue == (dog ? SCVoicePant : SCVoicePurr));
+            assert(f.cue == affection(m));
             ++sounds;
         }
         if (f.clip != SCPurr)
@@ -72,7 +91,9 @@ void reaction(const SCModel *m) {
         }
     }
     assert(sounds == 1 && ticks > 140);
-    if (dog) {
+    if (wild) {
+        assert(sparks == 0 && ripples == 0 && turn < 10);
+    } else if (dog) {
         assert(sparks > 0 && hearts == 0 && ripples == 0);
         assert(turn < 30 && bow > .35);
     } else {
@@ -86,20 +107,20 @@ void reaction(const SCModel *m) {
         for (int i = 0; i < 82; ++i) {
             const auto f = voice.tick();
             if (i == 0)
-                assert(f.cue == (dog ? SCVoiceBark : SCVoiceMeow));
+                assert(f.cue == voiceCue(m));
             else
                 assert(f.cue < 0);
             loud = std::max(loud, f.speech);
         }
         // A renderer with only a "MEOW!" bubble must never label a bark.
-        assert(loud == (dog && !ready ? 0 : 1));
+        assert(loud == (wild || (dog && !ready) ? 0 : 1));
     }
     std::printf("%s  ·  %s, %s, %s, %s\n", m->name, name(SCPurr).c_str(), name(SCMeow).c_str(),
                 name(SCKnead).c_str(), name(SCGroom).c_str());
 }
 
 void purr(const SCModel *m) {
-    if (m->dog) {
+    if (m->species != SCSpeciesCat) {
         assert(sc_model_purr(m, 1., nullptr, 0) == 0);
         return;
     }
@@ -166,10 +187,10 @@ void sustained(const SCModel *m, int rate, double speed, double angle) {
         take.in.pointer = {500 + std::cos(angle) * stroke, 400 + std::sin(angle) * stroke};
         const auto f = take.tick();
         if (f.cue >= 0) {
-            assert(f.cue == (m->dog ? SCVoicePant : SCVoicePurr));
+            assert(f.cue == affection(m));
             ++calls;
         }
-        if (m->dog || calls < 2 || calls > 3)
+        if (m->species != SCSpeciesCat || calls < 2 || calls > 3)
             continue;
         assert(f.clip == SCPurr);
         if (f.phase < .1 || f.phase > .90)
@@ -193,6 +214,7 @@ void sustained(const SCModel *m, int rate, double speed, double angle) {
         return;
     }
     assert(calls == 4);
+    if (m->species == SCSpeciesRabbit) return; // two feet planted during the nudge
     for (int breath : {0, 1}) {
         const double first = lift[breath][breath], second = lift[breath][1 - breath];
         assert(first > .09 && first < .20 && second > .56 && second < .74);
@@ -215,7 +237,7 @@ void stroke(const SCModel *m, int rate) {
         const auto f = t.tick();
         assert(f.clip == SCPurr);
         if (i == 0 || f.cue != -1)
-            assert(f.cue == (m->dog ? SCVoicePant : SCVoicePurr));
+            assert(f.cue == affection(m));
         SCPortrait portrait{};
         sc_portrait(t.engine, &portrait);
         assert(std::hypot(portrait.anchor.x - root.x, portrait.anchor.y - root.y) < 1.);
@@ -246,7 +268,7 @@ void switchDuring(const SCModel *a, const SCModel *b) {
             const auto f = view->tick();
             assert(f.clip != action && f.cue == -1 && f.speech == 0);
             sc_request(view->engine, SCMeow);
-            assert(view->tick().cue == (b->dog ? SCVoiceBark : SCVoiceMeow));
+            assert(view->tick().cue == voiceCue(b));
         }
     }
 }
@@ -255,7 +277,7 @@ void switchDuring(const SCModel *a, const SCModel *b) {
 int main(int argc, char **argv) {
     assert(argc > 1);
     assert(sc_model_file_is_dog(nullptr) == -1);
-    std::unique_ptr<SCModel> cat, dog;
+    std::array<std::unique_ptr<SCModel>, 4> families;
     for (int i = 1; i < argc; ++i) {
         auto m = SCModel::open(argv[i]);
         assert(m);
@@ -268,14 +290,10 @@ int main(int argc, char **argv) {
             for (double speed : {.5, 1., 2.})
                 for (double angle : {0., shadow::pi / 4, shadow::pi / 2, -shadow::pi / 6})
                     sustained(m.get(), rate, speed, angle);
-        if (m->dog)
-            dog = std::move(m);
-        else
-            cat = std::move(m);
+        families[sc_model_species(m.get())] = std::move(m);
     }
-    if (cat && dog) {
-        switchDuring(cat.get(), dog.get());
-        switchDuring(dog.get(), cat.get());
-        std::puts("Changed species during four reactions in both directions");
-    }
+    for (const auto &a : families)
+        for (const auto &b : families)
+            if (a && b && a != b) switchDuring(a.get(), b.get());
+    std::puts("Changed species during four reactions in both directions");
 }

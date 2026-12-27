@@ -68,7 +68,7 @@ extension CatModel {
     }
     func faceImage() -> CGImage? {
         let side = 144
-        let tall = meme != nil || finish.wardrobe.hat != .none || finish.wardrobe.ears == .tall
+        let tall = longEars || meme != nil || finish.wardrobe.hat != .none || finish.wardrobe.ears == .tall
         let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * (meme != nil ? 1.21 : tall ? 1.34 : 1.62))
         let root = CGPoint(x: Double(side) * 0.5 - p.head.x, y: Double(side) * (tall ? 0.64 : faceCenter) - p.head.y)
         guard let studio = CatRenderer.shared, let canvas = studio.canvas(wide: side, high: side),

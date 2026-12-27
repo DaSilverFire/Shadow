@@ -134,9 +134,9 @@ import SwiftUI
         let fresh = Preferences(store: store)
         precondition(fresh.base == "Mango" && fresh.cat == first && fresh.displayName == "Juniper")
         precondition(fresh.profile.finish == look && fresh.thumbnail(for: first) != nil)
-        fresh.chooseDogs(true)
+        fresh.choose(.dog)
         precondition(fresh.isDog)
-        fresh.chooseDogs(false)
+        fresh.choose(.cat)
         precondition(fresh.cat == first)
         fresh.createPet()
         fresh.save(draft, on: base)
@@ -211,17 +211,32 @@ import SwiftUI
             if let fx = cues.next(f, popped: sc_pop_visible(engine) != 0) { heard.append(fx) }
         }
         precondition(heard == [.paw,.paws,.roll,.pop,.spin,.land], "Unexpected effects \(heard)")
-        for rate in [30,60,120] {
+        for speed in [0.5, 1.0, 1.65, 2.0] {
+          for rate in [30,60,120] {
             var timing = EffectTiming()
             func sequence(_ kind: SCFlourish) -> [PetEffect] {
                 let code = Int32(kind.rawValue)
-                let frames = sc_flourish_seconds(code) * Double(rate)
+                let frames = sc_flourish_seconds(code) * Double(rate) / speed
                 return (0...Int(frames)).compactMap { timing.accent(code,at:Double($0)/frames) }
             }
             precondition(sequence(SCFlourishGnarp) == [.highPing,.lowPing])
             precondition(sequence(SCFlourishGeeble) == [.lowPing,.highPing,.land])
             precondition(sequence(SCFlourishKeys) == [.fifth,.tonic,.sixth,.third,.sixth,.tonic,.fifth,.third,.chord])
             precondition(sequence(SCFlourishSnoop) == [.sniff,.sniff])
+            precondition(sequence(SCFlourishBongo) == [.drumL,.drumR,.drumL,.drumR,.drumL,.drumR,
+                                                        .drumL,.drumR,.drumL,.drumR,.flam])
+            precondition(sequence(SCFlourishHuh) == [.question])
+            precondition(sequence(SCFlourishSip) == [.sniff,.clink])
+            precondition(sequence(SCFlourishBonk) == [.squeak,.squeak])
+            precondition(sequence(SCFlourishSong) == [.yipUp,.yipDown,.yipUp,.yipDown])
+            precondition(sequence(SCFlourishDive) == [.leap,.snow])
+            precondition(sequence(SCFlourishPhone) == [.shutter])
+            precondition(sequence(SCFlourishLeaves) == [.leaves,.leaves])
+            precondition(sequence(SCFlourishStack) == [.flip,.dough])
+            precondition(sequence(SCFlourishCarrot) == [.crunch,.crunch,.crunch])
+            precondition(sequence(SCFlourishMagic) == [.chime,.paws])
+            precondition(sequence(SCFlourishMoon) == [.dough,.dough,.dough])
+          }
         }
     }
 
@@ -245,14 +260,33 @@ import SwiftUI
 
     static func testVoices(_ files: [URL]) {
         let board = Soundboard()
-        let cues = [SCVoicePurr, SCVoiceMeow, SCVoiceBark, SCVoicePant]
+        let cues = [SCVoicePurr, SCVoiceMeow, SCVoiceBark, SCVoicePant, SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump]
         for file in files + files.reversed() {
             let pet = CatModel(url: file)!
-            let dog = CatModel.dogs[pet.name] != nil
+            let dog = pet.family.canine
+            precondition(CatModel.family(named: pet.name) == pet.family)
             precondition(pet.isDog == dog)
             precondition(CatModel.isDog(named: CatModel.name(file)) == pet.isDog)
             board.match(pet, speed: 1)
             let accepted = cues.compactMap { board.voice(for: Int32($0.rawValue)) }
+            if pet.family == .fox || pet.family == .rabbit {
+                precondition(accepted == (dog ? [.yip, .chuckle] : [.sniff, .thump]))
+                precondition(pet.label(.purr) == (dog ? "Cheek nuzzle" : "Forehead nudge"))
+                precondition(pet.label(.meow) == (dog ? "Yip" : "Nose twitch"))
+                precondition(PetAudio.purr(pet, speed: 1) == nil)
+                for rate in [0.5, 1, 2] {
+                    let audio = accepted.compactMap { WildVoice.wav($0, pet: pet.name, speed: rate) }
+                    precondition(audio.count == 2 && audio[0] != audio[1])
+                    for data in audio {
+                        precondition(NSSound(data: data) != nil)
+                        let peak = data.dropFirst(44).withUnsafeBytes {
+                            $0.bindMemory(to: Int16.self).map { abs(Int($0)) }.max() ?? 0
+                        }
+                        precondition(peak > 700 && peak < 3000)
+                    }
+                }
+                continue
+            }
             precondition(accepted == (dog ? [.bark, .pant] : [.purr, .meow]))
             precondition(pet.label(.purr) == (dog ? "Play bow" : "Purr and knead"))
             precondition(pet.label(.meow) == (dog ? "Bark" : "Meow"))
@@ -473,13 +507,17 @@ import SwiftUI
         testDot()
         print("Dot colors, sizes, exact center, typing, persistence and reset checked")
         let files = CatModel.files()
-        precondition(files.count >= 17)
+        precondition(files.count >= 30)
         EdgeChecks.check(files)
         ZoomChecks.check(files)
         DreamChecks.check(files)
         MouthChecks.check(files)
+        UpdateChecks.check()
         LookChecks.check(files)
-        precondition(files.filter { CatModel.dogs[CatModel.name($0)] != nil }.count == 6)
+        FamilyChecks.check(files)
+        for (family, total) in zip(PetSpecies.allCases, [11, 11, 4, 4]) {
+            precondition(files.filter { CatModel.family(named: CatModel.name($0)) == family }.count == total)
+        }
         testCreator(files)
         testEffects(CatModel(url: files[0])!)
         print("Saved and edited two independent designs. Checked headwear, clothing, cue timing and audio decoding.")
@@ -491,15 +529,15 @@ import SwiftUI
         print("Profiles, original colors, eyes, paws and outfits checked for \(files.count) pets")
         testFields()
         print("Text fields, negative display origins, secure fields, delayed replies and input checked")
-        for name in ["Shadow", "Koda"] {
+        for name in ["Shadow", "Koda", "Clover", "Ember"] {
             let model = CatModel(url: files.first { CatModel.name($0) == name }!)!
             testGestures(model, width: model.isDog ? 380 : 862)
             print("\(name) taps, Control-click, wheels, \(model.label(.purr)), interruption and tumble passed")
         }
-        for id in ["Biscuit", "Shadow", "Sunny"] {
+        for id in ["Biscuit", "Shadow", "Sunny", "Clover", "Ember"] {
             let file = files.first { CatModel.name($0) == id }!
             testToy(CatModel(url: file)!, width: id == "Sunny" ? 380 : 862)
-            print("Checked throw and \(id == "Shadow" ? "swat" : "fetch") with \(id)")
+            print("Checked throw and \(CatModel.family(named: id).canine ? "fetch" : "swat") with \(id)")
         }
     }
 }

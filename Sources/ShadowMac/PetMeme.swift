@@ -4,12 +4,10 @@ import ShadowCore
 /// operation, so taking one off restores the pet even after a relaunch.
 enum PetMeme: String, CaseIterable {
     case gnarp, keyboard, banana, toast, geeble, wow, fetch, snoop
+    case bongo, huh, fine, bonk, sing, dive, phone, leaves, pancake, tax, magic, moon
 
-    var dog: Bool {
-        switch self {
-        case .gnarp, .keyboard, .banana, .toast: return false
-        default: return true
-        }
+    var family: PetSpecies {
+        PetSpecies(SCSpecies(rawValue: UInt32(sc_meme_species(kind))))
     }
     var kind: Int32 {
         let gesture: SCFlourish
@@ -22,6 +20,18 @@ enum PetMeme: String, CaseIterable {
         case .wow: gesture = SCFlourishWow
         case .fetch: gesture = SCFlourishFetch
         case .snoop: gesture = SCFlourishSnoop
+        case .bongo: gesture = SCFlourishBongo
+        case .huh: gesture = SCFlourishHuh
+        case .fine: gesture = SCFlourishSip
+        case .bonk: gesture = SCFlourishBonk
+        case .sing: gesture = SCFlourishSong
+        case .dive: gesture = SCFlourishDive
+        case .phone: gesture = SCFlourishPhone
+        case .leaves: gesture = SCFlourishLeaves
+        case .pancake: gesture = SCFlourishStack
+        case .tax: gesture = SCFlourishCarrot
+        case .magic: gesture = SCFlourishMagic
+        case .moon: gesture = SCFlourishMoon
         }
         return Int32(gesture.rawValue)
     }
@@ -35,6 +45,18 @@ enum PetMeme: String, CaseIterable {
         case .wow: return "Doge"
         case .fetch: return "No Take, Only Throw"
         case .snoop: return "Long Nose"
+        case .bongo: return "Bongo Beat"
+        case .huh: return "Huh?"
+        case .fine: return "This Is Fine"
+        case .bonk: return "Bonk"
+        case .sing: return "Fox Says"
+        case .dive: return "Snow Dive"
+        case .phone: return "Phone Thief"
+        case .leaves: return "Leaf Mode"
+        case .pancake: return "Pancake Bun"
+        case .tax: return "Carrot Tax"
+        case .magic: return "Hat Trick"
+        case .moon: return "Moon Bunny"
         }
     }
     var action: String {
@@ -47,6 +69,18 @@ enum PetMeme: String, CaseIterable {
         case .wow: return "Much wow"
         case .fetch: return "Keep away"
         case .snoop: return "Let me do it"
+        case .bongo: return "Drum solo"
+        case .huh: return "Double take"
+        case .fine: return "Tea break"
+        case .bonk: return "Squeaky bop"
+        case .sing: return "Mic check"
+        case .dive: return "Face first"
+        case .phone: return "Sneaky selfie"
+        case .leaves: return "Hide and seek"
+        case .pancake: return "Butter flip"
+        case .tax: return "Three bites"
+        case .magic: return "Ta-da!"
+        case .moon: return "Mochi bounce"
         }
     }
     var heading: Double {
@@ -55,6 +89,18 @@ enum PetMeme: String, CaseIterable {
         case .banana: return -0.36
         case .snoop: return -1.04
         case .geeble: return -0.57
+        case .bongo: return -0.225
+        case .huh: return -0.082
+        case .fine: return -0.274
+        case .bonk: return -0.426
+        case .sing: return -0.341
+        case .dive: return -0.706
+        case .phone: return -0.198
+        case .leaves: return -0.423
+        case .pancake: return -0.314
+        case .tax: return -0.55
+        case .magic: return -0.306
+        case .moon: return -0.432
         default: return -0.26
         }
     }
@@ -67,6 +113,57 @@ enum PetMeme: String, CaseIterable {
         w.glasses = .none
         if self == .geeble || self == .snoop || self == .banana { w.back = .none }
         switch self {
+        case .bongo:
+            w.clothes = .varsity
+            w.clothTint = 0x1a9994
+            item.wear = .none
+        case .huh:
+            item.wear = .bow
+            item.fabric = 0x6a53cc
+        case .fine:
+            w.clothes = .argyle
+            w.clothTint = 0x307d79
+            item.wear = .none
+        case .bonk:
+            item.wear = .bandana
+            item.pattern = .chevron
+            item.fabric = 0xe74430
+        case .sing:
+            w.clothes = .tux
+            w.clothTint = 0x513aa3
+            item.wear = .bow
+            item.fabric = 0xff6877
+        case .dive:
+            w.clothes = .nordic
+            w.clothTint = 0xc83342
+            item.wear = .scarf
+            item.fabric = 0x61d4ef
+        case .phone:
+            w.clothes = .explorer
+            w.clothTint = 0x4f598d
+            w.back = .none
+            item.wear = .none
+        case .leaves:
+            item.wear = .scarf
+            item.pattern = .plaid
+            item.fabric = 0x2d9770
+        case .pancake:
+            w.clothes = .check
+            w.clothTint = 0xbe3a34
+            item.wear = .none
+        case .tax:
+            w.clothes = .overalls
+            w.clothTint = 0x508e60
+            item.wear = .none
+        case .magic:
+            w.clothes = .tux
+            w.clothTint = 0x282040
+            item.wear = .bow
+            item.fabric = 0xf55380
+        case .moon:
+            w.clothes = .stars
+            w.clothTint = 0x4f5ca6
+            item.wear = .none
         case .gnarp:
             w.clothes = .stars
             w.clothTint = 0x6347cc
@@ -112,6 +209,18 @@ enum PetMeme: String, CaseIterable {
             case .banana: item.coat = 0xfff5de
             case .fetch: item.coat = 0xe6ab69
             case .toast: item.coat = 0xdca375
+            case .bongo: item.coat = 0xeda35a
+            case .huh: item.coat = 0xf9efda
+            case .fine: item.coat = 0xdf9156
+            case .bonk: item.coat = 0xeeb453
+            case .sing: item.coat = 0xf48540
+            case .dive: item.coat = 0xe5ecff
+            case .phone: item.coat = 0xd59775
+            case .leaves: item.coat = 0xef8742
+            case .pancake: item.coat = 0xf5e5c3
+            case .tax: item.coat = 0xf5f3ed
+            case .magic: item.coat = 0x985b95
+            case .moon: item.coat = 0xaeccf4
             }
         }
         return item
@@ -119,8 +228,8 @@ enum PetMeme: String, CaseIterable {
 }
 
 extension PetFinish {
-    func meme(dog: Bool) -> PetMeme? {
-        guard let key = memeKey, let item = PetMeme(rawValue: key), item.dog == dog else { return nil }
+    func meme(for species: PetSpecies) -> PetMeme? {
+        guard let key = memeKey, let item = PetMeme(rawValue: key), item.family == species else { return nil }
         return item
     }
 
@@ -132,12 +241,12 @@ extension PetFinish {
         }
     }
 
-    func appearance(dog: Bool) -> PetFinish {
-        meme(dog: dog)?.paint(self) ?? self
+    func appearance(for species: PetSpecies) -> PetFinish {
+        meme(for: species)?.paint(self) ?? self
     }
 }
 
 extension CatModel {
-    var meme: PetMeme? { finish.meme(dog: isDog) }
-    var appearance: PetFinish { finish.appearance(dog: isDog) }
+    var meme: PetMeme? { finish.meme(for: family) }
+    var appearance: PetFinish { finish.appearance(for: family) }
 }

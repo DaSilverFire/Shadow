@@ -1,0 +1,236 @@
+// Test the species layer through the packed model, the contact mixer and
+// the same rendered pose used by the menu. Pass Shadow.cat first to check
+// the reference head anchor as well as all the individual performances.
+#include "WildMotion.hpp"
+#include "Transitions.hpp"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+
+namespace {
+using namespace shadow;
+void same(const Pose &a, const Pose &b) {
+    for (int i = 0; i < Pose::channels; ++i)
+        assert(std::abs(a.values()[i] - b.values()[i]) < 1e-7);
+}
+void joined(const SCModel &m, int first, double t, int second, double u, double tolerance) {
+    Bones a{}, b{};
+    solve(m.rig, m.at(first, t), a);
+    solve(m.rig, m.at(second, u), b);
+    for (int k = 0; k < m.rig.count; ++k)
+        assert(length(a[k].at - b[k].at) < tolerance);
+}
+void anchors(const SCModel &m, const SCModel *shadow) {
+    if (shadow) {
+        for (int c : {SCIdle, SCRun, SCSleep, SCSpin, SCBelly, SCYawn}) {
+            SCPortrait a{}, b{};
+            sc_model_portrait(&m, c, .4, 0, 108, &a);
+            sc_model_portrait(shadow, c, .4, 0, 108, &b);
+            assert(std::abs(a.head.x - b.head.x) < 6 && std::abs(a.head.y - b.head.y) < 6);
+        }
+    }
+    // Compare against the original float tracks at their own keyframes.
+    // An interaction point is in local space, independently of the camera.
+    for (int c :
+         {SCIdle, SCSit,  SCLower, SCRise, SCLie,   SCSleep,  SCWake, SCQuick, SCLeft,   SCRight, SCBoth,
+          SCYarn, SCGrip, SCCarry, SCType, SCStalk, SCPounce, SCLeap, SCCurl,  SCUncurl, SCRoll}) {
+        const auto &clip = m.clips[c];
+        for (int j = 0; j < clip.frames; ++j) {
+            const double t = double(j) / (clip.frames - 1);
+            const auto pose = m.at(c, t);
+            Pose raw;
+            const auto frame = m.tracks + (clip.first + j) * Pose::channels;
+            std::copy_n(frame, Pose::channels, raw.values());
+            for (int i = 0; i < 4; ++i) {
+                if (c == SCPounce && raw.legs[i].paw.z > .21)
+                    continue;
+                assert(length(pose.legs[i].paw - raw.legs[i].paw) < 1e-6);
+            }
+        }
+    }
+    joined(m, SCCurl, 1, SCRoll, .15, .012);
+    joined(m, SCUncurl, 0, SCRoll, .90, .012);
+    joined(m, SCLower, 0, SCIdle, 0, .018);
+    joined(m, SCLower, 1, SCSit, 0, .018);
+    joined(m, SCRise, 0, SCSit, 0, .018);
+    joined(m, SCRise, 1, SCIdle, 0, .018);
+    joined(m, SCLie, 1, SCSleep, 0, .018);
+    joined(m, SCWake, 0, SCSleep, 0, .018);
+}
+void stride(const SCModel &m, bool run, double shortStep, double middle, int hz) {
+    const int c = run ? SCRun : SCWalk;
+    const bool bunny = m.species == SCSpeciesRabbit;
+    const Stride mixer{shortStep, middle};
+    const int n = std::max(16, int(std::ceil(hz * m.clips[c].seconds)));
+    const double step = m.clips[c].stride * mixer.lengthScale() / n;
+    int planted[4]{}, flight = 0;
+    auto previous = mixer.sample(m, run, 0);
+    for (int k = 1; k <= n; ++k) {
+        const auto p = mixer.sample(m, run, double(k) / n);
+        int support = 0;
+        for (int i = 0; i < 4; ++i) {
+            const V3 now = p.legs[i].paw;
+            const double floor = i < 2 ? .169 : .164;
+            assert(now.z >= floor - 1e-6);
+            for (int j = i + 1; j < 4; ++j)
+                assert(length(now - p.legs[j].paw) > .315);
+            if (now.z > floor + 1e-6)
+                continue;
+            ++planted[i];
+            ++support;
+            // In the rabbit's stance interval, the local foot travels back
+            // precisely as fast as the body travels forward.
+            const V3 was = previous.legs[i].paw;
+            if (bunny && was.z <= floor + 1e-6) {
+                assert(std::abs(now.y - was.y - step) < 1e-6);
+                assert(std::abs(now.x - was.x) < 1e-6);
+            }
+        }
+        if (bunny) {
+            const auto l = p.legs[HindLeft].paw, r = p.legs[HindRight].paw;
+            assert(length(l - V3{-r.x, r.y, r.z}) < 1e-7);
+        }
+        if (!support)
+            ++flight;
+        previous = p;
+    }
+    for (int count : planted)
+        assert(count > 1);
+    if (run && bunny)
+        assert(flight >= n / 5 && flight < n / 2);
+}
+void acting(const SCModel &m) {
+    const bool fox = m.species == SCSpeciesFox;
+    for (int c : {SCMeow, SCPurr}) {
+        same(m.standing, m.at(c, 0));
+        same(m.standing, m.at(c, 1));
+        assert(std::strcmp(wildTitle(m, c), sc_model_clip(&m, c).title) == 0);
+        for (int k = 0; k <= 180; ++k) {
+            const Pose p = m.at(c, k / 180.);
+            assert(length(p.turn) < 1e-6);
+            for (int i = 0; i < 4; ++i)
+                assert(length(p.legs[i].paw - m.standing.legs[i].paw) < 1e-7);
+        }
+    }
+    assert(m.at(SCPurr, .28).blink[0] > .94);
+    if (fox) {
+        assert(m.at(SCMeow, .262).jaw > .84 && m.at(SCMeow, .519).jaw > .77);
+        assert(m.at(SCMeow, .41).jaw < .1);
+        assert(m.at(SCPounce, .346).offset.z > .27);
+        for (int k = 0; k < 120; ++k) {
+            const auto p = m.at(SCIdle, k / 120.);
+            assert(p.jaw == 0 && p.tail[m.tailLength - 1].y > 0);
+        }
+    } else {
+        assert(m.at(SCTailChase, .294).offset.z > .36);
+        assert(m.at(SCTailChase, .536).offset.z > .20);
+        assert(m.at(SCKnead, .28).legs[HindLeft].paw.z > .37);
+        assert(m.at(SCKnead, .57).legs[HindLeft].paw.z > .35);
+        for (int i : {0, 1})
+            assert(m.at(SCGroom, .309).legs[i].paw.z > 1.23);
+        for (int c : {SCIdle, SCSit, SCMeow, SCPurr}) {
+            bool open = false;
+            int pulses = 0;
+            for (int k = 0; k < 180; ++k) {
+                const double jaw = m.at(c, k / 180.).jaw;
+                assert(jaw >= 0 && jaw <= .037);
+                if (!open && jaw > .016)
+                    ++pulses;
+                open = jaw > .016;
+            }
+            assert(pulses >= 2);
+        }
+    }
+}
+
+// The skeleton alone cannot tell when the outer fur, a lop ear or a brush
+// catches the ground. Skin representative extreme poses on the actual mesh.
+void envelope(const SCModel &m, int clip, double t) {
+    SCPortrait shot{};
+    sc_model_portrait(&m, clip, t, -.8, 108, &shot);
+    assert(shot.boneCount == m.rig.count);
+    for (int i = 0; i < m.mesh.vertexCount; ++i) {
+        const SCVertex &v = m.mesh.vertices[i];
+        V3 at{};
+        for (int j = 0; j < 4; ++j) {
+            if (!v.weights[j])
+                continue;
+            const float *rows = shot.skin[v.bones[j]];
+            const auto transform = [&](int k) {
+                return rows[k] * v.position[0] + rows[k + 1] * v.position[1] +
+                       rows[k + 2] * v.position[2] + rows[k + 3];
+            };
+            at = at + V3{transform(0), transform(4), transform(8)} * (v.weights[j] / 255.);
+        }
+        const double radial = std::hypot(at.x, at.y);
+        assert(at.z > -.025 && radial < 2.38);
+        assert(std::abs(at.z - 1.115) * .92718385 + .37460659 * radial < 2.38);
+    }
+}
+void check(const SCModel &m, const SCModel *shadow) {
+    const bool wild = m.species == SCSpeciesRabbit || m.species == SCSpeciesFox;
+    const bool original = !wild && !(m.speciesVersion && m.species == SCSpeciesDog);
+    const Pose base = m.at(SCIdle, .04);
+    for (int c = 0; c < SCClipCount; ++c) {
+        Pose p = base;
+        wildMotion(p, m, c, std::numeric_limits<double>::quiet_NaN());
+        same(p, base);
+        if (original) {
+            wildMotion(p, m, c, .53);
+            same(p, base);
+            assert(wildTitle(m, c) == nullptr);
+            continue;
+        }
+        if (m.clips[c].loops)
+            joined(m, c, 0, c, 1. - 1e-8, .0001);
+        for (int hz : {30, 60, 120}) {
+            const int n = int(std::ceil(m.clips[c].seconds * hz));
+            for (int i = 0; i <= n; ++i) {
+                const Pose q = m.at(c, double(i) / n);
+                for (int j = 0; j < Pose::channels; ++j)
+                    assert(std::isfinite(q.values()[j]));
+            }
+        }
+    }
+    if (original)
+        return;
+    anchors(m, shadow);
+    if (wild) {
+        acting(m);
+        for (int hz : {30, 60, 120})
+            for (double blend : {0., .5, 1.}) {
+                stride(m, false, 0, blend, hz);
+                stride(m, false, blend, 0, hz);
+                stride(m, true, 0, blend, hz);
+            }
+    }
+    for (double t : {.51, .548, .74, .856})
+        envelope(m, SCSpin, t);
+    for (double t : {.08, .32, .615, .71})
+        envelope(m, SCRoll, t);
+    for (double t : {.07, .53, .92})
+        envelope(m, SCBelly, t);
+    envelope(m, SCCurl, .708);
+    envelope(m, SCCoin, .566);
+    envelope(m, SCTimber, .68);
+    envelope(m, SCCopter, .43);
+    envelope(m, SCTrip, .588);
+    envelope(m, SCLeap, .4);
+    envelope(m, SCTailChase, .294);
+}
+} // namespace
+int main(int argc, char **argv) {
+    assert(argc > 1);
+    auto first = SCModel::open(argv[1]);
+    assert(first);
+    const SCModel *shadow = std::strcmp(first->name, "Shadow") == 0 ? first.get() : nullptr;
+    for (int i = 1; i < argc; ++i) {
+        auto next = i == 1 ? nullptr : SCModel::open(argv[i]);
+        const SCModel *m = i == 1 ? first.get() : next.get();
+        assert(m);
+        check(*m, shadow);
+        std::printf("%s · %s\n", m->name,
+                    m->speciesVersion ? "movement and fur clearance passed" : "unchanged");
+    }
+}

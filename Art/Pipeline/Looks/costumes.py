@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from bake import eyes, read_model, set_action
 from textiles import space_coat, costume
+import encore
 
 # Use vertex-painted carriers so the props can reuse the same light rig.
 SHOW = {
@@ -83,7 +84,7 @@ def centre(vertices):
 def accessory(scene,rig,code,joint,name,mat,vertices,faces,rgba,poses):
     # A bone carries any non-uniform body stretch. Only the small movement
     # relative to that bone goes into the object's own transform channels.
-    anchor = joint if joint < 43 else (0 if code == 15 else 5)
+    anchor = joint if joint < 43 else (0 if code in encore.FLOOR else 5)
     bone = list(rig.pose.bones)[anchor]
     origin = centre(vertices)
     mesh = bpy.data.meshes.new(name)
@@ -192,7 +193,7 @@ def study(root,staging,destination,key,proof):
     action = bpy.data.actions["Bright Eyes | "+label]
     set_action(rig,scene,action)
     pivot = bpy.data.objects["Studio pivot"]
-    hero = 52 if code==21 else 7 if code==15 else 16
+    hero = {21:52,15:7,22:7,27:42,31:29}.get(code,16)
     if proof is None:
         # Other actions stay intact in the complete pet file.
         for old in list(bpy.data.actions):
@@ -255,6 +256,10 @@ def study(root,staging,destination,key,proof):
 
 if __name__=="__main__":
     args=sys.argv[sys.argv.index("--")+1:]
+    if "--families" in args:
+        args.remove("--families")
+        SHOW.update(encore.SHOW)
+        PIECES.update(encore.PIECES)
     folders=[Path(v).resolve() for v in args[:3]]
     verify=args[3]=="--verify"
     proof=Path(args[4]).resolve() if verify else None

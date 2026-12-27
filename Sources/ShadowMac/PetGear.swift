@@ -103,7 +103,7 @@ extension PetTrim {
 
     /// Fit each pair from the real eye surfaces. The eye bones blink, so
     /// the frames attach to Head instead. The bridge arches over the muzzle.
-    mutating func eyewear(_ type: PetFinish.Eyewear, on mesh: SCMesh) {
+    mutating func eyewear(_ type: PetFinish.Eyewear, on mesh: SCMesh, canine dog: Bool) {
         var low = Point(repeating: 9), high = Point(repeating: -9)
         for i in 0..<Int(mesh.partCount) {
             let part = mesh.parts[i], paint = mesh.paints[Int(part.paint)]
@@ -118,7 +118,6 @@ extension PetTrim {
         }
         guard low.x < high.x else { return }
         let eyes = (low+high)*0.5
-        let dog = eyes.x > 0.267
         if type == .rudolf {
             var nose = Point(0,-1.255,1.309)
             if dog, mesh.partCount > 3 {

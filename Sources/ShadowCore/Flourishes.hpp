@@ -2,6 +2,7 @@
 // Short, interruptible reactions layered on a standing performance. The clock
 // belongs to the caller. Keep the chosen side for the duration of a reach.
 #include "MemeActs.hpp"
+#include "WildGreetings.hpp"
 
 namespace shadow {
 inline double flourishSeconds(int kind) {
@@ -16,7 +17,7 @@ inline double flourishSeconds(int kind) {
 }
 
 inline bool fitsSpecies(const SCModel *model, int kind) {
-    return !memeSeconds(kind) || (model && model->dog == (kind >= SCFlourishGeeble));
+    return !memeSeconds(kind) || (model && int(model->species) == memeSpecies(kind));
 }
 
 namespace flourish_detail {
@@ -628,6 +629,8 @@ inline void flourish(Pose &p, const SCModel &m, int kind, double phase, double s
         memeAct(p, m, kind, phase, aim);
         return;
     }
+    if (wildGreeting(p, m, kind, phase, aim))
+        return;
     flourish_detail::Beat act{p, m, phase, aim, aim < 0 ? -1. : 1.,
                               flourish_detail::beat(phase, 0, .206, .769, 1), aim < 0 ? 1 : 0};
     act.focus();

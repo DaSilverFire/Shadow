@@ -256,6 +256,294 @@ struct Tailor {
         oval(skull,sun,cap+V3{-.05,-.305,.079},{.115,.061,.094},-26);
     }
 
+
+    // The smaller costumes keep a distinctive accessory visible on the
+    // normal walk. Props on the floor pop out only for their own action.
+    void ring(int joint, RGB color, V3 at, double radius, double wire, double depth = 1) {
+        tube(joint,color,wire,32,[&](double u) {
+            return at + V3{radius*std::cos(u*circle),radius*depth*std::sin(u*circle),0};
+        },true);
+    }
+    void sparkle(int joint, V3 at, double size, RGB tint) {
+        // Taper the four rays to a point, even at the smallest preview size.
+        for (int i=0; i<2; ++i)
+            oval(joint,tint,at,{.058*size,.041*size,.159*size},i*90.,1.62,24);
+        bead(joint,tint,at,.056*size);
+        bead(joint,white,at+V3{0,-.036*size,0},.027*size);
+    }
+    void earphones(RGB color, RGB center) {
+        const double wide = fit.width + .02;
+        tube(skull,ink,.062,36,[&](double u) {
+            const double a = u*circle*.5;
+            return V3{wide*std::cos(a),-.665,1.597+(fit.crown-1.521)*std::sin(a)};
+        });
+        for(double s : {-1.,1.}) {
+            const V3 at{wide*s,-.665,1.55};
+            oval(skull,ink,at,{.131,.232,.247});
+            oval(skull,color,at+V3{s*.073,-.007,0},{.127,.198,.215},0,.72);
+            oval(skull,center,at+V3{s*.169,-.007,0},{.052,.117,.139});
+            bead(skull,white,at+V3{s*.199,-.071,.048},.032);
+        }
+    }
+    void drums() {
+        earphones(0x00b3a7,sun);
+        for (int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            const V3 c{.371*s,-.979,.139};
+            oval(prop,cocoa,c,{.306,.303,.132},0,.43,24);
+            oval(prop,i?0x029f9e:0xf44644,c,{.303,.31,.114},0,.34,24);
+            for(int n=0;n<10;++n){
+                const double a=circle*n/10.;
+                const V3 q=c+V3{.301*std::cos(a),.301*std::sin(a),0};
+                stick(prop,sun,q-V3{0,0,.095},q+V3{0,0,.081},.024);
+            }
+            ring(prop,milk,c+V3{0,0,.089},.308,.029);
+            ring(prop,ink,c-V3{0,0,.092},.291,.026);
+            oval(prop+1+i,milk,c+V3{0,0,.111},{.307,.307,.034},0,.66,28);
+            ring(prop+1+i,wheat,c+V3{0,0,.134},.228,.012);
+        }
+        oval(prop,ink,{0,-.973,.123},{.19,.065,.052},0,.32);
+    }
+    void huh() {
+        const V3 base{0,-.793,fit.crown+.105};
+        bead(prop,ink,base,.068);
+        bead(prop,sun,base+V3{0,-.026,.007},.06);
+        // A rounded question mark. The back layer is a dark enamel rim.
+        for (int pass=0;pass<2;++pass) {
+            const V3 o=base+V3{0,-.037*pass,.116};
+            const RGB color=pass?sun:ink;
+            const double r=pass?.049:.074;
+            tube(prop,color,r,32,[&](double u){
+                const double a=(.5-.692*u)*circle;
+                return o+V3{.157*std::cos(a),0,.217+.147*std::sin(a)};
+            });
+            stick(prop,color,o+V3{-.157,0,.217},o+V3{-.158,0,.205},r);
+            stick(prop,color,o+V3{.055,0,.078},o+V3{.002,0,.031},r);
+            stick(prop,color,o+V3{.002,0,.031},o+V3{0,0,.009},r);
+        }
+        for(int i=0;i<2;++i){
+            const double s=i?-1.:1.;
+            const V3 at{.846*s,-.928,1.942};
+            oval(prop+i+1,i?mint:sky,at,{.049,.051,.172},s*24,.7);
+            bead(prop+i+1,i?mint:sky,at-V3{.105*s,0,.231},.052);
+        }
+    }
+    void flame(int joint, RGB tint, V3 at, double r, double height, double lean) {
+        // Bend each paper flame at its waist with a finer curl at the top.
+        const int sides=18, rings=14;
+        const auto first=uint32_t(mesh.vertices.size());
+        const auto edge=[&](double t) { return r*std::sqrt(t)*(1-t)*(3.34-1.97*t); };
+        const auto bow=[&](double t) { return lean*(.48*std::sin(6.1*t)+t*t); };
+        for(int i=0;i<=rings;++i) {
+            const double t=double(i)/rings, a=std::max(0.,t-.005), b=std::min(1.,t+.005);
+            for(int j=0;j<sides;++j) {
+                const double u=std::cos(circle*j/sides), v=std::sin(circle*j/sides);
+                const double slope=(edge(b)-edge(a)+u*(bow(b)-bow(a)))/((b-a)*height);
+                vertex(joint,tint,at+V3{bow(t)+u*edge(t),v*edge(t)*.61,t*height},
+                       normalized({u,v/.61,-slope}));
+            }
+        }
+        connect(first,rings,sides);
+    }
+    void sip(){
+        const V3 c{0,-1.217,.586};
+        // A little tea leaf pin with its own steam curl.
+        const V3 pin{-.22,-.959,fit.crown-.029};
+        oval(skull,leaf,pin,{.082,.05,.186},-41);
+        oval(skull,mint,pin+V3{.123,0,.018},{.079,.044,.122},41);
+        bead(skull,white,pin+V3{.061,-.02,-.064},.063);
+        oval(prop,0x2aa69b,c,{.246,.211,.191},0,.52,28);
+        ring(prop,white,c+V3{0,0,.17},.229,.028,.926);
+        ring(prop,navy,c-V3{0,0,.173},.197,.023,.87);
+        oval(prop,0x763a24,c+V3{0,0,.171},{.221,.198,.016});
+        tube(prop,milk,.038,22,[&](double t){
+            return c+V3{.23+.137*std::sin(t*.5*circle),0,.124*std::cos(t*.5*circle)};
+        });
+        for(double s:{-1.,1.}) oval(prop,milk,c+V3{.042*s,-.207,0},{.055,.017,.093},s*39);
+        for (int i=0;i<2;++i){
+            const double s=i?-1.:1.;
+            const V3 foot{s*.936,-.721,.017};
+            // Two paper flames curl at the far sides, well clear of the paws.
+            flame(prop+1+i,0xf13e39,foot,.241,.862,-s*.186);
+            flame(prop+1+i,0xff7b24,foot+V3{.139*s,0,.013},.133,.513,.121*s);
+            flame(prop+1+i,0xff9126,foot+V3{-.151*s,-.022,.031},.119,.574,.104*s);
+            flame(prop+1+i,sun,foot+V3{.007*s,-.077,.016},.196,.612,.121*s);
+            flame(prop+1+i,milk,foot+V3{0,-.164,.018},.094,.365,-s*.07);
+            tube(prop+3+i,white,.024,17,[&](double t){
+                return c+V3{s*(.073+.041*std::sin(circle*t)),0,.249+.265*t};
+            });
+        }
+    }
+    void bonk(){
+        // A padded toy hammer comes down on a spring-loaded button.
+        const V3 top{0,-.719,fit.crown+.013};
+        oval(skull,navy,top,{.269,.219,.077},0,.61,24);
+        oval(skull,sun,top+V3{0,0,.049},{.231,.204,.053},0,.59);
+        oval(prop,red,top+V3{0,0,.11},{.17,.151,.096},0,.7);
+        bead(prop,white,top+V3{-.068,-.103,.163},.029);
+        const V3 h=top+V3{0,0,.388};
+        stick(prop+1,wheat,h+V3{.12,0,0},h+V3{.935,0,0},.063);
+        oval(prop+1,0x295393,h+V3{.78,0,0},{.222,.093,.091},0,.53);
+        oval(prop+1,sky,h,{.191,.169,.193},0,.6,24);
+        for (double s : {-1.,1.}) {
+            oval(prop+1,navy,h+V3{0,0,.164*s},{.217,.18,.041},0,.6);
+            oval(prop+1,sun,h+V3{0,0,.204*s},{.198,.171,.037},0,.55);
+        }
+        sparkle(prop+1,h+V3{0,-.171,0},.9,white);
+    }
+
+    void song(){
+        earphones(plum,sky);
+        const V3 top{.435,-1.39,1.058};
+        oval(prop,navy,{.435,-1.39,.048},{.227,.207,.047},0,.61);
+        ring(prop,mint,{.435,-1.39,.056},.207,.021,.91);
+        stick(prop,ink,{.435,-1.39,.044},top,.049);
+        stick(prop,sky,top-V3{0,0,.347},top,.074);
+        oval(prop+1,ink,top,{.146,.145,.212},0,.79,20);
+        for (int i=-2;i<=2;++i)
+            ring(prop+1,i?0x8cc3dc:mint,top+V3{0,0,i*.054},.145-.006*i*i,.019);
+        oval(prop+1,white,top+V3{-.072,-.108,.096},{.019,.022,.068},14);
+        for(int i=0;i<3;++i) {
+            const int j=prop+2+i;
+            const V3 c{0,0,0};
+            const RGB col=i==1?sun:i==0?mint:0xff7dba;
+            oval(j,col,c,{.118,.06,.082},-26);
+            stick(j,col,{.095,0,.014},{.095,0,.315},.028);
+            stick(j,col,{.095,0,.315},{.223,0,.249},.037);
+        }
+    }
+    void dive(){
+        // A two-tone wool ski cap and a little bell.
+        const V3 h{0,-.758,fit.crown-.017};
+        oval(skull,red,h,{.378,.339,.252},0,.89,28);
+        ring(skull,white,h-V3{0,0,.049},.35,.07,.92);
+        bead(skull,white,h+V3{.047,0,.275},.118,18);
+        for(int i=-3;i<=3;++i) {
+            const double x=.096*i;
+            bead(skull,i%2 ? sun:milk,h+V3{x,-.308+.91*x*x,.079},.031,8);
+        }
+        const V3 c{0,-1.169,.184};
+        oval(prop,0x89bffc,c,{.916,.606,.181},0,.7,28);
+        oval(prop,0xeaf8ff,c+V3{0,-.038,.092},{.906,.594,.222},0,.73,28);
+        for(int i=-3;i<=3;++i) {
+            const double x=i*.201;
+            bead(prop,white,c+V3{x,-.329+.31*x*x,.207-.053*(i%2)},.244,18);
+        }
+        for(int i=0;i<4;++i) {
+            bead(prop+1+i,0xd6f2ff,{},i%2?.096:.147,16);
+            bead(prop+1+i,white,{-.039,-.037,.028},i%2?.062:.106);
+        }
+    }
+    void phone(){
+        // A padded messenger case with a lens-shaped enamel clasp.
+        const V3 at{0,.367,fit.back+.081};
+        oval(2,0x384370,at,{.314,.223,.109},0,.42,20);
+        oval(2,0x5ee2bb,at+V3{0,.018,.056},{.282,.183,.069},0,.46);
+        bead(2,sun,at+V3{0,-.172,.084},.056);
+        const V3 c{0,-1.12,.641};
+        oval(prop,ink,c,{.41,.067,.239},0,.23,24);
+        oval(prop,0x676bf1,c-V3{0,.02,0},{.392,.063,.221},0,.28,24);
+        oval(prop,sky,c+V3{0,.028,0},{.374,.057,.207},0,.33,24);
+        oval(prop,navy,c+V3{-.242,-.081,.069},{.127,.027,.13},0,.29);
+        for(int i=0;i<2;++i){
+            const V3 lens=c+V3{-.297+i*.111,-.109,.126-i*.115};
+            ring(prop,white,lens,.04,.01);
+            oval(prop,ink,lens,{.059,.027,.059});
+            bead(prop,sky,lens-V3{.017,.026,-.017},.016);
+        }
+        for(int i=0;i<3;++i) {
+            const double h=1.771*i;
+            bead(prop,milk,c+V3{.156+.064*std::cos(h),-.074,.056+.053*std::sin(h)},.031);
+        }
+        oval(prop,milk,c+V3{.136,-.082,-.034},{.082,.018,.061});
+        sparkle(prop+1,c+V3{-.188,-.135,.142},2.83,white);
+    }
+    void maple(int joint, V3 at, double scale, RGB tint) {
+        for(int i=-2;i<=2;++i) {
+            const V3 delta=matrix(turnBy(0,i*38.,0))*V3{0,0,.108*scale};
+            oval(joint,tint,at+delta,V3{.069,.032,.145-.022*std::abs(i)}*scale,i*38.,1.18);
+        }
+        stick(joint,cocoa,at-V3{0,0,.109*scale},at+V3{0,0,.122*scale},.013*scale);
+    }
+    void leaves(){
+        maple(skull,{-.062,-.946,fit.crown-.014},1.36,0xe35127);
+        constexpr RGB palette[]={0xf1b524,0xd53919,0xf19c2d,0xe95034,0x7acc52};
+        for(int i=0;i<5;++i)
+            maple(prop+i,{},1.37-.143*(i%3),palette[i]);
+    }
+    void stack(){
+        // Thin pancakes, syrup spilling over the edge and one pat of butter.
+        const V3 c{0,-.872,fit.crown+.054};
+        for(int i=0;i<3;++i) {
+            const V3 at=c+V3{.018*(i-1),.043*i,.092*i};
+            const int j=i==2?prop:skull;
+            oval(j,0xffdb86,at,{.346,.308,.062},0,.62,24);
+            ring(j,honey,at+V3{0,0,.027},.322,.028,.914);
+            oval(j,i==2?0xaa4b1c:wheat,at+V3{0,0,.043},{.315,.283,.034},0,.79,24);
+        }
+        for(int i=0;i<3;++i){
+            const V3 q=c+V3{.17*(i-1),-.203-.062*(i%2),.207};
+            oval(prop,0xc4631a,q,{.041,.056,.086-.017*i});
+        }
+        oval(prop+1,sun,c+V3{.01,.054,.306},{.149,.124,.083},0,.32,20);
+        oval(prop+1,milk,c+V3{.006,.054,.368},{.142,.124,.034},0,.45);
+    }
+    void carrot(int joint, V3 at, double scale) {
+        oval(joint,0xfa7420,at,V3{.159,.151,.292}*scale);
+        oval(joint,honey,at-V3{0,0,.193*scale},V3{.096,.112,.264}*scale);
+        for(int i=-1;i<=1;++i)
+            oval(joint,i?leaf:lime,at+V3{.067*i,0,.342-.034*std::abs(i)}*scale,
+                 V3{.063,.058,.149}*scale,28*i);
+        for(int i=-1;i<=1;++i){
+            const V3 q=at+V3{.042*i,-.142+.019*std::abs(i),.107*i}*scale;
+            oval(joint,cocoa,q,V3{.065,.019,.012}*scale,6*i);
+        }
+    }
+    void crunch(){
+        carrot(skull,{-.433,-1.033,fit.crown-.201},.504);
+        // Dinner held with both front paws, leaves at the far end.
+        carrot(prop,{0,-1.199,.73},1.13);
+        for(int i=0;i<3;++i) bead(prop+1+i,i==1?0xf07423:sun,{},i==1?.054:.039);
+    }
+    void magic(){
+        // A small bow and two star-tipped pins stay visible between performances.
+        const V3 c{0,-1.017,fit.crown-.076};
+        for(double s:{-1.,1.}){
+            oval(skull,0xbc68f6,c+V3{.126*s,0,0},{.127,.06,.104},s*18,.64);
+            sparkle(skull,c+V3{.132*s,-.049,.022},.482,sun);
+        }
+        bead(skull,milk,c-V3{0,.031,0},.071);
+        const V3 base{0,-.688,.086};
+        oval(prop,0x332769,base+V3{0,0,.17},{.886,.785,.249},0,.56,32);
+        ring(prop,red,base+V3{0,0,.293},.839,.079,.92);
+        ring(prop,ink,base+V3{0,0,.39},.823,.216,.96);
+        ring(prop,plum,base+V3{0,0,.402},1.011,.055,.96);
+        for(int i=0;i<4;++i)
+            sparkle(prop+1+i,{},i%2?1.176:1.61,i%2?mint:sun);
+    }
+    void moon(){
+        // A crescent clip and a bowl of springy rice dough.
+        const V3 at{0,-.993,fit.crown+.08};
+        tube(skull,sun,.082,29,[&](double u) {
+            const double a=circle*(.152+.696*u);
+            return at+V3{.194*std::cos(a),0,.191*std::sin(a)};
+        });
+        sparkle(skull,at+V3{.113,0,.006},.796,white);
+        const V3 c{0,-.982,.165};
+        oval(prop,0x4059ac,c,{.453,.341,.163},0,.69,28);
+        ring(prop,sky,c+V3{0,0,.086},.424,.032,.789);
+        ring(prop,sun,c+V3{0,0,.139},.428,.033,.763);
+        ring(prop,navy,c-V3{0,0,.114},.347,.043,.776);
+        for(int i=-2;i<=2;++i)
+            bead(prop,milk,c+V3{i*.143,-.337+.83*i*i*.013,0},.024);
+        oval(prop+1,white,c+V3{0,0,.206},{.257,.213,.154},0,.86,24);
+        for(int i=0;i<2;++i){
+            bead(prop+1,ink,c+V3{(i?-.078:.078),-.206,.224},.023);
+            oval(prop+1,0xe88595,c+V3{(i?-.128:.128),-.185,.193},{.033,.013,.017});
+        }
+        for(int i=0;i<2;++i) sparkle(prop+2+i,{},1.069,i?mint:sun);
+    }
+
     void sew() {
         switch (fit.kind) {
         case SCFlourishGnarp: visitors(false); break;
@@ -266,6 +554,18 @@ struct Tailor {
         case SCFlourishWow: wow(); break;
         case SCFlourishFetch: fetch(); break;
         case SCFlourishSnoop: snoop(); break;
+        case SCFlourishBongo: drums(); break;
+        case SCFlourishHuh: huh(); break;
+        case SCFlourishSip: sip(); break;
+        case SCFlourishBonk: bonk(); break;
+        case SCFlourishSong: song(); break;
+        case SCFlourishDive: dive(); break;
+        case SCFlourishPhone: phone(); break;
+        case SCFlourishLeaves: leaves(); break;
+        case SCFlourishStack: stack(); break;
+        case SCFlourishCarrot: crunch(); break;
+        case SCFlourishMagic: magic(); break;
+        case SCFlourishMoon: moon(); break;
         }
     }
 };
@@ -287,6 +587,8 @@ void bind(SCPortrait &p, int joint, int parent, V3 pivot, V3 translation,
     }
 }
 } // namespace
+
+int32_t sc_meme_species(int32_t kind) { return shadow::memeSpecies(kind); }
 
 SCMemeKit *sc_meme_make(const SCModel *m, int32_t kind, const SCVertex *v, int32_t count, SCMemeMesh *out) {
     if (!out) return nullptr;
@@ -333,6 +635,155 @@ float sc_meme_pose(SCMemeFit f, SCPortrait *p) {
     const auto linger = [&](double a, double b, double c, double d) { return meme_detail::beat(t,a,b,c,d); };
     constexpr double tiny = .00001;
     switch (f.kind) {
+    case SCFlourishBongo: {
+        const double show=linger(.037,.159,.866,.978);
+        bind(*p,prop,0,{0,-.98,.11},{},{},std::max(tiny,show));
+        for(int i=0;i<2;++i) {
+            const double tap=meme_detail::drum(i,t);
+            bind(*p,prop+1+i,0,{0,-.98,.11},{0,0,-.021*tap},{},std::max(tiny,show));
+        }
+        break;
+    }
+    case SCFlourishHuh: {
+        const double look=linger(.347,.469,.694,.885);
+        const double snap=pulse(.424,.51,.612);
+        bind(*p,prop,skull,{0,-.793,f.crown+.105},{0,0,.04*look+.027*snap},
+             {0,-11-19*look+17*snap,0},.76+.305*look);
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            const double ask=linger(.362+.049*i,.48+.042*i,.641,.765);
+            bind(*p,prop+1+i,skull,{s*.846,-.928,1.942},{s*.046*ask,0,.111*ask},{0,-8*s*snap,0},std::max(tiny,ask));
+        }
+        break;
+    }
+    case SCFlourishSip: {
+        const double lift=linger(.241,.405,.54,.682);
+        const double cup=linger(.068,.206,.81,.946);
+        const double sip=pulse(.343,.437,.518)+.63*pulse(.478,.539,.606);
+        const V3 base{0,-1.217,.586};
+        const V3 at{0,(-.168+.41*(f.tipY+1.43))*lift,.251*lift+.03*sip};
+        bind(*p,prop,0,base,at,{-16*lift-6*sip,0,0},std::max(tiny,cup));
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            const double heat=linger(.082+.043*i,.189+.051*i,.768,.941);
+            const double sway=std::sin(t*circle*5.19+i*1.92);
+            bind(*p,prop+1+i,0,{.936*s,-.721,.017},{},{0,7*sway+4*s,0},std::max(tiny,heat*(.997+.139*sway)));
+            const double steam=linger(.142+.041*i,.248,.302,.406)+linger(.584+.068*i,.705,.756,.846);
+            bind(*p,prop+3+i,0,base,at+V3{.042*sway,-.142,.073*sway},{0,9*sway,0},std::max(tiny,steam));
+        }
+        break;
+    }
+    case SCFlourishBonk: {
+        const double hit=meme_detail::mallet(t);
+        const double ready=linger(.026,.164,.707,.904);
+        const double rattle=std::sin(7.5*circle*(t-.381))*(pulse(.377,.45,.53)+pulse(.646,.728,.839));
+        const V3 h{0,-.719,f.crown+.401};
+        bind(*p,prop,skull,h-V3{0,0,.278},{0,0,-.082*hit+.018*rattle},{0,7*rattle,0},1-.17*hit);
+        bind(*p,prop+1,skull,h,{.193*(1-hit),0,.295-.448*hit},{0,24*(1-hit),-7*hit},std::max(tiny,ready));
+        break;
+    }
+    case SCFlourishSong: {
+        const double stage=linger(.012,.167,.839,.98);
+        const double riff=pulse(.132,.244,.355)+pulse(.319,.393,.465)+pulse(.449,.525,.602)+linger(.6,.682,.753,.853);
+        const V3 at{.435,-1.39,1.058};
+        bind(*p,prop,0,at,{},{},std::max(tiny,stage));
+        bind(*p,prop+1,0,at,{},{16,13*riff,-17},std::max(tiny,stage));
+        for(int i=0;i<3;++i) {
+            const double age=(t-(i==2?.645:.184+.221*i))/.247;
+            const double k=std::clamp(age,0.,1.), s=i==1?-1.:1.;
+            const double show=meme_detail::beat(age,0,.22,.731,1.);
+            bind(*p,prop+2+i,0,{},{s*(.612+.55*k),-.968,1.211+1.1*k},{0,s*(27-48*k),0},std::max(tiny,show));
+        }
+        break;
+    }
+    case SCFlourishDive: {
+        const double snow=linger(.044,.19,.762,.956);
+        const double compress=pulse(.359,.448,.6);
+        bind(*p,prop,0,{0,-1.17,0},{0,0,-.018*compress},{},std::max(tiny,snow*(1-.054*compress)));
+        for(int i=0;i<4;++i) {
+            const double s=i%2?-1.:1.;
+            const double a=(t-.374-.037*i)/.36;
+            const double u=std::clamp(a,0.,1.);
+            const double up=std::sin(.5*circle*u);
+            const double spread=.31+.863*u;
+            bind(*p,prop+1+i,0,{},{s*spread,-1.23-.229*u,.324+(1.34-.201*i)*up},{},std::max(tiny,up));
+        }
+        break;
+    }
+    case SCFlourishPhone: {
+        const V3 at{0,-1.12,.641};
+        const double up=linger(.056,.28,.724,.926);
+        const double pose=linger(.284,.461,.586,.692);
+        const double click=pulse(.518,.609,.673);
+        const V3 drift{-.1+.107*pose,-.121*pose,-.386*(1-up)+.067*pose-.03*click};
+        bind(*p,prop,0,at,drift,{-.21*pose,-13+12*pose,4*click},std::max(tiny,up));
+        bind(*p,prop+1,0,at+V3{-.188,-.135,.142},drift+V3{-.063*click,-.132*click,.113*click},{0,9*click,0},
+             std::max(tiny,pulse(.572,.601,.665)));
+        break;
+    }
+    case SCFlourishLeaves: {
+        for(int i=0;i<5;++i) {
+            const double s=i%2?-1.:1.;
+            const double age=(t-.062-.059*i)/.66;
+            const double u=std::clamp(age,0.,1.);
+            const double tumble=std::sin(circle*(u*1.617+i*.33));
+            const double drift=s*(.281+.517*u)+.413*tumble;
+            const double size=meme_detail::beat(age,0,.177,.684,1.);
+            bind(*p,prop+i,0,{},{drift,-1.464-.104*tumble,.176+1.86*std::sin(.5*circle*u)},
+                 {23*tumble, s*(300*u-60), 39*tumble},std::max(tiny,size));
+        }
+        break;
+    }
+    case SCFlourishStack: {
+        const V3 at{0,-.782,f.crown+.238};
+        const double air=pulse(.354,.47,.595);
+        const double flip=detail::eased(.352,.601,t);
+        const double bump=pulse(.572,.643,.734);
+        bind(*p,prop,skull,at,{-.118*air,0,.347*air+.039*bump},{0,-360*flip,0});
+        bind(*p,prop+1,skull,at+V3{.01,-.036,.122},{.197*air,0,.482*air+.142*bump},{0,360*flip+23*bump,0});
+        break;
+    }
+    case SCFlourishCarrot: {
+        const V3 at{0,-1.199,.73};
+        const double up=linger(.041,.184,.721,.888);
+        const double bite=meme_detail::bite(t);
+        double size=1.;
+        for(double when : {.278,.445,.612}) size-=.222*detail::eased(when-.022,when+.042,t);
+        bind(*p,prop,0,at,{0,-.074-.064*bite,.055-.082*bite+.166*(1-size)},
+             {149-7*bite,-31+18*bite,-9},std::max(tiny,size*up));
+        for(int i=0;i<3;++i) {
+            const double u=std::clamp((t-.27-.167*i)/.149,0.,1.), s=i==1?-1.:1.;
+            const double k=std::sin(u*circle*.5);
+            bind(*p,prop+1+i,0,{},{s*(.072+.294*u),-1.221,.941-.66*u+.189*k},{},std::max(tiny,k));
+        }
+        break;
+    }
+    case SCFlourishMagic: {
+        const double out=linger(.039,.198,.547,.698);
+        bind(*p,prop,0,{0,-.688,0},{},{0,0,3*std::sin(4*circle*t)},std::max(tiny,out));
+        for(int i=0;i<4;++i) {
+            const double s=i%2?-1.:1.;
+            const double u=std::clamp((t-.31-.049*i)/.334,0.,1.);
+            const double k=std::sin(.5*circle*u);
+            bind(*p,prop+1+i,0,{},{s*(.69+.528*u),-.874,.617+1.537*k-.267*(i/2)},
+                 {0,167*s*u,0},std::max(tiny,k));
+        }
+        break;
+    }
+    case SCFlourishMoon: {
+        const V3 c{0,-.982,.165};
+        const double up=linger(.031,.141,.812,.962);
+        const double down=meme_detail::clap(t);
+        const double bounce=.3*pulse(.284,.357,.471)+.4*pulse(.484,.546,.668)+pulse(.686,.809,.911);
+        bind(*p,prop,0,c,{},{},std::max(tiny,up));
+        const V3 dough=c+V3{0,0,.206};
+        bind(*p,prop+1,0,dough,{.037*bounce,-.435*bounce,.712*bounce-.065*down},{0,13*bounce,0},std::max(tiny,up*(1-.21*down)));
+        for(int i=0;i<2;++i) {
+            const double s=i?-1.:1.;
+            bind(*p,prop+2+i,0,{},{s*(.387+.166*bounce),-1.25,.432+.531*bounce},{0,42*s*bounce,0},std::max(tiny,bounce));
+        }
+        break;
+    }
     case SCFlourishGnarp:
     case SCFlourishGeeble: {
         const double go = linger(.006,.155,.789,.993);

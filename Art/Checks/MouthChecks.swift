@@ -5,6 +5,45 @@ import ShadowCore
 /// Hold the head and camera still, then isolate the pixels produced by the
 /// animated mouth. Run against the real Metal pipeline and every fitted coat.
 @MainActor enum MouthChecks {
+    /// Follow the actual eye during a wink. A bright lid on a pale coat,
+    /// a dark lid on a dark patch or a missed handoff produces a blank band.
+    private static func checkWink(_ pet: CatModel, canvas: CatRenderer.Canvas, renderer: CatRenderer, side: Int) {
+        let name = pet.design?.title ?? pet.name
+        for direction: Double in [-1, 1] {
+            for step in 0...12 {
+                let t = 0.325 + 0.006 * Double(step)
+                var pose = SCPortrait()
+                sc_model_flourish(pet.handle, Int32(SCFlourishWave.rawValue), t, direction, 0.06, 0, 640, &pose)
+                let eye = SIMD4<Float>(Float(direction) * (pet.family == .rabbit ? 0.323 : 0.262), -1.23, 1.439, 1)
+                let center = pose.projectFacePoint(eye, minimumFacing: -2)!
+                let mid = side / 2
+                let root = CGPoint(x: Double(mid) - center.x, y: Double(mid) + center.y)
+                pose.markCount = 0
+                precondition(renderer.draw(pet, pose, on: canvas, root: root, pixels: 1, outline: false))
+                let image = CatRenderer.image(canvas)!
+                let stride = image.bytesPerRow / 4
+                let horizontal = Int(0.052 * pose.span)
+                let vertical = min(mid-1, Int(0.176 * pose.span))
+                let delta: Int = (image.dataProvider!.data! as Data).withUnsafeBytes { raw in
+                    let pixels = raw.bindMemory(to: UInt32.self)
+                    var total = 0
+                    for x in [-horizontal, 0, horizontal] {
+                        var lo = 255, hi = 0
+                        for y in -vertical...vertical {
+                            let word = pixels[(mid+y)*stride + mid+x]
+                            let v = (Int(word>>16 & 255)*3 + Int(word>>8 & 255)*6 + Int(word & 255)) / 10
+                            lo = min(lo, v)
+                            hi = max(hi, v)
+                        }
+                        total += hi-lo
+                    }
+                    return total
+                }
+                precondition(delta > 90, "\(name) lost eye \(direction) on wink \(t), contrast \(delta)")
+            }
+        }
+    }
+
     static func check(_ files: [URL]) {
         let renderer = CatRenderer.shared!
         let side = 160
@@ -14,6 +53,9 @@ import ShadowCore
             let name = pet.design?.title ?? pet.name
             let lip = DreamLip(pet)!
             count += 1
+            if !pet.isDog {
+                checkWink(pet, canvas: canvas, renderer: renderer, side: side)
+            }
             var headings = [-1.0, -0.55, 0, 0.55, 1.0, Double.pi]
             if pet.isDog { headings += [-1.5, 1.5] }
             for yaw in headings {
@@ -22,8 +64,8 @@ import ShadowCore
                 let center = pet.isDog ? p.projectFacePoint(lip.rest, minimumFacing: -2)!
                     : lip.position(p) ?? CGPoint(x: p.head.x, y: -p.head.y)
                 let root = CGPoint(x: Double(side / 2) - center.x, y: Double(side / 2) + center.y)
-                func draw() -> [UInt32] {
-                    precondition(renderer.draw(pet, p, on: canvas, root: root, pixels: 1, outline: false))
+                func draw(ink: Bool = true) -> [UInt32] {
+                    precondition(renderer.draw(pet, p, on: canvas, root: root, pixels: 1, outline: false, mouthInk: ink))
                     let image = CatRenderer.image(canvas)!
                     let bytes = image.dataProvider!.data! as Data
                     let stride = image.bytesPerRow / 4
@@ -35,14 +77,21 @@ import ShadowCore
                 }
 
                 p.face = SCFace()
-                let plain = draw()
+                let neutral = draw()
+                let plain = pet.family == .rabbit ? draw(ink: false) : neutral
                 if yaw == 0 {
                     // Moving the old inserts away must have no effect, even
                     // on a pose in which they used to poke through the chin.
                     let jaw = p.skin.6
                     p.skin.6.3 += 2
-                    precondition(draw() == plain, "\(name) still draws a second mouth")
+                    precondition(draw() == neutral, "\(name) still draws a second mouth")
                     p.skin.6 = jaw
+                    if pet.family == .rabbit {
+                        precondition(plain != neutral)
+                        p.face.jaw = 0.036
+                        precondition(draw() != neutral, "\(name) never twitched its nose")
+                        p.face.jaw = 0
+                    }
                 }
                 p.face.joy = 1
                 if pet.isDog {
@@ -143,6 +192,6 @@ import ShadowCore
                 }
             }
         }
-        print("Connected smiles, tongue containment, side views and rear occlusion checked on \(count) designs")
+        print("Cat winks, connected smiles, tongue containment, side views and rear occlusion checked on \(count) designs")
     }
 }

@@ -253,13 +253,15 @@ final class CatModel {
 
     static let dogs = [
         "Biscuit": "Corgi", "Bruno": "Pit bull", "Frankie": "Dachshund",
-        "Koda": "Husky", "Pepper": "Dalmatian", "Sunny": "Golden retriever",
+        "Koda": "Husky", "Pepper": "Spotted puppy", "Sunny": "Golden retriever",
+        "Yuzu": "Shiba Inu", "Ranger": "German shepherd", "Fifi": "Poodle",
+        "Bean": "Pug", "Dash": "Dalmatian",
     ]
     static let breeds = dogs.merging([
         "Atlas": "Maine Coon", "Chai": "Bengal", "Dumpling": "Scottish Fold", "Miso": "Ragdoll",
         "Domino": "Tuxedo", "Latte": "Siamese", "Mango": "Orange tabby", "Mochi": "White longhair",
         "Pebble": "Blue shorthair", "Poppy": "Calico",
-    ]) { original, _ in original }
+    ]) { original, _ in original }.merging(foxes) { a, _ in a }.merging(rabbits) { a, _ in a }
     // Read just the species flag once per bundled file. The picker, toys and
     // settings should agree with the rig even if a new file has an unknown name.
     private static let species: [String: Bool] = {
@@ -270,7 +272,7 @@ final class CatModel {
         }
         return pets
     }()
-    static func isDog(named id: String) -> Bool { species[id] ?? (dogs[id] != nil) }
+    static func isDog(named id: String) -> Bool { species[id] ?? (dogs[id] != nil || foxes[id] != nil) }
     var isDog: Bool { sc_model_is_dog(handle) != 0 }
     func label(_ clip: Clip) -> String {
         String(cString: sc_model_clip(handle, clip.rawValue).title).replacingOccurrences(of: " his ", with: " ")
@@ -279,8 +281,9 @@ final class CatModel {
     var faceCenter: Double {
         switch name {
         case "Frankie": return 0.482
-        case "Sunny", "Pepper", "Dumpling": return 0.526
-        case "Bruno": return 0.553
+        case "Sunny", "Pepper", "Dumpling", "Maple", "Dash": return 0.526
+        case "Bruno", "Bean": return 0.553
+        case "Fifi": return 0.61
         default: return 0.64
         }
     }
@@ -388,6 +391,45 @@ final class CatRenderer {
         let pictures: [MTLTexture]
         var parts: [(first: Int, count: Int, paint: Paint)] = []
         var muzzle: DogHead?
+        var lidL = SIMD4<Float>.zero
+        var lidR = SIMD4<Float>.zero
+        private var faceValues = SIMD3<Float>.zero  // left eye, right eye, muzzle
+
+        /// Read the dyed control surface once, when the coat is fitted.
+        /// A patch may sit under only one of the two eyelids.
+        private static func furValues(_ mesh: SCMesh, _ buffer: MTLBuffer, eye: Float) -> SIMD3<Float> {
+            guard mesh.partCount > 2 else { return .zero }
+            let head = mesh.parts[2]
+            guard mesh.paints[Int(head.paint)].kind == SCPaintDyed.rawValue else { return .zero }
+            let v = buffer.contents().assumingMemoryBound(to: SCVertex.self)
+            var total = SIMD3<Float>.zero, count = SIMD3<Float>.zero
+            for j in stride(from: Int(head.first), to: Int(head.first + head.count), by: 5) {
+                let vertex = v[Int(mesh.indices[j])]
+                let (x,y,z) = vertex.position
+                if y > -1.045 { continue }
+                let index: Int
+                if abs(z - 1.439) < 0.046 && abs(abs(x) - eye) < 0.087 { index = x > 0 ? 0 : 1 }
+                else if abs(x) < 0.068 && abs(z - 1.215) < 0.054 { index = 2 }
+                else { continue }
+                guard vertex.uv.0 >= 0, vertex.uv.0 <= 65535, vertex.uv.1 >= 0, vertex.uv.1 <= 255 else { continue }
+                let packed = UInt32(vertex.uv.0)
+                let luma = Float(packed >> 8) * 0.32 + Float(packed & 255) * 0.56 + vertex.uv.1 * 0.12
+                total[index] += luma / 255
+                count[index] += 1
+            }
+            return total / simd_max(count, SIMD3(repeating: 1))
+        }
+
+        private static func eyelid(_ authored: SIMD4<Float>, over value: Float) -> SIMD4<Float> {
+            let tone = simd_dot(authored, SIMD4<Float>(0.32, 0.56, 0.12, 0))
+            let ink: SIMD3<Float>
+            if abs(tone - value) >= 0.27 {
+                ink = SIMD3(authored.x, authored.y, authored.z)
+            } else {
+                ink = value < 0.42 ? SIMD3(1, 0.86, 0.65) : SIMD3(0.13, 0.085, 0.16)
+            }
+            return SIMD4(1, ink.x, ink.y, ink.z)
+        }
         var costume: Costume?
         var headPaint: Paint?
         let ink: SIMD3<Float>
@@ -466,6 +508,29 @@ final class CatRenderer {
                 let c = m.paints[n].colour
                 outline = SIMD4(c.0, c.1, c.2, c.3)
             }
+            if !model.isDog {
+                if let shared, shared.vertices === vertices {
+                    faceValues = shared.faceValues
+                } else {
+                    faceValues = Self.furValues(m, vertices, eye: model.family == .rabbit ? 0.323 : 0.262)
+                }
+            }
+            var contrast = faceValues
+            if let tint = finish.coat {
+                let value = simd_dot(PetFinish.rgb(tint), SIMD3<Float>(0.32, 0.56, 0.12))
+                if model.meme == .gnarp && model.finish.keepMemeCoat != true {
+                    contrast = SIMD3(repeating: value)
+                } else if design == nil {
+                    if model.name == "Shadow" {
+                        contrast = SIMD3(repeating: value)
+                    } else if model.name == "Mochi" || model.name == "Pebble" {
+                        contrast = (0.36 + 0.64 * faceValues) * value
+                    }
+                }
+            }
+            if outfit.mark == .blaze {
+                contrast.z = simd_dot(PetFinish.rgb(outfit.markTint ?? 0xffefcf), SIMD3<Float>(0.32, 0.56, 0.12))
+            }
             for n in 0..<Int(m.partCount) {
                 let part = m.parts[n]
                 let p = m.paints[Int(part.paint)]
@@ -475,8 +540,23 @@ final class CatRenderer {
                     && m.vertices[Int(m.indices[Int(part.first)])].bones.0 == 6 { continue }
                 var paint = Paint(colour: SIMD4(p.colour.0, p.colour.1, p.colour.2, p.colour.3),
                                   kind: p.kind, picture: p.picture, room: .zero)
+                if !model.isDog, p.kind == SCPaintFlat.rawValue, part.count > 0 {
+                    let joint = m.vertices[Int(m.indices[Int(part.first)])].bones.0
+                    if joint == 11 || joint == 16 {
+                        // The iris narrows into the lid. Drawing a separate
+                        // inlay here used to leave a gap at half closure.
+                        if joint == 11 { lidL = Self.eyelid(paint.colour, over: contrast.x) }
+                        else { lidR = Self.eyelid(paint.colour, over: contrast.y) }
+                        if model.family == .rabbit { lidL.x = 2 }
+                        continue
+                    }
+                    if joint == 8 || joint == 13 { paint.feature = 3 }
+                }
                 if p.kind == SCPaintDyed.rawValue || p.kind == SCPaintByAngle.rawValue {
-                    if n == 2 { paint.feature = model.isDog ? 2 : 1 }
+                    if n == 2 {
+                        paint.feature = model.isDog ? 2 : model.family == .rabbit ? 6 : 1
+                        paint.muzzleTone = contrast.z
+                    }
                     if n == 0 && cut != 0 { paint.extra.x = (cloth << 8) | cut }
                     if n == 1 && finish.tip != .natural {
                         let style = UInt32(PetFinish.TailInk.allCases.firstIndex(of:finish.tip)!)
@@ -595,6 +675,7 @@ final class CatRenderer {
         var room: SIMD2<UInt32>
         var extra = SIMD2<UInt32>.zero
         var feature: UInt32 = 0
+        var muzzleTone: Float = 0
     }
     private struct View {
         var turn: SIMD4<Float>  // cosine and sine of the yaw, then of the camera's height
@@ -602,6 +683,8 @@ final class CatRenderer {
         var area: SIMD4<Float>  // pixels wide and high. Shape uses tip and reach, shade uses pool count.
         var line: SIMD4<Float>  // the colour of the outline, and how strong it is
         var shape = SIMD4<Float>.zero
+        var lidL = SIMD4<Float>.zero
+        var lidR = SIMD4<Float>.zero
     }
     private struct Pool {
         var at: SIMD4<Float>  // centre, and one over the width and height
@@ -730,7 +813,7 @@ final class CatRenderer {
     @discardableResult
     func draw(
         _ model: CatModel, _ portrait: SCPortrait, on canvas: Canvas, root: CGPoint, pixels: Double,
-        outline: Bool = true, body whole: Bool = true
+        outline: Bool = true, body whole: Bool = true, mouthInk: Bool = true
     ) -> Bool {
         let key = ObjectIdentifier(model)
         if coats[key]?.model !== model {
@@ -753,7 +836,7 @@ final class CatRenderer {
             turn: SIMD4(Float(c), Float(s), Float(ce), Float(se)),
             place: SIMD4(Float(root.x), Float(root.y), Float(unit), Float(outline ? tile * 4.2 / 384 : 0)),
             area: SIMD4(Float(easel.wide), Float(easel.high), -(coat.costume?.fit.tipY ?? 0), nose),
-            line: coat.outline, shape: coat.shape)
+            line: coat.outline, shape: coat.shape, lidL: coat.lidL, lidR: coat.lidR)
         let window = MTLViewport(
             originX: 0, originY: 0, width: Double(easel.wide), height: Double(easel.high), znear: 0, zfar: 1)
         let part = MTLScissorRect(x: 0, y: 0, width: canvas.wide, height: canvas.high)
@@ -783,6 +866,9 @@ final class CatRenderer {
         var expression = p.face
         body.setFragmentBytes(&expression, length: MemoryLayout<SCFace>.stride, index: 1)
         for var run in coat.parts where whole {
+            // The art inspector can isolate painted features against the
+            // same posed fur. Suppress ink only on the local paint copy.
+            if !mouthInk && (run.paint.feature == 1 || run.paint.feature == 6) { run.paint.feature = 0 }
             body.setFragmentBytes(&run.paint, length: MemoryLayout<Paint>.stride, index: 0)
             body.setFragmentTexture(
                 coat.pictures.isEmpty ? nil : coat.pictures[min(coat.pictures.count - 1, Int(run.paint.picture))],
@@ -935,8 +1021,8 @@ final class CatRenderer {
     private static let source = """
         #include <metal_stdlib>
         using namespace metal;
-        struct View { float4 turn, place, area, line, shape; };
-        struct Paint { float4 colour; uint kind, picture; uint2 room, extra; uint feature; };
+        struct View { float4 turn, place, area, line, shape, lidL, lidR; };
+        struct Paint { float4 colour; uint kind, picture; uint2 room, extra; uint feature; float muzzleTone; };
         struct Face { float pupil, glint, joy, jaw, articulation; };
         struct Pool { float4 at, weight; };
         struct Sign { float4 at, look; };
@@ -957,6 +1043,13 @@ final class CatRenderer {
             }
             float3 fitted = v.position;
             const uint mainBone = v.bones.x;
+            // Tiny dormant props can otherwise leave a one-sample speck
+            // which the outline pass then enlarges.
+            if (mainBone>=43 && mainBone<=47 && dot(a.xyz,a.xyz)<.0004) {
+                Posed hidden={};
+                hidden.position=float4(2.,2.,0.,1.);
+                return hidden;
+            }
             if ((mainBone>=5 && mainBone<=16) || mainBone>=48) {
                 fitted.x *= view.shape.y;
                 if (view.area.w>0 && (mainBone==5 || (mainBone>=48 && mainBone<=50))) {
@@ -982,7 +1075,44 @@ final class CatRenderer {
                 fitted += normalize(v.normal)*amount;
             }
             const float4 rest = float4(fitted, 1);
-            const float3 p = float3(dot(a, rest), dot(b, rest), dot(c, rest));
+            float3 p = float3(dot(a, rest), dot(b, rest), dot(c, rest));
+            float2 tex=float2(v.uv.x,1.-v.uv.y);
+            float closing=0.;
+            bool lens=mainBone==8 || mainBone==9 || mainBone==13 || mainBone==14;
+            if (view.lidL.x>0. && lens) {
+                // Compare the Eye and Head vertical axes. Body squash and the
+                // balloon trick scale both, while a wink closes only one lens.
+                uint k=v.position.x>0. ? 24 : 39;
+                float3 hx=float3(skin[15].x,skin[16].x,skin[17].x);
+                float3 hy=float3(skin[15].y,skin[16].y,skin[17].y);
+                float3 hz=float3(skin[15].z,skin[16].z,skin[17].z);
+                float h=length(float3(skin[k].z,skin[k+1].z,skin[k+2].z))/max(1.e-6,length(hz));
+                bool bunny=view.lidL.x>1.5;
+                float3 axis=sign(v.position.x)*(bunny ? .515 : .390)*normalize(hx)-(bunny ? .857 : .921)*normalize(hy);
+                float facing=axis.z*view.turn.w-dot(axis.xy,view.turn.yx)*view.turn.z;
+                if (h<.96) {
+                    float opening=smoothstep(.37,.977,h);
+                    float tuck=1.-opening;
+                    closing=1.-smoothstep(.409,.711,h);
+                    float2 uv=(v.position.xz-float2(sign(v.position.x)*(bunny ? .323 : .262),1.429))
+                              /float2(bunny ? .1406 : .146,.148);
+                    float x=uv.x;
+                    float v0=v.position.z-1.429;
+                    float crown=.025-.052*saturate(x*x);
+                    // Follow the sockets as each amber disk narrows into the
+                    // crescent. The rim and glints close on the same frame.
+                    float3 q=fitted;
+                    q.x-=view.shape.y*.0185*x*tuck;
+                    q.z=1.429+v0*(.122+.878*opening)+crown*tuck;
+                    float radius=length(uv);
+                    float depth=.039-.027*radius*radius-.023*smoothstep(.98,1.12,radius);
+                    q.y+=tuck*(depth-.031+.105*v0-.77*v0*v0-.008*x*sign(q.x));
+                    float3 onFace=hx*q.x+hy*q.y+hz*q.z+float3(skin[15].w,skin[16].w,skin[17].w);
+                    p=mix(p,onFace,1.-smoothstep(.535,.96,h));
+                    tex.y=.5+(tex.y-.5)*mix(1.,opening,.14);
+                }
+                p+=hy*(.142*(1.-smoothstep(.07,.462,facing)));
+            }
             const float3 n = float3(dot(cross(b.xyz, c.xyz), v.normal), dot(cross(c.xyz, a.xyz), v.normal),
                                     dot(cross(a.xyz, b.xyz), v.normal));
             const float2 q = float2(p.x * view.turn.x - p.y * view.turn.y, p.x * view.turn.y + p.y * view.turn.x);
@@ -997,9 +1127,15 @@ final class CatRenderer {
             // Weighted joint position follows the arc as the tail bends. A bobtail
             // uses its own skinned length, even with the full twelve-bone rig.
             out.tail = view.shape.w>0 ? saturate((dot(float4(v.bones),v.weights)-30.8)/max(1.,view.shape.w-0.82)) : 0.;
-            out.uv = float2(v.uv.x, 1 - v.uv.y);
+            out.uv = tex;
             const float red = floor(v.uv.x / 256);
             out.dye = float3(red, v.uv.x - red * 256, v.uv.y) / 255;
+            if (view.lidL.x>0. && lens) {
+                // Eye and rim runs have no fur dye or tail coordinate.
+                // Carry their local lid colour and coverage in those slots.
+                out.dye=v.position.x>0. ? view.lidL.yzw : view.lidR.yzw;
+                out.tail=closing;
+            }
             return out;
         }
         float3 dyedFur(float3 original, float3 pigment, float3 tint, float3 n, uint group) {
@@ -1250,30 +1386,85 @@ final class CatRenderer {
             if(cut==5) c+=.18*pow(lit,17.);
             return mix(fur,c,smoothstep(-aa*.5,aa*.5,edge));
         }
-        // One opening on the skinned head. The upper edge curls around the
-        // cheek pads and the lower edge drops with the animated Jaw. Even in
-        // profile, the tongue and the mouth share the same depth sample.
-        float3 muzzle(float3 fur, float3 at, float3 dye, float facing, constant Paint &paint, Face f) {
-            bool dog=paint.feature==2;
+        // One soft cleft that stays put while the lower lip opens. The
+        // unposed cheek coordinates move with the same skin as the eyes.
+        float3 kitten(float3 fur, float3 at, float facing, constant Paint &paint, Face f) {
+            float x=abs(at.x), z=at.z;
+            if (x>.17 || at.y>-.93 || z<1.01 || z>1.34) return fur;
+            float grin=smoothstep(.20,.81,f.joy);
+            bool bunny=paint.feature==6;
+            float accent=bunny ? 1. : max(grin,smoothstep(.083,.29,f.jaw));
+            float seen=accent*smoothstep(.074,.377,facing);
+            if(seen<.001) return fur;
+
+            float call=max(0.,f.articulation);
+            float lick=max(0.,-f.articulation);
+            float gap=smoothstep(.11,.99,f.jaw);
+            float w=(bunny ? .073 : .085)+.010*grin-.011*call*gap;
+            float u=min(x/w,1.);
+            float pad=4.*(sqrt(u*u+.011)-.1049)*(1.-u);
+            float sniff=bunny ? smoothstep(.0,.037,f.jaw)*(1.-gap) : 0.;
+            // The rabbit's two cheek pads turn sharply into the chin.
+            // Keep the opening and the tongue on their front hemisphere.
+            float crest=bunny ? 1.254+.010*sniff : 1.226;
+            float top=crest-(.016+.007*grin-.006*gap)*pad+(.004+.007*grin-.008*gap)*u*u;
+            float width=.0105-.005*u*u*u*u;
+            float aa=clamp(.49*fwidth(z)+.08*fwidth(at.x),.002,.029);
+            float edge=max(0.,x-w);
+            float lip=length(float2(edge,z-top))-width;
+            float curve=pow(max(0.,1.-u*u),.67);
+            float depthAtCentre=bunny ? .072+.005*call : .106+.012*call;
+            float lower=mix(top,crest+.004-(depthAtCentre+.004)*curve,gap);
+            float bowl=max(z-top,lower-z);
+            float dist=min(lip,max(x-w,bowl-.004));
+
+            // A small rounded triangular nose with a short centre seam.
+            float y=z-(crest+.037+.004*sniff);
+            if (bunny) y*=.78;
+            float nostril=max(y-.011+6.*x*x,.724*x-.767*y-.014);
+            if (bunny) nostril-=.007+.003*sniff;
+            nostril=max(nostril,length(float2(x*.56,y))-.018);
+            float bridge=length(float2(x,max(0.,abs(z-crest-.014)-.014)))-.007;
+            dist=min(dist,min(nostril,bridge));
+            // A single contrast choice for the whole mouth. Following each
+            // texel of a split coat can make one lip vanish on a turn.
+            float dark=paint.muzzleTone<.42 ? 1. : 0.;
+            float3 line=mix(float3(.156,.071,.117),float3(.96,.747,.586),dark);
+            float3 nose=mix(float3(.435,.189,.248),float3(1.,.584,.548),dark);
+            float3 color=mix(line,nose,1.-smoothstep(-aa,aa,nostril));
+            float cavity=smoothstep(.026,.25,gap)*(1.-smoothstep(-aa,aa,bowl+.003));
+            float3 depth=mix(float3(.158,.067,.112),float3(.329,.088,.158),dark);
+            float h=.014+.047*gap;
+            float tip=crest-(bunny ? .041 : .069)*gap+.017*lick-.008*call;
+            float tongue=length(float2(x/(w*.62),(z-tip+h*.69)/(h*.69)))-1.;
+            float soft=clamp(aa/h,.055,1.);
+            float blush=(1.-smoothstep(-soft,soft,tongue))*smoothstep(.13,.46,gap);
+            float3 pink=mix(float3(.935,.357,.426),float3(1.,.633,.635),smoothstep(0.,.05,tip-z));
+            color=mix(color,depth,smoothstep(.005,.03,top-z)*gap);
+            color=mix(color,mix(depth,pink,blush),cavity);
+            return mix(fur,color,seen*(1.-smoothstep(-aa,aa,dist)));
+        }
+        // Fallback for a dog whose fitted mesh could not be loaded.
+        float3 dogFallback(float3 fur, float3 at, float3 dye, float facing, constant Paint &paint, Face f) {
             float smile=smoothstep(.16,.84,f.joy);
-            float visible=max(smile,smoothstep(dog?.17:.055,dog?.385:.34,f.jaw));
+            float visible=max(smile,smoothstep(.17,.385,f.jaw));
             float x=abs(at.x);
             if (visible<=0. || at.y>-.93 || x>.225 || at.z<1. || at.z>1.37) return fur;
 
-            // A flattened oval at rest. Round the opening on a meow or howl,
+            // A flattened oval at rest. Round the opening on a bark or howl,
             // lifting the corners independently on a pant.
-            float open=dog ? smoothstep(.255,.96,f.jaw) : smoothstep(.045,.98,f.jaw);
+            float open=smoothstep(.255,.96,f.jaw);
             float call=max(0.,f.articulation)*smoothstep(.015,.32,f.jaw);
             float lick=max(0.,-f.articulation);
-            float width=dog ? .106+.032*smile-.009*open : .095+.012*smile-.004*open;
-            width=mix(width,dog?.057+.019*open:.027+.061*open,call);
+            float width=.106+.032*smile-.009*open;
+            width=mix(width,.057+.019*open,call);
             float u=min(1.,x/width);
             float pad=4.*(sqrt(u*u+.008)-.08944)*(1.-u);
-            float base=dog ? 1.199 : 1.245;
-            float seam=base+(dog?.024:.006)*u*u-(dog?.013:.027)*pad;
-            float curve=base-.051+(dog?.061*u:.042)*u*u-.005*pad;
-            float centre=mix(mix(seam,curve,open),base-(dog?.046:.042)*open,call);
-            float height=mix(.014,dog?.062:.072,open);
+            float base=1.199;
+            float seam=base+.024*u*u-.013*pad;
+            float curve=base-.051+.061*u*u*u-.005*pad;
+            float centre=mix(mix(seam,curve,open),base-.046*open,call);
+            float height=mix(.014,.062,open);
             float2 q=float2(x/width,(at.z-centre)/height);
             float d=(length(q)-1.)*height;
             float aa=clamp(.56*fwidth(d),.002,.031);
@@ -1290,7 +1481,7 @@ final class CatRenderer {
             float3 ink=mix(line,inside,smoothstep(.006,.24,open));
 
             // One soft arc rises on a lick and recedes during a howl.
-            float tip=base+open*((dog?-.036:-.044)+.044*lick-.021*call-.091*u*u);
+            float tip=base+open*(-.036+.044*lick-.021*call-.091*u*u);
             float pink=(1.-smoothstep(tip-aa,tip+aa,at.z))*smoothstep(.14,.46,open);
             pink*=1.-smoothstep(-.013-aa,-.004+aa,d);
             float3 tongue=mix(float3(.929,.368,.435),float3(1.,.630,.639),smoothstep(0.,.052,tip-at.z));
@@ -1330,14 +1521,17 @@ final class CatRenderer {
                     float t=smoothstep(1.191,1.207,z)*(1.-smoothstep(1.256,1.276,z));
                     float ink=(.59*seam+.19*shade)*t*smoothstep(1.28,1.375,-in.rest.y);
                     fur=mix(fur,float3(.103,.058,.083),ink);
-                } else if (paint.feature==1 || paint.feature==2)
-                    fur=muzzle(fur,in.rest,in.dye,n.z,paint,feeling);
+                } else if (paint.feature==1 || paint.feature==6)
+                    fur=kitten(fur,in.rest,n.z,paint,feeling);
+                else if (paint.feature==2)
+                    fur=dogFallback(fur,in.rest,in.dye,n.z,paint,feeling);
                 return float4(saturate(fur),1);
             }
             if (paint.kind == 1) return float4(picture.sample(s, in.uv).rgb, 1);
             if (paint.kind == 6) {
                 float2 lens=(in.uv-.5)*2;
                 float2 irisPoint=lens;
+                if (paint.feature==3) irisPoint.y*=1.-.69*in.tail;
                 if (paint.feature>=3) {
                     // Keep the outer gold or coloured ring fixed to the socket.
                     // Cats narrow vertically to track prey. Dogs stay round.
@@ -1373,6 +1567,11 @@ final class CatRenderer {
                     float flash=paint.feature==3 ? 1.-smoothstep(.148-aa,.148+aa,glint) : 0.;
                     flash=max(flash,.86*(1.-smoothstep(.078-aa,.078+aa,second)));
                     eye=mix(eye,float3(1.,.981,.891),flash*feeling.glint);
+                }
+                if (paint.feature==3 && in.tail>0.) {
+                    float border=abs(lens.y + .108*in.tail);
+                    float cover=smoothstep(1.-.17,1.+.15,border + 1.18*in.tail);
+                    eye=mix(eye,in.dye,cover);
                 }
                 return float4(eye,1);
             }
@@ -1428,6 +1627,7 @@ final class CatRenderer {
                 float gloss=id==19 ? .38 : id<2 || id==5 || id==13 || id==16 ? .22 : .056;
                 return float4(saturate(pigment*(.66+.41*lit)+.13*rim+gloss*pow(lit,15.)),1);
             }
+            if (paint.feature==3) return float4(mix(paint.colour.rgb,in.dye,in.tail),1);
             return float4(paint.colour.rgb, 1);
         }
 

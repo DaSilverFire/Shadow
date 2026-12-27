@@ -1,10 +1,12 @@
-# Shadow Studio 3.6
+# Shadow Studio 3.7
+
+[Five more dogs, four foxes and four rabbits](../Animals/README.md) · [Twelve new costume shots](../../Preview/Memes37.mp4) · [The new pets in motion](../../Preview/NewPets.mp4)
 
 [Watch the costume performances](../../Preview/Memes.mp4) · [Check the ears](../../Preview/Ears.mp4) · [Watch the purr](../../Preview/Purr.mp4) · [Inspect a muzzle turn](../../Preview/Mouths.mp4)
 
 ## Edit a performance
 
-Open a pet from **Shadow Studio 3.6** beside the Mac app. The 17 original pets and [16 creator looks](../../Preview/CreatorLooks.png) have independent Blender scenes with packed colour maps, a painted `Coat` layer and the same 48-bone rig. The 59 original Actions remain available. In the Action Editor, search for **Bright Eyes** for the 13 takes sampled from the current live engine. Set the timeline to the range of your chosen take. Both endpoints are included at 60 fps.
+Open a pet from **Shadow Studio 3.7** or build a scene with the commands below. The 17 original pets and [16 creator looks](../../Preview/CreatorLooks.png) have independent Blender scenes with packed colour maps, a painted `Coat` layer and the same 48-bone rig. The 59 original Actions remain available. In the Action Editor, search for **Bright Eyes** for the 21 extra takes sampled from the current live engine. These include two edge gestures, eight greetings, five enhanced movements and six costume performances. Set the timeline to the range of your chosen take. Both endpoints are included at 60 fps.
 
 | Cats | Dogs | Cat frames | Dog frames |
 | --- | --- | ---: | ---: |
@@ -22,7 +24,7 @@ Open a pet from **Shadow Studio 3.6** beside the Mac app. The 17 original pets a
 | Big tears | Keep away | 1–149 | 1–141 |
 | Toaster pop | Let me do it | 1–110 | 1–146 |
 
-Cats open on the catch. Dogs open on **Puppy kisses**. In Pose Mode, select **Jaw**. Its Y scale opens the mouth. Set its **Articulation** property to 0 for panting, +1 for a bark or −1 for a lick. The **Live muzzle and crown** mesh holds eight sculpts per expression. The previous insert and crown are hidden in each dog file. The new shapes use arithmetic drivers that work with automatic script execution off.
+The original cast opens on **Reach**. Pick a take in the Action Editor. In Pose Mode, select **Jaw**. Its Y scale opens the mouth. Set its **Articulation** property to 0 for panting, +1 for a bark or −1 for a lick. The **Live muzzle and crown** mesh holds eight sculpts per expression. The previous insert and crown are hidden in each dog file. The new shapes use arithmetic drivers that work with automatic script execution off.
 
 ## Edit the costumes
 
@@ -43,7 +45,7 @@ These are editable studies with a chosen cast. In the app, the gear fits every e
 
 ## Rebuild
 
-Use a Mac with a C++17 compiler, Blender 5.2.2 and NumPy in Blender. For the gallery use full Xcode, Metal and optionally FFmpeg. Run from the project root. Choose fresh destinations and allow about 2 GB of working space for the full export.
+Use a Mac with a C++17 compiler, Blender 5.2.2 and NumPy in Blender. For the gallery use full Xcode, Metal and optionally FFmpeg. Run from the project root. Choose fresh destinations and allow about 4 GB of working space for the full export.
 
 ```sh
 Art/Pipeline/Looks/export.sh scenes staging/featured Shadow Pebble shiba
@@ -51,11 +53,11 @@ Art/Pipeline/Looks/export.sh scenes staging/all
 Art/Pipeline/Looks/export.sh gallery staging/illustrations
 ```
 
-Set `BLENDER` to the executable if Blender lives outside Applications. The first command makes three pet files plus the Gnarp Gnarp and Doge shots. The full export writes 33 puppets to **Blender** and eight shots to **Costumes**. It reopens the results. Inspect all 141 views under **Proof** and the 32 views under **CostumeProof**. Review embedded paths in any new files before sharing them.
+Set `BLENDER` to the executable if Blender lives outside Applications. The first command makes three pet files plus the Gnarp Gnarp and Doge shots. The full export writes 46 puppets to **Blender** and 20 shots to **Costumes**. It reopens the results. Inspect the 219 views under **Proof** and the 80 views under **CostumeProof**. Review embedded paths in any new files before sharing them.
 
 The gallery uses the actual Mac renderer for the creator atlas, thumbnails and film frames. With FFmpeg it also writes the reels at 60 fps, including audio on the purr and meme reels. Review the atlas before replacing `Looks.png` in [Assets/Cats](../../../Assets/Cats).
 
-For only the intermediate data, run `Art/Pipeline/Looks/export.sh tracks staging/tracks`. [Export.cpp](Export.cpp) writes one directory per recipe. Each take includes a little-endian array of 48 row-major 3×4 float32 skinning matrices per sample. The export also stores fur positions and colours for creator looks, muzzle surfaces and articulation for dogs, fitted prop triangles and vertices for the four relevant costume takes, and the dog’s nose extension.
+For only the intermediate data, run `Art/Pipeline/Looks/export.sh tracks staging/tracks`. [Export.cpp](Export.cpp) writes one directory per recipe. Each take includes a little-endian array of 48 row-major 3×4 float32 skinning matrices per sample. The export also stores fur positions and colours for creator looks, muzzle surfaces and articulation for dogs, fitted prop triangles and vertices for each family's costume takes, and the dog’s nose extension.
 
 ## Change a design
 

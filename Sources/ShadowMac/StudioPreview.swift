@@ -12,6 +12,7 @@ struct StudioPreview: NSViewRepresentable {
     var play: Bool
     var reaction: Int32 = 0
     var take = 0
+    var audible = false
 
     func makeNSView(context: Context) -> SpinView { SpinView(frame: .zero) }
     func updateNSView(_ view: SpinView, context: Context) { view.update(self) }
@@ -41,7 +42,8 @@ struct StudioPreview: NSViewRepresentable {
                         left = max(left, (radius - middle) * p.span)
                         right = max(right, (middle + radius) * p.span)
                         let hat = model.meme != nil || model.finish.wardrobe.hat != .none || model.finish.wardrobe.ears == .tall
-                        up = max(up, (high + radius + (j == 2 ? (hat ? 0.495 : 0.36) : 0)) * p.span)
+                        let crown = model.longEars ? (hat ? 0.882 : 0.78) : hat ? 0.495 : 0.36
+                        up = max(up, (high + radius + (j == 2 ? crown : 0)) * p.span)
                         down = max(down, (radius - high) * p.span)
                     }
                 }
@@ -85,6 +87,8 @@ struct StudioPreview: NSViewRepresentable {
         private var framing: Framing?
         private var phase = 0.0
         private var gesturePhase = 1.0
+        private let accents = AnimationSounds()
+        private var beats = EffectTiming()
         private var stamp = 0.0
         private lazy var pulse = Pulse { [weak self] in self?.tick() }
         override init(frame: NSRect) {
@@ -106,12 +110,16 @@ struct StudioPreview: NSViewRepresentable {
         }
         func stop() {
             pulse.stop()
+            accents.quiet()
             cat.clear()
         }
         func update(_ next: StudioPreview) {
             if showing?.reaction != next.reaction || showing?.take != next.take {
+                accents.quiet()
+                beats = EffectTiming()
                 gesturePhase = next.reaction != 0 && next.play ? 0:1
             }
+            if !next.play || !next.audible { accents.quiet() }
             if showing?.clip != next.clip { phase = StudioPreview.first(next.clip) }
             if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.handle != next.model.handle
                 || showing?.model.meme != next.model.meme
@@ -131,6 +139,7 @@ struct StudioPreview: NSViewRepresentable {
                 pulse.follow(window.screen)
             } else {
                 pulse.stop()
+                accents.quiet()
             }
             paint()
         }
@@ -142,6 +151,9 @@ struct StudioPreview: NSViewRepresentable {
             phase = (phase + dt * showing.speed / showing.clip.seconds).truncatingRemainder(dividingBy: 1)
             if gesturePhase < 1 {
                 gesturePhase = min(1,gesturePhase+dt*showing.speed/max(0.01,sc_flourish_seconds(showing.reaction)))
+                if let cue = beats.accent(showing.reaction, at: gesturePhase), showing.audible {
+                    accents.play(cue, kind: showing.reaction, volume: 0.62)
+                }
             }
             paint()
             pulse.next(after: showing.clip == .walk ? 0 : 1.0 / 30, moving: false)

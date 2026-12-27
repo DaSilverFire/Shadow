@@ -263,8 +263,9 @@ void checkModel(const SCModel &m) {
             for (double side : {-1., -.37, 0., .42, 1.})
                 checkPose(m, kind, side, hz);
         }
-    for (double side : {-1., 1.})
-        checkBeats(m, side);
+    if (m.species == SCSpeciesDog || m.species == SCSpeciesCat)
+        for (double side : {-1., 1.})
+            checkBeats(m, side);
 }
 } // namespace
 

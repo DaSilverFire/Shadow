@@ -29,11 +29,42 @@ struct LookShelf: View {
                             tile(item, side: size, on: on, lit: lit, focused: focused)
                         }
                     }
+                    Spacer(minLength: 0)
+                    Text("Original " + model.family.title.lowercased()).font(.round(14,.bold))
+                    originals(wide)
+                } else {
+                    breeds(height)
                 }
-                Spacer(minLength: 0)
-                Text(model.isDog ? "Original dogs" : "Original cats").font(.round(14,.bold))
-                originals(wide)
             }.frame(maxWidth:.infinity, maxHeight:.infinity)
+        }
+    }
+
+    private func breeds(_ height: Double) -> some View {
+        let current = Binding<URL>(get: { model.url }, set: { choose($0,nil) })
+        let words: (URL) -> String = { CatModel.breeds[CatModel.name($0)] ?? CatModel.name($0) }
+        let side = min(88, max(52,(height-96)/2))
+        return Choice(name: model.family.title, items: files, chosen: current, gap: 9, columns: 2,
+                      words: words, help: words) { url, on, lit, focused in
+            let card = RoundedRectangle(cornerRadius:18, style:.continuous)
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle().fill(Look.tone(Look.eye(of:url)))
+                    if let face = faces[url] ?? nil {
+                        Image(nsImage:face).resizable().scaledToFit().padding(3)
+                    }
+                }.frame(width:side,height:side).clipShape(Circle())
+                Text(words(url)).font(.round(15,.bold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth:.infinity,maxHeight:.infinity)
+            .background(card.fill(on ? theme.full : lit ? theme.paleLit : theme.pale))
+            .overlay(card.strokeBorder(on ? theme.strong : Color.clear,lineWidth:2))
+            .overlay(alignment:.topTrailing) {
+                if on {
+                    Image(systemName:"checkmark.circle.fill").font(.system(size:17))
+                        .foregroundStyle(theme.strong).padding(9)
+                }
+            }
+            .overlay(FocusRing(on:focused,corner:18,gap:1))
         }
     }
 
@@ -70,7 +101,7 @@ struct LookShelf: View {
         let diameter = min(38,(width+gap)/Double(max(1,files.count))-gap)
         let current = Binding<URL?>(get: {selected == nil ? model.url : nil}, set: { if let url = $0 {choose(url,nil)} })
         let title: (URL?) -> String = { $0.map { "Base · " + CatModel.name($0) } ?? "" }
-        return Choice(name: model.isDog ? "Base dog":"Base cat",items:files.map(Optional.some),
+        return Choice(name: "Base " + model.family.rawValue,items:files.map(Optional.some),
                       chosen:current,gap:gap,words:title,help:title) { url, on, lit, focused in
             if let url {
                 ZStack {

@@ -68,7 +68,7 @@ struct Balloon {
         return 1 - .99999 * ramp(burst, burst+.012, time) * (1 - ramp(back, .892, time)) * strength();
     }
 
-    void pose(Pose &p, const Pose &standing) const {
+    void pose(Pose &p, const Pose &standing, bool longBrush = false) const {
         // Gather the stride into a little crouch. The real feet keep their
         // place in the solver, ready for a soft handoff after the landing.
         const double gather = ramp(.08, .293, time) * (1 - ramp(.913, 1.222, time)) * strength();
@@ -115,10 +115,11 @@ struct Balloon {
             p.tail[i] = p.tail[i] + V3{u*u*(.49*full - .65*jump + .47*lag),
                                         u*(.13*land - .22*full) + .12*jump*u*u,
                                         -u*u*(.901*full + .61*jump + .46*lag)};
+            if (longBrush) p.tail[i].y -= .088 * u*u * beat(1.037, 1.212, 1.349);
         }
     }
 
-    void shape(const Skeleton &rig, Bones &bones) const {
+    void shape(const Skeleton &rig, Bones &bones, double earCrown = 0) const {
         // Transform the entire face in one space after solving the skeleton.
         // The ears, gaze, lids, canine jaw and fitted accessories stay attached.
         const double full = pressure(), caught = shock();
@@ -128,9 +129,12 @@ struct Balloon {
             for (auto *axis : {&bone.axes.x, &bone.axes.y, &bone.axes.z})
                 *axis = stretch(*axis);
         };
+        const double tall = ramp(2.53, 2.711, earCrown);
         if (caught > 0 || full > 0) {
             const V3 center = bones[rig.head].at;
-            const V3 size{1 + .953*full, 1 + .398*full, 1 + .635*full};
+            // Keep the full ear tip inside the tile as the cheeks expand.
+            // The original cat and dog proportions remain unchanged.
+            const V3 size{1 + (.953-.233*tall)*full, 1 + (.398-.131*tall)*full, 1 + (.635-.189*tall)*full};
             const auto inflate = [&](int i) {
                 if (i >= 0) transform(bones[i], center, size);
             };
@@ -153,7 +157,8 @@ struct Balloon {
         if (k != 1 || squash > 0 || launch > 0) {
             const double wide = std::max(k, ramp(back, back+.05, time));
             const double away = std::max(k, ramp(back, back+.112, time));
-            const V3 stretch{wide*(1-.137*launch), away*(1-.08*launch), k*(1-.86*squash+.102*launch)};
+            const V3 stretch{wide*(1-.137*launch), away*(1-.08*launch),
+                             k*(1-.86*squash+(.102-.065*tall)*launch)};
             for (int i = 0; i < rig.count; ++i)
                 transform(bones[i], {}, stretch);
         }

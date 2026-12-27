@@ -147,7 +147,7 @@ void leave(const SCModel &m, int hz, double speed, int cursor) {
 }
 
 void check(const SCModel &m) {
-    if (m.dog) {
+    if (m.species != SCSpeciesCat) {
         auto bow = m.at(SCPurr, .33);
         const auto original = bow;
         purrPose(bow, m, .33, .73, .65, .5, 1);
@@ -177,6 +177,6 @@ int main(int argc, char **argv) {
         const auto m = SCModel::open(argv[i]);
         assert(m);
         check(*m);
-        std::printf("%s  ·  %s\n", m->name, m->dog ? "dog bow unchanged" : "stationary purr and kneads passed");
+        std::printf("%s  ·  %s\n", m->name, m->species != SCSpeciesCat ? "non-feline affection unchanged" : "stationary purr and kneads passed");
     }
 }

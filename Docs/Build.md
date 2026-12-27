@@ -1,8 +1,10 @@
 # Building Shadow, and making another cat
 
-Run everything from the folder with `Package.swift`. For ready-to-run builds, see [Releases](https://github.com/DaSilverFire/Shadow/releases/latest). The Mac download uses 3.6, build 28. For the Windows 3.6.1 source use the [windows-3.6.1 tag](https://github.com/DaSilverFire/Shadow/tree/windows-3.6.1).
+Run everything from the folder with `Package.swift`. For ready-to-run builds, see [Releases](https://github.com/DaSilverFire/Shadow/releases/latest). The Mac download uses 3.7, build 30. For the Windows 3.6.1 source use the [windows-3.6.1 tag](https://github.com/DaSilverFire/Shadow/tree/windows-3.6.1).
 
 ## The Mac app
+
+For the signed distribution with in-app installation, follow [Mac updates](../Art/Pipeline/Updates/README.md). The development build below includes manual version checks. Your own distribution should use your own identifier, repository, signing identity and update key.
 
 You need a current Xcode. The app runs on macOS 14 or later.
 
@@ -26,7 +28,7 @@ If the project is in a synced folder such as iCloud Drive, keep the build elsewh
 ./script/test_core.sh                  # behaviour, a few seconds. Add names to run only some groups
 swift test                             # the Mac side. Needs Xcode, not only its command line tools
 ./script/test_pointer.sh               # hiding and returning the arrow, on this Mac. Quit Shadow first
-./Art/Checks/check.sh                  # live animation checks for all 17 pets
+./Art/Checks/check.sh                  # live animation checks for all 30 pets
 ./Art/Checks/check-mac.sh              # native input, pointer, renderer and profile fixtures
 ```
 
@@ -51,6 +53,8 @@ The review saves pictures too, but only a look at the window itself shows him, a
 `Tests/Desktop/Meter.c` reads the processor time of a running copy. Compare cycles rather than the share of a core, which also depends on how fast the processor happens to run. Measure moving and asleep, a few times each, with nobody at the Mac.
 
 ## A cat is a file
+
+**Mac 3.7** includes 13 additional models. Their editable scenes live in [Art/Blender/Animals](../Art/Blender/Animals). Follow the [family export guide](../Art/Pipeline/Animals/README.md) for their geometry, motion and packed runtime files. The older recipes below cover the original 17 pets.
 
 `Assets/Cats/Shadow.cat` holds everything that is particular to Shadow, and there is one such file for each of the others. The app comes with every cat in that folder, and offers them in its settings and its menu. `Shadow.png` next to it is his face for the menu.
 
@@ -115,6 +119,8 @@ In a package some things are different: Windows keeps his settings in a private 
 They are drawn by the app's own engine and renderer.
 
 ## Windows
+
+Build the Windows 3.6.1 release from the [matching tag](https://github.com/DaSilverFire/Shadow/tree/windows-3.6.1). Its picker and rendering code target 17 base pets. Mac 3.7 adds new species to the shared engine.
 
 The app is made on a Mac with MinGW-w64, and is a single file with all the pets in it. `script/pack.py` makes less than a third of them on the way, in a form that needs nothing but the engine to open it. `script/pack.py check` unpacks every one and compares him with `Assets/Cats`, for both apps.
 

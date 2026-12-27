@@ -9,17 +9,17 @@ import ShadowCore
     static func check(_ files: [URL]) {
         var rng = ZoomChecks.Dice()
         var picker = DreamPicker()
-        for dog in [false, true, false, true] {
+        for family in PetSpecies.allCases + PetSpecies.allCases {
             var previous: DreamKind?
             for _ in 0..<25 {
                 var bag = Set<DreamKind>()
                 for _ in 0..<4 {
-                    let new = picker.next(dog: dog, using: &rng)
+                    let new = picker.next(for: family, using: &rng)
                     precondition(new != previous)
                     previous = new
                     bag.insert(new)
                 }
-                precondition(bag == Set(DreamKind.subjects(dog: dog)))
+                precondition(bag == Set(DreamKind.subjects(for: family)))
             }
         }
         let bounds = CGRect(x: 0, y: 0, width: 380, height: 260)
@@ -129,7 +129,7 @@ import ShadowCore
                     if let new = scene.dreaming {
                         if !showing {
                             precondition(
-                                previous != new && DreamKind.subjects(dog: model.isDog).contains(new))
+                                previous != new && DreamKind.subjects(for: model.family).contains(new))
                             start = input.now
                             if visits == 0 {
                                 precondition((4...16).contains(start - sleeping))
@@ -182,7 +182,7 @@ import ShadowCore
             }
         }
         print(
-            "Dreams checked for \(files.count) pets, seven miniatures, 36 placements, sleep cache, cancellation and wake"
+            "Dreams checked for \(files.count) pets, \(DreamKind.allCases.count) miniatures, 36 placements, sleep cache, cancellation and wake"
         )
     }
 }

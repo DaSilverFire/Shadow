@@ -36,7 +36,7 @@ final class Toys {
     var changed: ((Set<Toy>) -> Void)?
     var didPlay: ((String) -> Void)?
     var reduceMotion = false
-    var dog = false
+    var family: PetSpecies = .cat
     private var size = CGSize.zero
     private var random = SystemRandomNumberGenerator()
     private var unit = 1.0
@@ -73,7 +73,7 @@ final class Toys {
             guard fish.count < 5 else { return }
             fish.append(Fish(at: drop ?? spot(awayFrom: pointer, by: 130), turned: Bool.random(using: &random),
                              high: reduceMotion ? 0 : drop == nil ? 300 : 35))
-            didPlay?(dog ? "A biscuit!" : "A fish!")
+            didPlay?("A " + family.treat.lowercased() + "!")
         case .laser, .butterfly, .box:
             if drop == nil && out.contains(toy) {
                 out.remove(toy)
@@ -374,7 +374,7 @@ final class Toys {
                 "shade", of: ToyArt.shade, "fish\(i)s", at: one.at, scale: unit * (0.36 + one.high / 900),
                 opacity: 0.9 / (1 + one.high / 60))
             floor.place(
-                "fish", of: dog ? ToyArt.biscuit[part] : ToyArt.fish[part], "fish\(i)",
+                "fish", of: ToyArt.snack(family, part: part), "fish\(i)",
                 at: CGPoint(x: one.at.x + nibble, y: one.at.y + 5 * unit + one.high * 0.927), scale: unit,
                 flipped: one.turned, turn: one.resting ? 0 : one.high / 160)
         }
@@ -472,6 +472,61 @@ enum ToyArt {
         let anchor: CGPoint
     }
     static let density = 3.0
+
+    static func snack(_ family: PetSpecies, part: Int) -> Picture {
+        switch family {
+        case .cat: return fish[part]
+        case .dog: return biscuit[part]
+        case .fox: return berries[part]
+        case .rabbit: return carrots[part]
+        }
+    }
+
+    private static let carrots = garden(.carrot)
+    private static let berries = garden(.berry)
+    private static func garden(_ kind: DreamKind) -> [Picture] {
+        let orange = kind == .carrot
+        let light = orange ? tone(1, 0.62, 0.18) : tone(1, 0.38, 0.42)
+        let dark = orange ? tone(0.71, 0.28, 0.08) : tone(0.59, 0.09, 0.21)
+        let box = CGRect(x: -28, y: -24, width: 56, height: 48)
+        let image = DreamTiles.frames(kind).first
+        return (0..<3).map { part in
+            picture(box) { c in
+                if part < 2, let image {
+                    c.saveGState()
+                    if part == 1 {
+                        let bite = CGMutablePath()
+                        bite.move(to: CGPoint(x: -30, y: 30))
+                        bite.addLine(to: CGPoint(x: -30, y: -1))
+                        for i in 0..<6 {
+                            let x = Double(i) * 10 - 30
+                            bite.addQuadCurve(to: CGPoint(x: x+10, y: -1.5), control: CGPoint(x: x+5, y: 6))
+                        }
+                        bite.addLine(to: CGPoint(x: 30, y: 30))
+                        bite.closeSubpath()
+                        c.translateBy(x: 0, y: -5)
+                        c.addPath(bite)
+                        c.clip()
+                    }
+                    c.interpolationQuality = .high
+                    c.rotate(by: orange ? -0.51 : 0.13)
+                    let r: CGFloat = orange ? 27 : 23
+                    c.draw(image, in: CGRect(x: -r, y: -r, width: 2*r, height: 2*r))
+                    c.restoreGState()
+                }
+                if part > 0 {
+                    for i in (part == 1 ? -2 : -1)...2 {
+                        let radius = (i == 0 ? 3.8 : 2.1)
+                        let bit = CGPath(ellipseIn: CGRect(x: Double(i*8)-radius,
+                            y: sin(Double(i*7))*4 - (part == 1 ? 11 : 3),
+                            width: radius*2, height: radius*1.45), transform: nil)
+                        stroke(c, bit, dark, 2.2)
+                        fill(c, bit, light)
+                    }
+                }
+            }
+        }
+    }
 
     private static func tone(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> CGColor {
         CGColor(srgbRed: r, green: g, blue: b, alpha: a)

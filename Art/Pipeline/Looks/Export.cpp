@@ -56,10 +56,11 @@ void jaw(const SCModel &model, const SCVertex *fitted, const fs::path &folder) {
             sculpt(.04f + (.93f/8)*i, voice);
     write(folder / "head.f32",surfaces.data(),surfaces.size()*sizeof(float));
 }
-void save(const fs::path &file, const fs::path &destination, int index) {
+void save(const fs::path &file, const fs::path &destination, int index, bool extended) {
     auto m = SCModel::open(file.string().c_str());
     if (!m)
         throw std::runtime_error("Invalid source " + file.string());
+    if (!extended && m->speciesVersion) return; // retain the 3.6 export recipe
     const auto look = sc_look_info(index);
     const std::string key = index ? look.key : m->name;
     auto dir = destination / key;
@@ -108,7 +109,7 @@ void save(const fs::path &file, const fs::path &destination, int index) {
         std::vector<float> voice;
         // Leave the 43 pet joints intact. The five normally unused prop
         // rows travel with these shots so Blender can key each piece too.
-        const bool costume = code >= SCFlourishGnarp && code <= SCFlourishSnoop;
+        const bool costume = sc_meme_species(code) >= 0;
         SCMemeMesh gear{};
         if (costume) {
             const std::unique_ptr<SCMemeKit, decltype(&sc_meme_free)> owner(
@@ -130,8 +131,8 @@ void save(const fs::path &file, const fs::path &destination, int index) {
                 sc_model_portrait(m.get(), clip, t, 0, 108, &p);
             if (p.boneCount != 48)
                 throw std::runtime_error("Unexpected rig");
-            if (m->dog)
-                voice.push_back(p.face.articulation);
+            if (m->dog || m->species == SCSpeciesRabbit)
+                voice.push_back(m->dog ? p.face.articulation : p.face.jaw);
             if (costume)
                 bridge.push_back(sc_meme_pose(gear.fit,&p));
             for (int i = 0; i < p.boneCount; ++i)
@@ -139,31 +140,67 @@ void save(const fs::path &file, const fs::path &destination, int index) {
                     values.push_back(v);
         }
         write(dir / (std::to_string(code) + ".f32"), values.data(), values.size() * sizeof(float));
-        if (m->dog)
+        if (m->dog || m->species == SCSpeciesRabbit)
             write(dir / (std::to_string(code) + ".voice"), voice.data(), voice.size() * sizeof(float));
         if (code == SCFlourishSnoop) {
             bridge.push_back(gear.fit.tipY);
             write(dir / "bridge.f32",bridge.data(),bridge.size()*sizeof(float));
         }
     };
-    for (int kind = SCFlourishSneeze; kind <= SCFlourishShow; ++kind)
-        action(kind, (m->dog ? dog : cat)[kind - SCFlourishSneeze]);
+    // New puppets get every clip sampled from the finished actor, without
+    // borrowing any of the old cat or dog Actions from the underlying rig.
+    if (extended && m->speciesVersion) {
+        for (int slot = 0; slot < SCClipCount; ++slot) {
+            auto label = std::to_string(slot + 1) + " · " + sc_model_clip(m.get(),slot).title;
+            if (slot < 9) label = "0" + label;
+            action(100 + slot, label.c_str(), slot);
+        }
+    }
+    const char *fox[] = {"Brush wave", "Pounce twice", "Cheek press", "Snow dig",
+                         "Sneeze", "Firefly leap", "Nose kiss", "Turn and yip"};
+    const char *rabbit[] = {"Paw hello", "Binky hop", "Ear cuddle", "Burrow",
+                            "Sniffle", "Butterfly tap", "Bunny kiss", "Ear salute"};
+    const bool wild = m->species == SCSpeciesFox || m->species == SCSpeciesRabbit;
+    const auto greetings = m->species == SCSpeciesFox ? fox : rabbit;
+    if (extended) {
+        action(SCFlourishPeek, "Peek");
+        action(SCFlourishHook, "Reach");
+        const char *usual[] = {"High five", "Hop", m->dog ? "Tilt" : "Nuzzle", m->dog ? "Bow" : "Pounce"};
+        for (int kind = SCFlourishWave; kind <= SCFlourishPlay; ++kind)
+            action(kind, (wild ? greetings : usual)[kind - SCFlourishWave]);
+    }
+    for (int kind = SCFlourishSneeze; kind <= SCFlourishShow; ++kind) {
+        const int slot = kind - SCFlourishSneeze;
+        action(kind, wild ? greetings[4+slot] : (m->dog ? dog : cat)[slot]);
+    }
     // The IDs above 100 are local to this exporter, never new clip slots.
-    action(100+SCPurr, m->dog ? "Play bow" : "Purr and knead", SCPurr);
-    action(100+SCIdle, "At rest", SCIdle);
-    action(100+SCListen, "Listen", SCListen);
-    action(100+SCRun, "Ears in flight", SCRun);
-    action(100+SCSleep, "Dream flick", SCSleep);
-    if (m->dog) {
+    if (!m->speciesVersion) {
+        action(100+SCPurr, m->dog ? "Play bow" : "Purr and knead", SCPurr);
+        action(100+SCIdle, "At rest", SCIdle);
+        action(100+SCListen, "Listen", SCListen);
+        action(100+SCRun, "Ears in flight", SCRun);
+        action(100+SCSleep, "Dream flick", SCSleep);
+    }
+    if (m->species == SCSpeciesDog) {
         action(SCFlourishGeeble, "Space paddle");
         action(SCFlourishWow, "Much wow");
         action(SCFlourishFetch, "Keep away");
         action(SCFlourishSnoop, "Let me do it");
-    } else {
+    } else if (m->species == SCSpeciesCat) {
         action(SCFlourishGnarp, "Alien chirp");
         action(SCFlourishKeys, "Piano solo");
         action(SCFlourishBanana, "Big tears");
         action(SCFlourishToast, "Toaster pop");
+    }
+    if (extended) {
+        const char *acts[] = {
+            "Drum solo", "Double take", "Tea break", "Squeaky bop",
+            "Mic check", "Face first", "Sneaky selfie", "Hide and seek",
+            "Butter flip", "Three bites", "Ta-da!", "Mochi bounce"
+        };
+        static_assert(sizeof(acts) / sizeof(*acts) == SCFlourishMoon-SCFlourishBongo+1);
+        for (int kind = SCFlourishBongo; kind <= SCFlourishMoon; ++kind)
+            if (sc_meme_species(kind) == int(m->species)) action(kind, acts[kind-SCFlourishBongo]);
     }
     if (!metadata)
         throw std::runtime_error("Cannot write model metadata");
@@ -172,8 +209,9 @@ void save(const fs::path &file, const fs::path &destination, int index) {
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 3) {
-        std::cerr << "Usage: export Assets/Cats staging\n";
+    const bool extended = argc == 4 && std::string(argv[3]) == "--families";
+    if (argc != 3 && !extended) {
+        std::cerr << "Usage: export Assets/Cats staging [--families]\n";
         return 1;
     }
     const fs::path cats = argv[1], destination = argv[2];
@@ -182,11 +220,11 @@ int main(int argc, char **argv) {
             throw std::runtime_error("Use a fresh destination");
         for (const auto &file : fs::directory_iterator(cats))
             if (file.path().extension() == ".cat")
-                save(file.path(), destination, 0);
+                save(file.path(), destination, 0, extended);
         for (int i = 1; i <= sc_look_count(); ++i) {
             const auto f = cats / (std::string(sc_look_info(i).base) + ".cat");
             if (fs::is_regular_file(f))
-                save(f, destination, i);
+                save(f, destination, i, extended);
         }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

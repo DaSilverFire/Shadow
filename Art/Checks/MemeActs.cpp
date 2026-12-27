@@ -192,14 +192,14 @@ void check(const SCModel &m) {
         assert(same(p, base));
     };
     const double invalid = std::numeric_limits<double>::quiet_NaN();
-    for (int k : {-1, 0, 6, 8, 13, 22, 1000}) {
+    for (int k : {-1, 0, 6, 8, 13, 34, 1000}) {
         assert(memeSeconds(k) == 0 && memeLifted(k, .37, 1) == 0);
         unchanged(k, .37, 1);
     }
-    for (int kind = SCFlourishGnarp; kind <= SCFlourishSnoop; ++kind) {
+    for (int kind = SCFlourishGnarp; kind <= SCFlourishMoon; ++kind) {
         unchanged(kind, invalid, 1);
         unchanged(kind, .4, invalid);
-        const bool valid = m.dog == (kind >= SCFlourishGeeble);
+        const bool valid = sc_meme_species(kind) == int(m.species);
         interrupt(m, kind, valid);
         if (!valid) {
             unchanged(kind, .43, 1);
@@ -209,8 +209,10 @@ void check(const SCModel &m) {
             for (double side : {-1., 0., 1.})
                 checkMotion(m, kind, hz, side);
     }
-    beats(m, -1.);
-    beats(m, 1.);
+    if (m.species == SCSpeciesDog || m.species == SCSpeciesCat) {
+        beats(m, -1.);
+        beats(m, 1.);
+    }
 }
 } // namespace
 
@@ -220,6 +222,6 @@ int main(int argc, char **argv) {
         auto m = SCModel::open(argv[i]);
         assert(m);
         check(*m);
-        std::printf("%s  ·  four wearables, species isolation and click interruptions passed\n", m->name);
+        std::printf("%s  ·  wearables, species isolation and click interruptions passed\n", m->name);
     }
 }

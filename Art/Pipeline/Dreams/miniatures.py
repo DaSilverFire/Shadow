@@ -5,7 +5,7 @@ from random import Random
 
 from shapes import NIGHT, Set, V, curve, tilt
 
-SUBJECTS = ("fish", "yarn", "mouse", "butterfly", "bone", "ball", "disc")
+SUBJECTS = ("fish", "yarn", "mouse", "butterfly", "bone", "ball", "disc", "carrot", "berry")
 
 
 def bead(s, x, y, z, r, name="Bright eye"):
@@ -623,6 +623,104 @@ def disc(s, detail):
         s.pad("Sunburst", icon, -0.23, -0.139, 0.038, "FFF2AA", rounds=1, rough=0.29)
         tilt(s.pieces[-1:], -pi / 2)
     tilt(s.pieces, 0.4)
+
+
+def leaves(s, height, branches):
+    """Small ribbed leaves curl away from the stem. Keep both sides rounded."""
+    for j, (a, spread, up, width) in enumerate(branches):
+        def profile(t):
+            radius = 0.03 + spread * t
+            return radius * cos(a), radius * sin(a), height + up*t + .16*sin(pi*t)
+        rings = []
+        for k in range(29):
+            t = k / 28
+            w = sin(pi*t)**.65 * (1 - .095*cos(7*pi*t))
+            centre = profile(t)
+            count = 1 if k in (0, 28) else 24
+            ring = []
+            for i in range(count):
+                phi = tau*i/count
+                dx = width*w*cos(phi)
+                depth = .069*w*sin(phi)
+                ring.append((
+                    centre[0] - dx*sin(a) - up*depth*cos(a),
+                    centre[1] + dx*cos(a) - up*depth*sin(a),
+                    centre[2] + spread*depth + .066*w*cos(phi)**2,
+                ))
+            rings.append(ring)
+        s.lathe("Curled leaf", rings, ("539B3C","7BBC36","4DA859")[j % 3], rough=.61)
+        path = []
+        for i in range(18):
+            t = .08+.042*i
+            x, y, z = profile(t)
+            w = sin(pi*t)**.65 * (1-.095*cos(7*pi*t))
+            path.append((x-.066*w*up*cos(a),y-.066*w*up*sin(a),z+.066*w*spread))
+        s.tube("Leaf vein", path, lambda u: .011+.013*(1-u), "D4E658", side=8)
+
+
+def carrot(s, detail):
+    # The taper and the bend are part of the same surface. Set short, darker
+    # grooves in the glaze down the length of the root.
+    def radius(t):
+        return .615*(.1+.90*t**.76)*min(1., max(0., 1-((max(0,t-.791))/.209)**2)**.52)
+    def side(t):
+        return -.135*(1-t)**3
+    rings = []
+    for j in range(85):
+        t = j/84
+        r = radius(t)
+        count = 1 if j in (0,84) else 64
+        rings.append([
+            (side(t)+r*cos(tau*i/count),r*sin(tau*i/count),-1.8+2.436*t)
+            for i in range(count)])
+    s.lathe("Sugar carrot", rings, "FF7D21", rough=.419)
+    if detail:
+        for i, t in enumerate([.213,.331,.489,.626,.747,.834]):
+            start = -.92 - .467*(i%3)
+            path=[]
+            for k in range(19):
+                u = t + .009*sin(pi*k/18)
+                a = start-.788*k/18
+                r = radius(u)-.013
+                path.append((side(u)+r*cos(a),r*sin(a),-1.8+2.436*u))
+            s.tube("Carrot ridge",path,lambda f: .013+.023*sin(pi*f),"C94914",side=10)
+    s.lens("Shoot", (0,0,.534), (.144,.142,.164), "77B225")
+    leaves(s,.562,[(-1.85,.388,.79,.202),(-.116,.76,.811,.264),
+                   (2.8,.791,.79,.217),(.64,.278,1.112,.256)])
+    for _, v, *_ in s.pieces:
+        c, d = cos(.69), sin(.69)
+        v[:, 0], v[:, 2] = c*v[:,0]+d*v[:,2], -d*v[:,0]+c*v[:,2]
+
+
+def berry(s, detail):
+    # Rounded heart profile with small seeds laid down in offset rings.
+    def section(t):
+        return 1.19*sqrt(max(0.,1-t*t))*(1+.342*t), 1.354*t-.224
+    rings=[]
+    for j in range(73):
+        t = -cos(pi*j/72)
+        r, z = section(t)
+        count = 1 if j in (0,72) else 96
+        rings.append([(r*cos(tau*i/count),r*sin(tau*i/count),z) for i in range(count)])
+    s.lathe("Wild strawberry",rings,"FA3456",rough=.272,glint=.45)
+    if detail:
+        for j, (t, n) in enumerate([(-.81,5),(-.57,8),(-.266,10),(.038,12),(.337,13),(.623,12)]):
+            r,z=section(t)
+            for i in range(n):
+                a=tau*(i+.29+.43*(j%2))/n
+                def shape(x,y,h):
+                    u=(r+.012+.044*x)+h*(section(t+.035)[0]-section(t-.035)[0])
+                    w=y*.064*(1+.16*h)
+                    return u*cos(a)-w*sin(a),u*sin(a)+w*cos(a),h*.095
+                s.lens("Golden pip",(0,0,z),(1,1,1),"FFE594",warp=shape,sides=12,steps=9,rough=.45)
+    leaves(s,1.053,[(tau*i/6-.373, 1.09 if i%2==0 else 1.18,-.354 if i%2==0 else -.511,.326)
+                   for i in range(6)])
+    s.tube("Fresh stem",list(curve((0,0,1.01),(0,0,1.34),(.062,.08,1.486),(.28,.06,1.659))),
+           lambda t: .115-.04*t,"5C9D38",side=18)
+    tilt(s.pieces,.179)
+    for _,v,*_ in s.pieces:
+        c,d=cos(.23),sin(.23)
+        v[:,0],v[:,2]=c*v[:,0]+d*v[:,2],-d*v[:,0]+c*v[:,2]
 
 
 def make(name, detail=True):

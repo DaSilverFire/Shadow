@@ -228,6 +228,78 @@ struct Expression {
                 g.widen = .63;
                 g.joy = g.shine = beat(.71,.79,.836,.964);
                 break;
+            case SCFlourishBongo:
+                g.widen = .59;
+                g.joy = g.shine = beat(.085,.176,.834,.979);
+                g.tilt = .36 * std::sin(21.17*phase);
+                g.pupil = .71;
+                break;
+            case SCFlourishHuh:
+                g.widen = g.shine = beat(.321,.479,.681,.806);
+                g.tilt = .962 * (beat(.03,.135,.217,.296) - g.widen);
+                g.squint = .31 * beat(.168,.26,.398,.471);
+                g.pupil = 1.63*g.widen - .646;
+                g.articulation = .54*g.widen;
+                break;
+            case SCFlourishSip:
+                g.articulation = beat(.242,.35,.578,.692);
+                g.widen = beat(.03,.12,.19,.244);
+                g.tilt = -.48;
+                g.squint = .21*beat(.092,.172,.696,.804);
+                g.joy = g.shine = beat(.593,.739,.855,.93);
+                break;
+            case SCFlourishBonk:
+                g.widen = g.shine = beat(.138,.243,.651,.893);
+                g.tilt = -.73 + .7 * beat(.277,.338,.63,.801);
+                g.pupil = .68 - 1.42 * beat(.323,.36,.664,.758);
+                g.joy = beat(.712,.824,.92,1);
+                break;
+            case SCFlourishSong:
+                g.articulation = .944;
+                g.tilt = -.3;
+                g.pupil = .65;
+                g.joy = g.shine = .94;
+                break;
+            case SCFlourishDive:
+                g.widen = .89;
+                g.pupil = .85*beat(.035,.12,.301,.437);
+                g.tilt = -.72;
+                g.joy = g.shine = beat(.574,.731,.855,.956);
+                break;
+            case SCFlourishPhone:
+                g.widen = g.shine = beat(.201,.387,.611,.698);
+                g.pupil = .83;
+                g.joy = .968 * beat(.329,.429,.74,.949);
+                g.tilt = .66;
+                g.articulation = .547;
+                break;
+            case SCFlourishLeaves:
+                g.widen = g.pupil = .916;
+                g.tilt = .82 * beat(.31,.435,.579,.683);
+                g.joy = g.shine = beat(.567,.694,.803,.984);
+                break;
+            case SCFlourishStack:
+                g.widen = g.pupil = beat(.234,.366,.557,.652);
+                g.tilt = -.68;
+                g.joy = g.shine = beat(.612,.693,.821,.954);
+                break;
+            case SCFlourishCarrot:
+                g.squint = .116;
+                g.widen = .95 * beat(.018,.111,.185,.4);
+                g.joy = g.shine = beat(.155,.247,.872,.991);
+                g.pupil = .862;
+                g.articulation = -.56;
+                break;
+            case SCFlourishMagic:
+                g.widen = g.pupil = .86;
+                g.shine = g.joy = beat(.191,.342,.711,.903);
+                g.wink[side < 0 ? 1 : 0] = beat(.673,.762,.852,.956);
+                break;
+            case SCFlourishMoon:
+                g.widen = g.shine = beat(.372,.66,.805,.967);
+                g.pupil = 1.37*g.widen - .42;
+                g.joy = beat(.698,.781,.87,.963);
+                break;
             case SCFlourishPeek:
             case SCFlourishHook:
                 g.widen = .91;
@@ -352,9 +424,9 @@ struct Expression {
             p.ears[i].x += 3.4 * wink[i] - 3.7 * ears;
         }
         // The dog opens into a pant. Cats keep the original, much simpler muzzle.
-        if (dog)
+        if (m.species == SCSpeciesDog)
             p.jaw = std::clamp(p.jaw + .26 * joy * (1 - p.jaw), 0., 1.);
-        else if (joy > .18)
+        else if (m.species == SCSpeciesCat && joy > .18)
             p.jaw *= 1 - detail::eased(.18,.74,joy) * (1 - detail::eased(.305,.52,p.jaw)) *
                              (1 - std::abs(articulation));
     }

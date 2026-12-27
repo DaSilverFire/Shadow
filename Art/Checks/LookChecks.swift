@@ -25,7 +25,7 @@ import SwiftUI
                 let base = CatModel(url:files.first{CatModel.name($0)==design.base}!)!
                 precondition(base.isDog==design.dog)
                 precondition(design.face?.width==144 && design.face?.height==144)
-                prefs.chooseDogs(design.dog)
+                prefs.choose(design.dog ? .dog : .cat)
                 let previous = prefs.cat
                 prefs.createPet()
                 var draft = PetProfile(nickname:"Pocket")
@@ -59,7 +59,7 @@ import SwiftUI
             }
         }
         let loaded=Preferences(store:store)
-        precondition(loaded.customIDs.count==16 && loaded.designs(dogs:true).count==8 && loaded.designs(dogs:false).count==8)
+        precondition(loaded.customIDs.count==16 && loaded.designs(in: .dog).count==8 && loaded.designs(in: .cat).count==8)
         for (id,profile) in saved {
             precondition(loaded.profile(for:id)==profile && loaded.thumbnail(for:id) != nil)
             loaded.removePet(id)

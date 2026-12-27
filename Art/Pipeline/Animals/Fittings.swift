@@ -1,0 +1,99 @@
+import AppKit
+import ShadowCore
+@testable import ShadowMac
+
+/// Inspect each independent prop rig, then try it on every original and
+/// saved creator shape. Use a background .app linked to the native test build.
+@main @MainActor enum Fittings {
+    static let actors: [PetMeme:String] = [
+        .bongo:"Shadow", .huh:"Mochi", .fine:"Ranger", .bonk:"Bean",
+        .sing:"Ember", .dive:"Cinder", .phone:"Frost", .leaves:"Dune",
+        .pancake:"Cloud", .tax:"Button", .magic:"Clover", .moon:"Maple",
+        .gnarp:"Shadow", .keyboard:"Mango", .banana:"Poppy", .toast:"Miso",
+        .geeble:"Fifi", .wow:"Yuzu", .fetch:"Dash", .snoop:"Frankie"
+    ]
+    static let witness: [PetMeme:Double] = [
+        .bongo:0.418, .huh:0.517, .fine:0.475, .bonk:0.322, .sing:0.53, .dive:0.474,
+        .phone:0.599, .leaves:0.516, .pancake:0.472, .tax:0.382, .magic:0.484, .moon:0.808,
+        .gnarp:0.37, .keyboard:0.352, .banana:0.412, .toast:0.512, .geeble:0.49, .wow:0.455,
+        .fetch:0.465, .snoop:0.54
+    ]
+
+    static func sheet(_ side:Int,_ cells:Int) -> CGContext {
+        let c = CGContext(data:nil,width:side*cells,height:side,bitsPerComponent:8,
+                          bytesPerRow:side*cells*4,space:CGColorSpace(name:CGColorSpace.sRGB)!,
+                          bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.interpolationQuality = .high
+        return c
+    }
+    static func paint(_ c:CGContext, pet:CatModel, item:PetMeme, time:Double, yaw:Double, column:Int) {
+        let side = c.height, size = side*2
+        let rect = CGRect(x:side*column,y:0,width:side,height:side)
+        let bg = PetFinish.rgb(column % 2 == 0 ? 0xffefd3 : 0xdae8ff)
+        c.setFillColor(CGColor(srgbRed:CGFloat(bg.x),green:CGFloat(bg.y),blue:CGFloat(bg.z),alpha:1))
+        c.fill(rect)
+        var p = SCPortrait()
+        sc_model_flourish(pet.handle,item.kind,time,-1,0.061+time*0.55,yaw,Double(size)*0.687,&p)
+        let renderer = CatRenderer.shared!
+        let buffer = renderer.canvas(wide:size,high:size)!
+        let root = CGPoint(x:Double(size)*0.5,y:Double(size)*0.739)
+        precondition(renderer.draw(pet,p,on:buffer,root:root,pixels:1,outline:!pet.hasPaleLine))
+        c.draw(CatRenderer.image(buffer)!,in:rect)
+    }
+    static func save(_ c:CGContext,_ folder:URL,_ name:String) throws {
+        let data=NSBitmapImageRep(cgImage:c.makeImage()!)
+        try data.representation(using:.png,properties:[:])!.write(to:folder.appendingPathComponent(name+".png"))
+    }
+    static func main() throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        // The first argument is the output directory. Specify IDs to inspect a subset.
+        let args=CommandLine.arguments, folder=URL(fileURLWithPath:args[1])
+        let full=args.contains("all")
+        let catalog=CatModel.files()
+        let styles=PetMeme.allCases.filter{args.count < 3 || full || args.dropFirst(2).contains($0.rawValue)}
+        for item in styles {
+            let frame=witness[item]!
+            let angles:[(Double,Double)]=[(0,-0.42),(0,2.61),(0.21,-0.24),(frame,0),(frame,item.heading),
+                                        (frame,1.26),(0.704,-0.98),(0.867,0.43)]
+            let page=sheet(215,angles.count)
+            try autoreleasepool {
+                let base=CatModel(url:catalog.first{CatModel.name($0)==actors[item]!}!)!
+                precondition(item.family == base.family)
+                var finish=base.finish
+                finish.wearMeme(item)
+                let pet=base.wearing(finish)
+                for (n,shot) in angles.enumerated() {
+                    paint(page,pet:pet,item:item,time:shot.0,yaw:shot.1,column:n)
+                }
+                try save(page,folder,"fit-"+item.rawValue)
+            }
+            print(item.title,item.action)
+            fflush(stdout)
+        }
+        if full {
+            var count=0
+            for url in catalog {
+                try autoreleasepool {
+                    let base=CatModel(url:url)!
+                    let matches=styles.filter{$0.family==base.family}
+                    var outfits:[PetLook?] = [nil]
+                    outfits += PetLook.catalog.filter{$0.base == base.name}
+                    for design in outfits {
+                        let page=sheet(174,matches.count)
+                        for (i,item) in matches.enumerated() {
+                            var finish=base.finish
+                            finish.selectLook(design)
+                            finish.wearMeme(item)
+                            finish.keepMemeCoat=true
+                            paint(page,pet:base.wearing(finish),item:item,time:witness[item]!,
+                                  yaw:item.heading,column:i)
+                            count+=1
+                        }
+                        try save(page,folder,"match-"+base.family.rawValue+"-"+(design?.id ?? base.name))
+                    }
+                }
+            }
+            print("Inspected",count,"fittings")
+        }
+    }
+}

@@ -51,6 +51,106 @@ import ShadowCore
         c.restoreGState()
     }
 
+    /// A cast sheet made from the same model files as the app.
+    static func families() throws {
+        let width=1680, height=1340
+        let sheet=page(width,height)
+        sheet.setFillColor(color(0xfffbf2))
+        sheet.fill(CGRect(x:0,y:0,width:width,height:height))
+        caption(sheet,"Meet the new pets",1240,840,1232,76,heavy:true)
+        let rows:[[String]] = [
+            ["Yuzu","Fifi","Bean","Ranger","Dash"],
+            ["Ember","Cinder","Frost","Dune"],
+            ["Clover","Button","Cloud","Maple"]
+        ]
+        let angles:[[Double]] = [[0.63,0.41,0.12,-0.52,-0.68], [0.64,-0.49,0.32,-0.65], [0.51,0.16,-0.26,-0.51]]
+        let colors:[[UInt32]] = [[0xffd278,0xffbcaa,0xc1dcfa,0xcbd7a2,0xc3baf9],
+                                  [0xffbd7c,0xbccafd,0xadddf9,0xffdc8a],
+                                  [0xc4e19d,0xabe3ce,0xdfc2fb,0xf3b68e]]
+        for (i,row) in rows.enumerated() {
+            let w = (1608-16*Double(row.count-1))/Double(row.count)
+            for (j,key) in row.enumerated() {
+                try autoreleasepool {
+                    let m=pet(key)
+                    let card=CGRect(x:36+Double(j)*(w+16),y:Double(35+(2-i)*394),width:w,height:377)
+                    sheet.setFillColor(color(colors[i][j]))
+                    sheet.addPath(CGPath(roundedRect:card,cornerWidth:46,cornerHeight:46,transform:nil))
+                    sheet.fillPath()
+                    let x=card.midX,y=card.minY
+                    sheet.setFillColor(color(0xffffff,0.315))
+                    sheet.fillEllipse(in:CGRect(x:x-127,y:y+99,width:254,height:254))
+                    guard let figure=StudioPreview.image(m,clip:.idle,yaw:angles[i][j],pixels:556)
+                    else { throw CocoaError(.fileReadCorruptFile) }
+                    sheet.draw(figure,in:CGRect(x:x-134,y:y+92,width:268,height:268))
+                    caption(sheet,key,card.width-44,x,y+51,36,heavy:true)
+                    caption(sheet,CatModel.breeds[key]!,card.width-36,x,y+20,22)
+                }
+            }
+        }
+        try save(sheet,"NewPets")
+    }
+
+    /// Each new performer gets an individual pass front and side, with a
+    /// fixed root. The complete take uses the production idle and gait clocks.
+    static func woodland() {
+        let sheet=page(1280,720)
+        let canvas=studio.canvas(wide:1024,high:1024)!
+        let pairs:[(String,String,UInt32,UInt32,Clip,Clip,String,String)] = [
+            ("Yuzu","Fifi",0xffd278,0xffbcaa,.walk,.run,"Shiba Inu","Poodle"),
+            ("Ranger","Dash",0xcbd7a2,0xc3baf9,.run,.walk,"German shepherd","Dalmatian"),
+            ("Bean","Dune",0xc1dcfa,0xffdc8a,.purr,.purr,"Play bow","Cheek nuzzle"),
+            ("Ember","Clover",0xffbd7c,0xc4e19d,.run,.run,"Fox dash","Rabbit bound"),
+            ("Cinder","Button",0xbccafd,0xabe3ce,.walk,.walk,"Light trot","Short hops"),
+            ("Frost","Cloud",0xadddf9,0xdfc2fb,.meow,.meow,"Yip","Nose twitch"),
+            ("Clover","Maple",0xc4e19d,0xf3b68e,.purr,.purr,"Forehead nudge","Lop ears"),
+            ("Ember","Button",0xffbd7c,0xabe3ce,.sleep,.sleep,"Curl in brush","Doze")
+        ]
+        for (a,b,one,two,left,right,title,subtitle) in pairs {
+            let card=background(Pair(cat:a,dog:b,gesture:.wave,left:one,right:two,yaw:0),titles:[title,subtitle])
+            let actors=[pet(a),pet(b)], clips=[left,right]
+            let span = [Clip.run,Clip.walk].contains(left) ? 2.88 : left == .meow ? 2.20 : left.seconds
+            let frames=Int((span*60).rounded())
+            for i in 0...frames {
+                autoreleasepool {
+                    sheet.draw(card,in:CGRect(x:0,y:0,width:1280,height:720))
+                    for j in 0...1 {
+                        let m=actors[j], clip=clips[j]
+                        let t=Double(i)/Double(frames)
+                        let active=clip == .run || clip == .walk
+                        let yaw=(j==0 ? 1.0 : -1.0)*(active ? 0.84-0.52*cos(t*2*Double.pi) : 0.39+0.31*sin(2*Double.pi*t))
+                        let phase=clip == .meow ? (t*2).truncatingRemainder(dividingBy:1.0) :
+                            active ? Double(i)/60/clip.seconds : t
+                        let tailRoom = active && (m.family == .dog || m.family == .fox)
+                        let scale = tailRoom ? 610.0 : m.longEars ? 672.0 : 706.0
+                        let pose=m.portrait(clip,phase:phase,yaw:yaw,size:scale)
+                        let delta=(tailRoom ? 33.0 : -32.0)*sin(yaw)
+                        let root=CGPoint(x:512+delta,y:clip == .sleep ? 692:785)
+                        precondition(studio.draw(m,pose,on:canvas,root:root,pixels:1,outline:!m.hasPaleLine))
+                        let image=CatRenderer.image(canvas)!
+                        // Keep the entire turn inside the camera. Check the
+                        // transparent tile before compositing on the page.
+                        let stride=image.bytesPerRow/4
+                        let edge=(image.dataProvider!.data! as Data).withUnsafeBytes { raw -> UInt32 in
+                            let words=raw.bindMemory(to:UInt32.self)
+                            var peak:UInt32=0
+                            for k in 0..<1024 {
+                                let top=words[k], bottom=words[1023*stride+k]
+                                let left=words[k*stride], right=words[k*stride+1023]
+                                peak=max(peak,top,bottom,left,right)
+                            }
+                            return peak >> 24
+                        }
+                        if edge>24 {
+                            FileHandle.standardError.write(Data("BORDER \(m.name) \(i) \(edge)\n".utf8))
+                        }
+                        sheet.draw(image,in:CGRect(x:j*640,y:80,width:640,height:640))
+                    }
+                    emit(sheet)
+                }
+            }
+        }
+    }
+
     static func stills() throws {
         let atlas = page(576,576)
         let sheet = page(1712,1236)
@@ -116,7 +216,7 @@ import ShadowCore
             case .sneeze: title = dog ? "Double sneeze":"Wind-up sneeze"
             case .kiss: title = dog ? "Puppy kisses":"Blow a kiss"
             case .show: title = dog ? "Howl":"Spooky arch"
-            default: title = pair.gesture.label(dog:dog)
+            default: title = pair.gesture.label(for: dog ? .dog : .cat)
             }
             caption(c,titles?[dog ? 1 : 0] ?? title,550,x+320,74,50,heavy:true)
             caption(c,name,530,x+320,32,26)
@@ -156,24 +256,35 @@ import ShadowCore
     }
     /// A continuous turn through each performance, sampled from the same
     /// skinned model as Play. Follow the skull so small movements stay visible.
-    static func faces() {
-        let takes: [(Pair, Clip?, [String])] = [
+    static func faces(catsOnly: Bool = false) {
+        // A nil slot uses the paired gesture. The shorter of the two takes
+        // starts later so the camera faces both animals at the main beat.
+        let takes: [(Pair, Clip?, Clip?, [String])] = catsOnly ? [
+            (.init(cat:"Shadow",dog:"Mochi",gesture:.wave,left:0xffd55b,right:0xc1dcff,yaw:1.12),
+             nil, .meow, ["Wink","Meow"]),
+            (.init(cat:"harlequin",dog:"tortie",gesture:.kiss,left:0xffc9ac,right:0xbce9d9,yaw:0.86),
+             nil, .yawn, ["Blow a kiss","Yawn"]),
+            (.init(cat:"Latte",dog:"Shadow",gesture:.show,left:0xd7c5f8,right:0xffd55b,yaw:0.70),
+             .stretch, .purr, ["Stretch","Purr and knead"])
+        ] : [
             (.init(cat:"Shadow",dog:"Biscuit",gesture:.wave,left:0xffd55b,right:0x99e0d0,yaw:1.39),
-             nil, ["Wink","Happy pant"]),
+             nil, nil, ["Wink","Happy pant"]),
             (.init(cat:"Mochi",dog:"Frankie",gesture:.wave,left:0xb5d8ff,right:0xffc19c,yaw:1.24),
-             .meow, ["Meow","Bark"]),
+             .meow, .meow, ["Meow","Bark"]),
             (.init(cat:"Shadow",dog:"Koda",gesture:.kiss,left:0xffd55b,right:0xf9bace,yaw:0.81),
-             nil, ["Blow a kiss","Puppy kisses"]),
+             nil, nil, ["Blow a kiss","Puppy kisses"]),
             (.init(cat:"Latte",dog:"Sunny",gesture:.show,left:0xd0c4f3,right:0x9bd7ea,yaw:1.12),
-             .yawn, ["Yawn","Howl"])
+             .yawn, nil, ["Yawn","Howl"])
         ]
         let page = page(1280,720)
         let canvas = studio.canvas(wide:1064,high:1064)!
-        for (pair, clip, titles) in takes {
+        for (pair, left, right, titles) in takes {
             let actors = [pet(pair.cat), pet(pair.dog)]
             let card = background(pair, titles:titles)
             let kind = pair.gesture.kind(0)
-            let span = clip?.seconds ?? sc_flourish_seconds(kind)
+            let clips = [left, right]
+            let durations = clips.map { $0?.seconds ?? sc_flourish_seconds(kind) }
+            let span = max(durations[0],durations[1])
             let frames = Int((span*60).rounded()) + 36
             for i in 0..<frames {
                 autoreleasepool {
@@ -184,9 +295,10 @@ import ShadowCore
                     for (index,model) in actors.enumerated() {
                         let sign = index == 0 ? 1.0 : -1.0
                         let size = model.isDog ? 685.0 : 760.0
-                        let phase = max(0,min(1,(seconds-0.3)/span))
+                        let offset = (span - durations[index]) * 0.5
+                        let phase = max(0,min(1,(seconds-0.3-offset)/durations[index]))
                         var p = SCPortrait()
-                        if let clip, clip == .meow || !model.isDog {
+                        if let clip = clips[index] {
                             p = model.portrait(clip,phase:phase,yaw:sign*yaw,size:size)
                         } else {
                             sc_model_flourish(model.handle,kind,phase,sign,0.06+seconds/4,sign*yaw,size,&p)
@@ -311,10 +423,17 @@ import ShadowCore
     /// Both columns step the same skin and costume code as the desktop.
     /// Sound uses the app's phase crossings. A missed frame cannot leave a
     /// note waiting on an unrelated wall-clock timer.
-    static func memes() throws {
+    static func memes(extended: Bool = false) throws {
         let sheet = page(1280,720)
         let canvas = studio.canvas(wide:1280, high:1280)!
-        let sets: [(String,PetMeme,UInt32,String,PetMeme,UInt32)] = [
+        let sets: [(String,PetMeme,UInt32,String,PetMeme,UInt32)] = extended ? [
+            ("Shadow",.bongo,0xffdb81,"Yuzu",.fine,0xffb66d),
+            ("Mochi",.huh,0xd8befa,"Bean",.bonk,0xb8d4fa),
+            ("Ember",.sing,0xf4b18a,"Cloud",.pancake,0xa8d3fc),
+            ("Cinder",.dive,0xabc2fa,"Button",.tax,0xbbe3aa),
+            ("Frost",.phone,0xace3df,"Clover",.magic,0xf1c2fa),
+            ("Dune",.leaves,0xffd275,"Maple",.moon,0xc0c9ff)
+        ] : [
             ("Shadow",.gnarp,0xd4c0ff,"Sunny",.geeble,0x9de5ee),
             ("Mango",.keyboard,0x96e4d9,"shiba",.wow,0xffd575),
             ("Mochi",.banana,0xffb8c3,"Biscuit",.fetch,0xaaccff),
@@ -329,6 +448,7 @@ import ShadowCore
                 let base = pet(key)
                 var outfit = base.finish
                 outfit.wearMeme(item)
+                if extended && key == "Shadow" { outfit.keepMemeCoat = true }
                 return base.wearing(outfit)
             }
             var clocks = [EffectTiming(),EffectTiming()]
@@ -345,11 +465,11 @@ import ShadowCore
                         let t = max(0,min(1,(sec-0.3)/sc_flourish_seconds(style.kind)))
                         let aim = j == 0 ? (style == .banana ? -0.33 : -style.heading) : style.heading
                         let angle = aim+0.103*sin(2*Double.pi*t)
-                        let scale = style == .gnarp || style == .geeble ? 427.0 : 446.0
+                        let scale = extended ? (actor.longEars || style == .bonk ? 418.0 : 443.0) : style == .gnarp || style == .geeble ? 427.0 : 446.0
                         var p = SCPortrait()
                         sc_model_flourish(actor.handle,style.kind,t,aim < 0 ? -1:1,
                                           0.095+sec/4,angle,scale,&p)
-                        let root = CGPoint(x:style == .snoop ? 695:640, y:style == .keyboard ? 985:1044)
+                        let root = CGPoint(x:style == .snoop ? 695:640, y:extended ? 986 : style == .keyboard ? 985:1044)
                         precondition(studio.draw(actor,p,on:canvas,root:root,pixels:2,
                                                  outline:!actor.hasPaleLine))
                         sheet.draw(CatRenderer.image(canvas)!,in:CGRect(x:j*640,y:80,width:640,height:640))
@@ -364,7 +484,7 @@ import ShadowCore
                 }
             }
         }
-        try PetAudio.wav(mix,rate:24_000).write(to:output.appendingPathComponent("MemeAudio.wav"))
+        try PetAudio.wav(mix,rate:24_000).write(to:output.appendingPathComponent(extended ? "EncoreAudio.wav" : "MemeAudio.wav"))
     }
 
     static func ears() {
@@ -401,10 +521,14 @@ import ShadowCore
 
     static func main() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        if CommandLine.arguments.contains("--memes") { try memes() }
+        if CommandLine.arguments.contains("--families") { try families() }
+        else if CommandLine.arguments.contains("--woodland") { woodland() }
+        else if CommandLine.arguments.contains("--encore") { try memes(extended:true) }
+        else if CommandLine.arguments.contains("--memes") { try memes() }
         else if CommandLine.arguments.contains("--ears") { ears() }
         else if CommandLine.arguments.contains("--pop") { impact() }
         else if CommandLine.arguments.contains("--purr") { purring() }
+        else if CommandLine.arguments.contains("--cats") { faces(catsOnly: true) }
         else if CommandLine.arguments.contains("--faces") { faces() }
         else if CommandLine.arguments.contains("--film") { film() }
         else { try stills() }

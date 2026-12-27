@@ -105,11 +105,18 @@ inline Pose sprintPose(const SCModel &m, double phase, double speed) {
     p.gaze.y = .88;
     p.gaze.z = .95;
     p.jaw = m.dog ? .73 + .15 * std::sin(w - 1.467) : .118 * fast * (1 - stretch);
+    if (m.species == SCSpeciesFox) p.jaw = .104 + .074 * std::sin(w - 1.41);
+    if (m.species == SCSpeciesRabbit) p.jaw = .018 - .017 * std::cos(2 * w);
     for (int i = 0; i < 2; ++i) {
         const double s = i == 0 ? 1 : -1;
         const double flap = std::sin(w - 1.91 + .323 * s);
         const double late = std::sin(2 * w - 2.227 + .26 * s);
-        p.ears[i] = p.ears[i] + (m.dog
+        if (m.species == SCSpeciesRabbit) {
+            // Sweep the leaves behind the head in the air. Lop tips are
+            // already below their hinges, so let them trail more lightly.
+            const double longEar = 1 - .70 * m.earDrop;
+            p.ears[i] = p.ears[i] + V3{-21 * drive + 7 * late, s * (12 * drive - 6 * late), 7 * swing} * longEar;
+        } else p.ears[i] = p.ears[i] + (m.dog
             ? V3{10 * late - 15 * drive, s * (21 * flap - 10 * drive), s * (7 * late - 11 * swing)}
             : V3{8 + 6 * flap, s * (16 * drive + 5 * late), 13 * swing});
         // The airborne pads swing outside the ribs where they can be
@@ -273,6 +280,17 @@ inline Pose sprintFinish(const SCModel &m, int ending, double t, double runningP
         sprint_detail::bounce(p, m.dog, t);
     else
         sprint_detail::brake(p, m.dog, t);
+    if (m.species == SCSpeciesRabbit) {
+        const double low = ending == 2 ? sprint_detail::beat(t, .116, .294, .732, .926) : 0;
+        p.shiftHip({0, .031 * low, .105 * low});
+        p.shiftChest({0, 0, .07 * low});
+        p.head.z += .074 * low;
+        p.jaw *= .093;
+        for (int i = 0; i < 2; ++i) {
+            const double flick = sprint_detail::arc(t-.048*i, .55, .69, .845);
+            p.ears[i].x += (-25 * low + 16 * flick) * (1 - .77 * m.earDrop);
+        }
+    } else if (m.species == SCSpeciesFox) p.jaw *= .33;
     const double stop = detail::eased(.017, .231, t);
     if (stop < 1) {
         const Pose run = sprintPose(m, runningPhase, 0.);
@@ -304,6 +322,14 @@ inline Pose sprintFinish(const SCModel &m, int ending, double t, double runningP
         sprint_detail::foreleg(arm, i == 0 ? 1 : -1);
         arm.bend = sprint_detail::mix(old.bend, arm.bend, stop * settle);
         arm.root = sprint_detail::mix(old.root, arm.root, stop * settle);
+        if (m.species == SCSpeciesRabbit) {
+            auto &leg = p.legs[i + 2];
+            const auto before = leg;
+            sprint_detail::hindleg(leg, i == 0 ? 1 : -1, 0);
+            leg.bend = sprint_detail::mix(before.bend, leg.bend, stop * settle);
+            leg.hock = sprint_detail::mix(before.hock, leg.hock, stop * settle);
+            leg.root = sprint_detail::mix(before.root, leg.root, stop * settle);
+        }
     }
     return p;
 }

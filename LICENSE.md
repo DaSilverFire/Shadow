@@ -19,4 +19,4 @@ The Windows package includes the notices and license texts supplied with the Min
 
 ## macOS build
 
-The macOS build uses system frameworks, controls and system symbols. Signing credentials and notarization records are not part of this repository.
+The Mac distribution uses system frameworks, controls and system symbols. Its in-app updater uses [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1). See the [bundled notices](Art/Pipeline/Updates/Sparkle-LICENSE.txt). Signing credentials and notarization records are not part of this repository.

@@ -13,7 +13,9 @@ for src in Sources/ShadowCore/*.cpp; do
     build -c "$src" -o "$scratch/$(basename "$src" .cpp).o"
 done
 if [[ $# == 0 ]]; then set -- Assets/Cats/*.cat; fi
-for trial in Pop Typing Rest Species Motion Flourishes Sprint Looks Muzzle Purr Ears MemeActs MemeKit; do
+build "$scratch"/*.o Art/Checks/WildMotion.cpp -o "$scratch/wild"
+"$scratch/wild" Assets/Cats/Shadow.cat "$@"
+for trial in Pop Typing Rest Species Motion Flourishes WildGreetings Sprint Looks Muzzle Purr Ears MemeActs MemeKit; do
     build "$scratch"/*.o "Art/Checks/$trial.cpp" -o "$scratch/take"
     "$scratch/take" "$@"
 done

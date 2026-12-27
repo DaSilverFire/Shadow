@@ -86,7 +86,7 @@ struct PlayField: View {
         .coordinateSpace(name: "playroom")
         .overlay(alignment: .topLeading) {
             if let dragging {
-                ToyThing(toy: dragging.toy, dog: prefs.isDog, scale: dragging.toy == .box ? 0.77 : 1.12)
+                ToyThing(toy: dragging.toy, family: prefs.family, scale: dragging.toy == .box ? 0.77 : 1.12)
                     .shadow(color: .black.opacity(0.18), radius: 4, y: 5)
                     .position(dragging.point)
                     .allowsHitTesting(false).accessibilityHidden(true)
@@ -94,7 +94,7 @@ struct PlayField: View {
         }
         .overlay {
             if help {
-                HowToPlay(cat: prefs.displayName, dog: prefs.isDog, place: place) { help = false }
+                HowToPlay(cat: prefs.displayName, family: prefs.family, place: place) { help = false }
             }
         }
         .task(id: notice) {
@@ -163,7 +163,7 @@ struct PlayField: View {
                 Button {
                     gift = PlayControls.Gift(toy: toy, count: gift.count + 1)
                 } label: {
-                    ToyThing(toy: toy, dog: prefs.isDog, scale: toy == .box ? 0.44 : toy == .laser ? 1.15 : 1.04)
+                    ToyThing(toy: toy, family: prefs.family, scale: toy == .box ? 0.44 : toy == .laser ? 1.15 : 1.04)
                         .offset(y: toy == .box ? 10 : 0).frame(width: width.map { CGFloat($0) })
                 }
                 .press(
@@ -176,8 +176,8 @@ struct PlayField: View {
                         let point = CGPoint(x: value.location.x, y: floor.height - value.location.y)
                         gift = PlayControls.Gift(toy: toy, count: gift.count + 1, at: point)
                     })
-                .help(prefs.isDog && toy == .fish ? "Give a biscuit" : toy.help)
-                .accessibilityLabel(prefs.isDog && toy == .fish ? "Biscuit" : toy.name)
+                .help(toy == .fish ? "Give a " + prefs.family.treat.lowercased() : toy.help)
+                .accessibilityLabel(toy == .fish ? prefs.family.treat : toy.name)
                 .accessibilityAddTraits(toys.contains(toy) ? .isSelected : [])
             }
         }
@@ -222,7 +222,7 @@ private struct Room: View {
 /// A toy the way it lies in the room, as a picture for its button.
 struct ToyThing: View {
     let toy: Toy
-    var dog = false
+    var family: PetSpecies = .cat
     var scale = 1.0
     private func part(_ p: ToyArt.Picture, wide: Double = 1) -> some View {
         Image(decorative: p.image, scale: ToyArt.density).resizable()
@@ -236,7 +236,7 @@ struct ToyThing: View {
     var body: some View {
         ZStack {
             switch toy {
-            case .fish: part(dog ? ToyArt.biscuit[0] : ToyArt.fish[0])
+            case .fish: part(ToyArt.snack(family, part: 0))
             case .laser: part(ToyArt.laser)
             case .butterfly:
                 part(ToyArt.wing, wide: -0.9)
@@ -252,7 +252,8 @@ struct ToyThing: View {
 
 private struct HowToPlay: View {
     let cat: String
-    let dog: Bool
+    let family: PetSpecies
+    private var dog: Bool { family.canine }
     let place: AppPages.Place
     let close: () -> Void
 
@@ -263,8 +264,7 @@ private struct HowToPlay: View {
                      dog ? "Drag the ball and let go with a flick. Keep still while \(cat) brings it back."
                          : "Grab the yarn, throw it and wait. A click beside the ball bats it away.")
                 idea("pawprint.fill", "Play together",
-                     dog ? "Click for a paw. Wiggle gently for a play bow, shake faster for a tumble, or scroll to roll over."
-                         : "Click for a paw. Wiggle gently for a purr, shake faster for a tumble, or scroll for a roll.")
+                     "Click for a paw. Wiggle gently for a " + family.greeting + ", shake faster for a tumble, or scroll to roll over.")
                 idea("sparkles", "Try the toys",
                      "Drag a toy into the room or click to drop it. Move the dot to start a chase. Leave the box out and watch.")
                 idea("rectangle.leadinghalf.inset.filled", "Play at the edges",

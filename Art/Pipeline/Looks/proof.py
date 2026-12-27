@@ -29,9 +29,12 @@ def render(source, dest, original, name):
 
 
 def views(takes):
-    angles = [(8,.195,4),(67,.687,4),(156,.48,11)]
-    if len(takes) > 4 and takes[4].endswith("Play bow"):
-        angles.extend([(-55,.474,2),(52,.50,3),(0,.13,5)])
+    by_code = {int(row.split(" ")[0]):i for i,row in enumerate(takes)}
+    angles = [(8,.195,by_code[112]),(67,.687,by_code[112]),(156,.48,by_code[11])]
+    if 101 in by_code:
+        angles.extend([(-56,.28,by_code[114]),(48,.51,by_code[102]),(0,.085,by_code[100])])
+    elif takes[by_code[112]].endswith("Play bow"):
+        angles.extend([(-55,.474,by_code[12]),(52,.50,by_code[13]),(0,.13,by_code[100])])
     return angles
 
 

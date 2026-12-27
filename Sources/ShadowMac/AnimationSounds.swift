@@ -6,6 +6,7 @@ import ShadowCore
 enum PetEffect: CaseIterable {
     case paw, paws, roll, spin, land, pop, nibble, boop, leap, stretch
     case highPing, lowPing, tonic, third, fifth, sixth, chord, sniff
+    case drumL, drumR, flam, question, clink, squeak, yipUp, yipDown, snow, shutter, leaves, flip, crunch, chime, dough
 
     private var duration: Double {
         switch self {
@@ -23,6 +24,11 @@ enum PetEffect: CaseIterable {
         case .tonic, .third, .fifth, .sixth: return 0.158
         case .chord: return 0.33
         case .sniff: return 0.142
+        case .drumL, .drumR: return 0.109
+        case .flam, .clink, .snow, .leaves: return 0.263
+        case .squeak, .yipDown, .yipUp, .flip, .dough: return 0.169
+        case .question, .chime: return 0.389
+        case .shutter, .crunch: return 0.121
         }
     }
 
@@ -98,6 +104,40 @@ enum PetEffect: CaseIterable {
                 raw = (note + harmony) * 1220 * damper + 235*touch(0,174)
             case .sniff:
                 raw = 1760 * (0.64 * low + 0.43 * velvet + 0.09 * wave(194 + 245*f)) * pow(sin(.pi*f), 2)
+            case .drumL, .drumR, .flam:
+                let root = self == .drumL ? 232.0 : 162.0
+                let angle = 2 * Double.pi * (root*t + 0.61*(1-exp(-76*t)))
+                let head = sin(angle) + 0.27*sin(1.564*angle) + 0.214*sin(2.41*angle)
+                let pair = self == .flam ? 0.76*sin(angle*1.42) : 0
+                raw = (head+pair)*exp(-24*t)*1340 + 1190*low*exp(-72*t)
+            case .question:
+                let step = 0.5 + 0.5*tanh((f-0.4)*9)
+                let hmm = wave(291 + 221*step + 23*sin(f*10))
+                raw = (hmm + 0.16*sin(phase*2.09)) * sin(.pi*f) * 944
+            case .clink, .chime:
+                let note = self == .chime ? 884.0 : 1460
+                let a = Double.pi * 2 * note * t
+                let glint = sin(a) + 0.47*sin(a*1.504) + 0.32*sin(a*2.29)
+                raw = glint * 969 * exp(-11*t) + 312*air*exp(-106*t)
+            case .squeak, .yipUp, .yipDown:
+                let rise = self == .squeak ? 481.0 : self == .yipUp ? 306.0 : 197.0
+                let base = self == .squeak ? 474.0 : self == .yipUp ? 732.0 : 531.0
+                let chirp = wave(base + rise*sin(4.1*f) + 17*low)
+                let tone = chirp + 0.37*sin(phase*2) + 0.43*low
+                raw = tone * sin(.pi*f) * exp(-4*t) * 1184
+            case .snow, .leaves:
+                let flutter = self == .leaves ? 1+0.34*sin(139*t) : 1.0
+                let high = self == .leaves ? 0.29*air : 0.93*velvet
+                raw = (high + 0.54*low)*flutter*pow(sin(.pi*f),2)*1362
+            case .shutter:
+                let spring = exp(-128*abs(t-0.01)) + 0.87*exp(-121*abs(t-0.062))
+                raw = spring * ((air-velvet)*1238 + 546*sin(t*5880))
+            case .flip, .dough:
+                let freq = self == .flip ? 286+292*f : 133+234*exp(-36*t)
+                raw = (wave(freq)+0.41*low)*1350*exp(-12*t)
+            case .crunch:
+                let bites = exp(-127*abs(t-0.008)) + 0.76*exp(-158*abs(t-0.049))
+                raw = (air*0.76+low*0.61)*bites*1677+799*touch(0,261)
             }
             let fade = min(1, Double(i)/34, Double(count-1-i)/142)
             samples.append(Int16((raw * fade).rounded()))
@@ -153,6 +193,32 @@ struct EffectTiming {
         case Int32(SCFlourishWow.rawValue): return crossed(0.48) ? .boop:nil
         case Int32(SCFlourishFetch.rawValue): return crossed(0.62) ? .paws:nil
         case Int32(SCFlourishSnoop.rawValue): return crossed(0.522) || crossed(0.632) ? .sniff:nil
+        case Int32(SCFlourishBongo.rawValue):
+            if crossed(0.826) { return .flam }
+            if [0.178,0.303,0.418,0.543,0.681].contains(where: crossed) { return .drumL }
+            return [0.238,0.358,0.473,0.612,0.731].contains(where: crossed) ? .drumR : nil
+        case Int32(SCFlourishHuh.rawValue): return crossed(0.373) ? .question : nil
+        case Int32(SCFlourishSip.rawValue):
+            if crossed(0.362) { return .sniff }
+            return crossed(0.668) ? .clink : nil
+        case Int32(SCFlourishBonk.rawValue): return crossed(0.376) || crossed(0.646) ? .squeak : nil
+        case Int32(SCFlourishSong.rawValue):
+            if crossed(0.194) || crossed(0.491) { return .yipUp }
+            return crossed(0.354) || crossed(0.641) ? .yipDown : nil
+        case Int32(SCFlourishDive.rawValue):
+            if crossed(0.203) { return .leap }
+            return crossed(0.386) ? .snow : nil
+        case Int32(SCFlourishPhone.rawValue): return crossed(0.587) ? .shutter : nil
+        case Int32(SCFlourishLeaves.rawValue): return crossed(0.209) || crossed(0.647) ? .leaves : nil
+        case Int32(SCFlourishStack.rawValue):
+            if crossed(0.358) { return .flip }
+            return crossed(0.597) ? .dough : nil
+        case Int32(SCFlourishCarrot.rawValue):
+            return crossed(0.278) || crossed(0.445) || crossed(0.612) ? .crunch : nil
+        case Int32(SCFlourishMagic.rawValue):
+            if crossed(0.341) { return .chime }
+            return crossed(0.682) ? .paws : nil
+        case Int32(SCFlourishMoon.rawValue): return crossed(0.283) || crossed(0.479) || crossed(0.674) ? .dough : nil
         case Int32(SCBrakeFinish): return crossed(0.27) ? .paws:nil
         case Int32(SCSlideFinish): return crossed(0.30) ? .roll:nil
         case Int32(SCBounceFinish): return crossed(0.55) ? .land:nil
@@ -206,8 +272,13 @@ final class AnimationSounds {
         let accent = timeline[engine,default:EffectTiming()].accent(kind,at:progress)
         guard let cue = timeline[engine, default: EffectTiming()].next(frame, popped: sc_pop_visible(engine) != 0) ?? accent
         else { return }
+        play(cue, kind: kind, volume: volume)
+    }
+
+    func play(_ cue: PetEffect, kind: Int32, volume: Double) {
         let now = ProcessInfo.processInfo.systemUptime
-        let spacing = kind == Int32(SCFlourishKeys.rawValue) ? 0.052 : 0.11
+        let music = kind == Int32(SCFlourishKeys.rawValue) || kind == Int32(SCFlourishBongo.rawValue)
+        let spacing = music ? 0.041 : 0.11
         guard now - last >= spacing, volume > 0 else { return }
         if players[cue] == nil {
             players[cue] = NSSound(data: PetAudio.wav(cue.pcm(), rate: 24_000))
@@ -221,6 +292,7 @@ final class AnimationSounds {
 
     func quiet() {
         for p in players.values { p.stop() }
+        last = -.infinity
         timeline.removeAll()
     }
 }

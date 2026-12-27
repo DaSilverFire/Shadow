@@ -18,6 +18,7 @@ Shadow has its own code, models, art and animations.
 - MinGW-w64, GCC, Direct3D 11, Direct2D and DirectWrite for the Windows app, and Wine with DXVK to try it on a Mac.
 - The letters in the Windows app are [Nunito](https://github.com/googlefonts/nunito) by the Nunito Project Authors, under the [SIL Open Font License](Windows/Licenses/Nunito.txt).
 - dmgbuild, ds-store and mac-alias for the disk image.
+- [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1) for Mac updates.
 
 ## Notices
 

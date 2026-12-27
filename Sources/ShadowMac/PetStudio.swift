@@ -68,7 +68,7 @@ struct PetStudio: View {
     private let customID: String?
     private static let templates = CatModel.files()
     private var templates: [URL] {
-        Self.templates.filter { CatModel.isDog(named:CatModel.name($0)) == model.isDog }
+        Self.templates.filter { CatModel.family(named: CatModel.name($0)) == model.family }
     }
     private static let faces = Dictionary(uniqueKeysWithValues: templates.map { ($0, CatModel.face($0)) })
     @Environment(\.look) private var look
@@ -112,7 +112,7 @@ struct PetStudio: View {
         Page.allCases.filter { $0 != .looks || creating || customID != nil }
     }
     private func useTemplate(_ url: URL, look: PetLook? = nil) {
-        guard let next = model.url == url ? model : CatModel(url:url), next.isDog == model.isDog else { return }
+        guard let next = model.url == url ? model : CatModel(url:url), next.family == model.family else { return }
         var finish = draft.finish
         finish.selectLook(look)
         model = next
@@ -151,7 +151,7 @@ struct PetStudio: View {
         .onChange(of: draft.finish) { old, new in
             // Editing a covered item should reveal it immediately. The
             // user's regular outfit is always independent of the costume.
-            if new.meme(dog:model.isDog) != nil {
+            if new.meme(for: model.family) != nil {
                 if page == .outfit && (new.wardrobe != old.wardrobe || new.wear != old.wear ||
                     old.pattern != new.pattern || old.charm != new.charm || old.fabric != new.fabric) {
                     draft.finish.wearMeme(nil)
@@ -171,7 +171,7 @@ struct PetStudio: View {
         .onChange(of: reduced) { _, yes in if yes { paused = true } }
         .alert("Remove \(prefs.displayName) from Pets?", isPresented: $confirmingRemoval) {
             Button("Cancel", role: .cancel) {}
-            Button(model.isDog ? "Remove dog":"Remove cat", role: .destructive) {
+            Button("Remove " + model.family.rawValue, role: .destructive) {
                 if let id = customID { prefs.removePet(id) }
             }
         } message: { Text("The original pet and your other designs will stay in Pets.") }
@@ -183,7 +183,7 @@ struct PetStudio: View {
             Spacer()
             if customID != nil {
                 Button { confirmingRemoval = true } label: { Image(systemName: "trash") }
-                    .press(.disc(36, size: 14)).accessibilityLabel(model.isDog ? "Remove dog":"Remove cat")
+                    .press(.disc(36, size: 14)).accessibilityLabel("Remove " + model.family.rawValue)
                     .help("Remove this custom pet")
             }
             Button("Reset", action: reset).press(Press(kind: .bare, height: 38, side: 14, size: 15))
@@ -205,7 +205,8 @@ struct PetStudio: View {
                     StudioPreview.still(dressed, clip: clip, yaw: turning, side: side)
                 } else {
                     StudioPreview(model: dressed, clip: clip, yaw: turning, speed: speed,
-                                  play: !paused && running && !paws, reaction:reaction, take:take)
+                                  play: !paused && running && !paws, reaction:reaction, take:take,
+                                  audible: prefs.sound && !reduced)
                 }
             }
             .frame(width: side, height: side).contentShape(Circle())
@@ -326,7 +327,7 @@ struct PetStudio: View {
                     .accessibilityLabel("Try the double-click reaction")
                     .help("Play the chosen reaction here")
             }.frame(height:compact ? 22:27)
-            if let worn = draft.finish.meme(dog:model.isDog) {
+            if let worn = draft.finish.meme(for: model.family) {
                 Toggle(worn.action, isOn:Binding(
                     get:{ draft.finish.useRegularReaction != true },
                     set:{ use in
@@ -335,7 +336,7 @@ struct PetStudio: View {
                     })).toggleStyle(.switch).controlSize(.small).font(.round(14,.bold))
                     .accessibilityLabel("Use " + worn.title + " on double-click")
             }
-            if draft.finish.meme(dog:model.isDog) == nil || draft.finish.useRegularReaction == true {
+            if draft.finish.meme(for: model.family) == nil || draft.finish.useRegularReaction == true {
                 greetings(compact:compact)
             }
         }
@@ -346,17 +347,17 @@ struct PetStudio: View {
 
     @ViewBuilder private func greetings(compact: Bool) -> some View {
         Choice(name:"Double-click reaction",items:Greeting.allCases.filter { $0 != .run },
-               chosen:$draft.welcome, gap:4, columns:3, words: { $0.label(dog:model.isDog) }) {
+               chosen:$draft.welcome, gap:4, columns:3, words: { $0.label(for: model.family) }) {
                 item, on, lit, focused in
                 let palette = theme.onCard
-                Text(item.label(dog:model.isDog)).font(.round(13.5,.bold))
+                Text(item.label(for: model.family)).font(.round(13.5,.bold))
                     .lineLimit(1).minimumScaleFactor(0.83).frame(maxWidth:.infinity)
                     .frame(height:compact ? 25:29)
                     .foregroundStyle(on ? palette.onStrong : palette.ink)
                     .background(Capsule().fill(on ? palette.strong : lit ? palette.paleLit : palette.pale))
                     .overlay(FocusRing(on:focused,gap:1))
             }
-        if !compact && draft.finish.meme(dog:model.isDog) == nil {
+        if !compact && draft.finish.meme(for: model.family) == nil {
             Text("Tap a paw to high five, the nose to sneeze or the tail to play.")
                 .font(.round(13,.medium)).lineLimit(1).minimumScaleFactor(0.85)
         }
@@ -371,7 +372,7 @@ struct PetStudio: View {
 
     private func previewReaction(_ item: Greeting) {
         guard !reduced else { return }
-        if let mood = draft.finish.meme(dog:model.isDog), draft.finish.useRegularReaction != true {
+        if let mood = draft.finish.meme(for: model.family), draft.finish.useRegularReaction != true {
             previewMeme(mood)
             return
         }

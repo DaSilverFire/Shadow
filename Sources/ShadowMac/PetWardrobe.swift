@@ -9,7 +9,7 @@ extension CatModel {
         let sameCut = new.memeKey == finish.memeKey && new.wear == finish.wear && new.charm == finish.charm
             && new.wardrobe.hat == finish.wardrobe.hat && new.wardrobe.clothes == finish.wardrobe.clothes
             && new.wardrobe.glasses == finish.wardrobe.glasses && new.wardrobe.back == finish.wardrobe.back
-        return CatModel(self, finish: new, trim: sameCut ? trim : PetTrim.make(new.appearance(dog: isDog), on: self))
+        return CatModel(self, finish: new, trim: sameCut ? trim : PetTrim.make(new.appearance(for: family), on: self))
     }
 }
 
@@ -27,7 +27,7 @@ extension PetTrim {
         let mesh = sc_model_mesh(pet.handle)
         guard mesh.partCount > 0 else { return nil }
         var meshwork = PetTrim()
-        if style.glasses != .none { meshwork.eyewear(style.glasses, on: mesh) }
+        if style.glasses != .none { meshwork.eyewear(style.glasses, on: mesh, canine: pet.isDog) }
         if style.back != .none { meshwork.carry(style.back, on: mesh) }
         if style.hat != .none && mesh.partCount >= 3 {
             // Find the fur between the ears. A folded ear, a retriever's
