@@ -49,6 +49,37 @@ enum ChristmasLook: String, CaseIterable {
     }
 }
 
+/// Presets use the ordinary saved pieces. There are no all-or-nothing
+/// costumes or extra profile fields, so a single item can be swapped later.
+struct OutfitSet: Identifiable {
+    enum Collection: String, CaseIterable { case fresh = "New sets", christmas = "Christmas" }
+    let id: String
+    let clothes: PetFinish
+
+    private init(_ name: String, _ outfit: PetFinish) {
+        id = name
+        clothes = outfit
+    }
+    private init(_ name: String, _ hat: PetFinish.Hat, _ cloth: PetFinish.Clothes,
+                 _ frame: PetFinish.Eyewear, _ back: PetFinish.Back) {
+        var outfit = PetFinish()
+        outfit.wardrobe.hat = hat
+        outfit.wardrobe.clothes = cloth
+        outfit.wardrobe.glasses = frame
+        outfit.wardrobe.back = back
+        self.init(name,outfit)
+    }
+    static let fresh: [Self] = [
+        Self("Tea time", .teacup, .cafe, .sugar, .teapot),
+        Self("Air mail", .post, .courier, .wings, .mail),
+        Self("Record shop", .vinyl, .spectrum, .remix, .stereo),
+        Self("In bloom", .tulip, .meadow, .vine, .bouquet),
+        Self("Stargazer", .planet, .comet, .astral, .scope),
+        Self("Trail guide", .trail, .quilt, .peak, .bedroll),
+    ]
+    static let winter = ChristmasLook.allCases.map { Self($0.rawValue, $0.clothes) }
+}
+
 extension PetFinish {
     func withOutfit(_ outfit: Self) -> Self {
         var next = self

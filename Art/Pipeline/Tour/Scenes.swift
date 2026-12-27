@@ -134,14 +134,14 @@ extension Scene {
         b.gradient(0xfff6e6, 0xf9b6a2)
         b.heading(
             ["Make it", "yours."],
-            sub: ["Start with the plus.", "Then try on a hat", "or a whole outfit."],
+            sub: ["Start with the plus.", "Pick a coat and", "try on an outfit."],
             x: 1350, y: 402, t: t, size: 91, max: 501)
         b.sparks(1669, 258, t, 34, milk)
         let cues: [(Double, String, String)] = [
-            (0.0, "home-Shadow", "Create a cat"), (0.69, "build", "Outfit"),
-            (1.57, "outfit", "Hats"), (2.16, "hats", "Beanie"),
-            (2.87, "beanie", "Clothes"), (3.60, "clothes", "Overalls"),
-            (4.30, "overalls", "Create"), (5.34, "my-cat", ""),
+            (0.0, "home-Shadow", "Create a cat"), (0.69, "build", "Black smoke"),
+            (1.57, "smoke", "Outfit"), (2.16, "outfit", "In bloom"),
+            (2.87, "meadow", "Stargazer"), (3.60, "stars", "Turn right"),
+            (4.30, "turned", "Create"), (5.34, "my-cat", ""),
         ]
         let index = cues.lastIndex(where: { $0.0 <= t })!
         let p = cast.page(cues[index].1)
@@ -149,14 +149,14 @@ extension Scene {
             Cue(cues[i + 1].0, cast.page(cues[i].1).at(cues[i].2), i == 0 ? 0.59 : 0.45, 9)
         }
         p.window(on: b, center: point(677, 540 + 61 * (1 - pop(t, 0, 0.52))), wide: 1236) {
-            let key = index >= 6 ? "Shadow/denim" : (index >= 4 ? "Shadow/cap" : "Shadow")
+            let key = index >= 5 ? "Atlas/smoke/Stargazer" : index == 4 ? "Atlas/smoke/In bloom"
+                : index >= 2 ? "Atlas/smoke" : "Shadow"
             if index == 0 || index == 7 {
                 cast.pose(b, key, .idle, t / 4, -0.4 + 0.15 * sin(t * 2), point(651, 427), 301)
             } else {
-                let yaw =
-                    -0.42 - 0.14 * ease(t, 1.57, 1.81) + 0.18 * ease(t, 2.16, 2.54) - 0.44
-                    * ease(t, 3.60, 4.10)
-                preview(p, key, "My cat", [1, 3, 4].contains(index) ? .sit : .idle, t, yaw)
+                let yaw = -0.42 + 0.08 * ease(t, 1.57, 1.81) - 0.28 * ease(t, 2.16, 2.54)
+                    + (.pi / 6) * ease(t, 4.30, 4.62)
+                preview(p, key, "My cat", index <= 2 ? .sit : .idle, t, yaw)
             }
             b.follow(t, from: point(261, 392), to: track)
         }
@@ -173,7 +173,7 @@ extension Scene {
         b.sparks(1622, 217, t, 35, gold)
         b.sparks(235, 857, 2 + t, 28, lilac, 0.18)
         fetch.seek(frame)
-        let p = cast.page("room")
+        let p = cast.page(frame < FetchTake.mouseFrame ? "room" : "room-mouse")
         p.window(on: b, center: point(960, 594), wide: 1300 + 38 * sin(t * 0.5)) {
             fetch.paint(b, cast)
         }

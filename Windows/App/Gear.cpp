@@ -290,6 +290,36 @@ struct Gear : Trim {
                     v *= r;
                     break;
                 }
+                case Eyewear::sugar: {
+                    const float radius = 1.015f + 0.048f * cos(12 * a);
+                    u *= radius;
+                    v *= radius;
+                    break;
+                }
+                case Eyewear::wings: {
+                    const auto tip = pow(max(0, 0.87f * s * c + 0.489f * h), 6);
+                    u += 0.235f * s * tip;
+                    v = 0.897f * h + 0.155f * tip;
+                    break;
+                }
+                case Eyewear::remix:
+                    u = raised(c, 0.42f);
+                    v = raised(h, 0.49f) * 0.838f + 0.135f * s * c;
+                    break;
+                case Eyewear::vine:
+                    u = 1.052f * c;
+                    v = 0.906f * h + 0.115f * s * c;
+                    break;
+                case Eyewear::astral: {
+                    const float radius = 1.02f + 0.047f * cos(6 * a);
+                    u *= radius;
+                    v *= radius;
+                    break;
+                }
+                case Eyewear::peak:
+                    u = raised(c, 0.61f) * (1 + 0.09f * h);
+                    v = raised(h, 0.72f) * 0.893f - 0.081f * s * c;
+                    break;
                 case Eyewear::flower: {
                     const auto r = 1.02f + 0.094f * cos(8 * a);
                     u *= r;
@@ -318,6 +348,52 @@ struct Gear : Trim {
                 return center + Point(rx * u, s * 0.051f * u, ry * v);
             };
             loop(m, Ink::frame, width, 64, false, rim);
+            const auto wing = rim(s > 0 ? 0.53f : round_ - 0.53f);
+            switch (type) {
+            case Eyewear::sugar:
+                for (int i = 0; i < 6; i++) {
+                    const auto a = float(i) * round_ / 3;
+                    bead(m, (i % 2 == 0) ? Ink::milk : Ink::rose, rim(a) + Point(0, -0.021f, 0), 0.020f, 10);
+                }
+                break;
+            case Eyewear::wings:
+                for (int i = 0; i < 3; i++) {
+                    const auto t = float(i);
+                    const auto p = wing + Point(s * (0.067f - 0.013f * t), -0.005f, 0.057f - 0.049f * t);
+                    oval(m, i == 2 ? Ink::gold : Ink::milk, p, Point(0.103f - 0.016f * t, 0.027f, 0.025f), {.tilt = -0.44f * s, .steps = 14});
+                }
+                bead(m, Ink::gold, wing + Point(0, -0.04f, 0), 0.041f);
+                break;
+            case Eyewear::remix:
+                for (int i = 0; i < 3; i++) {
+                    const auto t = float(i);
+                    const auto p = wing + Point(0.028f * t * s, -0.019f, -0.03f);
+                    const float span = i == 1 ? 0.083f : 0.044f;
+                    rod(m, i == 1 ? Ink::gold : Ink::sky, p - Point(0, 0, span), p + Point(0, 0, span), 0.014f);
+                }
+                break;
+            case Eyewear::vine:
+                oval(m, Ink::leaf, wing + Point(0.054f * s, 0, 0.063f), Point(0.042f, 0.024f, 0.1f), {.tilt = 0.78f * s});
+                oval(m, Ink::frame, wing + Point(0.074f * s, 0.01f, -0.007f), Point(0.085f, 0.028f, 0.039f), {.tilt = -0.16f * s});
+                bead(m, Ink::red, wing + Point(0, -0.024f, 0), 0.046f);
+                break;
+            case Eyewear::astral:
+                pin(m, Ink::gold, wing + Point(0, -0.029f, 0), 0.082f);
+                bead(m, Ink::milk, rim(s > 0 ? 0.94f : round_ - 0.94f), 0.026f);
+                break;
+            case Eyewear::peak:
+                for (int i = 0; i < 3; i++) {
+                    const auto t = float(i);
+                    const float a = 1.57f + s * (t - 1) * 0.384f;
+                    const auto v = rim(a);
+                    const float peak = i == 1 ? 0.071f : 0.049f;
+                    rod(m, Ink::milk, v - Point(0.043f, 0, 0), v + Point(0, 0, peak), 0.014f);
+                    rod(m, Ink::milk, v + Point(0, 0, peak), v + Point(0.043f, 0, 0), 0.014f);
+                }
+                break;
+            default:
+                break;
+            }
             if (type == Eyewear::candy) {
                 for (int i = 0; i < 12; i++) {
                     const auto a = float(i) * round_ / 6;
@@ -489,6 +565,12 @@ struct Gear : Trim {
         case Hat::santa: case Hat::elf: case Hat::deer: case Hat::frost: case Hat::pine: case Hat::cookie:
             christmasHat(type, m);
             break;
+        case Hat::teacup: case Hat::post: case Hat::vinyl: case Hat::tulip: case Hat::planet: case Hat::trail: {
+            const auto brim = type == Hat::post || type == Hat::planet || type == Hat::trail;
+            const auto base = Mount{5, m.at + Point(0, -0.076f, -0.015f), m.scale * (brim ? 0.893f : 0.962f), m.tilt, m.pitch};
+            collectionHat(type, base);
+            break;
+        }
         default:
             festivalHat(type, m);
             break;
@@ -743,6 +825,209 @@ struct Gear : Trim {
             break;
         case Back::sack: case Back::sleigh: case Back::snow: case Back::canes: case Back::wreath: case Back::stocking:
             christmasPack(type, m);
+            break;
+        case Back::teapot: case Back::mail: case Back::stereo: case Back::bouquet: case Back::scope: case Back::bedroll:
+            collectionPack(type, m);
+            break;
+        }
+    }
+    /// Turn the brim and crown around the same measured attachment used
+    /// by hats on folded ears, floppy ears and long-eared pets.
+    void collectionHat(Hat type, const Mount &m) {
+        switch (type) {
+        case Hat::teacup:
+            // Shallow saucer, foot ring and a curved porcelain bowl.
+            oval(m, Ink::brim, Point(0, 0, 0.031f), Point(0.319f, 0.295f, 0.064f), {.box = 0.68f, .steps = 28});
+            oval(m, Ink::milk, Point(0, 0, 0.08f), Point(0.376f, 0.347f, 0.049f), {.steps = 32});
+            oval(m, Ink::gold, Point(0, 0, 0.118f), Point(0.139f, 0.139f, 0.056f), {.box = 0.5f});
+            loop(m, Ink::gold, 0.030f, 26, false, [&](float a) -> Point { return Point(0.238f + 0.115f * cos(a), 0.0f, 0.248f + 0.081f * sin(a)); });
+            loft(5, 36, 18, Ink::hat, [&](float x, float y, float z) -> Point {
+                const auto h = raised(z, 0.65f);
+                const auto flare = 0.224f + 0.069f * h;
+                return m.point(Point(flare * raised(x, 0.68f), flare * raised(y, 0.68f), 0.235f + 0.136f * h));
+            });
+            oval(m, Ink::milk, Point(0, 0, 0.344f), Point(0.263f, 0.263f, 0.025f), {.box = 0.47f, .steps = 28});
+            oval(m, Ink::cocoa, Point(0, 0, 0.365f), Point(0.215f, 0.215f, 0.014f), {.steps = 28});
+            pin(m, Ink::milk, Point(-0.023f, -0.217f, 0.246f), 0.070f, true);
+            break;
+        case Hat::post:
+            oval(m, Ink::dark, Point(0, -0.174f, 0.031f), Point(0.373f, 0.352f, 0.048f), {.steps = 30});
+            oval(m, Ink::brim, Point(0, 0, 0.082f), Point(0.364f, 0.346f, 0.129f), {.box = 0.46f, .steps = 30});
+            oval(m, Ink::hat, Point(0, -0.025f, 0.187f), Point(0.439f, 0.416f, 0.16f), {.box = 0.76f, .steps = 32});
+            loop(m, Ink::gold, 0.017f, 40, true, [&](float a) -> Point { return Point(0.365f * cos(a), 0.353f * sin(a) - 0.012f, 0.08f); });
+            oval(m, Ink::gold, Point(0, -0.43f, 0.19f), Point(0.105f, 0.036f, 0.091f), {.steps = 24});
+            oval(m, Ink::milk, Point(0, -0.462f, 0.19f), Point(0.075f, 0.009f, 0.046f), {.box = 0.24f});
+            for (const float s : {-1.f, 1.f})
+                rod(m, Ink::red, Point(0, -0.477f, 0.181f), Point(0.067f * s, -0.477f, 0.223f), 0.009f);
+            break;
+        case Hat::vinyl:
+            oval(m, Ink::brim, Point(0, 0, 0.061f), Point(0.363f, 0.334f, 0.109f), {.box = 0.55f, .steps = 28});
+            oval(m, Ink::hat, Point(0, 0, 0.113f), Point(0.414f, 0.388f, 0.095f), {.box = 0.69f, .steps = 28});
+            oval(m, Ink::dark, Point(0, 0, 0.184f), Point(0.389f, 0.389f, 0.04f), {.box = 0.61f, .steps = 32});
+            for (int i = 0; i < 2; i++) {
+                const float radius = 0.228f + float(i) * 0.071f;
+                loop(m, Ink::navy, 0.009f, 32, true, [&](float a) -> Point { return Point(radius * cos(a), radius * sin(a), 0.217f); });
+            }
+            oval(m, Ink::gold, Point(0, 0, 0.217f), Point(0.143f, 0.143f, 0.021f), {.steps = 28});
+            bead(m, Ink::milk, Point(0, 0, 0.239f), 0.031f);
+            // Two eighth notes are attached to the centre post.
+            for (const float s : {-1.f, 1.f}) {
+                oval(m, Ink::dark, Point(0.105f * s - 0.058f, -0.053f, 0.287f + 0.022f * s), Point(0.079f, 0.044f, 0.06f), {.tilt = -0.34f});
+                rod(m, Ink::dark, Point(0.105f * s, -0.051f, 0.295f + 0.022f * s), Point(0.105f * s, -0.051f, 0.492f + 0.022f * s), 0.026f);
+            }
+            rod(m, Ink::dark, Point(-0.105f, -0.051f, 0.468f), Point(0.105f, -0.051f, 0.516f), 0.043f);
+            break;
+        case Hat::tulip:
+            oval(m, Ink::leaf, Point(0, 0, 0.057f), Point(0.319f, 0.309f, 0.1f), {.steps = 24});
+            for (const float s : {-1.f, 1.f})
+                oval(m, Ink::leaf, Point(0.254f * s, -0.032f, 0.16f), Point(0.094f, 0.13f, 0.202f), {.tilt = 1.09f * s});
+            for (int i = 0; i < 5; i++) {
+                const auto a = 2 * round_ * float(i) / 5;
+                const auto u = cos(a);
+                const auto v = sin(a);
+                loft(5, 18, 12, Ink::hat, [&](float x, float y, float z) -> Point {
+                    const auto radial = 0.134f + 0.089f * x + 0.057f * z;
+                    const auto tangent = 0.185f * y * (1 - 0.24f * z);
+                    const auto high = 0.294f + z * 0.213f + 0.028f * x;
+                    return m.point(Point(u * radial - v * tangent, u * tangent + v * radial, high));
+                });
+            }
+            oval(m, Ink::gold, Point(0, -0.014f, 0.36f), Point(0.134f, 0.134f, 0.091f));
+            break;
+        case Hat::planet:
+            oval(m, Ink::brim, Point(0, 0, 0.022f), Point(0.248f, 0.234f, 0.092f), {.steps = 24});
+            oval(m, Ink::hat, Point(0, 0, 0.246f), Point(0.26f, 0.26f, 0.241f), {.steps = 32});
+            for (int i = 0; i < 2; i++) {
+                const float w = 0.372f + float(i) * 0.083f;
+                const float k = i == 0 ? 0.039f : 0.016f;
+                loop(m, i == 0 ? Ink::gold : Ink::milk, k, 44, true, [&](float a) -> Point {
+                    return Point(w * cos(a), 0.924f * w * sin(a), 0.237f - 0.382f * w * cos(a));
+                });
+            }
+            bead(m, Ink::sky, Point(-0.366f, -0.212f, 0.378f), 0.074f);
+            pin(m, Ink::milk, Point(0.046f, -0.221f, 0.356f), 0.056f);
+            break;
+        case Hat::trail:
+            loft(5, 36, 14, Ink::hat, [&](float x, float y, float z) -> Point {
+                return m.point(Point(0.492f * x, 0.483f * y, 0.026f + 0.043f * z + 0.056f * x * x));
+            });
+            oval(m, Ink::hat, Point(0, 0, 0.174f), Point(0.319f, 0.319f, 0.196f), {.box = 0.7f, .steps = 28});
+            oval(m, Ink::leaf, Point(0, 0, 0.105f), Point(0.331f, 0.322f, 0.072f), {.box = 0.47f, .steps = 28});
+            oval(m, Ink::gold, Point(-0.058f, -0.304f, 0.136f), Point(0.080f, 0.028f, 0.080f));
+            oval(m, Ink::milk, Point(-0.058f, -0.329f, 0.136f), Point(0.057f, 0.017f, 0.057f));
+            oval(m, Ink::red, Point(-0.058f, -0.349f, 0.136f), Point(0.017f, 0.009f, 0.047f), {.tilt = 0.55f});
+            oval(m, Ink::leaf, Point(0.25f, -0.068f, 0.318f), Point(0.078f, 0.042f, 0.196f), {.tilt = 0.44f});
+            rod(m, Ink::wheat, Point(0.161f, -0.105f, 0.137f), Point(0.303f, -0.105f, 0.454f), 0.012f);
+            break;
+        default:
+            break;
+        }
+    }
+    /// The same two straps take the weight of each bundle. The mount
+    /// moves with the shoulder, so a back accessory never follows the tail.
+    void collectionPack(Back type, const Mount &m) {
+        for (const float s : {-1.f, 1.f})
+            oval(m, Ink::seam, Point(0.161f * s, 0, -0.016f), Point(0.080f, 0.231f, 0.103f), {.box = 0.61f});
+        switch (type) {
+        case Back::teapot:
+            oval(m, Ink::seam, Point(0, 0, 0.061f), Point(0.243f, 0.204f, 0.077f), {.box = 0.58f});
+            loop(m, Ink::bag, 0.044f, 32, false, [&](float a) -> Point { return Point(-0.27f + 0.162f * cos(a), 0, 0.221f + 0.14f * sin(a)); });
+            loft(m.bone, 20, 18, Ink::bag, [&](float x, float y, float z) -> Point {
+                const auto k = 0.5f + 0.5f * raised(z, 0.68f);
+                const auto r = (0.137f - 0.079f * k) * (1 - 0.56f * k + 0.61f * k * k);
+                const auto px = 0.143f + 0.345f * k;
+                return m.point(Point(px + 0.54f * x * r, y * r, 0.186f + 0.128f * k + 0.147f * k * k - 0.82f * x * r));
+            });
+            oval(m, Ink::gold, Point(0.471f, 0, 0.426f), Point(0.074f, 0.073f, 0.028f), {.tilt = 0.74f});
+            oval(m, Ink::bag, Point(0, 0, 0.213f), Point(0.30f, 0.254f, 0.19f), {.box = 0.92f, .steps = 30});
+            oval(m, Ink::milk, Point(0, 0, 0.358f), Point(0.225f, 0.181f, 0.042f), {.steps = 24});
+            oval(m, Ink::light, Point(0, 0, 0.396f), Point(0.208f, 0.169f, 0.061f), {.steps = 24});
+            bead(m, Ink::gold, Point(0, 0, 0.465f), 0.06f);
+            pin(m, Ink::milk, Point(0, 0.25f, 0.235f), 0.105f, true);
+            break;
+        case Back::mail:
+            oval(m, Ink::seam, Point(0, 0, 0.124f), Point(0.349f, 0.202f, 0.176f), {.box = 0.4f, .steps = 26});
+            oval(m, Ink::bag, Point(0, 0.076f, 0.126f), Point(0.347f, 0.197f, 0.174f), {.box = 0.4f, .steps = 26});
+            // A sealed envelope stands out of the side pocket.
+            oval(m, Ink::milk, Point(0.035f, 0.011f, 0.344f), Point(0.258f, 0.04f, 0.157f), {.tilt = 0.161f, .box = 0.24f, .steps = 24});
+            for (const float s : {-1.f, 1.f})
+                rod(m, Ink::rose, Point(0.035f, 0.056f, 0.319f), Point(0.048f + 0.222f * s, 0.056f, 0.465f - 0.035f * s), 0.012f);
+            bead(m, Ink::red, Point(0.035f, 0.05f, 0.323f), 0.047f);
+            oval(m, Ink::light, Point(0, 0.238f, 0.219f), Point(0.353f, 0.08f, 0.102f), {.box = 0.49f, .steps = 26});
+            oval(m, Ink::seam, Point(0, 0.310f, 0.169f), Point(0.062f, 0.018f, 0.142f), {.box = 0.53f});
+            oval(m, Ink::gold, Point(0, 0.323f, 0.137f), Point(0.057f, 0.018f, 0.055f), {.box = 0.39f});
+            bead(m, Ink::seam, Point(0, 0.342f, 0.138f), 0.019f);
+            break;
+        case Back::stereo:
+            oval(m, Ink::seam, Point(0, 0, 0.178f), Point(0.377f, 0.172f, 0.207f), {.box = 0.34f, .steps = 30});
+            oval(m, Ink::bag, Point(0, 0.051f, 0.185f), Point(0.37f, 0.157f, 0.196f), {.box = 0.38f, .steps = 28});
+            for (const float s : {-1.f, 1.f}) {
+                const auto x = 0.213f * s;
+                oval(m, Ink::dark, Point(x, 0.191f, 0.162f), Point(0.122f, 0.044f, 0.122f), {.steps = 22});
+                oval(m, Ink::light, Point(x, 0.22f, 0.162f), Point(0.091f, 0.031f, 0.091f));
+                oval(m, Ink::dark, Point(x, 0.241f, 0.162f), Point(0.065f, 0.031f, 0.065f));
+                bead(m, Ink::gold, Point(x, 0.26f, 0.162f), 0.034f);
+                rod(m, Ink::dark, Point(x, -0.01f, 0.351f), Point(x, -0.01f, 0.48f), 0.031f);
+                bead(m, s > 0 ? Ink::rose : Ink::sky, Point(0.282f * s, 0.036f, 0.385f), 0.037f);
+            }
+            rod(m, Ink::dark, Point(-0.22f, -0.01f, 0.48f), Point(0.22f, -0.01f, 0.48f), 0.032f);
+            oval(m, Ink::dark, Point(0, 0.21f, 0.281f), Point(0.083f, 0.015f, 0.044f), {.box = 0.46f});
+            rod(m, Ink::sky, Point(-0.051f, 0.229f, 0.289f), Point(0.042f, 0.229f, 0.289f), 0.009f);
+            break;
+        case Back::bouquet:
+            loft(m.bone, 28, 14, Ink::bag, [&](float x, float y, float z) -> Point {
+                const auto k = raised(z, 0.41f);
+                return m.point(Point((0.295f + 0.06f * k) * raised(x, 0.55f), (0.217f + 0.029f * k) * raised(y, 0.55f), 0.097f + 0.166f * k));
+            });
+            for (int i = 0; i < 3; i++) {
+                const auto n = float(i);
+                loop(m, i == 2 ? Ink::seam : Ink::light, 0.023f, 38, true, [&](float a) -> Point {
+                    return Point((0.279f + 0.032f * n) * cos(a), (0.214f + 0.015f * n) * sin(a), 0.066f + 0.079f * n);
+                });
+            }
+            for (int i = 0; i < 3; i++) {
+                const auto s = float(i) - 1;
+                const auto p = Point(0.218f * s, 0.044f * s, 0.498f - 0.102f * abs(s));
+                rod(m, Ink::leaf, Point(0.124f * s, -0.055f, 0.137f), p, 0.026f);
+                oval(m, Ink::leaf, p + Point(0.06f, 0, -0.092f), Point(0.105f, 0.041f, 0.034f), {.tilt = -0.58f});
+                for (int j = 0; j < 5; j++) {
+                    const auto a = 2 * round_ * float(j) / 5;
+                    const auto q = Point(0.067f * cos(a), 0, 0.067f * sin(a));
+                    oval(m, std::array{Ink::red, Ink::milk, Ink::rose}[i], p + q, Point(0.066f, 0.043f, 0.059f), {.steps = 12});
+                }
+                bead(m, Ink::gold, p + Point(0, 0.035f, 0), 0.049f, 12);
+                bead(m, Ink::gold, p - Point(0, 0.035f, 0), 0.049f, 12);
+            }
+            break;
+        case Back::scope: {
+            oval(m, Ink::seam, Point(0, 0, 0.08f), Point(0.315f, 0.19f, 0.136f), {.box = 0.48f});
+            oval(m, Ink::bag, Point(0, 0.058f, 0.097f), Point(0.308f, 0.182f, 0.121f), {.box = 0.47f});
+            pin(m, Ink::gold, Point(0, 0.239f, 0.121f), 0.079f);
+            rod(m, Ink::gold, Point(0, 0, 0.125f), Point(0, 0, 0.347f), 0.051f);
+            const auto axis = Point(0.895f, 0.0f, 0.446f);
+            const auto at = Point(0, 0, 0.354f);
+            rod(m, Ink::gold, at - axis * 0.31f, at + axis * 0.20f, 0.091f);
+            rod(m, Ink::dark, at - axis * 0.366f, at - axis * 0.311f, 0.101f);
+            rod(m, Ink::bag, at - axis * 0.061f, at + axis * 0.277f, 0.124f);
+            rod(m, Ink::gold, at + axis * 0.24f, at + axis * 0.294f, 0.142f);
+            oval(m, Ink::sky, at + axis * 0.366f, Point(0.042f, 0.109f, 0.109f), {.tilt = -0.462f, .steps = 24});
+            bead(m, Ink::milk, at + axis * 0.382f + Point(0, 0.049f, 0.062f), 0.026f);
+            break;
+        }
+        case Back::bedroll:
+            oval(m, Ink::bag, Point(0, -0.028f, 0.109f), Point(0.332f, 0.219f, 0.155f), {.box = 0.39f, .steps = 26});
+            oval(m, Ink::light, Point(0, 0.148f, 0.109f), Point(0.303f, 0.118f, 0.115f), {.box = 0.43f, .steps = 28});
+            oval(m, Ink::wheat, Point(0, -0.02f, 0.321f), Point(0.396f, 0.132f, 0.134f), {.box = 0.56f, .steps = 28});
+            for (const float s : {-1.f, 1.f}) {
+                oval(m, Ink::cocoa, Point(0.18f * s, -0.02f, 0.32f), Point(0.039f, 0.145f, 0.146f), {.box = 0.60f});
+                oval(m, Ink::cocoa, Point(0.18f * s, 0.208f, 0.147f), Point(0.036f, 0.064f, 0.148f), {.box = 0.46f});
+                oval(m, Ink::gold, Point(0.18f * s, 0.268f, 0.134f), Point(0.044f, 0.016f, 0.055f), {.box = 0.33f});
+                oval(m, Ink::cocoa, Point(0.388f * s, -0.02f, 0.32f), Point(0.009f, 0.073f, 0.075f));
+                oval(m, Ink::wheat, Point(0.399f * s, -0.02f, 0.32f), Point(0.011f, 0.052f, 0.054f));
+                bead(m, Ink::cocoa, Point(0.402f * s, -0.02f, 0.32f), 0.024f);
+            }
+            break;
+        default:
             break;
         }
     }

@@ -5,6 +5,7 @@
 #include "Flourishes.hpp"
 #include "Model.hpp"
 #include "Purr.hpp"
+#include "RoamActs.hpp"
 #include "Sprint.hpp"
 #include "Transitions.hpp"
 #include "WindowClosures.hpp"
@@ -254,6 +255,7 @@ struct SCCompanion {
     double snooze = 0, snoozing = 0; // the clock of his little z's, and how plain they are
     double breath = 0;               // seconds to a breath while he is fast asleep, or 0
     int acting = -1; // a performance asked for by name, rather than by the mouse
+    int actingMeme = 0;
     double actingAt = 0;
     int cue = -1;
     double marker = 0, waiting = 0, waitTurn = 0;
@@ -2601,6 +2603,7 @@ struct SCCompanion {
         last = now;
         cue = -1;
         acting = -1;
+        actingMeme = 0;
         breathe(std::clamp(dt, 0., .05));
         resize(opt.size * scale * std::exp(swell));
         arrow = in.pointer;
@@ -2693,7 +2696,8 @@ struct SCCompanion {
         return output(opt, dt);
     }
 
-    SCOutput perform(SCOptions options, int clip, double at, SCPoint anchor, double yaw, double when) {
+    SCOutput perform(SCOptions options, int clip, double at, SCPoint anchor, double yaw, double when,
+                     int meme = 0, double progress = 0, double side = 1) {
         desktopTick = rehearsePop = false;
         windows.forget();
         balloon = {};
@@ -2706,9 +2710,10 @@ struct SCCompanion {
         size = sane(options.size, 8., 2000., standardSize); // the settings show him large
         unit = size / standardSize;
         cue = -1;
-        if (clip != acting)
+        if (clip != acting || meme != actingMeme)
             easing.begin(.18);
         acting = clip;
+        actingMeme = meme;
         actingAt = at;
         body.face(yaw);
         body.root = floorOf(anchor);
@@ -2723,6 +2728,7 @@ struct SCCompanion {
         shownAt = anchor;
         if (model) {
             Pose p = model->at(clip, at);
+            if (meme) roamAct(p, *model, meme, progress, side);
             expression = Expression::take(p, dog(), clip, at);
             expression.perform(p, *model);
             easing.apply(p, dt);
@@ -2828,6 +2834,138 @@ void add(SCPortrait &out, int kind, SCPoint at, double size, double alpha, doubl
         return;
     out.marks[out.markCount++] = {at, size, squash, angle, std::min(1., alpha), kind, behind};
 }
+// Ink follows the solved hands and face, including during a transition.
+// The same glyphs are already in the native renderers on both platforms.
+void roamingMarks(SCPortrait &out, const SCModel &model, const Bones &bones,
+                  int act, double t, double side) {
+    if (!(t > 0 && t < 1) || !std::isfinite(side)) return;
+    const double u = out.span, s = side < 0 ? -1. : 1.;
+    const auto &rig = model.rig;
+    const auto point = [&](int i) { return seen(bones[i].at, out.yaw, u); };
+    const auto hand = [&](int i) { return point(rig.hand[i]); };
+    const SCPoint head = point(rig.head);
+    const auto shift = [&](SCPoint p, double x, double y) {
+        return SCPoint{p.x + u*x, p.y + u*y};
+    };
+    const auto pop = [&](SCPoint p, int glyph, double at, double duration, double dx, double dy,
+                         double size, double spin = 0.) {
+        const double q = (t-at) / duration;
+        if (!(q > 0 && q < 1)) return;
+        const double rise = q*(2-q), show = ramp(0.,.18,q) * (1.-ramp(.58,1.,q));
+        const auto spot = shift(p, dx*rise, dy*rise - .064*std::sin(pi*q));
+        add(out,glyph,spot,u*size*(.63+.37*show),show,spin*(q-.26));
+    };
+    const auto question = [&](double at) {
+        pop(shift(head,-s*.73,-.07),SCMarkQuestion,at,.237,-s*.18,-.48,.45,-s*.39);
+    };
+    const auto landing = [&](double at) {
+        for (int i = 0; i < 2; ++i) {
+            const double sign = i ? -1. : 1.;
+            pop(hand(i),SCMarkPuff,at,.134,sign*.53,-.035,.217);
+            pop(hand(i),SCMarkPuff,at+.024,.15,sign*.72,-.11,.139);
+        }
+    };
+    switch (act) {
+    case 1: // Crab Jump
+        pop(shift(head,.71*s,-.12),SCMarkBolt,.119,.18,s*.21,-.49,.48,.62*s);
+        landing(.474);
+        break;
+    case 2: // Follow each paw down to the last two-paw press.
+        for (int i = 0; i <= 6; ++i) {
+            const int strike = (i%2) ^ int(s < 0);
+            pop(hand(strike),SCMarkStar,i == 6 ? .778 : .189+.09*i,.126,
+                strike ? -.44 : .44,-.132,i==6 ? .31 : .207,strike ? -.8 : .8);
+        }
+        pop(shift(head,-s*.65,0.),SCMarkHeart,.795,.19,-s*.255,-.51,.318);
+        break;
+    case 3: { // The wheel catches briefly, then reboots.
+        const double show = ramp(.134,.213,t)*(1-ramp(.564,.627,t));
+        const double spin = 21.2*std::min(.386,t) + 34.5*std::max(.0,t-.453);
+        add(out,SCMarkWheel,shift(head,1.106*s,-.236),u*.538,show,spin);
+        pop(shift(head,.94*s,-.236),SCMarkBolt,.603,.191,.17*s,-.295,.44,.29*s);
+        break;
+    }
+    case 4:
+        for (int i = 0; i < 3; ++i) {
+            const double q = i*.5;
+            pop({s*u*(1.15-2.30*q), -.51*u},SCMarkStreak,.185+.144*i,.207,
+                .232*s*(1.-2*q),.22,.45,1.15*s);
+        }
+        break;
+    case 5:
+        question(.107);
+        pop(shift(head,.713*s,0.),SCMarkHeart,.602,.293,.22*s,-.51,.363,.5*s);
+        break;
+    case 6:
+        for (int i = 0; i < 4; ++i) {
+            const double sign = i%2 ? -s : s;
+            pop(shift(head,.62*sign,.25),SCMarkNote,.18+.15*i,.258,.405*sign,-.65,.366,.64*sign);
+        }
+        landing(.858);
+        break;
+    case 7:
+        pop(shift(head,-s*.74,-.13),SCMarkBolt,.492,.167,-s*.187,-.327,.376,-.6*s);
+        question(.712);
+        break;
+    case 8: { // A glint comes over the shoulder. Snap at empty air.
+        const double q = (t-.118)/.288;
+        if (q > 0 && q < 1)
+            add(out,SCMarkStar,shift(head,s*(q*1.89-.96),-.43-.557*std::sin(q*pi)),
+                .287*u,std::sin(q*pi),q*3.5*s,true);
+        pop(point(rig.jaw),SCMarkPuff,.453,.091,.436*s,-.115,.189);
+        question(.665);
+        break;
+    }
+    case 9:
+        for (int i = 0; i < 3; ++i) {
+            const auto q = ramp(.442+i*.061,.671+i*.061,t);
+            add(out,SCMarkRipple,shift(head,s*(.654+.51*q),-.396),u*(.275+.362*q),
+                std::sin(pi*q),s < 0 ? pi : 0.);
+        }
+        pop(shift(head,.72*s,-.275),SCMarkStar,.66,.223,.268*s,-.423,.292,s*1.82);
+        break;
+    case 10:
+        pop(shift(head,.971*s,-.033),SCMarkBolt,.562,.21,.208*s,-.455,.496,s*.51);
+        break;
+    case 11:
+        for (int n = 0; n < 5; ++n) {
+            const double sign = n%2 ? -s : s;
+            pop({s*.66*u,-.03*u},SCMarkNote,.23+.10*n,.176,.534*s,-.324-.125*sign,.275,.67*sign);
+        }
+        landing(.76);
+        break;
+    case 12:
+        for (double sign : {-1.,1.})
+            pop({sign*.54*u,-.23*u},SCMarkStreak,.30,.181,.14*sign,-.63,.42,.25*sign);
+        landing(.525);
+        break;
+    case 13:
+        for (double sign : {-1.,1.})
+            pop(shift(head,sign*.565,0),SCMarkStar,.648,.226,.477*sign,-.431,.37,sign*1.73);
+        break;
+    case 14:
+        for (double beat : {.311,.512,.748}) for (double sign : {-1.,1.})
+            pop(hand(sign > 0 ? 0 : 1),SCMarkRipple,beat,.145,sign*.471,-.032,.345,sign*.53);
+        break;
+    case 15: { // A shiny prize travels with the two moving hands.
+        const auto l = hand(0), r = hand(1);
+        const double caught = ramp(.15,.337,t);
+        const auto prize = SCPoint{(l.x+r.x)*.5+u*.36*s*(1-caught), (l.y+r.y)*.5+.073*u};
+        const double show = ramp(.054,.201,t)*(1-ramp(.56,.707,t));
+        add(out,SCMarkStar,prize,u*(.304+.198*show),show,s*.51*std::sin(t*2*pi));
+        pop(shift(head,-s*.676,0),SCMarkHeart,.679,.24,-s*.31,-.38,.34,-.34*s);
+        break;
+    }
+    case 16:
+        for (int n = 0; n < 3; ++n) {
+            const double sign = n%2 ? -s : s;
+            pop(hand(n%2),SCMarkStreak,.341+.096*n,.134,sign*.345,-.042,.305,sign*1.45);
+        }
+        pop(shift(head,.73*s,-.07),SCMarkBolt,.682,.236,.197*s,-.422,.47,.491*s);
+        break;
+    }
+}
+
 // The signs travel with the solved jaw and wrists in both the live companion
 // and the turntable. They own no timers, so an interrupt clears them at once.
 void reactionMarks(SCPortrait &out, const SCModel &m, const Bones &bones, int action, double t, double side) {
@@ -3592,6 +3730,50 @@ void sc_take_over(SCCompanion *c, const SCCompanion *from, SCPoint shift) {
 }
 SCOutput sc_act(SCCompanion *c, SCOptions o, int32_t clip, double phase, SCPoint anchor, double yaw, double now) {
     return c && clip >= 0 && clip < SCClipCount ? c->perform(o, clip, phase, anchor, yaw, now) : SCOutput{};
+}
+int32_t sc_roam_meme_count() { return 16; }
+int32_t sc_roam_meme_species(int32_t kind) { return roamActSpecies(kind); }
+const char *sc_roam_meme_name(int32_t kind) { return roamActName(kind); }
+double sc_roam_meme_seconds(int32_t kind) { return roamActSeconds(kind); }
+
+SCOutput sc_roam_pose(SCCompanion *engine, SCRoamFrame f, SCOptions opt, double t, SCPortrait *picture) {
+    if (!engine || !picture || !(f.size > 0) || f.clip < 0 || f.clip >= SCClipCount)
+        return {};
+    opt.size = f.size;
+    const int act = f.move == SCRoamWatch && f.clip == SCIdle && !f.item && engine->model &&
+                    roamActSpecies(f.meme) == int(engine->model->species) ? f.meme : 0;
+    auto out = engine->perform(opt, f.clip, f.phase, f.anchor, f.yaw, t, act, f.memePhase, f.memeSide);
+    out.velocity = f.pace;
+    sc_portrait(engine, picture);
+    if (act) {
+        picture->markCount = 0;
+        roamingMarks(*picture, *engine->model, engine->bones, act, f.memePhase, f.memeSide);
+    }
+    const double visibility = (1 - std::clamp(f.air / f.size * 4., 0., 1.)) * (1 - f.fold) * (1 - f.sink);
+    for (int i = 0; i < picture->poolCount; ++i)
+        picture->pools[i][4] *= float(visibility);
+    if (f.clip == SCSleep)
+        out.breath = sc_clip(SCSleep).seconds;
+    return out;
+}
+void sc_model_roam_meme(const SCModel *m, int32_t kind, double phase, double side, double idlePhase,
+                        double yaw, double size, SCPortrait *out) {
+    if (!out) return;
+    std::memset(out, 0, sizeof *out);
+    if (!m || roamActSpecies(kind) != int(m->species) || !(size > 0) ||
+        !std::isfinite(phase + side + idlePhase + yaw + size)) return;
+    idlePhase -= std::floor(idlePhase);
+    Pose p = m->at(SCIdle, idlePhase);
+    roamAct(p, *m, kind, phase, side);
+    const auto expression = Expression::take(p, m->dog, SCIdle, idlePhase);
+    expression.perform(p, *m);
+    Bones bones{};
+    solve(m->rig, p, bones);
+    expression.finish(m->rig, p, bones);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    out->face = expression.material(p);
+    out->head = seen(bones[m->rig.head].at, yaw, out->span);
+    roamingMarks(*out, *m, bones, kind, phase, side);
 }
 SCOutput sc_step(SCCompanion *c, SCOptions o, SCInput in) {
     return c ? c->step(o, in) : SCOutput{};

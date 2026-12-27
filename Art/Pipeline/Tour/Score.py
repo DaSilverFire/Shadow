@@ -10,6 +10,7 @@ import wave
 import numpy as np
 
 DIR = Path(sys.argv[1])
+detail = sys.argv[2:] == ["--playroom"]
 RATE = 48000
 beat = 0.50
 T = 2 * np.pi
@@ -27,8 +28,10 @@ timeline = {
     "dash": (6, "The menu bar and zoomies"),
     "goodnight": (6, "Sweet dreams"),
 }
-timing = [(k, int(d)) for k, d in [line.split() for line in (DIR / "timing.txt").read_text().splitlines()]]
-if timing != [(k, sec) for k, (sec, _) in timeline.items()]:
+if detail:
+    timeline = {"sunroom": (6, "Wind-up mouse"), "boxes": (6, "Peekaboo")}
+timing = [] if detail else [(k, int(d)) for k, d in [line.split() for line in (DIR / "timing.txt").read_text().splitlines()]]
+if not detail and timing != [(k, sec) for k, (sec, _) in timeline.items()]:
     raise ValueError("Update the score and effects to match the new scene lengths.")
 metadata = [";FFMETADATA1", "title=Shadow • A pet for your pointer", "artist=Shadow"]
 duration = 0
@@ -160,6 +163,8 @@ sequence = (
     "Bm G A "                     # zoomies
     "G Gm D6"                     # goodnight
 ).split()
+if detail:
+    sequence = "D G D Fsm G D6".split()
 assert len(sequence) * 2 == duration
 
 # A short pickup is answered by the same motif on other instruments.
@@ -184,6 +189,8 @@ motif = {
     34: "0:71 0.5:74 1:78 1.5:79 2:83 2.5:79 3:78 3.5:74", 35: "0:73 0.5:76 1.5:81 2.5:76",
     36: "0:71 1.5:69 2:67", 37: "0:70 1:69 2:64", 38: "0:62 0.5:66 1:69 1.5:74",
 }
+if detail:
+    motif[5] = "0:69 0.5:73 1:74"
 for bar, name in enumerate(sequence):
     bass, chord = harmony[name]
     start = bar * 2
@@ -238,30 +245,42 @@ def effect(when, name, level, pan=0):
     add(when, raw, level, pan)
 
 
-for line in (DIR / "sounds/cues.txt").read_text().splitlines():
-    when, name, pan = line.split()
-    gain = {"buzz": 0.068, "tin": 0.086, "rustle": 0.031, "crunch": 0.065, "nibble": 0.055}
-    effect(float(when), name, gain.get(name, 0.092), float(pan))
+if detail:
+    for when, name, gain, pan in [
+        (0.17, "twinkle", 0.076, 0.05), (1.94, "squeak", 0.114, -0.40),
+        (2.46, "patter", 0.062, -0.26), (4.21, "paw", 0.11, -0.14),
+        (4.53, "squeak", 0.087, -0.29), (6.28, "rustle", 0.086, 0),
+        (6.53, "squeak", 0.067, -0.39), (7.03, "rustle", 0.063, -0.21),
+        (482 / 60, "paw", 0.11, -0.28), (482 / 60 + 0.079, "highPing", 0.115, -0.32),
+        (9.60, "squeak", 0.07, 0.15), (10.10, "rustle", 0.071, 0.08),
+        (665 / 60, "paw", 0.10, 0.16), (665 / 60 + 0.065, "chord", 0.11, 0.14),
+    ]:
+        effect(when, name, gain, pan)
+else:
+    for line in (DIR / "sounds/cues.txt").read_text().splitlines():
+        when, name, pan = line.split()
+        gain = {"buzz": 0.068, "tin": 0.086, "rustle": 0.031, "crunch": 0.065, "nibble": 0.055}
+        effect(float(when), name, gain.get(name, 0.092), float(pan))
 
-for when, name, loudness, pan in [
-    (1.90, "paw", 0.144, 0.23), (3.74, "bubble", 0.077, 0), (5.62, "paw", 0.114, -0.53),
-    (6.74, "paws", 0.137, -0.54), (8.50, "roll", 0.152, 0.32), (10.24, "paw", 0.082, 0.37),
-    (12.50, "paw", 0.060, -0.18), (16.51, "bubble", 0.118, 0.29), (16.63, "bubble", 0.067, 0.46),
-    (19.43, "bubble", 0.079, 0.40), (19.58, "boop", 0.119, 0.26),
-    (20.61, "twinkle", 0.080, 0.25), (28.57, "patter", 0.093, 0.24),
-    (38.88, "boop", 0.10, -0.34), (40.30, "rustle", 0.036, -0.31),
-    (42.62, "paw", 0.119, 0.35), (43.10, "leap", 0.111, 0.14), (45.95, "land", 0.129, -0.42),
-    (46.81, "puppy", 0.080, 0), (49.29, "boop", 0.109, 0.07), (53.47, "hug", 0.084, 0.04),
-    (56.61, "bubble", 0.105, 0.05), (61.1, "bubble", 0.08, 0),
-    (67.64, "patter", 0.125, 0.4), (71.08, "land", 0.104, -0.56),
-    (73.49, "bubble", 0.085, 0.38), (74.27, "purr", 0.064, 0.3),
-]:
-    effect(when, name, loudness, pan)
-for when in [23.18, 24.37, 25.56, 26.80, 28.24, 36.69, 37.57, 38.16, 39.60,
-             41.34, 50.94, 52.37, 55.38, 59.1, 61.85, 62.62, 63.58, 64.89]:
-    effect(when, "paw", 0.059)
-for i in range(24):
-    effect(12.59 + i * 2.85 / 24, "paw", random.uniform(0.018, 0.034), -0.27 + (i % 2) * 0.12)
+    for when, name, loudness, pan in [
+        (1.90, "paw", 0.144, 0.23), (3.74, "bubble", 0.077, 0), (5.62, "paw", 0.114, -0.53),
+        (6.74, "paws", 0.137, -0.54), (8.50, "roll", 0.152, 0.32), (10.24, "paw", 0.082, 0.37),
+        (12.50, "paw", 0.060, -0.18), (16.51, "bubble", 0.118, 0.29), (16.63, "bubble", 0.067, 0.46),
+        (19.43, "bubble", 0.079, 0.40), (19.58, "boop", 0.119, 0.26),
+        (20.61, "twinkle", 0.080, 0.25), (28.57, "patter", 0.093, 0.24),
+        (38.88, "boop", 0.10, -0.34), (40.30, "rustle", 0.036, -0.31),
+        (42.62, "paw", 0.119, 0.35), (43.10, "leap", 0.111, 0.14), (45.95, "land", 0.129, -0.42),
+        (46.81, "puppy", 0.080, 0), (49.29, "boop", 0.109, 0.07), (53.47, "hug", 0.084, 0.04),
+        (56.61, "bubble", 0.105, 0.05), (61.1, "bubble", 0.08, 0),
+        (67.64, "patter", 0.125, 0.4), (71.08, "land", 0.104, -0.56),
+        (73.49, "bubble", 0.085, 0.38), (74.27, "purr", 0.064, 0.3),
+    ]:
+        effect(when, name, loudness, pan)
+    for when in [23.18, 24.37, 25.56, 26.80, 28.24, 36.69, 37.57, 38.16, 39.60,
+                 41.34, 50.94, 52.37, 55.38, 59.1, 61.85, 62.62, 63.58, 64.89]:
+        effect(when, "paw", 0.059)
+    for i in range(24):
+        effect(12.59 + i * 2.85 / 24, "paw", random.uniform(0.018, 0.034), -0.27 + (i % 2) * 0.12)
 
 # Small stereo room. No convolution libraries or external sample packs.
 dry = mix.copy()

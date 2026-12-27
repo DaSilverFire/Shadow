@@ -84,7 +84,10 @@ class Studio {
     bool makeSigns();
     bool dressedShader();
     Coat *coat(const Cat &);
-    bool ready(Size);
+    bool ready(Easel &, Size, UINT samples);
+    bool render(Easel &, UINT samples, const Cat &, const SCPortrait &, Canvas &, double x, double y,
+                bool outline = true, bool body = true, const RECT *within = nullptr, bool mouthInk = true);
+    bool reducePortrait(Canvas &to);
 
     Ref<ID3D11Device> d3d;
     Ref<ID3D11DeviceContext> context;
@@ -107,7 +110,9 @@ class Studio {
     Ref<ID3D11BlendState> over, solid;
     Ref<ID3D11ShaderResourceView> signs;
     vector<std::unique_ptr<Coat>> coats;
-    Easel easel;
+    Easel stage, portrait;
+    std::shared_ptr<Canvas> portraitImage;
+    Ref<ID3D11PixelShader> portraitPixel;
     UINT samples = 1; // to a pixel
     Ref<ID3D11Texture2D> staging;
     Size stagingSize;

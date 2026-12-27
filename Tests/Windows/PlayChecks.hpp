@@ -66,6 +66,33 @@ void rehearseRound(const Cat &pet, Floor floor, uint32_t seed) {
                    play.showsBall(),
                "room reset");
     }
+    const double scale = std::clamp(floor.w / 500., .66, 1.);
+    play.give(SCRoamMouse, &home);
+    tick(6);
+    expect(play.mouseTurns() == 0 && gap(play.mouse(), home) < .01, "key rests before the first run");
+    double expected = 0;
+    std::array<bool, ToyArt::clockFrames> poses{};
+    for (int i = 0; i < 99; ++i) {
+        const auto was = play.mouse();
+        tick();
+        expected = std::fmod(expected + gap(was, play.mouse()) / (91 * scale), 1.);
+        expect(std::abs(play.mouseTurns() - expected) < 1e-8, "wind-up key follows actual distance");
+        poses[ToyArt::mouseFrame(play.mouseTurns())] = true;
+    }
+    expect(std::all_of(poses.begin(), poses.end(), [](bool on) { return on; }), "all twelve key poses visited");
+    const auto held = play.mouseTurns();
+    auto p = play.mouse();
+    expect(handle(Event::Down, p) == Ball::Taken, "grab the running mouse");
+    handle(Event::Move, home);
+    tick(4);
+    expect(play.mouseTurns() == held, "dragging is not scurrying");
+    handle(Event::Up, home);
+    calm = true;
+    tick(20);
+    expect(play.mouseTurns() == 0 && gap(play.mouse(), home) < .01, "reduce motion freezes frame zero");
+    calm = false;
+    play.reset();
+    tick();
     play.give(SCRoamMouse, &home);
     play.give(SCRoamButterfly, &home);
     tick();
@@ -92,24 +119,61 @@ void rehearseRound(const Cat &pet, Floor floor, uint32_t seed) {
     play.assist();
     expect(score.score >= 2, "pop button");
     play.start(RoomGame::Find);
+    const double first = play.petHeight(floor.h, 1. / 60);
+    expect(first > floor.h - 6 && first < floor.h && first == play.petHeight(floor.h, 1. / 60),
+           "predict one eased step without advancing the room twice");
+    for (int j = 0; j < 3; ++j)
+        expect(gap(play.boxCenter(j), {floor.w * (.22 + .28 * j), std::max(90., floor.h - 88) * .34}) < .001,
+               "parcel hit targets use the full floor");
     int old = -1;
     for (int attempt = 0; attempt < 4; ++attempt) {
         tick(12);
         const int clue = play.clue();
+        const auto edge = play.petHeight(floor.h, 0);
+        expect(std::abs(floor.h - edge - play.boxCenter(0).y - 16 * scale) < .001 && edge > .5 * floor.h,
+               "pet stays behind the row without shrinking the pointer area");
         expect(old != clue && clue >= 0 && clue < 3 && !score.picking, "one new Peekaboo clue");
         old = clue;
+        const auto up = play.peek(clue);
+        expect(up.lift == 1 && std::abs(up.at.y - play.boxCenter(clue).y - 36 * scale) < .001 &&
+                   std::abs(up.turns - .26) < .001 && play.peek((clue + 1) % 3).lift == 0,
+               "only the right mouse peeks over the flap at the room scale");
         play.assist(clue);
         expect(!score.found.has_value(), "guess blocked during clue");
-        tick(33);
-        expect(score.picking, "ready for a guess");
+        tick(18);
+        expect(!score.picking && play.peek(clue).lift == 0, "hide before accepting guesses");
+        tick(15);
+        expect(score.picking && play.peek(clue).lift == 0, "mouse stays hidden during picking");
         handle(Event::Down, play.boxCenter(attempt ? clue : (clue + 1) % 3));
         expect(score.found == bool(attempt) && score.score == attempt, "miss then find it");
         play.assist(clue);
         expect(score.attempts == attempt + 1, "ignore repeated input");
-        if (attempt < 3)
-            tick(38);
+        if (attempt < 3) {
+            tick(4);
+            const auto reveal = play.peek(clue);
+            expect(reveal.lift > .6 && reveal.lift < .7 &&
+                       std::abs(reveal.at.y - play.boxCenter(clue).y - (9 + 27 * reveal.lift) * scale) < .001,
+                   "mouse returns from the same anchor after a guess");
+            tick(34);
+        }
     }
     expect(score.finished(), "Peekaboo complete");
+    expect(play.petHeight(floor.h, 1. / 60) < floor.h, "win releases the floor gradually");
+    tick(10);
+    expect(play.petHeight(floor.h, 0) == floor.h, "win restores the full floor");
+    calm = true;
+    play.setup(home, t, calm, false);
+    play.start(RoomGame::Find);
+    const auto still = play.petHeight(floor.h, 1. / 120);
+    tick(8);
+    expect(still == play.petHeight(floor.h, 0) && still < floor.h, "reduced motion moves the boundary immediately");
+    expect(play.peek(play.clue()).lift == 1 && play.peek(play.clue()).turns == 0,
+           "reduced motion keeps the Peekaboo key still");
+    tick(24);
+    expect(play.peek(play.clue()).lift == 0, "reduced motion still hides the clue");
+    play.reset();
+    expect(play.petHeight(floor.h, 0) == floor.h, "reduced motion restores the full floor immediately");
+    tick();
     for (bool reduced : {false, true}) {
         calm = reduced;
         play.start(RoomGame::Toss);
@@ -160,10 +224,62 @@ void rehearseRound(const Cat &pet, Floor floor, uint32_t seed) {
     tick(10);
     expect(play.boxCenter(2).x < floor.w * .7, "box inside resized room");
     play.reset();
-    expect(!play.needsFrame() && !score.active(), "tidy after resize");
+    expect(play.needsFrame() && !score.active() && play.clue() == -1, "tidy immediately but finish easing the boundary");
+    tick(7);
+    expect(!play.needsFrame() && play.petHeight(floor.h, 0) == floor.h, "tidy after resize");
+}
+
+// The solid underlay stands in for a pet crossing the entire row. None of
+// the back or painted shadow can be lost behind it, even during the fade.
+void parcelLayers(Studio &studio, const Floor &floor) {
+    Ball ball;
+    Toys toys;
+    PlayRounds play(ball, toys, 42);
+    play.resize(floor.w, floor.h);
+    play.start(RoomGame::Find);
+    play.setup({}, 0., false, false);
+    const int width = int(floor.w * floor.k), height = int(floor.h * floor.k);
+    auto page = studio.canvas({width, height});
+    expect(bool(page), "parcel canvas");
+    Ui ui(studio);
+    double elapsed = 0;
+    for (int step = 1; step <= 44; ++step) {
+        elapsed += 1. / 30;
+        play.update(floor, {}, 1. / 30);
+        if (step != 3 && step != 12 && step != 34 && step != 44)
+            continue;
+        const auto draw = [&](bool actual) {
+            studio.clear(*page);
+            ui.begin(*page, floor.k, elapsed, {});
+            if (actual)
+                play.below(ui, floor);
+            ui.fill({0, 0, floor.w, floor.h}, with(Tone{.23, .48, .91}));
+            if (actual)
+                play.above(ui, floor);
+            else {
+                const auto &art = ToyArt::get(ui);
+                const double unit = std::clamp(floor.w / 500., .66, 1.);
+                const double t = std::min(1., elapsed / .22), opacity = t * t * (3 - 2 * t);
+                for (int j = 0; j < 3; ++j) {
+                    const auto p = floor.page(play.boxCenter(j));
+                    ui.place(art[ToyArt::BoxBack], p, .84 * unit, 1, 0, opacity);
+                    if (const auto mouse = play.peek(j); mouse.lift > 0)
+                        ui.place(art.mouse(mouse.turns), floor.page(mouse.at), .9 * unit, 1, 0, mouse.lift * opacity);
+                    ui.place(art[ToyArt::BoxFront], p, .84 * unit, 1, 0, opacity);
+                }
+            }
+            vector<uint8_t> bytes(size_t(width) * height * 4);
+            expect(ui.end() && studio.read(*page, page->size, bytes.data(), 4 * width), "read parcel row");
+            return bytes;
+        };
+        const auto actual = draw(true);
+        expect(actual == draw(false), "back, clue and front stay together above the pet");
+    }
 }
 void playChecks(Studio &studio) {
     const int before = checks;
+    parcelLayers(studio, {2, 380, 402});
+    parcelLayers(studio, {1, 862, 409});
     std::mt19937 rng(9123);
     ToyBag bag;
     Item last = SCRoamNone;
@@ -202,6 +318,16 @@ void playChecks(Studio &studio) {
         const auto &art = ToyArt::get(s.pages.ui);
         for (auto &piece : art.arts)
             expect(bool(piece), "toy art is embedded");
+        for (int j = 0; j < ToyArt::clockFrames; ++j) {
+            const auto &cell = art.mouse((j + .01) / 12.);
+            expect(bool(cell) && cell.w == 72 && cell.h == 46 && cell.ax == .5 && cell.ay == .5 &&
+                       &cell == &art.clockwork[j], "cached 4 by 3 clockwork atlas with centre pivot");
+        }
+        expect(ToyArt::mouseFrame(1.) == 0 && ToyArt::mouseFrame(-.01) == 11, "key wraps in both directions");
+        const auto &back = art[ToyArt::BoxBack], &flap = art[ToyArt::BoxFront];
+        expect(back.w == 164 && back.h == 104 && back.ax == .5 && std::abs(back.ay * back.h - 70) < .01 &&
+                   flap.w == 112 && flap.h == 50 && flap.ax == .5 && std::abs(flap.ay * flap.h - 34) < .01,
+               "same world pivot under the front and back of the parcel");
         expect(!s.prefs.sound && s.prefs.independentPlay && !s.prefs.playScene,
                "muted and in the sunroom");
         for (int room = 1; room <= 3; ++room) {

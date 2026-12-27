@@ -110,6 +110,51 @@ void rolesAndColors() {
         }
     }
 }
+void clickable() {
+    // A link is a change of state of the dot. A press must still land on
+    // the same pixel, even after a text field, style or display change.
+    for (int side : {32, 33, 36, 40, 48, 56, 64, 72, 80, 96, 128, 160, 192, 256})
+        for (double diameter : {7., 9., 13.5, 18.})
+            for (bool custom : {false, true}) {
+                DotStyle style;
+                style.diameter = diameter;
+                style.innerPercent = custom ? 90 : 55;
+                if (custom) {
+                    style.inner = 0x84dfff;
+                    style.outline = 0x13122a;
+                    style.outer = 0xffecd5;
+                }
+                const auto dot = Pointer::forRole(32512, side, style);
+                const auto link = Pointer::forRole(32649, side, style);
+                test(dot == Pointer::picture(side, style), "ordinary dot unchanged");
+                test(link.size() == dot.size(), "link keeps the cursor canvas");
+                bool intact = true, clear = true;
+                int lit = 0;
+                const int mid = side / 2;
+                for (int y = 0; y < side; ++y)
+                    for (int x = 0; x < side; ++x) {
+                        const auto k = 4 * size_t(y * side + x);
+                        if (dot[k + 3])
+                            intact &= std::equal(dot.begin() + k, dot.begin() + k + 4, link.begin() + k);
+                        else if (link[k + 3] > 150)
+                            ++lit;
+                        if (link[k + 3] && (x == 0 || y == 0 || x == side - 1 || y == side - 1 ||
+                                           std::hypot(x - mid, y - mid) > (style.radius() + 5.5) * side / 32. + .5))
+                            clear = false;
+                    }
+                test(intact, "link hover preserves every visible dot pixel and its hot spot");
+                test(lit >= 10 * side * side / 1024, "separate visible click cue");
+                test(clear, "small hover cue fits without touching canvas edges");
+                test(Pointer::forRole(32649, side, style, true, TextMouse::Phase::Hidden) == link,
+                     "leaving a text field restores the full clickable dot");
+                test(arrowPixels(side, Arrow::Link, style) == link, "preview and system hand match");
+                const uint8_t blank[] = {0, 0, 0, 0};
+                auto worn = Pointer::together(blank, 4, {1, 1}, {0, 0}, link, side);
+                const auto center = 4 * size_t(worn.hot.y * worn.side + worn.hot.x);
+                test(std::equal(dot.data() + 4 * (mid * side + mid), dot.data() + 4 * (mid * side + mid) + 4,
+                                worn.pixels.data() + center), "menu composition keeps the dot centred");
+            }
+}
 void tools() {
     constexpr DWORD ids[]{32514, 32515, 32516, 32648, 32649, 32650, 32651, 32671, 32672};
     constexpr Arrow kinds[]{Arrow::Wait,        Arrow::Precision, Arrow::Up,
@@ -282,6 +327,11 @@ void viewers(const wstring &dir) {
                 continue;
             }
             test(hint.shape == kind, "recognise client role");
+            if (kind == A::Link) {
+                test(!hint.outline && hint.dx == 0 && hint.dy == 0, "no private link glove or offset");
+                test(hintPixels(side, hint, hint.unit(side / 32.), {}) == Pointer::forRole(32649, side, {}),
+                     "private link uses the system hover dot at its tip");
+            }
             if (viewer)
                 test(strict == kind, "viewer tool independent of process name");
             DestroyCursor(cursor);
@@ -321,6 +371,7 @@ int wmain(int argc, wchar_t **argv) {
         rolesAndColors();
         std::puts("Five role mappings, 13 sizes, both styles, three lengths, dye, selection and "
                   "composition passed");
+        clickable();
         tools();
         splitters();
         std::puts("Color-independent split controls and negative checks passed");

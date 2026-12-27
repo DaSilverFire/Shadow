@@ -15,14 +15,14 @@ Build the portable folder with `script/windows.sh`. Set the version and build in
 To create just the ZIP for a private handoff, choose a fresh output directory.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-384 3.8.4 38 --package-only
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-040 0.4.0 43 --package-only
 ```
 
 For a distribution release, use the release Mac and the [Sparkle tools](../../Art/Pipeline/Updates/README.md) for this project. Verify the tested folder first. This example assumes that the release owner has authorized signing the update record, and that the short, plain-text notes are ready.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-384 3.8.4 38 \
-  --tag v3.8.4 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-040 0.4.0 43 \
+  --tag v0.4.0 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
 ```
 
 The signing tool uses the existing project account in Keychain. The public key must match [Shadow.pub](../../Art/Pipeline/Updates/Shadow.pub) and the Windows verifier. The tool signs a Windows-specific message, verifies its signature and writes the release record. It never reads a private key into Python or uploads anything.

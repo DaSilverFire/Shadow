@@ -46,7 +46,8 @@ struct Pages::Draft {
     int audition = SCWalk;
     CatRef dressed;
     Sheet sheet = Sheet::Colours;
-    Rack rack = Rack::Neck;
+    Rack rack = Rack::Sets;
+    int coatPage = -1, setPage = -1; // Auto-select the saved look or outfit until the first choice.
     std::optional<Finish> before; // what he wore before a whole set was put on him
     double yaw = facing, yawFrom = 0, xFrom = 0, phase = Framing::first(SCIdle), last = 0;
     bool turning = false, paused = false, paws = false, leaving = false;
@@ -79,7 +80,7 @@ struct Pages::Draft {
             pictures.assign(many, nullptr);
             on = f, body = c.body, side = s;
         }
-    } samples[6], motions;
+    } samples[6], winter, motions;
     // Cache a cropped still of each performance for the current pet and outfit.
     struct {
         vector<Art> pictures;
@@ -91,7 +92,7 @@ namespace {
 /// How he stands while one looks for something of this kind.
 double facingFor(Pages::Rack r) {
     switch (r) {
-    case Pages::Rack::Christmas: return -.56;
+    case Pages::Rack::Sets: return -.62;
     case Pages::Rack::Clothes: return -.82;
     case Pages::Rack::Glasses: return -.10;
     case Pages::Rack::Back: return -2.10;
@@ -106,15 +107,9 @@ template <class F> void slot(Pages::Rack r, Finish &f, const F &use) {
     case Pages::Rack::Clothes: return use(f.clothes, f.clothDye, racks::clothes, L"Clothes", L"outfits");
     case Pages::Rack::Glasses: return use(f.glasses, f.glassDye, racks::glasses, L"Frame", L"frames");
     case Pages::Rack::Back: return use(f.back, f.backDye, racks::backs, L"Back", L"back accessories");
-    case Pages::Rack::Christmas:
+    case Pages::Rack::Sets:
     case Pages::Rack::Neck: return;
     }
-}
-/// In December they come first.
-Pages::Rack firstRack() {
-    SYSTEMTIME t{};
-    GetLocalTime(&t);
-    return t.wMonth == 12 ? Pages::Rack::Christmas : Pages::Rack::Neck;
 }
 } // namespace
 Pages::Pages(Studio &s, Prefs &p, House h) : ui(s), studio(s), prefs(p), house(std::move(h)) {}
@@ -134,7 +129,7 @@ void Pages::customize(bool fresh) {
     tidy();
     draft = std::make_unique<Draft>();
     Draft &d = *draft;
-    d.who = prefs.cat, d.fresh = fresh, d.base = file->name, d.rack = firstRack();
+    d.who = prefs.cat, d.fresh = fresh, d.base = file->name;
     if (fresh)
         d.profile.nickname = prefs.newName(), d.sheet = Sheet::Looks;
     else
@@ -170,7 +165,6 @@ void Pages::imported(PetDraft incoming) {
     d.sheet = d.mesh ? Sheet::Model : Sheet::Personality;
     d.paused = ui.reduced;
     d.yaw = -.84;
-    d.rack = firstRack();
     ui.again();
 }
 
@@ -338,6 +332,7 @@ void Pages::tailor() {
             d.profile.nickname = was.nickname;
         }
         d.before.reset();
+        d.coatPage = d.setPage = -1;
         if (!d.mesh && (d.fresh || made_))
             d.profile.nickname = d.fresh ? prefs.newName() : prefs.called(d.who);
         d.yaw = facing;
@@ -545,7 +540,7 @@ void Pages::preview(const Box &b) {
     const Spot m = plate.middle();
     ui.disc(m, side / 2, ui.look.moon());
     const bool audition = d.sheet == Sheet::Model || d.sheet == Sheet::Personality || d.choosingMovement;
-    const int clip = audition ? d.audition : d.sheet == Sheet::Outfit        ? d.rack == Rack::Christmas || d.rack == Rack::Clothes || d.rack == Rack::Back ? SCIdle : SCSit
+    const int clip = audition ? d.audition : d.sheet == Sheet::Outfit        ? d.rack == Rack::Sets || d.rack == Rack::Clothes || d.rack == Rack::Back ? SCIdle : SCSit
                      : d.sheet == Sheet::Looks       ? SCSit
                      : d.paws                        ? (d.dressed->dog ? SCBoth : SCDuck)
                                                      : SCIdle;
@@ -1162,34 +1157,44 @@ void Pages::looks(const Box &b) {
                 }
         }
     }
-    vector<const PetDesign *> available;
-    vector<const CatFile *> bases;
+    // Keep catalogue indices stable. Filter after slicing the four-column atlas.
+    const auto *selected = f.design(d.base);
+    vector<const PetDesign *> available[2];
+    vector<const CatFile *> bases[2];
     for (const auto &look : PetDesign::all())
         if (bool(look.info.dog) == dog)
             for (const auto *file : files)
                 if (file->name == look.base) {
-                    available.push_back(&look);
-                    bases.push_back(file);
+                    available[look.classic()].push_back(&look);
+                    bases[look.classic()].push_back(file);
                     break;
                 }
-    const int columns = 4, rows = (int(available.size()) + columns - 1) / columns;
-    const double gap = b.h < 285 ? 6 : 9, width = (b.w - 3 * gap) / columns;
-    const double high = (b.h - 71 - rows * gap) / std::max(1, rows);
-    const double diameter = std::max(1., std::min({84., high - 23, width - 10.}));
-    const auto *selected = f.design(d.base);
-    if (!available.empty()) {
+    const bool both = !available[0].empty() && !available[1].empty();
+    int page = d.coatPage < 0 ? (selected && selected->classic() ? 1 : 0) : d.coatPage;
+    if (!both)
+        page = available[0].empty() ? 1 : 0;
+    const int columns = 4;
+    const double gap = b.h < 290 ? 5 : 8, width = (b.w - 3 * gap) / columns;
+    const double header = both ? 34 + gap : 0;
+    if (both)
+        d.coatPage = ui.segments(id("coat collection"), {b.x, b.y, b.w, 34}, {L"New coats", L"Classics"}, page);
+    const auto &entries = available[page];
+    if (!entries.empty()) {
+        const int rows = (int(entries.size()) + columns - 1) / columns;
+        const double high = (b.h - header - 66 - rows * gap) / rows;
+        const double diameter = std::max(1., std::min({84., high - 23, width - 10.}));
         vector<Box> boxes;
         vector<wstring> labels;
         int current = -1;
-        for (int i = 0; i < int(available.size()); i++) {
-            boxes.push_back({b.x + (i % columns) * (width + gap), b.y + (i / columns) * (high + gap), width, high});
-            labels.push_back(available[size_t(i)]->title);
-            if (available[size_t(i)] == selected)
+        for (int i = 0; i < int(entries.size()); i++) {
+            boxes.push_back({b.x + (i % columns) * (width + gap), b.y + header + (i / columns) * (high + gap), width, high});
+            labels.push_back(entries[size_t(i)]->title);
+            if (entries[size_t(i)] == selected)
                 current = i;
         }
-        const int next = ui.choice(id("design"), boxes, current, [&](int i, const Box &at, bool on, double lit, bool focused) {
-            const auto &look = *available[size_t(i)];
-            const auto &file = *bases[size_t(i)];
+        const int next = ui.choice(id("design", page), boxes, current, [&](int i, const Box &at, bool on, double lit, bool focused) {
+            const auto &look = *entries[size_t(i)];
+            const auto &file = *bases[page][size_t(i)];
             const Spot center{at.middle().x, at.middle().y - 10};
             ui.disc(center, diameter / 2, with(toneOf(look.info.accent)));
             const auto face = d.designs.find(look.key);
@@ -1209,7 +1214,7 @@ void Pages::looks(const Box &b) {
                      ui.fitted(look.title, {13.5, on ? 900 : 700}, at.w - 1, .73), ui.look.ink(), Side::Middle);
         }, labels, columns);
         if (next != current && next >= 0)
-            choose(available[size_t(next)]->base, available[size_t(next)]);
+            choose(entries[size_t(next)]->base, entries[size_t(next)]);
     }
     const int n = int(files.size());
     const double space = std::min(8., (b.w - n * 23) / std::max(1, n - 1));
@@ -1269,12 +1274,12 @@ void Pages::outfit(const Box &b) {
     Draft &d = *draft;
     const Rack was = d.rack;
     // Six of them are a tight fit, so not all are as wide.
-    static const vector<wstring> names_{L"Christmas", L"Neck", L"Hats", L"Clothes", L"Glasses", L"Back"};
-    const double tight = 45, broad = 78, other = (b.w - 8 - 5 - broad - 2 * tight) / 3;
+    static const vector<wstring> names_{L"Sets", L"Neck", L"Hats", L"Clothes", L"Glasses", L"Back"};
+    const double tight = 48, broad = 49, other = (b.w - 8 - 5 - broad - 2 * tight) / 3;
     vector<Box> boxes;
     double x = b.x + 4;
     for (int i = 0; i < 6; i++) {
-        const double wide = i == int(Rack::Christmas) ? broad : i == int(Rack::Neck) || i == int(Rack::Back) ? tight : other;
+        const double wide = i == int(Rack::Sets) ? broad : i == int(Rack::Neck) || i == int(Rack::Back) ? tight : other;
         boxes.push_back({x, b.y + 4, wide, 29});
         x += wide + 1;
     }
@@ -1294,7 +1299,7 @@ void Pages::outfit(const Box &b) {
         return;
     }
     const Box rest{b.x, b.y + 47, b.w, b.h - 47};
-    was == Rack::Christmas ? christmas(rest) : was == Rack::Neck ? neckwear(rest) : shelf(rest);
+    was == Rack::Sets ? outfits(rest) : was == Rack::Neck ? neckwear(rest) : shelf(rest);
 }
 void Pages::neckwear(const Box &b) {
     Draft &d = *draft;
@@ -1381,22 +1386,33 @@ void Pages::tile(const Box &c, const std::shared_ptr<Studio::Canvas> &art, int p
         ui.focusRing(c, 15, 1);
 }
 /// A whole set with one click. Every piece of it can be changed or taken off again on the other racks.
-void Pages::christmas(const Box &b) {
+void Pages::outfits(const Box &b) {
     Draft &d = *draft;
     Finish &f = d.profile.finish;
-    constexpr int many = int(std::size(racks::christmas));
-    constexpr double gap = 6;
-    const double wide = (b.w - 2 * gap) / 3, high = (b.h - 8 - 36 - gap) / 2, side = std::min(high - 25, wide);
+    constexpr int many = int(std::size(freshSets));
+    static_assert(std::size(racks::christmas) == many);
+    if (d.setPage < 0) {
+        d.setPage = 0;
+        for (int i = 0; i < many; ++i)
+            if (f.in(Finish::christmas(ChristmasLook(i))) == f)
+                d.setPage = 1;
+    }
+    const bool winter = d.setPage == 1;
+    d.setPage = ui.segments(id("outfit collection"), {b.x, b.y, b.w, 32}, {L"New sets", L"Christmas"}, d.setPage);
+    const auto recipe = [&](int i) { return winter ? Finish::christmas(ChristmasLook(i)) : freshSets[i].outfit(); };
+    const auto name = [&](int i) { return winter ? racks::christmas[i] : freshSets[i].name; };
+    constexpr double gap = 6, header = 32 + gap;
+    const double wide = (b.w - 2 * gap) / 3, high = (b.h - header - 8 - 36 - gap) / 2, side = std::min(high - 25, wide);
     const int pixels = std::max(8, int(std::lround(side * k)));
-    auto &s = d.samples[int(Rack::Christmas)];
+    auto &s = winter ? d.winter : d.samples[int(Rack::Sets)];
     s.of(*d.dressed, f.in({}), pixels, many);
     int chosen = -1, made_ = 0;
     vector<Box> boxes;
     for (int i = 0; i < many; i++) {
-        Finish set = f.in(Finish::christmas(ChristmasLook(i)));
+        Finish set = f.in(recipe(i));
         if (set == f)
             chosen = i;
-        boxes.push_back({b.x + i % 3 * (wide + gap), b.y + i / 3 * (high + gap), wide, high});
+        boxes.push_back({b.x + i % 3 * (wide + gap), b.y + header + i / 3 * (high + gap), wide, high});
         if (s.pictures[size_t(i)] || d.dressed->name != d.base)
             continue;
         if (++made_ > 3) {
@@ -1414,18 +1430,20 @@ void Pages::christmas(const Box &b) {
         f = f.in(outfit);
         ui.again();
     };
-    const int next = ui.choice(id("christmas"), boxes, chosen, [&](int i, const Box &c, bool on, double lit, bool focused) {
-        tile(c, s.pictures[size_t(i)], pixels, racks::christmas[i], on, lit, focused);
+    const int next = ui.choice(id("outfit set", winter), boxes, chosen, [&](int i, const Box &c, bool on, double lit, bool focused) {
+        tile(c, s.pictures[size_t(i)], pixels, name(i), on, lit, focused);
     }, {}, 3);
     if (next != chosen && next >= 0)
-        put(Finish::christmas(ChristmasLook(next)));
+        put(recipe(next));
     const Box row{b.x, b.bottom() - 36, b.w, 36};
     const double y = row.middle().y;
-    ui.icon(Icon::Flake, {row.x + 9, y}, 16, ui.look.ink());
-    ui.words(L"Christmas sets", {row.x + 25, row.y, 150, row.h}, {14, 700}, ui.look.ink());
+    ui.icon(winter ? Icon::Flake : Icon::Sparkle, {row.x + 9, y}, 16, ui.look.ink());
     Press pale = Press::pale(32);
     pale.side = 12, pale.size = 14;
     const double off = ui.widthOf(pale, L"Take off"), back = ui.widthOf(pale, L"Undo set");
+    const wstring title = chosen < 0 ? L"Mix & match" : name(chosen);
+    const double room = row.w - 31 - off - (d.before ? back + 7 : 0);
+    ui.words(title, {row.x + 25, row.y, room, row.h}, ui.fitted(title, {14, 700}, room, .78), ui.look.ink());
     const bool any = !(f.in({}) == f), was = ui.enabled;
     ui.enabled = was && any, ui.fade = any ? 1 : .4;
     if (ui.press(id("take off"), {row.right() - off, y - 16, off, 32}, pale, L"Take off", Icon::None, L"Remove all clothing and accessories"))

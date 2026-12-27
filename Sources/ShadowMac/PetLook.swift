@@ -4,12 +4,16 @@ import ShadowCore
 /// Creator designs share a bundled pet's skeleton. An existing saved pet keeps
 /// its own file identity if more designs are inserted or rearranged.
 struct PetLook: Identifiable, Hashable {
+    enum Collection: String, CaseIterable {
+        case new = "New coats", classic = "Classics"
+    }
     let id: String
     let index: Int32
     let title: String
     let base: String
     let dog: Bool
     let coat, iris, otherIris, accent, outline: UInt32
+    var collection: Collection { index > 16 ? .new : .classic }
 
     static let catalog: [Self] = (1...sc_look_count()).map { index in
         let row = sc_look_info(index)
@@ -31,7 +35,7 @@ struct PetLook: Identifiable, Hashable {
         for look in catalog {
             let i = Int(look.index) - 1
             let area = CGRect(x: i % 4 * side, y: i / 4 * side, width: side, height: side)
-            result[look.id] = sheet.cropping(to: area)
+            if area.maxY <= CGFloat(sheet.height) { result[look.id] = sheet.cropping(to: area) }
         }
         return result
     }()

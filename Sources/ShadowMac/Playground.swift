@@ -707,6 +707,7 @@ final class PlayView: NSView {
             if abs(1 - stature) < 0.002 { stature = 1 }
             var adjusted = options
             adjusted.size *= stature
+            let stageHeight = room == nil ? height : rounds.petHeight(height, elapsed: dt)
             let corner = window.map { $0.convertPoint(toScreen: convert(CGPoint.zero, to: nil)) } ?? .zero
             var f = sample.take(
                 now: now, pointer: p, screen: d, scale: magnification, hold: props?.held ?? SCHoldNothing,
@@ -717,6 +718,7 @@ final class PlayView: NSView {
                 // of them was noted. That can be pulled across the floor.
                 if props != nil { input.pressed = (input.pressed & 7) | (tap ? 1 : 0) }
                 if room != nil {
+                    input.screen.height = stageHeight
                     let open = inside && !reducedMotion && props?.fetching != true && props?.carrying != true
                         && toys.needsFrame == false && !rounds.playing && !rounds.needsFrames && !tap
                     border.prepare(engine,input,options:adjusted,home:d,displays:[],habits:edgeOptions,allowed:open)

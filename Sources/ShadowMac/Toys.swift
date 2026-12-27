@@ -775,61 +775,149 @@ enum ToyArt {
         fill(c, trunk, ink)
     }
 
-    // The box, from 22 degrees above like everything else. It is 101 points wide, and its
-    // floor and its rim are 22 points deep to the eye. The middle of its floor is the origin.
-    private static let half = 50.5, deep = 11.0, tall = 38.0
-    static let boxBack = picture(CGRect(x: -82, y: -34, width: 164, height: 104)) { c in
-        c.saveGState()
-        c.scaleBy(x: 1, y: 0.30)
-        let pool = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            colors: [tone(0.10, 0.06, 0.12, 0.30), tone(0.10, 0.06, 0.12, 0)] as CFArray, locations: [0.45, 1])!
-        c.drawRadialGradient(pool, startCenter: CGPoint(x: 0, y: -20), startRadius: 20, endCenter: CGPoint(x: 0, y: -20), endRadius: 78, options: [])
-        c.restoreGState()
-        let rim = deep + tall
-        let flap = shape([(-half, rim), (half, rim), (half - 5, rim + 15), (-half + 5, rim + 15)])
-        let left = shape([(-half, tall - deep), (-half, rim), (-half - 21, rim - 6), (-half - 21, tall - deep - 7)])
-        let right = shape([(half, tall - deep), (half, rim), (half + 21, rim - 6), (half + 21, tall - deep - 7)])
-        let hollow = shape([(-half, -deep), (half, -deep), (half, rim), (-half, rim)])
-        for part in [flap, left, right, hollow] { stroke(c, part, cream, 5) }
-        c.saveGState()
-        c.addPath(hollow)
-        c.clip()
-        let dim = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            colors: [tone(0.62, 0.45, 0.29), tone(0.36, 0.25, 0.17)] as CFArray, locations: [0, 1])!
-        c.drawLinearGradient(dim, start: CGPoint(x: 0, y: rim), end: CGPoint(x: 0, y: 18), options: [.drawsAfterEndLocation])
-        c.restoreGState()
-        fill(c, flap, tone(0.85, 0.68, 0.48))
-        fill(c, left, tone(0.78, 0.61, 0.42))
-        fill(c, right, tone(0.74, 0.57, 0.38))
-        for part in [hollow, flap, left, right] { stroke(c, part, tone(0.30, 0.20, 0.13), 1.4) }
-    }
-    static let boxFront = picture(CGRect(x: -56, y: -16, width: 112, height: 50)) { c in
-        let rim = tall - deep
-        let panel = shape([(-half, -deep), (half, -deep), (half, rim), (-half, rim)])
-        stroke(c, shape([(-half, rim), (-half, -deep), (half, -deep), (half, rim)], closed: false), cream, 5)
-        c.saveGState()
-        c.addPath(panel)
-        c.clip()
-        let card = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            colors: [tone(0.84, 0.66, 0.45), tone(0.75, 0.56, 0.36)] as CFArray, locations: [0, 1])!
-        c.drawLinearGradient(card, start: CGPoint(x: 0, y: rim), end: CGPoint(x: 0, y: -deep), options: [])
-        // A strip of tape, and whose box it is.
-        fill(c, CGPath(rect: CGRect(x: -6, y: -deep, width: 12, height: tall), transform: nil), tone(0.93, 0.82, 0.62, 0.75))
-        let brown = tone(0.42, 0.28, 0.17, 0.85)
-        fill(c, CGPath(ellipseIn: CGRect(x: 23, y: -6, width: 10, height: 7.6), transform: nil), brown)
-        for (x, y) in [(22.4, 1.4), (26.2, 4.0), (30.6, 3.8), (34.0, 0.8)] {
-            fill(c, CGPath(ellipseIn: CGRect(x: x - 1.8, y: y - 2.1, width: 3.6, height: 4.4), transform: nil), brown)
+    // A front panel and a deeper tray share one hinge line. The floor is
+    // still (0,0), so the pose and hit areas don't move when the pet dives in.
+    private struct Parcel {
+        let c: CGContext
+        let cut = 0x7c412e, liner = 0xfff3d6
+        func ink(_ n: Int, _ a: Double = 1) -> CGColor {
+            CGColor(srgbRed: Double((n>>16)&255)/255, green: Double((n>>8)&255)/255,
+                    blue: Double(n&255)/255, alpha: a)
         }
-        c.restoreGState()
-        // The front flap hangs down over it.
-        let flap = shape([(-half, rim), (half, rim), (half - 4, rim - 12), (-half + 4, rim - 12)])
-        c.saveGState()
-        c.setShadow(offset: CGSize(width: 0, height: -3), blur: 5, color: tone(0.2, 0.1, 0, 0.35))
-        fill(c, flap, tone(0.90, 0.74, 0.54))
-        c.restoreGState()
-        for part in [panel, flap] { stroke(c, part, tone(0.30, 0.20, 0.13), 1.4) }
+        func edge(_ p: CGPath, _ n: Int, _ weight: Double, _ alpha: Double = 1) {
+            stroke(c,p,ink(n,alpha),weight)
+        }
+        func line(_ points: [(Double,Double)], _ n:Int, _ width: Double, _ alpha: Double = 1) {
+            edge(shape(points,closed:false),n,width,alpha)
+        }
+        func wash(_ p: CGPath, _ shades: [Int], top: Double, bottom: Double, tilt: Double = 0) {
+            let ramp = CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB)!,
+                                  colors:shades.map { ink($0) } as CFArray,locations:nil)!
+            c.saveGState()
+            c.addPath(p)
+            c.clip()
+            c.drawLinearGradient(ramp,start:CGPoint(x:-tilt,y:top),end:CGPoint(x:tilt,y:bottom),
+                                 options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+            c.restoreGState()
+        }
+        func oval(_ x:Double,_ y:Double,_ rx:Double,_ ry:Double,_ n:Int,_ alpha:Double = 1) {
+            c.setFillColor(ink(n,alpha))
+            c.fillEllipse(in:CGRect(x:x-rx,y:y-ry,width:rx*2,height:ry*2))
+        }
+        // The right flap straddles the split between the two depth layers.
+        // Paint one continuous path in both so its crease and grain line up.
+        var right: CGPath { shape([(32,24),(51,42),(73,36),(74,34),(55,15.5),(52,15.5)]) }
+        func sideFlap() {
+            wash(right,[0xf8bb73,0xdf8c4b,0xbf6033],top:40,bottom:15,tilt:3.2)
+            line([(34,24),(52,40.2),(72,34.8)],0xffdc91,1.21)
+            line([(52,17),(71.4,34)],0xeea360,0.82)
+            edge(right,cut,1.33)
+        }
+        func back() {
+            c.saveGState()
+            c.scaleBy(x:1,y:0.30)
+            let pool = CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB)!,
+                                  colors:[ink(0x3a1723,0.42),ink(0x3a1723,0.20),ink(0x3a1723,0)] as CFArray,
+                                  locations:[0.14,0.60,1])!
+            c.drawRadialGradient(pool,startCenter:CGPoint(x:1,y:-18),startRadius:0,
+                                 endCenter:CGPoint(x:1,y:-18),endRadius:72,options:.drawsBeforeStartLocation)
+            c.restoreGState()
+            let tray = shape([(-49,-8),(-49,28),(-32,48),(49,44),(51,42),(51,-3),(32,-12)])
+            let lid = shape([(-32,48),(-38,62),(-36,64),(2,62.1),(4,60.6),(7,62),
+                             (43,60),(45,59),(51,42)])
+            let left = shape([(-49,28),(-32,48),(-53,50),(-56,49),(-74,28),(-71,26)])
+            for part in [tray,lid,left,right] { edge(part,liner,4.7) }
+            // The far flap, torn at the folded tape. Stagger the corners
+            // and give the corrugation a thin highlight along the cut.
+            wash(lid,[0xffd89b,0xf4af69,0xd5894d],top:64,bottom:43,tilt:1.1)
+            fill(c,shape([(-23,48),(-28,63.5),(-16,63),(-11,47)]),ink(0xffe2b0,0.84))
+            line([(-35,62.6),(1,60.84),(4,59.7),(7,60.6),(43,58.5)],0xffebbe,1.12)
+            edge(lid,cut,1.22)
+            wash(tray,[0xc57c48,0x8c4a32,0x623729,0x44252c],top:47,bottom:13,tilt:1.17)
+            fill(c,shape([(-49,28),(-32,48),(-32,24),(-49,18)]),ink(0x673032,0.61))
+            line([(-31.7,47),(-31,25)],0x46232a,1.28,0.63)
+            line([(-31.4,47.3),(49,43.2)],0xffd494,1.24)
+            line([(-31,45.6),(49,41.7)],0x6d3826,0.60)
+            // A slit for the original packing tab in the back wall.
+            let slot = CGPath(roundedRect:CGRect(x:0,y:36.4,width:18,height:4.3),
+                              cornerWidth:2.15,cornerHeight:2.15,transform:nil)
+            fill(c,slot,ink(0x58312e))
+            line([(2,36.5),(15,36.5)],0xd28d53,0.81)
+            edge(tray,cut,1.22)
+            wash(left,[0xffda99,0xffbe6d,0xd48242],top:50,bottom:24,tilt:3.05)
+            line([(-72,28),(-55,48),(-35,47)],0xffedbd,1.07)
+            edge(left,cut,1.36)
+            line([(-49,28),(-32,48)],0x9a502c,1.7)
+            sideFlap()
+        }
+        func front() {
+            let face = shape([(-49,28),(32,24),(32,-12),(-48,-8.2)])
+            let side = shape([(32,24),(51,31.5),(51,-3),(32,-12)])
+            line([(-49,26),(-48,-8.2),(32,-12),(51,-3),(51,14.4)],liner,4.55)
+            // The near wall shades the two shorter folds at the side.
+            wash(side,[0x9e5732,0xcb7737,0xe39745,0xb56432],top:21,bottom:-12,tilt:2.8)
+            line([(33,-10.45),(50.4,-2.6)],0xf9bc74,1.06)
+            line([(42.2,3.7),(47.4,6.15)],0x7d432c,0.96)
+            line([(42.3,6.3),(47.4,8.75)],0x7d432c,0.96)
+            line([(51,16.5),(51,-3),(32,-12)],cut,1.21)
+            // This is above the pet but below the right flap. Restore the
+            // piece of the flap that crosses the near panel in projection.
+            sideFlap()
+            wash(face,[0x9a502d,0xd78843,0xf3b564,0xe69a4c],top:25,bottom:-12,tilt:0.94)
+            c.saveGState()
+            c.addPath(face)
+            c.clip()
+            // Brass-coloured packing paper, a translucent seam and a
+            // pair of arrows stamped into the corner of the box.
+            fill(c,shape([(-38,28),(-26,27),(-25,-11),(-37,-11)]),ink(0xffe4ac,0.73))
+            line([(-31.3,14),(-30.7,-9)],0xfff1cf,0.85,0.70)
+            line([(-47,-6.9),(32,-10.7)],0xffcb82,1.38)
+            line([(-47,7),(-42,6.75)],0xe08749,0.9)
+            for x in [15.6,21.0] {
+                line([(x,-3.7),(x,3.0)],0x944723,1.47)
+                line([(x-2.11,0.77),(x,3.3),(x+2.11,0.77)],0x944723,1.38)
+            }
+            line([(12.76,-5.8),(23.94,-6.28)],0x944723,1.14)
+            c.restoreGState()
+            edge(face,cut,1.27)
+            line([(30.8,21.6),(30.8,-10)],0xffce83,1.09)
+            line([(-47.6,24),(-46.9,-6.86)],0xffd99c,0.97)
+            let fold = shape([(-49.7,28.2),(32.3,24.2),(28.55,13.9),(27.6,13.1),
+                              (-2,14.7),(-4,16.05),(-6.3,14.79),(-45.6,16.96),(-46.6,17.8)])
+            c.saveGState()
+            c.setShadow(offset:CGSize(width:0,height:-2.58),blur:3.1,color:ink(0x612931,0.56))
+            fill(c,fold,ink(0xb96b37))
+            c.restoreGState()
+            wash(fold,[0xffdda0,0xf7be73,0xec9f51],top:28,bottom:13,tilt:0.9)
+            fill(c,shape([(-38,27.4),(-26,26.84),(-25,18.63),(-28.4,19.6),
+                          (-30,17.5),(-33,19.15),(-36,17.5)]),ink(0xffebbf,0.86))
+            line([(-48,26.8),(31.1,22.98)],0xffebc0,1.34)
+            edge(fold,cut,1.14)
+            line([(-44.8,17.94),(-7,15.83)],0xffcf83,0.82)
+            line([(-1.1,15.6),(27.8,14.04)],0xffcf83,0.82)
+            // Cream-bordered, die-cut paw sticker. Keep a clear silhouette
+            // down to the row of tiny toys in the menu panel.
+            c.saveGState()
+            c.translateBy(x:-6,y:2.36)
+            c.rotate(by:-0.16)
+            oval(0,-0.87,11.85,11.29,0x9c4d34,0.46)
+            oval(0,0,11.9,11.38,0xfff1c9)
+            oval(0,0,10.12,9.73,0x32757a)
+            oval(-0.4,0.64,9.53,8.94,0x3a9b97)
+            let pad = CGMutablePath()
+            pad.move(to: CGPoint(x:-5.5,y:-3.69))
+            pad.addCurve(to: CGPoint(x:0,y:1.18),control1: CGPoint(x:-5.7,y:-1.43),control2: CGPoint(x:-2.1,y:1.26))
+            pad.addCurve(to: CGPoint(x:5.5,y:-3.69),control1: CGPoint(x:2.1,y:1.26),control2: CGPoint(x:5.7,y:-1.43))
+            pad.addCurve(to: CGPoint(x:0,y:-5.29),control1: CGPoint(x:5.36,y:-6.79),control2: CGPoint(x:2.14,y:-5.1))
+            pad.addCurve(to: CGPoint(x:-5.5,y:-3.69),control1: CGPoint(x:-2.14,y:-5.1),control2: CGPoint(x:-5.36,y:-6.79))
+            fill(c,pad,ink(liner))
+            for sign in [-1.0,1] {
+                oval(sign*2.08,4.22,1.62,2.06,liner)
+                oval(sign*5.66,1.61,1.39,1.82,liner)
+            }
+            c.restoreGState()
+        }
     }
+    static let boxBack = picture(CGRect(x:-82,y:-34,width:164,height:104)) { Parcel(c:$0).back() }
+    static let boxFront = picture(CGRect(x:-56,y:-16,width:112,height:50)) { Parcel(c:$0).front() }
 }

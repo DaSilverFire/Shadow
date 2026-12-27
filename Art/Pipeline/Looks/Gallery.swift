@@ -195,17 +195,30 @@ import ShadowCore
     }
 
     static func stills() throws {
-        let atlas = page(576,576)
+        let rows = (PetLook.catalog.count + 3) / 4
+        let atlas = page(576, rows * 144)
+        for (i,look) in PetLook.catalog.enumerated() {
+            autoreleasepool {
+                let icon = pet(look.id).faceImage()!
+                atlas.draw(icon, in: CGRect(x: i%4*144, y: (rows-1-i/4)*144, width: 144, height: 144))
+            }
+        }
+        try save(atlas,"Looks")
+        try collection(PetLook.catalog.prefix(16), name: "CreatorLooks")
+        try collection(PetLook.catalog.dropFirst(16), name: "Coats40")
+    }
+
+    static func collection(_ entries: ArraySlice<PetLook>, name: String) throws {
+        precondition(entries.count == 16)
         let sheet = page(1712,1236)
         sheet.setFillColor(color(0xfff9ee))
         sheet.fill(CGRect(x:0,y:0,width:1712,height:1236))
         caption(sheet,"New looks for cats",780,440,1147,48,heavy:true)
         caption(sheet,"New looks for dogs",780,1272,1147,48,heavy:true)
         let layouts: [Double] = [-0.72,0.40,-0.51,0.81,0.33,-0.65,0.70,-0.39]
-        for (i,look) in PetLook.catalog.enumerated() {
+        for (i,look) in entries.enumerated() {
             autoreleasepool {
                 let pet = pet(look.id)
-                atlas.draw(pet.faceImage()!,in:CGRect(x:i%4*144,y:(3-i/4)*144,width:144,height:144))
                 let j = i%8
                 let col = (j%2) + (look.dog ? 2:0)
                 let x = 32 + col*414 + (look.dog ? 6:0), y = 34 + (3-j/2)*272
@@ -226,8 +239,30 @@ import ShadowCore
                 }
             }
         }
-        try save(atlas,"Looks")
-        try save(sheet,"CreatorLooks")
+        try save(sheet,name)
+    }
+
+    static func turns() throws {
+        let views = [0.0, -0.70, 1.44, 2.64, -1.83, 0.51]
+        for (i,group) in [PetLook.catalog[16..<24],PetLook.catalog[24..<32]].enumerated() {
+            let sheet = page(1504, 1664)
+            for (j,design) in group.enumerated() {
+                let model = pet(design.id)
+                let y = 208*(7-j)
+                sheet.setFillColor(color(j % 2 == 0 ? 0xfff9ef : 0xe9ecf3))
+                sheet.fill(CGRect(x:0,y:y,width:1504,height:208))
+                caption(sheet,design.title,196,100,CGFloat(y+98),23,heavy:true)
+                for (k,heading) in views.enumerated() {
+                    autoreleasepool {
+                        let clip: Clip = k < 4 ? .idle : k == 4 ? .run : .purr
+                        let pose = StudioPreview.image(model,clip:clip,yaw:heading,pixels:360,phase:0.38)!
+                        sheet.draw(pose,in:CGRect(x:202+k*203,y:y+4,width:200,height:200))
+                        if k == 1 { sheet.draw(pose,in:CGRect(x:1423,y:y+72,width:64,height:64)) }
+                    }
+                }
+            }
+            try save(sheet, i == 0 ? "CatTurns" : "DogTurns")
+        }
     }
 
     struct Pair {
@@ -562,9 +597,155 @@ import ShadowCore
         }
     }
 
+    /// Same motion sampler, solved wrists and signs as a spare display.
+    /// The contact sheet uses the accent frame of each performance.
+    static func roaming(movie: Bool) throws {
+        let pairs: [(Int32,String,Double,Int32,String,Double)] = [
+            (1,"Shadow",0.369,5,"berner",0.46), (2,"shell",0.38,6,"Biscuit",0.78),
+            (3,"flame",0.37,7,"cavalier",0.43), (4,"smoke",0.39,8,"dapple",0.789),
+            (9,"Ember",0.63,11,"Clover",0.54), (10,"Dune",0.66,12,"Pip",0.399),
+            (13,"Jun",0.312,15,"Bandit",0.49), (14,"Saffron",0.54,16,"Ash",0.75)
+        ]
+        let palette: [UInt32] = [0xffd575,0xffba98,0xffb493,0xb6d8ff,0xd3c5ff,0xa3e2ca,0xffca9f,0xecbef0,
+                                 0xb2ded7,0xe2cdfa,0xa8cdfd,0xffce81,0xffc195,0xe7c2f9,0xf2b5af,0xb9dbee]
+        let canvas = studio.canvas(wide:1024,high:1024)!
+        let frame = page(1280,720), board = page(1440,1320)
+        board.setFillColor(color(0xfff8ed))
+        board.fill(CGRect(x:0,y:0,width:1440,height:1320))
+        for (i,pair) in pairs.enumerated() {
+            let cast = [pet(pair.1),pet(pair.4)]
+            let keys = [pair.0,pair.3], hits = [pair.2,pair.5]
+            let longest = keys.map { sc_roam_meme_seconds($0) }.max()!
+            let count = movie ? Int(ceil(60*(0.56+longest))) : 1
+            let backdrop = page(1280,720)
+            backdrop.setFillColor(color(0xfff9ee))
+            backdrop.fill(CGRect(x:0,y:0,width:1280,height:720))
+            caption(backdrop, "Shadow   /   Free Roam",860,640,653,39,heavy:true)
+            for j in 0...1 {
+                let x=CGFloat(24+624*j)
+                let panel=CGRect(x:x,y:54,width:608,height:563)
+                backdrop.setFillColor(color(palette[2*i+j]))
+                backdrop.addPath(CGPath(roundedRect:panel,cornerWidth:42,cornerHeight:42,transform:nil))
+                backdrop.fillPath()
+                backdrop.setFillColor(color(0xffffff,0.28))
+                backdrop.fillEllipse(in:CGRect(x:panel.midX-201,y:panel.midY-153,width:402,height:402))
+                caption(backdrop,String(cString:sc_roam_meme_name(keys[j])),553,panel.midX,99,38,heavy:true)
+                let key=j == 0 ? pair.1 : pair.4
+                caption(backdrop,PetLook.catalog.first(where:{$0.id == key})?.title ?? key,
+                        365,panel.midX,71,20)
+            }
+            let card=backdrop.makeImage()!
+            for f in 0..<count {
+                autoreleasepool {
+                    frame.draw(card,in:CGRect(x:0,y:0,width:1280,height:720))
+                    for j in 0...1 {
+                        let actor=cast[j], k=keys[j], side = j == 0 ? 1.0 : -1.0
+                        let duration=sc_roam_meme_seconds(k)
+                        let seconds=movie ? Double(f)/60-0.28 : hits[j]*duration
+                        let progress=max(0,min(1,seconds/duration))
+                        let yaw=side*(k == 7 ? -0.95 : k == 4 || k == 11 ? 0.862 : 0.334)
+                        let size=actor.longEars ? 282.0 : 318.0
+                        var pose=SCPortrait()
+                        sc_model_roam_meme(actor.motionHandle,k,progress,side,0.085+0.9*seconds/Clip.idle.seconds,yaw,size,&pose)
+                        precondition(pose.boneCount==48)
+                        let origin=CGPoint(x:512,y:748)
+                        precondition(studio.draw(actor,pose,on:canvas,root:origin,pixels:2,outline:!actor.hasPaleLine))
+                        let image=CatRenderer.image(canvas)!
+                        let rect=CGRect(x:64+j*624,y:119,width:528,height:528)
+                        frame.draw(image,in:rect)
+                        if !movie {
+                            let ix = 2*i+j
+                            let cell=CGRect(x:12+(ix%4)*357,y:12+(3-ix/4)*327,width:345,height:315)
+                            board.setFillColor(color(palette[ix]))
+                            board.addPath(CGPath(roundedRect:cell,cornerWidth:28,cornerHeight:28,transform:nil))
+                            board.fillPath()
+                            board.draw(image,in:CGRect(x:cell.midX-147,y:cell.minY+34,width:294,height:294))
+                            caption(board,String(cString:sc_roam_meme_name(k)),315,cell.midX,cell.minY+23,25,heavy:true)
+                        }
+                    }
+                    for n in 0..<8 {
+                        frame.setFillColor(color(ink,n==i ? 1:0.20))
+                        frame.fillEllipse(in:CGRect(x:551+n*24,y:19,width:10,height:10))
+                    }
+                    if movie { emit(frame) }
+                }
+            }
+        }
+        if !movie { try save(board,"RoamMemes") }
+    }
+
+    /// Repeat the fittings on both head shapes, tall ears and the shorter
+    /// foreheads. The small column is intentionally at cursor size.
+    static func collections() throws {
+        let roster = ["Shadow","cavalier","Dune","Clover","Jun","Bandit","dapple","magpie"]
+        let names = ["Tea time","Air mail","Record shop","In bloom","Stargazer","Trail guide"]
+        let colors: [UInt32] = [0xa8e1d9,0xffc788,0xd5bcff,0xffb9b4,0xa9d8ff,0xbedc93]
+        let sheet = page(1440,1272)
+        sheet.setFillColor(color(0xfff8ed))
+        sheet.fill(CGRect(x:0,y:0,width:1440,height:1272))
+        for (i,set) in OutfitSet.fresh.enumerated() {
+            let group = page(1440,1320)
+            let left = CGFloat(18 + (i%2)*712), top = CGFloat(18 + (2-i/2)*418)
+            let rect = CGRect(x:left,y:top,width:693,height:400)
+            sheet.setFillColor(color(colors[i]))
+            sheet.addPath(CGPath(roundedRect: rect,cornerWidth:38,cornerHeight:38,transform:nil))
+            sheet.fillPath()
+            precondition(names[i] == set.id)
+            caption(sheet,set.id,605,rect.midX,rect.minY+326,41,heavy:true)
+            let clothes = set.clothes.wardrobe
+            let pieces = [clothes.hat.rawValue,clothes.clothes.rawValue,clothes.glasses.rawValue,clothes.back.rawValue]
+            caption(sheet,pieces.joined(separator:"   ·   "),615,rect.midX,rect.minY+25,23)
+            for (r,key) in roster.enumerated() {
+                autoreleasepool {
+                    let original = pet(key)
+                    let dressed = original.wearing(original.finish.withOutfit(set.clothes))
+                    let y = 165*(7-r)
+                    group.setFillColor(color(r%2 == 0 ? 0xfff7e8 : 0xece9f4))
+                    group.fill(CGRect(x:0,y:y,width:1440,height:165))
+                    caption(group,key,149,80,CGFloat(y+76),22,heavy:true)
+                    let headings: [Double] = [0,-0.71,1.46,2.27,-2.96,-1.29,0.46]
+                    for (k,heading) in headings.enumerated() {
+                        let clip: Clip = k == 5 ? .run : k == 6 ? .purr : .idle
+                        let pose=StudioPreview.image(dressed,clip:clip,yaw:heading,pixels:316,phase:0.47)!
+                        group.draw(pose,in:CGRect(x:153+k*170,y:y+2,width:162,height:162))
+                        if k==1 {group.draw(pose,in:CGRect(x:1350,y:y+49,width:68,height:68))}
+                    }
+                    if r == i {
+                        for (j,yaw) in [-0.59,1.14,2.58].enumerated() {
+                            let image=StudioPreview.image(dressed,clip:.idle,yaw:yaw,pixels:580,phase:0.51)!
+                            let big = j==0
+                            let side = CGFloat(big ? 298 : 227)
+                            let dx: CGFloat = [143,374,577][j]
+                            sheet.draw(image,in:CGRect(x:left+dx-side/2,y:top+179-side/2,width:side,height:side))
+                        }
+                    }
+                }
+            }
+            try save(group,"Fitting\(i+1)")
+        }
+        try save(sheet,"Outfits40")
+    }
+
+    /// Top-left row order for the native adapters, twelve poses around
+    /// one winding cycle. The original 36 × 23 point pivot stays centered.
+    static func windup() throws {
+        let atlas = page(4*216,3*138)
+        for i in 0..<12 {
+            let frame = ToyArt.mouse(at:(Double(i)+0.25)/12).image
+            precondition(frame.width==216 && frame.height==138)
+            atlas.draw(frame,in:CGRect(x:216*(i%4),y:138*(2-i/4),width:216,height:138))
+        }
+        try save(atlas,"Play-Clockwork")
+    }
+
     static func main() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        if CommandLine.arguments.contains("--families") { try families() }
+        if CommandLine.arguments.contains("--sets") { try collections() }
+        else if CommandLine.arguments.contains("--clockwork") { try windup() }
+        else if CommandLine.arguments.contains("--roam") { try roaming(movie:true) }
+        else if CommandLine.arguments.contains("--roam-board") { try roaming(movie:false) }
+        else if CommandLine.arguments.contains("--look-turns") { try turns() }
+        else if CommandLine.arguments.contains("--families") { try families() }
         else if CommandLine.arguments.contains("--arrivals") { try arrivals() }
         else if CommandLine.arguments.contains("--woodland") { woodland() }
         else if CommandLine.arguments.contains("--encore") { try memes(extended:true) }

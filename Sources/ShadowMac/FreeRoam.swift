@@ -7,6 +7,24 @@ struct RoamSettings: Codable, Equatable {
     var play = true
     var wallpaper = true
     var fullscreen = true
+    // Older profiles have no field for this. Keep default settings portable.
+    private var allowMemes: Bool?
+    var memes: Bool {
+        get { allowMemes ?? true }
+        set { allowMemes = newValue ? nil : false }
+    }
+}
+
+struct RoamMeme: Identifiable, Equatable {
+    let id: Int32
+    let title: String
+    let family: PetSpecies
+    let seconds: Double
+    static let all: [Self] = (1...sc_roam_meme_count()).map { id in
+        Self(id: id, title: String(cString: sc_roam_meme_name(id)),
+             family: PetSpecies(SCSpecies(rawValue: UInt32(sc_roam_meme_species(id)))),
+             seconds: sc_roam_meme_seconds(id))
+    }
 }
 
 extension PlayItem {
@@ -29,7 +47,7 @@ extension PlayItem {
 extension SCRoamFrame {
     var activity: SCRoamMove { SCRoamMove(rawValue: UInt32(move)) }
     var toyKind: PlayItem? { item == 0 ? nil : PlayItem.allCases.first { $0.roamID == item } }
-    var resting: Bool { activity == SCRoamWatch || activity == SCRoamPerch || activity == SCRoamNap }
+    var resting: Bool { meme == 0 && (activity == SCRoamWatch || activity == SCRoamPerch || activity == SCRoamNap) }
     var asleep: Bool { clip == Clip.sleep.rawValue }
 }
 
@@ -43,6 +61,7 @@ final class FreeRoam {
     private(set) var covers: [SCDisplay]?
     private(set) var next: PlayItem?
     private var invited: PlayItem?
+    private var species: Int32 = -1
     var active: Bool { current != nil }
     init(seed: UInt32 = .random(in: 1...UInt32.max)) {
         route = sc_roam_create(seed)!
@@ -55,12 +74,15 @@ final class FreeRoam {
     func fits(_ work: SCDisplay, _ size: Double) -> Bool {
         sc_roam_fits(route, work, size) != 0
     }
-    func start(_ work: SCDisplay, size: Double, at feet: SCPoint, yaw: Double, pet: String = "") {
+    func start(_ work: SCDisplay, size: Double, at feet: SCPoint, yaw: Double, pet: String = "",
+               movement: SCSpecies? = nil) {
         stop()
         guard size > 0 else { return }
         sc_roam_start(route, work, size, feet, yaw)
         if fits(work, size) {
             self.pet = pet
+            species = movement.map { Int32($0.rawValue) } ?? -1
+            sc_roam_memes(route, species)
             next = bags[pet, default: ToyBag()].peek()
             // Start on a safe point of the receiving work area even if
             // a trip is interrupted before the first animation update.
@@ -70,6 +92,7 @@ final class FreeRoam {
     func stop() {
         sc_roam_stop(route)
         current = nil
+        species = -1
         invited = nil
         next = nil
         covers = nil
@@ -91,11 +114,17 @@ final class FreeRoam {
         invited = toy
         sc_roam_try(route, Int32(move.rawValue))
     }
+    @discardableResult func tryMeme(_ kind: Int32 = 0) -> Bool {
+        guard active, sc_roam_try_meme(route, kind) != 0 else { return false }
+        invited = nil
+        return true
+    }
     func advance(
         _ dt: Double, tempo: Double, attention: SCPoint, settings: RoamSettings, tricks: Bool,
         visitor: SCPoint? = nil
     ) -> SCRoamFrame {
         guard let prior = current else { return SCRoamFrame() }
+        sc_roam_memes(route, settings.enabled && settings.memes && tricks ? species : -1)
         let input = SCRoamOptions(
             windows: settings.windows ? 1 : 0, play: settings.play ? 1 : 0,
             wallpaper: settings.wallpaper ? 1 : 0, tricks: tricks ? 1 : 0,

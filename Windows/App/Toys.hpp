@@ -140,6 +140,15 @@ struct ToyArt {
     }
     static Piece ball(SCSpecies family) { return canine(family) ? Tennis : YarnBall; }
     std::array<Art, pieces> arts;
+    static constexpr int clockFrames = 12;
+    std::array<Art, clockFrames> clockwork;
+    static int mouseFrame(double turns) {
+        return std::clamp(int((turns - std::floor(turns)) * clockFrames), 0, clockFrames - 1);
+    }
+    const Art &mouse(double turns) const {
+        const auto &cell = clockwork[size_t(mouseFrame(turns))];
+        return cell ? cell : arts[Mouse];
+    }
     const Art &operator[](int i) const { return arts[size_t(i)]; }
     void button(Ui &, Item, Spot at, double scale, SCSpecies family) const;
     explicit ToyArt(Ui &);

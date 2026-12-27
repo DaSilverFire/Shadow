@@ -155,8 +155,6 @@ void Pages::sightGames(const Box &b) {
         choosing = true;
 }
 
-// The landscape only redraws in response to input. Cache the still pose
-// instead of starting another desktop loop on the settings page.
 // The preview is a private, miniature work area. It uses the same planner,
 // poses and compositing as the real display, with two invented windows.
 void Pages::spareScene(const Box &b) {
@@ -188,17 +186,29 @@ void Pages::spareScene(const Box &b) {
         window(1, .055, .605, .32, .238, {.642, .826, .974});
         window(2, .585, .45, .353, .326, {.774, .693, .962});
     }
-    if (!sparePreview || sparePreview->pet != current || !sparePreview->plan.fits(area, size)) {
+    if (!sparePreview || sparePreview->pet != current) {
         sparePreview = std::make_unique<SparePreview>();
-        auto &e = *sparePreview;
-        e.pet = current;
-        sc_use_model(e.engine, current->motion());
-        e.plan.start(area, size, initial, .76);
-        e.plan.observe(scene, 0);
-        if (spareDemo >= 0 && running)
-            e.plan.tryMove(Wander::Move(spareDemo), demoToy);
+        sparePreview->pet = current;
+        sc_use_model(sparePreview->engine, current->motion());
     }
     auto &e = *sparePreview;
+    if (!running) {
+        e.plan.stop();
+        e.request.reset();
+        spareDemo = -1;
+        demoToy = SCRoamNone;
+    } else if (!e.plan.fits(area, size)) {
+        // Reuse this preview's deck across manual requests. A jump or a
+        // wallpaper crossing need not finish before a requested performance.
+        e.clock = 0;
+        e.plan.setPet(prefs.cat);
+        e.plan.start(area, size, initial, .76, current->motion(), options, prefs.tricks);
+        e.plan.observe(scene, 0);
+        if (const auto act = std::exchange(e.request, std::nullopt))
+            e.plan.tryMeme(*act);
+        else if (spareDemo >= 0)
+            e.plan.tryMove(Wander::Move(spareDemo), demoToy);
+    }
     const auto dt = running ? std::clamp(ui.elapsed, .0, .09) : 0.;
     e.clock += dt;
     if (e.plan.asks(e.clock))

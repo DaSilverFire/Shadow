@@ -27,7 +27,12 @@ enum Look {
     Rottweiler,
     Labrador,
     Samoyed,
-    Heeler
+    Heeler,
+    // Saved pets identify coats by key. Keep the original atlas rows and
+    // indices intact for clients that cache them.
+    Shell, Smoke, Mau, Flame, Blue, TortiePoint, Abyssinian, Magpie,
+    Bernese, Cavalier, Kelpie, Dapple, Toller, Sheltie, Boston, Setter,
+    LastLook = Setter
 };
 // Keep the keys stable. A user's preferred eye or coat colour overrides only that dye.
 constexpr SCLookInfo book[] = {
@@ -47,8 +52,24 @@ constexpr SCLookInfo book[] = {
     {"rottie", "Rottweiler", "Bruno", 0x302a35, 0xb27142, 0xb27142, 0xf5ac7f, 0x705157, 1},
     {"lab", "Chocolate Lab", "Sunny", 0x794836, 0xdbaa63, 0xdbaa63, 0xf2c284, 0x68403a, 1},
     {"samoyed", "Samoyed", "Koda", 0xfffdf6, 0x735053, 0x735053, 0xb0ccfe, 0x9494b4, 1},
-    {"heeler", "Red heeler", "Biscuit", 0xc96535, 0x914730, 0x914730, 0xfda582, 0x925243, 1}};
-static_assert(sizeof(book) / sizeof(*book) == Heeler + 1);
+    {"heeler", "Red heeler", "Biscuit", 0xc96535, 0x914730, 0x914730, 0xfda582, 0x925243, 1},
+    {"shell", "Golden shell", "Mochi", 0xf8ad4d, 0x74cd8f, 0x74cd8f, 0xffd574, 0xa96b44, 0},
+    {"smoke", "Black smoke", "Atlas", 0x363345, 0xffb543, 0xffb543, 0xc9b5ff, 0x766882, 0},
+    {"mau", "Egyptian Mau", "Chai", 0xc9c4be, 0x9fda69, 0x9fda69, 0xc1d99a, 0x686279, 0},
+    {"flame", "Flame point", "Latte", 0xffedcf, 0x65caff, 0x65caff, 0xffb68c, 0xb17661, 0},
+    {"rblue", "Russian blue", "Latte", 0x7083a4, 0x9ee273, 0x9ee273, 0xb6d8ef, 0x53516e, 0},
+    {"pointpatch", "Tortie point", "Miso", 0xeee1cd, 0x75ccfc, 0x75ccfc, 0xf6bea5, 0x967282, 0},
+    {"aby", "Abyssinian", "Chai", 0xc2602e, 0xc2e174, 0xc2e174, 0xffbf83, 0x854032, 0},
+    {"magpie", "Magpie", "Dumpling", 0x282739, 0xffb539, 0x7ed2c5, 0x99d7d5, 0x786680, 0},
+    {"berner", "Bernese", "Sunny", 0x302e39, 0xd79454, 0xd79454, 0xeab396, 0x766272, 1},
+    {"cavalier", "Cavalier", "Pepper", 0xb6542c, 0x9c5d39, 0x9c5d39, 0xffbc88, 0x914f43, 1},
+    {"kelpie", "Kelpie", "Koda", 0x6f382a, 0xe2ad59, 0xe2ad59, 0xf6b784, 0x683830, 1},
+    {"dapple", "Silver dapple", "Frankie", 0xa29ca8, 0x91d6ff, 0xd68b4f, 0xb4cefb, 0x605674, 1},
+    {"toller", "Toller", "Sunny", 0xda632c, 0xc17740, 0xc17740, 0xffac77, 0x933e37, 1},
+    {"sheltie", "Sheltie", "Koda", 0xcf7936, 0xac683c, 0xac683c, 0xf4bd72, 0x894d41, 1},
+    {"boston", "Boston terrier", "Biscuit", 0x342d36, 0xb36739, 0xb36739, 0xbfadfd, 0x675569, 1},
+    {"setter", "English setter", "Pepper", 0xfff9ef, 0xa66344, 0xa66344, 0xffce88, 0xaf7958, 1}};
+static_assert(sizeof(book) / sizeof(*book) == LastLook + 1);
 inline double ramp(double a, double b, double value) {
     const double t = std::clamp((value - a) / (b - a), 0., 1.);
     return t * t * (3 - 2 * t);
@@ -97,11 +118,124 @@ struct Spot {
     double band(double repeats, double bend = .12) const {
         return .5 + .5 * std::cos(6.2831853 * repeats * t + bend * std::sin(x * 12 + z * 4));
     }
+    double temple() const {
+        // Two fine cheek streaks fan away from the outer eye. Neither
+        // continues across the mouth when the animal turns.
+        const double line = h + .122 - .58 * (ax - .38);
+        const double marks = std::max(soft(.020 - std::abs(line), .012),
+                                      soft(.023 - std::abs(line + .111 + .23 * (ax - .40)), .013));
+        return marks * ramp(.349, .47, ax) * ramp(-.048, .27, front);
+    }
+    double crown() const {
+        const double fork = std::abs(ax - .121 - .22 * h + .021 * std::cos(16 * h));
+        return std::max(soft(.034 - fork, .024), soft(.028 + .018 * h - ax, .013))
+             * ramp(.109, .235, h) * ramp(.64, .354, h) * ramp(-.12, .16, front);
+    }
+    double spots(double freq) const {
+        // Broken rows of spots in the same coordinates on both sides of a
+        // UV seam. Their placement remains fixed during a roll.
+        const double u = freq * (y - .174 * z + .037 * std::sin(7*z+2*x));
+        const double v = freq * (z + .124 * std::sin(4 * y) + .047 * std::cos(x*7+y*3));
+        const double i = std::floor(u), j = std::floor(v);
+        const double seed = i * 31.67 + j * 13.34 + .72 * x;
+        const double du = u - i - .50 - .19 * std::sin(seed);
+        const double dv = v - j - .50 - .19 * std::cos(seed * 2.71);
+        const double fleck = soft(.052 + .026 * std::sin(1.31 * seed)
+                                  - sq(.91 * du + .18 * dv) - sq(1.23 * dv), .032);
+        return fleck * ramp(.138, .306, ax);
+    }
 };
 Ink catFur(int style, int part, const Spot &p, Ink base) {
     const auto [x, y, z, a, h, f, t] = p;
     const bool tail = part == 1, head = part == 2;
     switch (style) {
+    case Shell: {
+        const Ink honey = ink(0x98532f), bib = ink(0xffefd1);
+        if (tail)
+            return blend(blend(base, honey, p.band(4.1) * .19), honey, ramp(.81,.968,t));
+        if (head) {
+            Ink cap = blend(base, honey, .54 * ramp(.184, .688, h));
+            cap = blend(cap, honey, .71 * std::max(p.crown(), p.temple()));
+            double cheeks = soft(-h - .078 + .28 * a, .081) * ramp(.02,.36, f);
+            return blend(cap, bib, std::max({p.brow(), cheeks, p.nose(.66, -.032, .104)}));
+        }
+        auto fur = blend(base, honey, .38 * ramp(.81,1.49,z));
+        return blend(fur, bib, std::max({p.bib(.87, .55, .13), p.toe(.214), ramp(.702,.341,z) * .91}));
+    }
+    case Smoke: {
+        const auto mist = ink(0xd8d9ed);
+        const double tufts = .078 * p.noise(6.1);
+        if (tail) return blend(base,mist,(.35 + tufts + .16 * p.band(4.1)) * ramp(.965,.39,t));
+        if (head) {
+            const double beard = soft(-h - .22 + .277 * a + tufts, .116);
+            return blend(base,mist,.72 * beard + .18 * p.brow(.124));
+        }
+        const double mane = p.bib(.795, .201 + tufts, .135) * ramp(.324, .707, z);
+        return blend(base,mist,std::max(.76 * mane,.32 * ramp(1.39,.666,z)*ramp(.19,.64,z)));
+    }
+    case Mau: {
+        const auto slate = ink(0x514c50);
+        if (tail) return blend(base,slate,std::max(ramp(.45,.82,p.band(5.94)),ramp(.846,.93,t)));
+        if (head) {
+            auto fur = blend(base, milk, p.nose(.61,-.124,.054));
+            double line = soft(.034 - std::abs(a - .078 - h*.84), .019) *
+                          ramp(.14,.25,h) * ramp(.51,.25,h) * ramp(.05,.28,f);
+            return blend(fur,slate,std::max({p.crown(),p.temple(), .69 * line, .49 * ramp(.35,.64,h)}));
+        }
+        auto fur = blend(base,milk,std::max(.77*p.bib(.79,.63),ramp(.52,.13,z)));
+        const double trail = ramp(.98,1.18,z) * soft(.049 - a + .02 * std::sin(y*22), .034);
+        return blend(fur,slate,.92 * std::max(trail, p.spots(4.32) * ramp(.267,.51,z)));
+    }
+    case Flame:
+    case TortiePoint: {
+        const bool flame = style == Flame;
+        const double patch = ramp(-.24,.07, .84*p.noise(3.58) + .41*x + .11*p.noise(11.));
+        Ink dye = flame ? ink(0xfa9657) : blend(ink(0x625064), ink(0xdf9360), patch);
+        if (tail) return blend(base,dye,ramp(-.14,.548,t) * (.78+.22*p.band(5.42)));
+        if (head) {
+            const double mask = ramp(.578,.318,std::sqrt(sq(x) + sq((h + .05)*1.25))) * ramp(.05,.28,f);
+            const double ear = ramp(.23,.552,h) * ramp(.10,.28,a);
+            auto fur = blend(base,dye,std::max(mask*(flame ? .74 : .936),ear));
+            if (flame) fur = blend(fur,ink(0xd76d38),.66*std::max(p.crown(),p.temple()));
+            const double blaze = flame ? .45*p.blaze(.012,.8,.175) : p.blaze(.019,.68,.274);
+            return blend(fur, milk, std::max(blaze,p.nose(.53,-.14,.084)));
+        }
+        return blend(base,dye,std::max(ramp(.62,.091,z),.17*ramp(.75,1.48,z)));
+    }
+    case Blue: {
+        const Ink frost = ink(0xcbd6e0), ocean = ink(0x424965);
+        if (tail) return blend(base, ocean, .39 * ramp(.29,.89,t));
+        if (head) {
+            const Ink cap = blend(base, ocean, .51*ramp(.21,.73,h));
+            const double smile = oval(a-.201,h+.211-.32*(a-.21),.233,.089,.62) * ramp(.18,.459,f);
+            return blend(cap,frost,.59 * std::max(smile,p.nose(.54,-.133,.142)));
+        }
+        return blend(blend(base,ocean,.36*ramp(.91,1.55,z)),frost,
+                     .41 * std::max(p.bib(.66,.557,.118),ramp(.62,.181,z)));
+    }
+    case Abyssinian: {
+        const Ink mantle = ink(0x5f322c), throat = ink(0xffce91);
+        if (tail) return blend(base,mantle,.38+.62*ramp(.70,.893,t));
+        if (head) {
+            const double cap = std::max({p.crown()*.69,p.temple(),ramp(.353,.671,h)*.91});
+            return blend(blend(base,mantle,cap),throat,std::max(p.nose(.6,-.104,.072),.91*p.brow(.123)));
+        }
+        const double back = soft(.13-a+.026*std::sin(y*13),.134) * ramp(.992,1.227,z);
+        return blend(blend(base,mantle,.78*back+.085*(1+p.noise(15.7))),throat,
+                     .77 * std::max(p.bib(.741,.536,.107),ramp(.818,.426,z)*ramp(.197,.432,z)));
+    }
+    case Magpie: {
+        if (tail) return blend(base, milk, ramp(.77,.829,t));
+        if (head) {
+            const double cap = soft(h-.276+.35*x+.008*std::sin(x*18),.027);
+            const double patch = oval(x-.353,h-.067,.284,.382,.19)*ramp(-.064,.183,f);
+            const double dot = oval(x+.416, h+.144, .052, .046,.33)*ramp(.17,.39,f);
+            return blend(milk,base,std::max({cap,patch,dot}));
+        }
+        const double saddle = soft(z-.72+.286*x+.103*std::sin(6*y-1.1),.054);
+        const double spot = oval(y-.48,z-.647,.249,.132,.312);
+        return blend(milk,base,std::max(saddle,spot)*(1-p.bib(.74,.495)));
+    }
     case Snowshoe: {
         const auto seal = ink(0x59404a), tan = ink(0xb28a75);
         if (tail)
@@ -229,6 +363,110 @@ Ink dogFur(int style, int part, const Spot &p, Ink base) {
     const bool head = part == 2, tail = part == 1, flap = part >= 4;
     const auto rust = ink(0xd07136);
     switch (style) {
+    case Bernese: {
+        const auto copper = ink(0xc8662c);
+        if (tail) return blend(base, milk, ramp(.762, .841, t));
+        if (flap) return base;
+        if (head) {
+            const double cheeks = oval(a-.373,h+.181-.11*x,.212,.137,.24)*ramp(.105,.326,f);
+            Ink fur = blend(base,copper,std::max(p.brow(.101),cheeks));
+            return blend(fur,milk,std::max(p.nose(.646,-.087),p.blaze(.065,1.43,.566)));
+        }
+        const double stockings = soft(.657-z-.12*y,.064);
+        return blend(blend(base,copper,stockings),milk,std::max(p.toe(.239),p.bib(.94,.522,.083)));
+    }
+    case Cavalier: {
+        const Ink umber = ink(0x803028);
+        if (tail) return blend(base,milk,ramp(.28,.49,t+.023*std::cos(14*x)));
+        if (flap) return blend(base,umber,.12+.49*ramp(1.89,1.17,z)+.089*std::cos(21*y+4*z));
+        if (head) {
+            const double blaze = p.blaze(.163,.851,.72);
+            const double dot = oval(x+.017,h-.387,.076,.083,.32)*ramp(.088,.306,f);
+            return blend(base,milk,std::max(blaze,p.nose(.81,-.088,.038))*(1-dot));
+        }
+        double spots = std::max(oval(y-.582,z-1.064,.52,.408,.211),
+                                oval(y+.39-.176*x,z-1.18,.24,.33,.294));
+        return blend(milk,base,spots);
+    }
+    case Kelpie: {
+        const auto toast = ink(0xe69c56), bean = ink(0x4c2929);
+        if (tail) return blend(base,bean,ramp(.083,.788,t));
+        if (head) {
+            auto mask = blend(base,bean,.71*ramp(.277,.67,h));
+            auto stripe = oval(a-.434,h+.211-.28*(a-.51),.194,.097)*ramp(.08,.381,f);
+            return blend(mask,toast,std::max({p.brow(.084),stripe,.88*p.nose(.418,-.104)}));
+        }
+        const double bib = std::max(.83*p.bib(.49,.737+.071*std::cos(8*z+.67*x),.125), .35*ramp(.747,.41,z));
+        return blend(blend(base,bean,.6*ramp(.879,1.54,z)),toast,std::max(bib,p.toe(.385,.061)));
+    }
+    case Dapple: {
+        const Ink peat = ink(0x38313e), gold = ink(0xd58444);
+        const double patches = p.noise(6.24)+.21*p.noise(14.2);
+        Ink spots = blend(base,peat,ramp(.013,-.262,patches));
+        if (tail) return blend(spots,peat,ramp(.643,.94,t));
+        if (flap) return blend(spots,peat,.66*ramp(1.988,1.39,z));
+        if (head) {
+            const double patch = oval(x-.267,h-.082,.31,.36,.25)*ramp(.04,.23,f);
+            Ink cap = blend(spots,peat,patch);
+            const auto side = oval(a-.467,h+.174,.166,.116)*ramp(.027,.268,f);
+            return blend(cap,gold,std::max({p.brow(.09),side,p.nose(.592,-.103,.058)}));
+        }
+        return blend(spots,gold,std::max(p.toe(.336),p.bib(.478,.66+.053*std::sin(11*z),.12)));
+    }
+    case Toller: {
+        const Ink russet=ink(0x983534);
+        if (tail) return blend(base, milk, ramp(.614,.729,t+.034*std::sin(15*y)));
+        if (flap) return blend(base,russet,.39 + .31*ramp(1.88,1.33,z));
+        if (head) {
+            auto fur = blend(base,russet,.53*ramp(.2,.608,h));
+            return blend(fur,milk,std::max(p.nose(.58,-.126,.059), p.blaze(.037,1.28,.323)));
+        }
+        Ink fur = blend(base, ink(0xffb655), .51*ramp(1.28,.52,z));
+        return blend(fur,milk,std::max(p.toe(.266,.095),p.bib(.952,.506+.023*std::cos(26*x))));
+    }
+    case Sheltie: {
+        const Ink dark = ink(0x523337), tea = ink(0xe99d50);
+        if (tail) {
+            auto tip = blend(base,dark,ramp(.064,.551,t));
+            return blend(tip,milk,ramp(.624,.718,t+.02*std::sin(17*x)));
+        }
+        if (head) {
+            auto ears = ramp(.211,.624,h) + .46*ramp(.42,.648,a)*ramp(-.191,.26,h);
+            auto fur = blend(base,dark,std::clamp(ears-p.brow(.148),0.,1.));
+            fur = blend(fur,tea,p.brow(.14));
+            const double fringe = soft(-.261-h+.139*a+.024*std::cos(a*42),.051);
+            return blend(fur,milk,std::max({fringe,p.nose(.68,-.074),p.blaze(.044,1.33,.447)}));
+        }
+        const double ruff = soft(-.218-y+.091*x+.04*std::sin(19*x),.068);
+        const auto sable = blend(base,dark,.86*ramp(.798,1.437,z+.046*p.noise(7.1)));
+        return blend(sable,milk,std::max({ruff*ramp(.27,.692,z),p.bib(.99,.491),p.toe(.35,.077)}));
+    }
+    case Boston: {
+        if (tail) return base;
+        if (head) {
+            const auto bib = p.nose(.668,-.038);
+            const double bridge = p.blaze(.084,.98,.559);
+            const auto spot = oval(x+.213,h+.156,.049,.043,.38)*ramp(.157,.384,f);
+            return blend(base,milk,std::max(bib,bridge)*(1-spot));
+        }
+        const auto brindle=blend(base,rust,.283*ramp(.166,.55,p.noise(9.3)));
+        const double scarf = soft(-.208-y-.146*z+.029*std::sin(x*14),.03);
+        return blend(brindle,milk,std::max({p.bib(1.11,.346),p.toe(.303),scarf*ramp(.319,.83,z)}));
+    }
+    case Setter: {
+        const auto ginger=ink(0xd88839);
+        if (tail) return blend(base,ginger,.668*ramp(.36,.027,t));
+        if (flap) return blend(base,ginger,std::clamp(.75+.44*p.noise(8.6),0.,1.));
+        if (head) {
+            auto patch=oval(x+.367,h-.089,.319,.379,.25)*ramp(-.16,.33,f);
+            auto ear=soft(a-.349+.439*h,.06)*ramp(-.16,.183,h);
+            const auto freckles = std::max({oval(x-.119,h+.106,.031,.028),
+                oval(x-.211,h+.163,.042,.037), oval(x+.062,h+.176,.035,.03)})*ramp(.23,.37,f);
+            return blend(base,ginger,std::max({patch,ear,freckles}));
+        }
+        const double flank=oval(y-.551+.266*x,z-1.097,.314,.352,.16);
+        return blend(base,ginger,std::max(flank, p.spots(6.87)*ramp(-.51,.053,p.noise(3.04))));
+    }
     case Shiba: {
         const auto oat = ink(0xffedcf);
         if (tail)
@@ -380,8 +618,24 @@ constexpr Cut shape[] = {{},
                          {.059, -.026, .043, .05, .017},
                          {.04, -.011, -.037, .012, -.016},
                          {.079, -.04, -.17, .049, .063},
-                         {-.034, -.037, .091, -.042, -.028}};
-static_assert(sizeof(shape) / sizeof(*shape) == Heeler + 1);
+                         {-.034, -.037, .091, -.042, -.028},
+                         {.071, -.021, -.051, .025, .035},
+                         {.044, -.020, .078, .052, .059},
+                         {-.026, .039, .065, -.008, -.011},
+                         {.019, .024, -.012, .013, .014},
+                         {-.041, .077, .105, .023, .006},
+                         {.030, .043, .038, .044, .054},
+                         {-.048, .089, .118, -.017, -.019},
+                         {.055, -.036, -.055, .009, .025},
+                         {.066, .037, -.085, .056, .047},
+                         {.042, .058, -.172, .026, .049},
+                         {-.040, .067, .094, -.012, -.029},
+                         {.010, .048, -.056, .019, .011},
+                         {-.019, .022, .078, .027, .038},
+                         {.065, -.029, -.039, .061, .060},
+                         {.046, -.046, .070, .017, -.012},
+                         {-.039, .041, -.125, .031, .038}};
+static_assert(sizeof(shape) / sizeof(*shape) == LastLook + 1);
 
 void styleVertex(SCVertex &v, int part, int style, Ink coat, int joints) {
     auto *xyz = v.position;
@@ -415,12 +669,13 @@ void styleVertex(SCVertex &v, int part, int style, Ink coat, int joints) {
         const double jowl = ramp(.331, .613, p.ax) * ramp(.45, .061, p.h) * ramp(-.55, -.298, p.h);
         xyz[0] += float(side * (cut.earOut * u + cut.cheek * jowl));
         xyz[2] += float(cut.earUp * u);
-        if (style == Collie) {
-            const double fold = ear * ramp(.58, .852, p.h) * (x > 0 ? .08 : .94);
+        if (style == Collie || style == Sheltie) {
+            const double fold = ear * ramp(.58, .852, p.h) *
+                (style == Sheltie ? (x > 0 ? .91 : .72) : (x > 0 ? .08 : .94));
             xyz[1] -= float(.124 * fold);
             xyz[2] -= float(.057 * fold);
         }
-        if (style == Samoyed || style == Collie) {
+        if (style == Samoyed || style == Collie || style == Sheltie || style == Bernese) {
             const double fluff = (.52 * std::cos((p.h + .202) * 34) + .74) * jowl * ramp(.46, .68, p.ax);
             xyz[0] += float(side * fluff * (style == Samoyed ? .050 : .032));
         }
@@ -432,6 +687,12 @@ void styleVertex(SCVertex &v, int part, int style, Ink coat, int joints) {
         xyz[2] += float(cut.earUp * free);
         if (style == Beagle)
             xyz[1] -= float(.048 * free);
+        if (style == Cavalier || style == Setter) {
+            // Pendulous ears flare toward the tip. The hinge stays put.
+            const double fringe = .5 + .5 * std::cos(42 * y + 6 * z);
+            xyz[1] += float((y + .694) * free * (style == Cavalier ? .26 : .18));
+            xyz[2] -= float(.019 * free * fringe);
+        }
     }
     if (puff != 0)
         for (int i = 0; i < 3; ++i)
@@ -442,7 +703,11 @@ void styleVertex(SCVertex &v, int part, int style, Ink coat, int joints) {
         const double red = double(pair >> 8), green = double(pair & 255), blue = v.uv[1];
         const double lining = ramp(.048, .356, ear) * ramp(5., 35., red - green) *
                               ramp(-63., -4., blue - green) * ramp(-.06, -.73, v.normal[1]);
-        dye = blend(dye, blend(ink(0xbd6678), ink(0xffbaa2), ramp(77, 216, red)), lining);
+        // Tabby markings on the original parent have some ear weights.
+        // Preserve the ear lining without carrying pink onto the forehead.
+        const double inner = style <= Heeler ? lining :
+            lining * ramp(.213,.368,p.ax) * ramp(.265,.477,p.h);
+        dye = blend(dye, blend(ink(0xbd6678), ink(0xffbaa2), ramp(77, 216, red)), inner);
     }
     const auto channel = [](double n) { return int(std::clamp(n + .5, 0., 255.)); };
     v.uv[0] = float(256 * channel(dye.x) + channel(dye.y));
@@ -451,13 +716,13 @@ void styleVertex(SCVertex &v, int part, int style, Ink coat, int joints) {
 } // namespace
 
 int32_t sc_look_count() {
-    return Heeler;
+    return LastLook;
 }
 SCLookInfo sc_look_info(int32_t index) {
-    return index > 0 && index <= Heeler ? book[index] : SCLookInfo{};
+    return index > 0 && index <= LastLook ? book[index] : SCLookInfo{};
 }
 int sc_model_look(const SCModel *model, int32_t index, int32_t tint, SCVertex *out, int32_t capacity) {
-    if (!model || !out || index <= 0 || index > Heeler || capacity < model->mesh.vertexCount ||
+    if (!model || !out || index <= 0 || index > LastLook || capacity < model->mesh.vertexCount ||
         tint < -1 || tint > 0xffffff || model->dog != bool(book[index].dog) ||
         std::strcmp(model->name, book[index].base))
         return 0;

@@ -407,8 +407,10 @@ ToyArt::ToyArt(Ui &ui) {
         int w, h;
         double ax, ay;
     };
+    // Both parcel layers turn about one floor point. The artwork specifies the
+    // anchors from the bottom, while Ui::place measures from the top.
     static constexpr Cut cuts[Berry0] = {{240, 96, .5, .5},       {162, 84, .5, .5},     {162, 84, .5, .5},     {162, 84, .5, .5}, {96, 96, .5, .5},
-                                         {66, 93, 3. / 22, 16. / 31}, {42, 72, .5, 13. / 24}, {492, 312, .5, 70. / 104}, {336, 150, .5, 34. / 50},
+                                         {66, 93, 3. / 22, 16. / 31}, {42, 72, .5, 13. / 24}, {492, 312, .5, 1 - 34. / 104}, {336, 150, .5, 1 - 16. / 50},
                                          {138, 138, .5, .5},      {186, 126, .5, .5},     {186, 126, .5, .5},     {186, 126, .5, .5}};
     int wide = 0, high = 0, top = 0;
     const auto all = decode(Resource::find(L"TOYS", L"PNG"), wide, high);
@@ -429,6 +431,15 @@ ToyArt::ToyArt(Ui &ui) {
         if (!px.empty())
             arts[i] = ui.art(px.data(), wide, high, wide * 4, i == YarnBall ? wide / 48. : 3., .5, .5);
     }
+    // Cache each cell with its own mip chain. Filtering cannot sample a
+    // neighbouring pose and a horizontal flip keeps the runner centred.
+    constexpr int width = 216, height = 138, columns = 4;
+    const auto cells = decode(Resource::find(L"PLAY_CLOCKWORK", L"PNG"), wide, high);
+    if (!cells.empty() && wide == columns * width && high == clockFrames / columns * height)
+        for (int n = 0; n < clockFrames; ++n) {
+            const int x = n % columns * width, y = n / columns * height;
+            clockwork[n] = ui.art(cells.data() + 4 * (y * wide + x), width, height, wide * 4, 3, .5, .5);
+        }
 }
 void Toys::resize(double wide, double high) {
     if (wide <= 120 || high <= 120 || (wide == w && high == h))

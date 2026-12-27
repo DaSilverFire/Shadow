@@ -1009,7 +1009,8 @@ final class Desktop: NSObject {
             if !sprint && !explorer.active && canExplore && pendingAction == nil && !near
                 && FreeRoam.ready(since: now-setOutAt, from: portrait.anchor, to: retreat.at, size: height) {
                 sc_lure(engine, SCLure())
-                explorer.start(monitor.open, size: height, at: portrait.anchor, yaw: portrait.yaw, pet: designID)
+                explorer.start(monitor.open, size: height, at: portrait.anchor, yaw: portrait.yaw, pet: designID,
+                               movement: sc_model_species(model.motionHandle))
                 survey.lookAgain()
             }
             if explorer.active {

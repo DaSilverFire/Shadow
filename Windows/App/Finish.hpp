@@ -13,6 +13,7 @@ struct PetDesign {
     int index;
     wstring key, title, base;
     SCLookInfo info;
+    bool classic() const { return index <= 16; }
     static const vector<PetDesign> &all();
     static const PetDesign *find(const wstring &key);
 };
@@ -164,6 +165,33 @@ struct Finish {
         return f;
     }
     static std::array<float, 3> rgb(uint32_t v) { return {float(v >> 16 & 255) / 255, float(v >> 8 & 255) / 255, float(v & 255) / 255}; }
+};
+
+// A set is a shortcut to four existing slots. Its parts and dyes use the
+// same stored names as any other outfit, and can be changed independently.
+struct OutfitSet {
+    const wchar_t *name;
+    Hat hat;
+    Clothes clothes;
+    Eyewear glasses;
+    Back back;
+
+    Finish outfit() const {
+        Finish f;
+        f.hat = hat;
+        f.clothes = clothes;
+        f.glasses = glasses;
+        f.back = back;
+        return f;
+    }
+};
+inline constexpr OutfitSet freshSets[] = {
+    {L"Tea time", Hat::teacup, Clothes::cafe, Eyewear::sugar, Back::teapot},
+    {L"Air mail", Hat::post, Clothes::courier, Eyewear::wings, Back::mail},
+    {L"Record shop", Hat::vinyl, Clothes::spectrum, Eyewear::remix, Back::stereo},
+    {L"In bloom", Hat::tulip, Clothes::meadow, Eyewear::vine, Back::bouquet},
+    {L"Stargazer", Hat::planet, Clothes::comet, Eyewear::astral, Back::scope},
+    {L"Trail guide", Hat::trail, Clothes::quilt, Eyewear::peak, Back::bedroll},
 };
 
 /// Whatever doesn't lie flat on him: a bow, a tag, a hat, glasses, a backpack, the hood of a coat. Each

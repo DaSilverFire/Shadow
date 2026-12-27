@@ -414,8 +414,12 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     in.held = onFloor ? SCPrimary : 0;
     in.scroll = over ? ui.in.wheel * .4 : 0; // about three lines to a notch, as on the desktop
     in.now = now;
+    // Only the pet's floor shrinks in Peekaboo. Pointer, input history and all
+    // three choices keep their full room coordinates, including at high DPI.
     in.pointer = {point.x * k, point.y * k};
-    in.screen = {0, 0, a.w * k, a.h * k};
+    const SCDisplay room{0, 0, a.w * k, a.h * k};
+    in.screen = room;
+    in.screen.height = rounds.petHeight(a.h, dt) * k;
     in.scale = k;
     in.hold = ball.held;
     if (over && !ui.trail.empty()) {
@@ -429,7 +433,7 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     const bool allowed = over && !rounds.progress().active() && !rounds.needsFrame() && !ui.reduced &&
                          !ball.needsFrame() && !toys.needsFrame() && response == Ball::Ignored &&
                          !c.touch.live;
-    edges.prepare(engine, in, options, in.screen, {}, c.prefs.edges, allowed);
+    edges.prepare(engine, in, options, room, {}, c.prefs.edges, allowed);
     SCOutput f = sc_step(engine, options, in);
     edges.finish(engine, f, now, options.size * k);
     sc_portrait(engine, &portrait);

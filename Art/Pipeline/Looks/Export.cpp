@@ -102,7 +102,9 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
     const char *cat[] = {"Wind-up sneeze", "Flycatcher", "Blow a kiss", "Spooky arch"};
     const char *dog[] = {"Double sneeze", "Air catch", "Puppy kisses", "Howl"};
     const auto action = [&](int code, const char *name, int clip = -1) {
-        const double span = clip < 0 ? sc_flourish_seconds(code) : m->clips[clip].seconds;
+        const int roam = code >= 201 ? code - 200 : 0;
+        const double span = roam ? sc_roam_meme_seconds(roam) :
+                            clip < 0 ? sc_flourish_seconds(code) : m->clips[clip].seconds;
         const int ticks = int(std::lround(60 * span));
         metadata << code << ' ' << ticks << ' ' << name << '\n';
         std::vector<float> values;
@@ -125,7 +127,9 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
         for (int frame = 0; frame <= ticks; ++frame) {
             const double t = double(frame) / ticks;
             SCPortrait p{};
-            if (clip < 0)
+            if (roam)
+                sc_model_roam_meme(m.get(), roam, t, -1, .085 + .9*t*span/m->clips[SCIdle].seconds, 0, 108, &p);
+            else if (clip < 0)
                 sc_model_flourish(m.get(), code, t, -1, .085 + t * span / 4., 0, 108, &p);
             else
                 sc_model_portrait(m.get(), clip, t, 0, 108, &p);
@@ -211,6 +215,12 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
         static_assert(sizeof(acts) / sizeof(*acts) == SCFlourishSleuth-SCFlourishBongo+1);
         for (int kind = SCFlourishBongo; kind <= SCFlourishSleuth; ++kind)
             if (sc_meme_species(kind) == int(m->species)) action(kind, acts[kind-SCFlourishBongo]);
+        // Separate IDs keep the original Actions and costume keys stable.
+        for (int kind = 1; kind <= sc_roam_meme_count(); ++kind)
+            if (sc_roam_meme_species(kind) == int(m->species)) {
+                auto title = std::string("Free Roam | ") + sc_roam_meme_name(kind);
+                action(200 + kind, title.c_str());
+            }
     }
     if (!metadata)
         throw std::runtime_error("Cannot write model metadata");
@@ -219,21 +229,24 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
 } // namespace
 
 int main(int argc, char **argv) {
-    const bool extended = argc == 4 && std::string(argv[3]) == "--families";
+    const bool extended = argc >= 4 && std::string(argv[3]) == "--families";
     if (argc != 3 && !extended) {
-        std::cerr << "Usage: export Assets/Cats staging [--families]\n";
+        std::cerr << "Usage: export Assets/Cats staging [--families [model or look keys...]]\n";
         return 1;
     }
     const fs::path cats = argv[1], destination = argv[2];
+    const auto wanted = [&](const std::string &key) {
+        return argc <= 4 || std::find(argv + 4, argv + argc, key) != argv + argc;
+    };
     try {
         if (fs::exists(destination) && !fs::is_empty(destination))
             throw std::runtime_error("Use a fresh destination");
         for (const auto &file : fs::directory_iterator(cats))
-            if (file.path().extension() == ".cat")
+            if (file.path().extension() == ".cat" && wanted(file.path().stem().string()))
                 save(file.path(), destination, 0, extended);
         for (int i = 1; i <= sc_look_count(); ++i) {
             const auto f = cats / (std::string(sc_look_info(i).base) + ".cat");
-            if (fs::is_regular_file(f))
+            if (wanted(sc_look_info(i).key) && fs::is_regular_file(f))
                 save(f, destination, i, extended);
         }
     } catch (const std::exception &e) {

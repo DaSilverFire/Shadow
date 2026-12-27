@@ -206,23 +206,21 @@ import SwiftUI
             defer { scene.done() }
             scene.hit("Create a cat")
             try scene.save("build")
+            scene.hit("Black smoke")
+            try scene.save("smoke")
             scene.hit("Outfit")
-            if scene.labels()["Christmas outfits"] == nil { scene.hit("Christmas") }
             // The six multi-piece thumbnails are drawn one at a time.
             Self.spin(3)
             try scene.save("outfit")
-            scene.hit("Hats")
-            Self.spin(0.72)
-            try scene.save("hats")
-            scene.hit("Beanie")
-            try scene.save("beanie")
-            scene.hit("Clothes")
-            Self.spin(0.72)
-            try scene.save("clothes")
-            scene.hit("Overalls")
-            try scene.save("overalls")
+            scene.hit("In bloom")
+            try scene.save("meadow")
+            scene.hit("Stargazer")
+            try scene.save("stars")
+            scene.hit("Turn right")
+            try scene.save("turned")
             scene.hit("Create")
-            precondition(scene.prefs.profile.finish.wardrobe.hat == .beanie)
+            let finish = scene.prefs.profile.finish
+            precondition(finish.lookKey == "smoke" && finish.wardrobe.hat == .planet)
             try scene.save("my-cat")
         case "import":
             let scene = FilmPage(out, pet: "Shadow", dark: true)
@@ -276,10 +274,17 @@ import SwiftUI
                 throw CocoaError(.fileReadCorruptFile)
             }
             precondition(props.bounds.size == FetchTake.field)
-            props.isHidden = true
-            try scene.save("room")
-            props.isHidden = false
             try scene.save("test-room", hero: true)
+            // Capture both real shelf selections. The timed take will draw
+            // the parcel and clockwork mouse in the correct depth order.
+            scene.hit("Cardboard box")
+            props.isHidden = true
+            for case let layer as ToyLayer in scene.all(scene.host) { layer.isHidden = true }
+            Self.spin(1.8)
+            try scene.save("room")
+            scene.hit("Mouse")
+            Self.spin(1.8)
+            try scene.save("room-mouse")
         case "fetch":
             let scene = FilmPage(out, pet: "Biscuit", page: .play, dark: true)
             defer { scene.done() }

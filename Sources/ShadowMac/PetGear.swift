@@ -153,6 +153,27 @@ extension PetTrim {
                 case .star:
                     let r = 0.97 + 0.19 * sin(5*a)
                     u *= r; v *= r
+                case .sugar:
+                    let radius: Float = 1.015 + 0.048 * cos(12*a)
+                    u *= radius
+                    v *= radius
+                case .wings:
+                    let tip = pow(max(0,0.87*s*c+0.489*h),6)
+                    u += 0.235*s*tip
+                    v = 0.897*h + 0.155*tip
+                case .remix:
+                    u = Self.raised(c,0.42)
+                    v = Self.raised(h,0.49) * 0.838 + 0.135*s*c
+                case .vine:
+                    u = 1.052*c
+                    v = 0.906*h + 0.115*s*c
+                case .astral:
+                    let radius: Float = 1.02 + 0.047*cos(6*a)
+                    u *= radius
+                    v *= radius
+                case .peak:
+                    u = Self.raised(c,0.61) * (1+0.09*h)
+                    v = Self.raised(h,0.72) * 0.893 - 0.081*s*c
                 case .flower:
                     let r = 1.02 + 0.094 * cos(8*a)
                     u *= r; v *= r
@@ -170,6 +191,45 @@ extension PetTrim {
                 return center + Point(rx*u, s*0.051*u, ry*v)
             }
             loop(m, .frame, radius: width, steps: 64, line: rim)
+            let wing = rim(s > 0 ? 0.53 : Float.pi-0.53)
+            switch type {
+            case .sugar:
+                for i in 0..<6 {
+                    let a = Float(i)*Float.pi/3
+                    bead(m,i.isMultiple(of:2) ? .milk : .rose,rim(a)+Point(0,-0.021,0),0.020,steps:10)
+                }
+            case .wings:
+                for i in 0..<3 {
+                    let t = Float(i)
+                    let p = wing + Point(s*(0.067-0.013*t),-0.005,0.057-0.049*t)
+                    oval(m,i == 2 ? .gold : .milk,p,Point(0.103-0.016*t,0.027,0.025),tilt:-0.44*s,steps:14)
+                }
+                bead(m,.gold,wing+Point(0,-0.04,0),0.041)
+            case .remix:
+                for i in 0..<3 {
+                    let t = Float(i)
+                    let p = wing + Point(0.028*t*s,-0.019,-0.03)
+                    let span: Float = i == 1 ? 0.083 : 0.044
+                    rod(m,i == 1 ? .gold : .sky,p-Point(0,0,span),p+Point(0,0,span),0.014)
+                }
+            case .vine:
+                oval(m,.leaf,wing+Point(0.054*s,0,0.063),Point(0.042,0.024,0.1),tilt:0.78*s)
+                oval(m,.frame,wing+Point(0.074*s,0.01,-0.007),Point(0.085,0.028,0.039),tilt:-0.16*s)
+                bead(m,.red,wing+Point(0,-0.024,0),0.046)
+            case .astral:
+                pin(m,.gold,wing+Point(0,-0.029,0),0.082)
+                bead(m,.milk,rim(s > 0 ? 0.94 : Float.pi-0.94),0.026)
+            case .peak:
+                for i in 0..<3 {
+                    let t = Float(i)
+                    let a: Float = 1.57+s*(t-1)*0.384
+                    let v = rim(a)
+                    let peak: Float = i == 1 ? 0.071:0.049
+                    rod(m,.milk,v-Point(0.043,0,0),v+Point(0,0,peak),0.014)
+                    rod(m,.milk,v+Point(0,0,peak),v+Point(0.043,0,0),0.014)
+                }
+            default: break
+            }
             if type == .candy {
                 for i in 0..<12 {
                     let a = Float(i)*Float.pi/6
@@ -334,6 +394,11 @@ extension PetTrim {
                 }
             }
         case .santa, .elf, .deer, .frost, .pine, .cookie: christmasHat(type, m)
+        case .teacup, .post, .vinyl, .tulip, .planet, .trail:
+            let brim = type == .post || type == .planet || type == .trail
+            let base = Mount(bone: 5, at: m.at+Point(0,-0.076,-0.015), scale: m.scale*(brim ? 0.893 : 0.962),
+                             tilt: m.tilt, pitch: m.pitch)
+            collectionHat(type, base)
         default: festivalHat(type, m)
         }
     }
@@ -564,6 +629,209 @@ extension PetTrim {
             bead(m,.red,Point(0,0,0.435),0.058)
         case .sack, .sleigh, .snow, .canes, .wreath, .stocking:
             christmasPack(type,m)
+        case .teapot, .mail, .stereo, .bouquet, .scope, .bedroll:
+            collectionPack(type,m)
+        }
+    }
+}
+
+extension PetTrim {
+    /// Turn the brim and crown around the same measured attachment used
+    /// by hats on folded ears, floppy ears and long-eared pets.
+    mutating func collectionHat(_ type: PetFinish.Hat, _ m: Mount) {
+        switch type {
+        case .teacup:
+            // Shallow saucer, foot ring and a curved porcelain bowl.
+            oval(m,.brim,Point(0,0,0.031),Point(0.319,0.295,0.064),box:0.68,steps:28)
+            oval(m,.milk,Point(0,0,0.08),Point(0.376,0.347,0.049),steps:32)
+            oval(m,.gold,Point(0,0,0.118),Point(0.139,0.139,0.056),box:0.5)
+            loop(m,.gold,radius:0.030,steps:26) { a in
+                Point(0.238+0.115*cos(a),0.0,0.248+0.081*sin(a))
+            }
+            loft(5,steps:36,rings:18,ink:Ink.hat.rawValue) { x,y,z in
+                let h = Self.raised(z,0.65)
+                let flare = 0.224 + 0.069*h
+                return m.point(Point(flare*Self.raised(x,0.68),flare*Self.raised(y,0.68),0.235+0.136*h))
+            }
+            oval(m,.milk,Point(0,0,0.344),Point(0.263,0.263,0.025),box:0.47,steps:28)
+            oval(m,.cocoa,Point(0,0,0.365),Point(0.215,0.215,0.014),steps:28)
+            pin(m,.milk,Point(-0.023,-0.217,0.246),0.070,heart:true)
+        case .post:
+            oval(m,.dark,Point(0,-0.174,0.031),Point(0.373,0.352,0.048),steps:30)
+            oval(m,.brim,Point(0,0,0.082),Point(0.364,0.346,0.129),box:0.46,steps:30)
+            oval(m,.hat,Point(0,-0.025,0.187),Point(0.439,0.416,0.16),box:0.76,steps:32)
+            loop(m,.gold,radius:0.017,steps:40,flat:true) { a in
+                Point(0.365*cos(a),0.353*sin(a)-0.012,0.08)
+            }
+            oval(m,.gold,Point(0,-0.43,0.19),Point(0.105,0.036,0.091),steps:24)
+            oval(m,.milk,Point(0,-0.462,0.19),Point(0.075,0.009,0.046),box:0.24)
+            for s: Float in [-1,1] {
+                rod(m,.red,Point(0,-0.477,0.181),Point(0.067*s,-0.477,0.223),0.009)
+            }
+        case .vinyl:
+            oval(m,.brim,Point(0,0,0.061),Point(0.363,0.334,0.109),box:0.55,steps:28)
+            oval(m,.hat,Point(0,0,0.113),Point(0.414,0.388,0.095),box:0.69,steps:28)
+            oval(m,.dark,Point(0,0,0.184),Point(0.389,0.389,0.04),box:0.61,steps:32)
+            for i in 0..<2 {
+                let radius: Float = 0.228 + Float(i)*0.071
+                loop(m,.navy,radius:0.009,steps:32,flat:true) { a in
+                    Point(radius*cos(a),radius*sin(a),0.217)
+                }
+            }
+            oval(m,.gold,Point(0,0,0.217),Point(0.143,0.143,0.021),steps:28)
+            bead(m,.milk,Point(0,0,0.239),0.031)
+            // Two eighth notes are attached to the centre post.
+            for s: Float in [-1,1] {
+                oval(m,.dark,Point(0.105*s-0.058,-0.053,0.287+0.022*s),Point(0.079,0.044,0.06),tilt:-0.34)
+                rod(m,.dark,Point(0.105*s,-0.051,0.295+0.022*s),Point(0.105*s,-0.051,0.492+0.022*s),0.026)
+            }
+            rod(m,.dark,Point(-0.105,-0.051,0.468),Point(0.105,-0.051,0.516),0.043)
+        case .tulip:
+            oval(m,.leaf,Point(0,0,0.057),Point(0.319,0.309,0.1),steps:24)
+            for s: Float in [-1,1] {
+                oval(m,.leaf,Point(0.254*s,-0.032,0.16),Point(0.094,0.13,0.202),tilt:1.09*s)
+            }
+            for i in 0..<5 {
+                let a = 2*Float.pi*Float(i)/5
+                let u = cos(a), v = sin(a)
+                loft(5,steps:18,rings:12,ink:Ink.hat.rawValue) { x,y,z in
+                    let radial = 0.134 + 0.089*x + 0.057*z
+                    let tangent = 0.185*y*(1-0.24*z)
+                    let high = 0.294 + z*0.213 + 0.028*x
+                    return m.point(Point(u*radial-v*tangent,u*tangent+v*radial,high))
+                }
+            }
+            oval(m,.gold,Point(0,-0.014,0.36),Point(0.134,0.134,0.091))
+        case .planet:
+            oval(m,.brim,Point(0,0,0.022),Point(0.248,0.234,0.092),steps:24)
+            oval(m,.hat,Point(0,0,0.246),Point(0.26,0.26,0.241),steps:32)
+            for i in 0..<2 {
+                let w: Float = 0.372 + Float(i)*0.083
+                let k: Float = i == 0 ? 0.039 : 0.016
+                loop(m,i == 0 ? .gold : .milk,radius:k,steps:44,flat:true) { a in
+                    Point(w*cos(a),0.924*w*sin(a),0.237-0.382*w*cos(a))
+                }
+            }
+            bead(m,.sky,Point(-0.366,-0.212,0.378),0.074)
+            pin(m,.milk,Point(0.046,-0.221,0.356),0.056)
+        case .trail:
+            loft(5,steps:36,rings:14,ink:Ink.hat.rawValue) { x,y,z in
+                m.point(Point(0.492*x,0.483*y,0.026+0.043*z+0.056*x*x))
+            }
+            oval(m,.hat,Point(0,0,0.174),Point(0.319,0.319,0.196),box:0.7,steps:28)
+            oval(m,.leaf,Point(0,0,0.105),Point(0.331,0.322,0.072),box:0.47,steps:28)
+            oval(m,.gold,Point(-0.058,-0.304,0.136),Point(0.080,0.028,0.080))
+            oval(m,.milk,Point(-0.058,-0.329,0.136),Point(0.057,0.017,0.057))
+            oval(m,.red,Point(-0.058,-0.349,0.136),Point(0.017,0.009,0.047),tilt:0.55)
+            oval(m,.leaf,Point(0.25,-0.068,0.318),Point(0.078,0.042,0.196),tilt:0.44)
+            rod(m,.wheat,Point(0.161,-0.105,0.137),Point(0.303,-0.105,0.454),0.012)
+        default: break
+        }
+    }
+
+    /// The same two straps take the weight of each bundle. The mount
+    /// moves with the shoulder, so a back accessory never follows the tail.
+    mutating func collectionPack(_ type: PetFinish.Back, _ m: Mount) {
+        for s: Float in [-1,1] {
+            oval(m,.seam,Point(0.161*s,0,-0.016),Point(0.080,0.231,0.103),box:0.61)
+        }
+        switch type {
+        case .teapot:
+            oval(m,.seam,Point(0,0,0.061),Point(0.243,0.204,0.077),box:0.58)
+            loop(m,.bag,radius:0.044,steps:32) { a in
+                Point(-0.27+0.162*cos(a),0,0.221+0.14*sin(a))
+            }
+            loft(m.bone,steps:20,rings:18,ink:Ink.bag.rawValue) { x,y,z in
+                let k = 0.5+0.5*Self.raised(z,0.68)
+                let r = (0.137-0.079*k)*(1-0.56*k+0.61*k*k)
+                let px = 0.143+0.345*k
+                return m.point(Point(px+0.54*x*r,y*r,0.186+0.128*k+0.147*k*k-0.82*x*r))
+            }
+            oval(m,.gold,Point(0.471,0,0.426),Point(0.074,0.073,0.028),tilt:0.74)
+            oval(m,.bag,Point(0,0,0.213),Point(0.30,0.254,0.19),box:0.92,steps:30)
+            oval(m,.milk,Point(0,0,0.358),Point(0.225,0.181,0.042),steps:24)
+            oval(m,.light,Point(0,0,0.396),Point(0.208,0.169,0.061),steps:24)
+            bead(m,.gold,Point(0,0,0.465),0.06)
+            pin(m,.milk,Point(0,0.25,0.235),0.105,heart:true)
+        case .mail:
+            oval(m,.seam,Point(0,0,0.124),Point(0.349,0.202,0.176),box:0.4,steps:26)
+            oval(m,.bag,Point(0,0.076,0.126),Point(0.347,0.197,0.174),box:0.4,steps:26)
+            // A sealed envelope stands out of the side pocket.
+            oval(m,.milk,Point(0.035,0.011,0.344),Point(0.258,0.04,0.157),tilt:0.161,box:0.24,steps:24)
+            for s: Float in [-1,1] {
+                rod(m,.rose,Point(0.035,0.056,0.319),Point(0.048+0.222*s,0.056,0.465-0.035*s),0.012)
+            }
+            bead(m,.red,Point(0.035,0.05,0.323),0.047)
+            oval(m,.light,Point(0,0.238,0.219),Point(0.353,0.08,0.102),box:0.49,steps:26)
+            oval(m,.seam,Point(0,0.310,0.169),Point(0.062,0.018,0.142),box:0.53)
+            oval(m,.gold,Point(0,0.323,0.137),Point(0.057,0.018,0.055),box:0.39)
+            bead(m,.seam,Point(0,0.342,0.138),0.019)
+        case .stereo:
+            oval(m,.seam,Point(0,0,0.178),Point(0.377,0.172,0.207),box:0.34,steps:30)
+            oval(m,.bag,Point(0,0.051,0.185),Point(0.37,0.157,0.196),box:0.38,steps:28)
+            for s: Float in [-1,1] {
+                let x = 0.213*s
+                oval(m,.dark,Point(x,0.191,0.162),Point(0.122,0.044,0.122),steps:22)
+                oval(m,.light,Point(x,0.22,0.162),Point(0.091,0.031,0.091))
+                oval(m,.dark,Point(x,0.241,0.162),Point(0.065,0.031,0.065))
+                bead(m,.gold,Point(x,0.26,0.162),0.034)
+                rod(m,.dark,Point(x,-0.01,0.351),Point(x,-0.01,0.48),0.031)
+                bead(m,s > 0 ? .rose : .sky,Point(0.282*s,0.036,0.385),0.037)
+            }
+            rod(m,.dark,Point(-0.22,-0.01,0.48),Point(0.22,-0.01,0.48),0.032)
+            oval(m,.dark,Point(0,0.21,0.281),Point(0.083,0.015,0.044),box:0.46)
+            rod(m,.sky,Point(-0.051,0.229,0.289),Point(0.042,0.229,0.289),0.009)
+        case .bouquet:
+            loft(m.bone,steps:28,rings:14,ink:Ink.bag.rawValue) { x,y,z in
+                let k = Self.raised(z,0.41)
+                return m.point(Point((0.295+0.06*k)*Self.raised(x,0.55),
+                                     (0.217+0.029*k)*Self.raised(y,0.55),0.097+0.166*k))
+            }
+            for i in 0..<3 {
+                let n = Float(i)
+                loop(m,i == 2 ? .seam : .light,radius:0.023,steps:38,flat:true) { a in
+                    Point((0.279+0.032*n)*cos(a),(0.214+0.015*n)*sin(a),0.066+0.079*n)
+                }
+            }
+            for i in 0..<3 {
+                let s = Float(i)-1
+                let p = Point(0.218*s,0.044*s,0.498-0.102*abs(s))
+                rod(m,.leaf,Point(0.124*s,-0.055,0.137),p,0.026)
+                oval(m,.leaf,p+Point(0.06,0,-0.092),Point(0.105,0.041,0.034),tilt:-0.58)
+                for j in 0..<5 {
+                    let a = 2*Float.pi*Float(j)/5
+                    let q = Point(0.067*cos(a),0,0.067*sin(a))
+                    oval(m,[.red,.milk,.rose][i],p+q,Point(0.066,0.043,0.059),steps:12)
+                }
+                bead(m,.gold,p+Point(0,0.035,0),0.049,steps:12)
+                bead(m,.gold,p-Point(0,0.035,0),0.049,steps:12)
+            }
+        case .scope:
+            oval(m,.seam,Point(0,0,0.08),Point(0.315,0.19,0.136),box:0.48)
+            oval(m,.bag,Point(0,0.058,0.097),Point(0.308,0.182,0.121),box:0.47)
+            pin(m,.gold,Point(0,0.239,0.121),0.079)
+            rod(m,.gold,Point(0,0,0.125),Point(0,0,0.347),0.051)
+            let axis = Point(0.895,0.0,0.446)
+            let at = Point(0,0,0.354)
+            rod(m,.gold,at-axis*0.31,at+axis*0.20,0.091)
+            rod(m,.dark,at-axis*0.366,at-axis*0.311,0.101)
+            rod(m,.bag,at-axis*0.061,at+axis*0.277,0.124)
+            rod(m,.gold,at+axis*0.24,at+axis*0.294,0.142)
+            oval(m,.sky,at+axis*0.366,Point(0.042,0.109,0.109),tilt:-0.462,steps:24)
+            bead(m,.milk,at+axis*0.382+Point(0,0.049,0.062),0.026)
+        case .bedroll:
+            oval(m,.bag,Point(0,-0.028,0.109),Point(0.332,0.219,0.155),box:0.39,steps:26)
+            oval(m,.light,Point(0,0.148,0.109),Point(0.303,0.118,0.115),box:0.43,steps:28)
+            oval(m,.wheat,Point(0,-0.02,0.321),Point(0.396,0.132,0.134),box:0.56,steps:28)
+            for s: Float in [-1,1] {
+                oval(m,.cocoa,Point(0.18*s,-0.02,0.32),Point(0.039,0.145,0.146),box:0.60)
+                oval(m,.cocoa,Point(0.18*s,0.208,0.147),Point(0.036,0.064,0.148),box:0.46)
+                oval(m,.gold,Point(0.18*s,0.268,0.134),Point(0.044,0.016,0.055),box:0.33)
+                oval(m,.cocoa,Point(0.388*s,-0.02,0.32),Point(0.009,0.073,0.075))
+                oval(m,.wheat,Point(0.399*s,-0.02,0.32),Point(0.011,0.052,0.054))
+                bead(m,.cocoa,Point(0.402*s,-0.02,0.32),0.024)
+            }
+        default: break
         }
     }
 }

@@ -38,11 +38,11 @@ struct PetStudio: View {
         case memes = "Memes", motion = "Personality"
     }
     enum Rack: String, CaseIterable {
-        case christmas = "Christmas", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
+        case sets = "Sets", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
 
         var yaw: Double {
             switch self {
-            case .christmas: return -0.56
+            case .sets: return -0.62
             case .neck, .hats: return -0.38
             case .clothes: return -0.82
             case .glasses: return -0.10
@@ -60,7 +60,7 @@ struct PetStudio: View {
     @State private var atDrag: Double?
     @State private var paused = false
     @State private var paws = false
-    @State private var rack: Rack = Calendar.current.component(.month, from: Date()) == 12 ? .christmas : .neck
+    @State private var rack: Rack = .sets
     @State private var beforeSet: PetFinish?
     @State private var reaction: Int32 = 0
     @State private var take = 0
@@ -101,7 +101,7 @@ struct PetStudio: View {
     private var color: SIMD3<Double> { draft.theme(Look.eye(of: model.url)) }
     private var theme: Look { Look(eye: color, dark: look.dark) }
     private var clip: Clip {
-        if page == .outfit { return rack == .christmas || rack == .clothes || rack == .back ? .idle : .sit }
+        if page == .outfit { return rack == .sets || rack == .clothes || rack == .back ? .idle : .sit }
         if page == .motion || page == .model || choosingMovement { return audition }
         if page == .looks { return .sit }
         return paws ? (model.isDog ? .both : .duck) : .idle
@@ -509,14 +509,14 @@ struct PetStudio: View {
                 Text(item.rawValue)
                     .font(.round(13, .bold)).minimumScaleFactor(0.83).lineLimit(1)
                     .padding(.horizontal, 4).frame(maxWidth: .infinity).frame(height: 29)
-                    .frame(width: item == .christmas ? 78 : item == .neck || item == .back ? 45 : nil)
+                    .frame(width: item == .sets || item == .neck || item == .back ? 48 : nil)
                     .foregroundStyle(selected ? colors.onStrong : colors.ink)
                     .background(Capsule().fill(selected ? colors.strong : lit ? colors.paleLit : .clear))
                     .overlay(FocusRing(on: focus, gap: 1))
             }
             .padding(4).background(Capsule().fill(theme.onCard.pale))
-            if rack == .christmas {
-                ChristmasShelf(model: model, finish: $draft.finish, previous: $beforeSet)
+            if rack == .sets {
+                OutfitShelf(model: model, finish: $draft.finish, previous: $beforeSet)
             } else if rack == .neck {
                 neckwear
             } else {

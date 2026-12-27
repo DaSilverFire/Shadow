@@ -1,4 +1,4 @@
-SHADOW FOR WINDOWS 3.8.4 (BUILD 38)
+SHADOW FOR WINDOWS 0.4.0 (BUILD 43)
 ===================================
 
 START HIM
@@ -18,7 +18,7 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  This version understands the next numbering series, starting at 0.4.0.
+  Version 0.4.0 follows 3.8.4. Your pets and settings carry over.
   Only a verified release with a newer version and higher build can install.
 
 WHAT YOU SHOULD SEE
@@ -30,9 +30,12 @@ WHAT YOU SHOULD SEE
   rabbits nudge your hand, red pandas hug and raccoons wash their paws.
   Customize gives him a name, other ears, another tail and markings, other colours, and a pace of
   his own. Under Outfit there are hats, clothes, glasses, scarves and bows, things to carry on his
-  back, and whole Christmas sets that he puts on with one click.
-  Choose + to create your own pet. In Looks, try eight more coats for cats and eight for
-  dogs, or choose any original in the other families. Only Create adds a pet to the row.
+  back, and whole matching outfits. In Outfit > Sets, try New sets or Christmas.
+  Tea time, Air mail, Record shop, In bloom, Stargazer and Trail guide each add
+  four pieces. Recolour or swap a piece, take it off or choose Undo set.
+  Choose + to create your own pet. Cats and dogs each have eight New coats and
+  eight Classics in Looks. You can still choose an original in any family.
+  Only Create adds a pet to the row.
   Customize > Details changes eye highlights, tail paint and the greeting for a double-click.
   Choose Try it to watch a preview. Cats catch flies and arch their backs. Dogs catch things
   in the air and howl. Foxes dig in snow and rabbits do a binky hop. Surprise rotates all eight.
@@ -53,9 +56,11 @@ WHAT YOU SHOULD SEE
   In Cursor dot > Arrows, choose solid or open tips and change their size. The arrows
   use your dot colours. Drag the example divider to try them. Look for horizontal
   or vertical arrows on edges, diagonals on corners and four points for moving.
-  Title-bar feedback is optional. Links, precision selection, busy, help and
-  unavailable actions have their own symbols. In supported image viewers,
-  zoom in and out, then drag the picture. Your colours follow the lens and hand.
+  Title-bar feedback is optional. Where Windows would show a pointing hand,
+  two short arcs appear beside your dot. Click at the centre as usual.
+  Precision selection, busy, help and unavailable actions have their own symbols.
+  In supported image viewers, zoom in and out, then drag the picture. Your
+  colours follow the lens and the hand used to move the image.
   Apps with private pointers keep the original symbol and its exact click point.
   Shadow adds a matching outline. A pointer drawn inside the image itself may
   stay unchanged. Choose Beside arrow to keep the ordinary Windows pointer.
@@ -87,6 +92,8 @@ WHAT TO TRY
   - Go slowly, fast, in circles and back and forth.
   - Shake the mouse hard. He falls over in six different ways.
   - Click, scroll, type, play some music, right-click for a menu, and leave him alone for a while.
+  - Look for Shadow's painting in the Sunroom. Try the wind-up mouse and
+    watch its key turn as it runs. In Peekaboo the mouse peeks over the flap.
   - In Play, use the room button to cycle through Sunroom, Orchard and Seaside.
     Switch day or night. Click a toy or drag it into the room. Pop bubbles, tap
     the mouse to turn it around, chase a feather or try the cardboard box.
@@ -103,6 +110,10 @@ WHAT TO TRY
     edge and a moving bump show where your pet slips under the wallpaper.
     Shadow uses exposed window edges without reading the screen or moving
     your windows. With no free screen, your pet waits offscreen.
+  - In Free Roam, turn on Play meme animations for short performances.
+    Click Meme to cycle through your pet's acts, or use its arrow or right-click
+    to choose one. These follow Moves like. Little tricks must be on.
+    Reduced motion keeps your pet watching quietly.
   - In Follow apps, choose an installed app, open program or .exe. App cursor
     leaves the pointer with the program. My dot uses your dot and pin setting.
     Remove one rule with the x. Exclusions take priority. Game list only helps

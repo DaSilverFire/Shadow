@@ -375,6 +375,15 @@ float4 dressedPixel(Posed i) : SV_Target { return painted(i, true); }
 float4 wholeVertex(uint i : SV_VertexID) : SV_Position {
     return float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1);
 }
+// Static portraits average the nine premultiplied samples in each output pixel.
+float4 portraitPixel(float4 position : SV_Position) : SV_Target {
+    int2 first = 3 * int2(position.xy);
+    float4 sum = 0;
+    [unroll] for (int y = 0; y < 3; ++y)
+        [unroll] for (int x = 0; x < 3; ++x)
+            sum += image.Load(int3(first + int2(x,y), 0));
+    return sum / 9;
+}
 float4 finishPixel(float4 position : SV_Position) : SV_Target {
     const float2 at = position.xy - origin.xy;
     float shade = 0;
@@ -1235,7 +1244,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
 }
 /// The surfaces he is drawn on before the finished picture. They grow to the largest picture
 /// asked for and are then used over and over.
-bool Studio::ready(Size s) {
+bool Studio::ready(Easel &easel, Size s, UINT samples) {
     if (easel.size.wide >= s.wide && easel.size.high >= s.high)
         return true;
     s = {std::max(s.wide, easel.size.wide), std::max(s.high, easel.size.high)};
@@ -1288,6 +1297,10 @@ void Studio::clear(Canvas &c, Colour k) {
     context->ClearRenderTargetView(c.target.get(), v);
 }
 bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y, bool outline, bool body, const RECT *within, bool mouthInk) {
+    return render(stage, samples, cat, p, to, x, y, outline, body, within, mouthInk);
+}
+bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y,
+                    bool outline, bool body, const RECT *within, bool mouthInk) {
     Coat *c = coat(cat);
     if (!c || p.boneCount <= 0)
         return false;
@@ -1299,7 +1312,7 @@ bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, dou
         return true;
     // Whole pixels, so that nothing changes by where the part begins.
     const Size part{int(box.right - box.left), int(box.bottom - box.top)};
-    if (!ready(part))
+    if (!ready(easel, part, samples))
         return false;
     const double cy = std::cos(p.yaw), sy = std::sin(p.yaw), ce = std::cos(p.elevation), se = std::sin(p.elevation);
     View v{};
@@ -1477,20 +1490,56 @@ std::shared_ptr<Studio::Canvas> Studio::still(const Cat &cat, int clip, double p
     sc_model_portrait(cat.motion(), clip, phase, yaw, side / 1.54 * .9, &p);
     return draw(cat, p, *c, side / 2., side * sc_pivot_y(), outline) ? c : nullptr;
 }
+// Downsample on the GPU, without a CPU round trip or a change to the live pet's AA.
+bool Studio::reducePortrait(Canvas &to) {
+    if (!portraitPixel) {
+        const auto code = compile("portraitPixel", "ps_4_0");
+        if (!code || FAILED(d3d->CreatePixelShader(code->data(), code->size(), nullptr, portraitPixel.put())))
+            return false;
+    }
+    auto *d = context.get();
+    const D3D11_VIEWPORT view{0, 0, float(to.size.wide), float(to.size.high), 0, 1};
+    const RECT clip{0, 0, to.size.wide, to.size.high};
+    d->RSSetViewports(1, &view);
+    d->RSSetScissorRects(1, &clip);
+    d->OMSetRenderTargets(1, to.target.list(), nullptr);
+    d->OMSetBlendState(solid.get(), nullptr, 0xffffffff);
+    d->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    d->VSSetShader(wholeVertex.get(), nullptr, 0);
+    d->PSSetShader(portraitPixel.get(), nullptr, 0);
+    d->PSSetShaderResources(0, 1, portraitImage->view.list());
+    d->Draw(3, 0);
+    ID3D11ShaderResourceView *none = nullptr;
+    d->PSSetShaderResources(0, 1, &none);
+    d->OMSetRenderTargets(0, nullptr, nullptr);
+    return true;
+}
 std::shared_ptr<Studio::Canvas> Studio::bust(const Cat &cat, double brow, int side) {
     auto c = canvas({side, side});
     if (!c)
         return nullptr;
-    clear(*c);
-    // There has to be room for a hat.
-    const bool tall = cat.finish.tall();
-    SCPortrait p{};
-    if (cat.imported) {
-        sc_model_portrait(cat.motion(), SCSit, .02, -.42, side * .99, &p);
-        return draw(cat, p, *c, side * .54, side * .83) ? c : nullptr;
+    const auto face = [&](Easel &surface, UINT count, Canvas &dest, int width) {
+        clear(dest);
+        SCPortrait p{};
+        if (cat.imported) {
+            sc_model_portrait(cat.motion(), SCSit, .02, -.42, width * .99, &p);
+            return render(surface, count, cat, p, dest, width * .54, width * .83);
+        }
+        const bool tall = cat.finish.tall();
+        sc_model_portrait(cat.motion(), SCSit, .02, -.42, width * (cat.finish.meme ? 1.21 : tall ? 1.34 : 1.62), &p);
+        return render(surface, count, cat, p, dest, width * .5 - p.head.x, width * (tall ? .64 : brow) - p.head.y);
+    };
+    // On some drivers hardware MSAA changes colours between fixed-pose draws.
+    // Give saved faces and cached wardrobe thumbnails a stable 3 x 3 sample grid.
+    // Cap the scratch surface and keep a fallback for memory-constrained devices.
+    if (side > 0 && side <= 384) {
+        const int high = 3 * side;
+        if (!portraitImage || portraitImage->size.wide < high)
+            portraitImage = canvas({high, high});
+        if (portraitImage && face(portrait, 1, *portraitImage, high) && reducePortrait(*c))
+            return c;
     }
-    sc_model_portrait(cat.motion(), SCSit, .02, -.42, side * (cat.finish.meme ? 1.21 : tall ? 1.34 : 1.62), &p);
-    return draw(cat, p, *c, side * .5 - p.head.x, side * (tall ? .64 : brow) - p.head.y) ? c : nullptr;
+    return face(stage, samples, *c, side) ? c : nullptr;
 }
 std::shared_ptr<Studio::Canvas> Studio::load(const Cat &cat, double yaw, int side) {
     auto c = canvas({side, side});

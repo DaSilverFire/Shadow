@@ -21,7 +21,7 @@ Open **Pets → Import** or press **Ctrl+O**. Dropping one file on the window wo
 
 ## Share or check a design
 
-Choose **Export** or press **Ctrl+S**. One portable file contains the template or embedded model and the choices that describe this pet. It leaves your Windows settings and local file paths out. The new file works with Shadow 3.8 on Windows and Mac.
+Choose **Export** or press **Ctrl+S**. One portable file contains the template or embedded model and the choices that describe this pet. It leaves your Windows settings and local file paths out. Use Shadow 0.4.0 or later on both computers for the new coats and outfits. Designs from 3.8 still open.
 
 The question mark in the editor offers instructions for an AI assistant. To check a file yourself, open PowerShell in the folder containing Shadow.exe and run these commands. Use a new output directory each time.
 

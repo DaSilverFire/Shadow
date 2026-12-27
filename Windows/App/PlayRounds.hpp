@@ -47,10 +47,18 @@ class PlayRounds {
     Item offered() const { return guest; }
     const Round &progress() const { return round; }
     Spot boxCenter(int i) const;
+    // Predict the same boundary update() will apply, without advancing the game.
+    double petHeight(double height, double elapsed) const;
     Spot goal() const { return target; }
     int clue() const { return answer; }
     vector<Spot> centers() const;
     Spot mouse() const { return runner; }
+    double mouseTurns() const { return reduced ? 0. : axleTurns; }
+    struct Peek {
+        Spot at;
+        double lift = 0, turns = 0;
+    };
+    Peek peek(int i) const;
     Spot plume() const { return feather; }
     Noise effect() { return std::exchange(sound, Noise::None); }
     wstring said;
@@ -86,10 +94,13 @@ class PlayRounds {
     vector<Burst> sparks;
     bool windup = false, plumed = false;
     Spot runner, velocity, perch, feather, sway;
-    double direction = 1, winding = 0, windRest = 0, jingle = 0, actionPause = -1;
+    double direction = 1, winding = 0, windRest = 0, axleTurns = 0, jingle = 0, actionPause = -1;
     Spot target;
     std::optional<Spot> previous;
-    double delay = 0, curtain = 0;
+    double delay = 0, curtain = 0, rowProgress = 0;
+    bool showingBoxes() const { return round.game == RoomGame::Find && !round.finished(); }
+    double nextRow(double elapsed) const;
+    static double rowEase(double u) { return u * u * (3 - 2 * u); }
     int answer = -1, choice = -1;
     double safe() const { return std::max(90., h - 88); }
     double random(double low, double high) {

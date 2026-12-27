@@ -174,8 +174,8 @@ void idle(const SCModel &m) {
 }
 } // namespace
 int main(int argc, char **argv) {
-    assert(argc > 1 && sc_look_count() == 16);
-    assert(!sc_look_info(0).key && !sc_look_info(-1).base && !sc_look_info(17).title);
+    assert(argc > 1 && sc_look_count() == 32);
+    assert(!sc_look_info(0).key && !sc_look_info(-1).base && !sc_look_info(sc_look_count()+1).title);
     std::set<std::string> keys;
     for (int i = 1; i <= sc_look_count(); ++i)
         assert(keys.insert(sc_look_info(i).key).second);

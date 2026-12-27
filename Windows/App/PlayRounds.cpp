@@ -127,7 +127,7 @@ void PlayRounds::reset() {
     release();
     round = {};
     guest = attending = SCRoamNone;
-    attention = quiet = delay = curtain = jingle = windRest = 0;
+    attention = quiet = delay = curtain = jingle = windRest = axleTurns = 0;
     bubbles.clear();
     sparks.clear();
     windup = plumed = false;
@@ -145,7 +145,17 @@ bool PlayRounds::out(Item item) const {
     return (item == SCRoamMouse && windup) || (item == SCRoamFeather && plumed) ||
            (item == SCRoamBubbles && !bubbles.empty());
 }
+double PlayRounds::nextRow(double elapsed) const {
+    const double step = reduced ? 1. : std::clamp(elapsed, 0., .08) / .22;
+    return std::clamp(rowProgress + (showingBoxes() ? step : -step), 0., 1.);
+}
+double PlayRounds::petHeight(double height, double elapsed) const {
+    return height - rowEase(nextRow(elapsed)) * std::min(height * .5, boxCenter(0).y + 16 * unit);
+}
 bool PlayRounds::needsFrame() const {
+    // Keep easing back to the full floor after the last guess or Leave.
+    if (showingBoxes() ? rowProgress < 1 : rowProgress > 0)
+        return true;
     return !sparks.empty() || windup || plumed || !bubbles.empty() ||
            (round.active() && !round.finished() && !round.picking);
 }
@@ -211,7 +221,7 @@ void PlayRounds::place(Item i, const Spot *at) {
         runner = p;
         direction = p.x > w / 2 ? -1 : 1;
         velocity = {};
-        winding = 0;
+        winding = axleTurns = 0;
         windRest = .25;
         said = L"Wind-up mouse";
     }
@@ -316,7 +326,7 @@ void PlayRounds::hide() {
     round.found.reset();
 }
 Spot PlayRounds::boxCenter(int i) const {
-    return {w * (.22 + i * .28), safe() * .47};
+    return {w * (.22 + i * .28), safe() * .34};
 }
 void PlayRounds::pick(int i) {
     if (i < 0 || i >= 3 || !round.picking || round.finished())
@@ -414,6 +424,7 @@ void PlayRounds::update(const Floor &floor, const SCOutput &f, double elapsed) {
     if (w <= 120 || h <= 120)
         return;
     const double dt = std::clamp(elapsed, 0., .08);
+    rowProgress = nextRow(dt);
     clock += dt;
     const auto paw = floor.up(f.paws), head = floor.up(f.crown);
     std::optional<Spot> landed;
@@ -436,7 +447,7 @@ void PlayRounds::update(const Floor &floor, const SCOutput &f, double elapsed) {
         }
     }
     lookAround(dt);
-    if (round.game == RoomGame::Find && !round.finished()) {
+    if (showingBoxes()) {
         curtain += dt;
         if (choice < 0 && curtain > 1.35)
             round.picking = true;
@@ -486,6 +497,7 @@ void PlayRounds::update(const Floor &floor, const SCOutput &f, double elapsed) {
             const double k = 1. - std::exp(-dt * 10), pace = windRest > 0 ? 0 : 145 * unit;
             velocity.x = mix(velocity.x, direction * pace, k);
             velocity.y = mix(velocity.y, std::sin(clock * 3.3) * pace * .4, k);
+            const auto from = runner;
             const double x = runner.x + velocity.x * dt;
             runner = within({x, runner.y + velocity.y * dt});
             if (std::abs(x - runner.x) > .15) {
@@ -493,6 +505,9 @@ void PlayRounds::update(const Floor &floor, const SCOutput &f, double elapsed) {
                 velocity.x = 0;
                 windRest = .24;
             }
+            // Count only the distance actually travelled, after clipping to the rug.
+            axleTurns += gap(runner, from) / std::max(1., 91 * unit);
+            axleTurns -= std::floor(axleTurns);
         }
         if (!busy() && clock - actionPause > .72 &&
             ((landed && gap(*landed, runner) < 44) ||
@@ -553,39 +568,38 @@ void PlayRounds::below(Ui &ui, const Floor &floor) const {
     if (round.finished())
         return;
     const auto &art = ToyArt::get(ui);
-    if (round.game == RoomGame::Find) {
-        for (int i = 0; i < 3; ++i) {
-            auto p = floor.page(crate(i));
-            ui.place(art[ToyArt::Shade], p + Spot{0, 17 * unit}, 1.46 * unit);
-            ui.place(art[ToyArt::BoxBack], p, .84 * unit);
-        }
-    }
     if (round.game == RoomGame::Toss)
         ui.place(art[ToyArt::Target], floor.page(target), unit, 1, 0, delay > 0 ? 1 - delay / .48 : .96);
     if (windup) {
-        ui.place(art[ToyArt::Shade], floor.page(runner - Spot{0, 12 * unit}), .76 * unit);
-        ui.place(art[ToyArt::Mouse], floor.page(runner), unit, -direction,
-                 reduced ? 0 : .066 * std::sin(clock * (windRest > 0 ? 4 : 24)));
+        ui.place(art[ToyArt::Shade], floor.page(runner - Spot{0, 17 * unit}), .76 * unit);
+        const double turns = mouseTurns();
+        ui.place(art.mouse(turns), floor.page(runner), unit, -direction, -.036 * std::sin(6 * pi * turns));
     }
     if (plumed)
         ui.place(art[ToyArt::Shade], floor.page(feather - Spot{0, featherHeight()}), unit * .46, 1, 0,
                  .62);
 }
+PlayRounds::Peek PlayRounds::peek(int i) const {
+    if (!showingBoxes() || round.picking || i != answer || i < 0)
+        return {};
+    const double end = choice < 0 ? .91 : 1.25;
+    if (curtain >= end)
+        return {};
+    const double lift = reduced ? 1. : std::min({1., curtain * 5, (end - curtain) * 5});
+    return {crate(i) + Spot{0, (9 + 27 * lift) * unit}, lift, reduced ? 0. : .65 * curtain};
+}
 void PlayRounds::above(Ui &ui, const Floor &floor) const {
     const auto &art = ToyArt::get(ui);
-    if (round.game == RoomGame::Find && !round.finished()) {
-        const double end = choice < 0 ? .91 : 1.25;
-        const double show = curtain >= end ? 0.
-                            : reduced      ? 1.
-                                           : std::min({1., curtain * 5, (end - curtain) * 5});
+    if (showingBoxes()) {
+        // Only the clue goes inside. The painted back includes its own shadow.
+        // In ordinary Play the pet can still climb between the layers of Toys::boxPart.
+        const double appear = rowEase(rowProgress);
         for (int i = 0; i < 3; ++i) {
             const auto p = floor.page(crate(i));
-            if (i == answer && show > 0)
-                ui.place(art[ToyArt::Mouse], p - Spot{0, (10 + 57 * show) * unit}, .9 * unit, 1, 0,
-                         show);
-            ui.place(art[ToyArt::BoxFront], p, .84 * unit);
-            ui.words(std::to_wstring(i + 1), Box::around(p + Spot{0, 2 * unit}, 22 * unit, 22 * unit),
-                     {15 * unit, 900}, with({.28, .14, .067}), Side::Middle);
+            ui.place(art[ToyArt::BoxBack], p, .84 * unit, 1, 0, appear);
+            if (const auto mouse = peek(i); mouse.lift > 0)
+                ui.place(art.mouse(mouse.turns), floor.page(mouse.at), .90 * unit, 1, 0, mouse.lift * appear);
+            ui.place(art[ToyArt::BoxFront], p, .84 * unit, 1, 0, appear);
         }
     }
     for (const auto &b : bubbles) {

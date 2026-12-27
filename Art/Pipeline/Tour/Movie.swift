@@ -87,6 +87,10 @@ enum Chapter: String, CaseIterable {
             return
         }
         let path = URL(fileURLWithPath: args[2])
+        if args[1] == "playroom" || args[1] == "playroom-proof" {
+            try Playroom.export(path, proof: args[1] == "playroom-proof")
+            return
+        }
         if args[1] == "sounds" {
             try Foley.export(path)
             return

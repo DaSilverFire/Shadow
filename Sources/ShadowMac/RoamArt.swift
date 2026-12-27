@@ -255,10 +255,10 @@ final class RoamArt {
                 }
             }
         case .mouse:
-            shadow(CGPoint(x: pt.x, y: pt.y - 9 * k), 0.68)
+            shadow(CGPoint(x: pt.x, y: pt.y - 12 * k), 0.68)
             front.place(
-                "mouse", of: ToyArt.clockwork, "mouse", at: pt,
-                scale: k * 0.72, flipped: right, turn: 0.065 * sin(f.age * 22), opacity: a)
+                "mouse", of: ToyArt.mouse(at: t*1.43), "mouse", at: pt,
+                scale: k * 0.72, flipped: right, turn: 0.035 * sin(t * 23), opacity: a)
         case .feather:
             front.place(
                 "feather", of: ToyArt.plume, "feather", at: pt,

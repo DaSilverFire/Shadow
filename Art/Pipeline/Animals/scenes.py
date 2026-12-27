@@ -189,7 +189,10 @@ def one(source, live, tracks, dest, name, readback):
     folder=tracks/name
     design=BOOK[name]
     base,_,dog,_,_,takes=bake.read_model(folder)
-    assert base==name and len(takes)==(75 if design.species=="dog" else 73)
+    roaming = [label for code, _, label in takes if int(code) >= 201]
+    assert len(roaming) in (0, 4 if design.species == "dog" else 2)
+    assert len(set(roaming)) == len(roaming) and all(x.startswith("Free Roam | ") for x in roaming)
+    assert base==name and len(takes)-len(roaming)==(75 if design.species=="dog" else 73)
     target=dest/(name+".blend")
     if target.exists() and not readback: raise FileExistsError(target)
     if readback:

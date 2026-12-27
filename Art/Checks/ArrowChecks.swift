@@ -227,7 +227,11 @@ import AppKit
         for tool in CursorTool.allCases {
             let mark = CursorGlyph.tool(tool)
             view.show(at: p, away: 0, mark: mark)
-            precondition(target.position == p && !target.isHidden && layers.first!.isHidden)
+            if tool == .link {
+                precondition(target.position == layers.first!.position && !target.isHidden && !layers.first!.isHidden)
+            } else {
+                precondition(target.position == p && !target.isHidden && layers.first!.isHidden)
+            }
             precondition(target.bounds.size == CGSize(width: mark.side, height: mark.side))
             if tool != .busy { precondition(target.animation(forKey: "waiting") == nil) }
             for k in [1.0, 2.0, 3.0] {
@@ -249,6 +253,39 @@ import AppKit
                 }
             }
         }
+        // A link changes only the clear space on either side of the dot.
+        let disc = layers.first!, core = disc.sublayers!.first!
+        for diameter in [7.0, 9.0, 13.5, 18.0] {
+            let style = DotStyle(outer:0x971254, outline:0x292254, inner:0x43dcbf,
+                                 diameter:diameter, innerPercent: 72)
+            view.show(at:p,away:0.72,style:style)
+            let center = disc.position, bounds = disc.bounds, transform = disc.affineTransform()
+            view.show(at:p,away:0.72,style:style,mark:.tool(.link))
+            precondition(!disc.isHidden && !target.isHidden && center==disc.position && bounds==disc.bounds)
+            precondition(target.position==center && disc.affineTransform()==transform && target.affineTransform()==transform)
+            precondition(disc.backgroundColor==style.rim && core.backgroundColor==style.center && core.borderColor==style.line)
+            for k in [1.0,1.5,2.0,3.0] {
+                let overlay = LinkInk.image(style,side:52,scale:k,includeDot:false)
+                let buffer = overlay.dataProvider!.data!
+                let bytes = CFDataGetBytePtr(buffer)!
+                defer { withExtendedLifetime(buffer) {} }
+                let h = overlay.width/2
+                let alpha = { (x:Int,y:Int) in bytes[y*overlay.bytesPerRow+x*4+3] }
+                let side = Int(((style.radius+3.25)*k).rounded())
+                precondition(alpha(h+side,h)>180 && alpha(h-side,h)>180 && alpha(h,h+side)==0)
+                for y in 0..<overlay.height {
+                    for x in 0..<overlay.width where hypot(Double(x-h)+0.5, Double(y-h)+0.5) <= style.radius*k {
+                        precondition(alpha(x,y)==0)
+                    }
+                }
+            }
+            view.show(at:p,away:0,style:style,mark:.tool(.grab))
+            precondition(disc.isHidden && target.affineTransform().isIdentity && target.position==p)
+            view.show(at:p,away:0,style:style,mark:.tool(.link))
+            view.show(at:p,away:0,style:style,textCursor:.selecting)
+            precondition(target.isHidden && !disc.isHidden)
+        }
+        print("Clickable dot stayed intact across four sizes, four scales, reveal, selection and pan")
         view.show(at: p, away: 0, mark: .tool(.busy))
         view.show(at: p, away: 0)
         precondition(target.animation(forKey: "waiting") == nil)

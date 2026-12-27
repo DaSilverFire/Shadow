@@ -548,6 +548,10 @@ typedef struct {
     SCPoint anchor, ground, toy;
     double size, yaw, phase, age, pace, air, fold, sink, ripple, direction;
     double play, arc, beat, contact, elapsed;
+    // A short performance over a standing idle. The clip phase still
+    // drives breathing. Hosts can time their own accents to memePhase.
+    int32_t meme;
+    double memePhase, memeSide;
 } SCRoamFrame;
 SCRoam *sc_roam_create(uint32_t seed);
 void sc_roam_destroy(SCRoam *);
@@ -558,6 +562,17 @@ void sc_roam_stop(SCRoam *);
 int sc_roam_asks(const SCRoam *, double now);
 void sc_roam_observe(SCRoam *, const SCRoamSurface *, int32_t count, double now);
 void sc_roam_try(SCRoam *, int32_t move);
+// Optional. Set the motion family after starting the route. A negative
+// species turns performances off. Old adapters never opt in.
+void sc_roam_memes(SCRoam *, int32_t species);
+// Zero asks for the next preview. A positive ID must match the family.
+int sc_roam_try_meme(SCRoam *, int32_t kind);
+int32_t sc_roam_meme_count(void);
+int32_t sc_roam_meme_species(int32_t kind);
+const char *sc_roam_meme_name(int32_t kind);
+double sc_roam_meme_seconds(int32_t kind);
+void sc_model_roam_meme(const SCModel *, int32_t kind, double phase, double side, double idlePhase,
+                        double yaw, double size, SCPortrait *);
 SCRoamFrame sc_roam_advance(SCRoam *, double dt, double tempo, SCPoint attention, SCRoamOptions);
 SCOutput sc_roam_pose(SCCompanion *, SCRoamFrame, SCOptions, double now, SCPortrait *);
 

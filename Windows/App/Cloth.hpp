@@ -211,7 +211,7 @@ float3 clothes(float3 fur, float3 p, float3 n, uint choice) {
         float sweet = length(float2(p.x, (frac((z + 0.04) * 5.7) - 0.5) / 5.7));
         float3 candy = z > 0.714 ? accent:z > 0.532 ? float3(0.13, 0.76, 0.69):float3(1, 0.75, 0.19);
         c = lerp(c, candy, front * (1 - smoothstep(0.049, 0.064, sweet)));
-    } else {
+    } else if (cut == 17) {
         float turn = 3.28 * (y - 0.28 * z + 0.061 * cos(11 * x + 8 * z));
         float strand = frac(turn) - 0.5;
         float along = 5.8 * (z + 0.62 * x);
@@ -221,6 +221,80 @@ float3 clothes(float3 fur, float3 p, float3 n, uint choice) {
         float3 light = tone < 1 ? float3(1, 0.8, 0.14):tone < 2 ? float3(1, 0.16, 0.24):float3(0.46, 0.88, 1);
         c = lerp(c, light, 1 - smoothstep(0.112, 0.147, bulb));
         c = lerp(c, float3(1, 0.8, 0.17), stroke(edge - 0.041, 0.021));
+    } else if (cut == 18) {
+        // Cafe apron with a bib, two straps and a tied waist.
+        float weft = smoothstep(0.05, 0.33, cos(23 * (z - 0.31 * y)));
+        c = lerp(milk, lerp(dye, milk, 0.69), weft);
+        float stripe = stroke(x - 0.222, 0.042) * smoothstep(0.72, 0.82, z);
+        float bib = max((1 - smoothstep(0.254, 0.271, x)) * chest,
+                      (1 - smoothstep(0.69, 0.72, z)) * chest);
+        float band = stroke(y - 0.24 * z + 0.251, 0.068);
+        c = lerp(c, dye, max(max(stripe, bib), band));
+        c = lerp(c, milk, stroke(z - 0.595 + 0.4 * x * x, 0.017) * bib);
+        float button = length(float2(x - 0.215, z - 0.761));
+        c = lerp(c, float3(1, 0.70, 0.15), front * (1 - smoothstep(0.03, 0.044, button)));
+    } else if (cut == 19) {
+        // Diagonal courier sash, bound seams and brass buttons.
+        c = lerp(dye, dye * 0.69, stroke(p.x, 0.016) * front);
+        c = lerp(c, milk, stroke(hem - 0.067, 0.023));
+        float button = length(float2(p.x + 0.048, (frac((z - 0.02) * 6) - 0.5) / 6));
+        c = lerp(c, float3(1, 0.77, 0.28), front * (1 - smoothstep(0.022, 0.037, button)));
+        float strap = stroke(z - 0.76 + p.x * 0.78 - 0.088 * y, 0.086);
+        c = lerp(c, float3(0.63, 0.285, 0.122), strap);
+        c = lerp(c, float3(1, 0.788, 0.46), stroke(abs(z - 0.76 + p.x * 0.78 - 0.088 * y) - 0.065, 0.007));
+    } else if (cut == 20) {
+        float u = (p.x + 1.35 * y) * 8.2;
+        float j = floor(u);
+        float bar = 1 - smoothstep(0.24, 0.34, abs(frac(u) - 0.5));
+        float peak = 0.78 + 0.193 * cos(j * 5.16) + 0.079 * cos(j * 2.93);
+        bar *= smoothstep(0.546, 0.568, z) * (1 - smoothstep(peak, peak + 0.026, z));
+        float3 neon = lerp(float3(0.225, 0.898, 0.978), float3(1, 0.229, 0.532), saturate((z - 0.55) * 2.75));
+        c = lerp(dye, neon, bar);
+        c = lerp(c, milk, stroke(hem - 0.053, 0.013));
+        c = lerp(c, float3(1, 0.333, 0.51), stroke(hem - 0.092, 0.014));
+    } else if (cut == 21 || cut == 22) {
+        // Project on the three local planes of the unposed skin.
+        // A flower on the flank should stay round even in profile.
+        float3 axes = abs(cross(ddx(p), ddy(p)));
+        axes /= max(0.00000001, max(axes.x, max(axes.y, axes.z)));
+        axes *= axes;
+        axes *= axes;
+        axes *= axes;
+        axes /= max(0.00001, axes.x + axes.y + axes.z);
+        float3 ground = cut == 21 ? dye : dye * (0.84 + 0.151 * cos(10 * (p.x - 0.93 * y) + z * 4));
+        c = ground;
+        for (int k = 0;k < 3;++k) {
+            float2 uv = (k == 0 ? p.yz : k == 1 ? p.xz : p.xy) * 3.14 + float2(0.13, 0.37);
+            uv.x += 0.50 * floor(uv.y);
+            float2 a = frac(uv) - 0.5;
+            float r = length(a);
+            float aaPrint = clamp(0.59 * fwidth(r), 0.036, 0.148);
+            float3 swatch;
+            if (cut == 21) {
+                float petals = 0.215 + 0.065 * cos(5 * atan2(a.y, a.x));
+                float3 ivory = lerp(milk, float3(1, 0.618, 0.70), step(0, cos(floor(uv.x) * 7 + floor(uv.y) * 2)));
+                swatch = lerp(ground, ivory, 1 - smoothstep(petals - aaPrint, petals + aaPrint, r));
+                swatch = lerp(swatch, float3(1, 0.695, 0.10), 1 - smoothstep(0.069, 0.119, r));
+            } else {
+                float star = 0.25 - 0.515 * sqrt(abs(a.x * a.y));
+                swatch = lerp(ground, milk, 1 - smoothstep(star - aaPrint, star + aaPrint, r));
+            }
+            c += (swatch - ground) * axes[k];
+        }
+        if (cut == 21) {
+            c = lerp(c, milk, stroke(edge - 0.046, 0.024));
+        } else {
+            float trail = z - 0.826 + 0.50 * p.x + 0.224 * cos(2 * y);
+            c = lerp(c, float3(0.92, 0.48, 0.929), stroke(trail + 0.058, 0.019));
+            c = lerp(c, float3(1, 0.764, 0.25), stroke(trail, 0.039));
+            c = lerp(c, milk, stroke(hem - 0.043, 0.017));
+        }
+    } else if (cut == 23) {
+        float ribbing = cos(34 * (z - 0.43 * y - 0.131 * x * x));
+        c = dye * (0.901 + 0.092 * ribbing);
+        c = lerp(c, dye * 0.60, 1 - smoothstep(-0.96, -0.73, ribbing));
+        c = lerp(c, float3(0.157, 0.24, 0.274), 1 - smoothstep(0.113, 0.137, edge));
+        c = lerp(c, milk, max(front * stroke(x, 0.02), stroke(edge - 0.068, 0.014)));
     }
     float lit = saturate(dot(n, float3(-0.46, 0.60, 0.69)) * 0.68 + 0.36);
     c = (c * (0.68 + 0.36 * lit) + 0.09 * pow(saturate(1 - n.z), 2.5)) * (0.76 + 0.24 * smoothstep(0.0, 0.042, edge));

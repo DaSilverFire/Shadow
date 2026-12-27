@@ -73,6 +73,7 @@ class Pages {
     bool pickingInstalled = false;
     bool pickingFollow() const { return aiming && sightPage < 0 && gamesTab == 2; }
     int spareDemo = -1;
+    int previewAct() const { return sparePreview ? sparePreview->plan.frame().meme : 0; }
     void textTab() { editing = true; cursorSheet = 1; }
     void arrowsTab() { editing = true; cursorSheet = 2; }
     bool onDivider(Spot p) const {
@@ -80,7 +81,7 @@ class Pages {
     }
     /// For tests: which sheet, and a draft to begin with.
     enum class Sheet { Features, Colours, Details, Outfit, Memes, Personality, Looks, Model };
-    enum class Rack { Christmas, Neck, Hats, Clothes, Glasses, Back };
+    enum class Rack { Sets, Neck, Hats, Clothes, Glasses, Back };
     void sketch(Sheet, const Profile &, Rack = Rack::Neck, bool fresh = false);
     /// What the room has to tell just now, or nothing.
     const wstring &telling() const { return said; }
@@ -132,7 +133,7 @@ class Pages {
     void previewMeme(const Costume *);
     void outfit(const Box &);
     void neckwear(const Box &);
-    void christmas(const Box &);
+    void outfits(const Box &);
     void shelf(const Box &);
     /// A thing on a rack: his picture with it, and its name.
     void tile(const Box &, const std::shared_ptr<Studio::Canvas> &, int pixels, const wchar_t *name, bool on, double lit, bool focused, bool nothing = false);
@@ -165,6 +166,7 @@ class Pages {
     void spareScene(const Box &);
     struct SparePreview {
         Wander plan{718};
+        std::optional<int> request; // zero asks the preview route to cycle its family
         SCCompanion *engine = sc_create(274);
         CatRef pet;
         double clock = 0;

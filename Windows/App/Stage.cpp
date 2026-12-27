@@ -359,8 +359,9 @@ void Stage::showGrip(ArrowHint hint, POINT p, UINT dpi, const DotStyle &style) {
         return;
     const bool rebuild = grip != hint || gripStyle != style || gripDpi != dpi;
     if (rebuild) {
-        const double unit = hint.unit(Pointer::cursorSide(dpi) / 32.);
-        const int side = int(std::ceil(22 * unit)) * 2;
+        const int base = Pointer::cursorSide(dpi);
+        const double unit = hint.unit(base / 32.);
+        const int side = hint.shape == Arrow::Link ? base : int(std::ceil(22 * unit)) * 2;
         if (!glass.prepare({side, side}) || !glass.bits) {
             clearGrip();
             return;

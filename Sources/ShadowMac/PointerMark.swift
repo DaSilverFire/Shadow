@@ -284,11 +284,13 @@ final class PointerDot: NSView {
                 handle.removeAnimation(forKey: "waiting")
             }
         }
-        if let point, let mark {
+        let linking = mark == .tool(.link) && textCursor == .plain && !typing
+        if let point, let mark, mark != .tool(.link) {
             let density = window?.backingScaleFactor ?? 2
             edge.isHidden = true
             beam.isHidden = true
             if lastHandle?.0 != mark || lastHandle?.1 != style || lastHandle?.2 != density {
+                handle.setAffineTransform(.identity)
                 handle.bounds = CGRect(x: 0, y: 0, width: mark.side, height: mark.side)
                 handle.contents = mark.image(style: style, scale: density)
                 handle.contentsScale = density
@@ -298,7 +300,7 @@ final class PointerDot: NSView {
             handle.isHidden = false
             return
         }
-        handle.isHidden = true
+        handle.isHidden = !linking || point == nil
         let writing = style.writing
         let overText = textCursor != .plain
         let point = textCursor == .hidden ? nil : point
@@ -348,6 +350,16 @@ final class PointerDot: NSView {
             y: ((point.y - style.radius) * k).rounded() / k + style.radius)
         let size = hollow ? 1 : 1 + 0.5 * away
         edge.setAffineTransform(CGAffineTransform(scaleX: size, y: size))
+        if linking, let mark {
+            if lastHandle?.0 != mark || lastHandle?.1 != style || lastHandle?.2 != k {
+                handle.bounds = CGRect(x: 0, y: 0, width: mark.side, height: mark.side)
+                handle.contents = LinkInk.image(style, side: mark.side, scale: k, includeDot: false)
+                handle.contentsScale = k
+                lastHandle = (mark,style,k)
+            }
+            handle.position = edge.position
+            handle.setAffineTransform(edge.affineTransform())
+        }
     }
 }
 

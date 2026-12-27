@@ -5,6 +5,7 @@
 //   dot outer=459fff outline= inner=ff557f dotsize=14 ratio=65                      the page for the dot, and how it looks
 //   customize features christmas outfit hats clothes glasses back personality      where he gets his looks, and which sheet
 //   import=fig | import=acorn | import=glb                                          examples under Art/Creator, draft only
+//   sets newset=0..5 | christmas set=0..5                                        matching outfits
 //   create looks design=shiba                                                      choose a coat in the new pet creator
 //   memes meme=geeble own=1 regular=1                                              costume, own colors, regular greeting
 //   details glint=2 tip=1 glintdye=ff557f tipdye=459fff favorite=3                   painted tail, eyes and greeting
@@ -222,7 +223,16 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"glintdye") looks.finish.glintColor = dye;
             else if (what == L"favorite") looks.favorite = Greeting(int(x));
             else if (what == L"outfit") sheet = int(Pages::Sheet::Outfit);
-            else if (what == L"christmas") sheet = int(Pages::Sheet::Outfit), rack = Pages::Rack::Christmas;
+            else if (what == L"sets" || what == L"christmas") {
+                sheet = int(Pages::Sheet::Outfit);
+                rack = Pages::Rack::Sets;
+                if (what == L"christmas")
+                    looks.finish = looks.finish.in(Finish::christmas(ChristmasLook::santa));
+            }
+            else if (what == L"newset") {
+                if (x < 0 || x >= std::size(freshSets)) return 2;
+                looks.finish = looks.finish.in(freshSets[int(x)].outfit());
+            }
             else if (what == L"hats") sheet = int(Pages::Sheet::Outfit), rack = Pages::Rack::Hats;
             else if (what == L"clothes") sheet = int(Pages::Sheet::Outfit), rack = Pages::Rack::Clothes;
             else if (what == L"glasses") sheet = int(Pages::Sheet::Outfit), rack = Pages::Rack::Glasses;

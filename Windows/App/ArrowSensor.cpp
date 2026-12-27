@@ -166,6 +166,10 @@ ArrowHint clientShape(const vector<uint8_t> &mask, const vector<uint8_t> &tone, 
         role = Arrow::Tool;
     if (role == Arrow::None)
         return {};
+    // A private link cursor can only be accented. Put the same dot at its
+    // actual click point without tracing a glove around the app's artwork.
+    if (role == Arrow::Link)
+        return {role};
     auto cutout = std::make_shared<vector<uint8_t>>(a * d);
     for (int y = 0; y < d; ++y)
         std::copy_n(&mask[(t + y) * w + l], a, cutout->begin() + y * a);

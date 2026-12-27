@@ -1,4 +1,5 @@
 #include "CursorArrows.hpp"
+#include "Pointer.hpp"
 
 namespace win {
 Arrow standardArrow(DWORD cursor) {
@@ -94,6 +95,27 @@ struct Palette {
         p[3] = uint8_t(std::lround(255 * edge));
     }
 };
+// The two short arcs leave the dot, its click point and a gap of clear
+// pixels intact. Draw once per cursor style or DPI change, not per frame.
+vector<uint8_t> linkDot(int side, const DotStyle &style) {
+    auto data = Pointer::picture(side, style);
+    const Palette ink(style);
+    const double scale = side / 32.;
+    const double r = style.radius() + 3.25;
+    constexpr double angle = 25 * pi / 180;
+    const double xTip = r * std::cos(angle), yTip = r * std::sin(angle);
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x) {
+            auto *pixel = data.data() + 4 * size_t(y * side + x);
+            if (pixel[3])
+                continue;
+            const double u = std::abs(x - side / 2) / scale, v = std::abs(y - side / 2) / scale;
+            const double d = v * xTip <= u * yTip ? std::abs(std::hypot(u, v) - r)
+                                                  : std::hypot(u - xTip, v - yTip);
+            ink.write(pixel, (d - .56) / .65, scale * .65);
+        }
+    return data;
+}
 // Each symbol has a dark keyline and a pale rim. The working end of
 // the tool stays on pixel (side/2, side/2) even at fractional scale.
 double symbol(Arrow role, double x, double y) {
@@ -106,14 +128,6 @@ double symbol(Arrow role, double x, double y) {
     case Arrow::Up:
         return std::min({r - 1.47, segment(x, y, 0, .35, 0, 10.6) - 1.,
                          segment(std::abs(x), y, 0, 0, 5.3, 5.5) - 1.24});
-    case Arrow::Link:
-        // The raised finger is the click point. Three folded fingers, a
-        // thumb and a curved paw cuff sit just below it.
-        return std::min(
-            {segment(x, y, 0, 0, 0, 7.4) - 1.64, segment(x, y, -4.15, 5.85, -.7, 9.45) - 1.56,
-             segment(x, y, 3.14, 3.82, 3.14, 8.67) - 1.57, segment(x, y, 5.99, 4.66, 5.99, 8.71) - 1.48,
-             segment(x, y, 8.61, 5.87, 8.24, 8.83) - 1.34,
-             segment(x, y, 1.35, 8.85, 6.61, 8.85) - 2.96});
     case Arrow::Unavailable:
         return std::min(std::abs(r - 8.15) - 1.22, segment(x, y, -5.65, -5.65, 5.65, 5.65) - 1.07);
     case Arrow::Wait:
@@ -213,8 +227,7 @@ vector<uint8_t> accent(int side, const ArrowHint &hint, double scale, const DotS
             }
     }
     const Palette ink(style);
-    const bool glove =
-        hint.shape == Arrow::Grab || hint.shape == Arrow::Grabbing || hint.shape == Arrow::Link;
+    const bool glove = hint.shape == Arrow::Grab || hint.shape == Arrow::Grabbing;
     const bool lens = hint.shape == Arrow::ZoomIn || hint.shape == Arrow::ZoomOut;
     for (int y = 0; y < side; ++y)
         for (int x = 0; x < side; ++x) {
@@ -254,9 +267,13 @@ double ArrowHint::unit(double system) const {
     return std::clamp(width / 18., .75, 8.);
 }
 vector<uint8_t> arrowPixels(int side, Arrow kind, const DotStyle &style) {
+    if (kind == Arrow::Link)
+        return linkDot(side, style);
     return draw(side, kind, side / 32., style, nullptr);
 }
 vector<uint8_t> hintPixels(int side, ArrowHint hint, double unit, const DotStyle &style) {
+    if (hint.shape == Arrow::Link)
+        return linkDot(side, style);
     return hint.outline ? accent(side, hint, unit, style) : draw(side, hint.shape, unit, style, &hint);
 }
 } // namespace win

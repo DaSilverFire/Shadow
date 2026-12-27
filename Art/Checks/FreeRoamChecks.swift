@@ -24,6 +24,13 @@ import ShadowCore
         precondition(decide(true).reason == .active && decide(true, true).reason == .ownCursor)
         prefs.roaming.play = false
         precondition(Preferences(store: store).roaming == prefs.roaming)
+        let old = #"{"enabled":true,"windows":false,"play":true,"wallpaper":false,"fullscreen":false}"#
+        let restored = try! JSONDecoder().decode(RoamSettings.self, from: Data(old.utf8))
+        precondition(restored.memes && restored.enabled && !restored.windows && !restored.wallpaper)
+        prefs.roaming.memes = false
+        precondition(!Preferences(store: store).roaming.memes)
+        prefs.roaming.memes = true
+        precondition(Preferences(store: store).roaming.memes)
         prefs.roaming.fullscreen = true
         prefs.follow(FollowedApp(id: id, name: "Test")!)
         precondition(decide(true, true).follower == .game && !decide(true).allowsEdgePlay)
@@ -268,7 +275,63 @@ import ShadowCore
             "Six independent toy rotations, interrupted entrances, preview requests and bounded first frames passed"
         )
     }
+    private static func memes() {
+        let room = SCDisplay(left: -1930, top: -300, width: 1760, height: 810)
+        let feet = SCPoint(x: -620, y: 208)
+        let flow = FreeRoam(seed: 8091)
+        let clips = RoamMeme.all
+        precondition(clips.count == 16 && Set(clips.map(\.title)).count == 16)
+        let models = CatModel.files()
+        var settings = RoamSettings()
+        func tick(_ tricks: Bool = true, visit: SCPoint? = nil) -> SCRoamFrame {
+            flow.advance(1.0/60, tempo: 1, attention: feet, settings: settings, tricks: tricks, visitor: visit)
+        }
+        for family in PetSpecies.allCases {
+            autoreleasepool {
+                let owned = clips.filter { $0.family == family }
+                precondition(owned.count == (family == .dog || family == .cat ? 4 : 2))
+                let url = models.first { CatModel.name($0) == family.favorite }!
+                let pet = CatModel(url: url)!
+                let engine = sc_create(357)!
+                defer { sc_destroy(engine) }
+                sc_use_model(engine, pet.motionHandle)
+                flow.start(room, size: 96, at: feet, yaw: -.pi, pet: pet.name,
+                           movement: sc_model_species(pet.motionHandle))
+                let next = flow.next
+                precondition(!flow.tryMeme(clips.first { $0.family != family }!.id))
+                var stamp = 0.0
+                for expected in owned {
+                    precondition(flow.tryMeme())
+                    var f = tick()
+                    precondition(f.meme == expected.id && !f.resting)
+                    var marked = false
+                    while f.meme != 0 {
+                        var portrait = SCPortrait()
+                        let output = sc_roam_pose(engine, f, sc_defaults(), stamp, &portrait)
+                        precondition(portrait.boneCount == 48 && output.clip == Clip.idle.rawValue)
+                        precondition(f.item == 0 && flow.next == next && f.elapsed < expected.seconds + 1)
+                        marked = marked || portrait.markCount > 0
+                        if f.memePhase == 1 { break }
+                        f = tick()
+                        stamp += 1.0/60
+                    }
+                    precondition(marked)
+                }
+                precondition(flow.tryMeme())
+                for _ in 0..<50 { precondition(tick().meme > 0) }
+                precondition(tick(visit: feet).meme == 0)
+                settings.memes = false
+                for _ in 0..<1800 { precondition(tick().meme == 0) }
+                settings.memes = true
+                precondition(tick(false).meme == 0 && !flow.tryMeme())
+                flow.leave(engine)
+                precondition(!flow.active && !flow.tryMeme())
+            }
+        }
+        print("16 Free Roam memes, six motion families, preview rotation, visitor and saved controls passed")
+    }
     static func check() {
+        memes()
         rotations()
         wallpaper()
         monitorPolicy()

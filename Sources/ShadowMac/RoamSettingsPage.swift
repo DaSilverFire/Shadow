@@ -60,6 +60,16 @@ struct RoamSettingsPage: View {
                 .disabled(!prefs.roaming.play || !prefs.tricks)
             tryButton("Hide", SCRoamDive)
                 .disabled(!prefs.roaming.wallpaper || !prefs.tricks)
+            Button("Meme") { request = RoamDemo(SCRoamWatch, meme: 0) }
+                .press(Press(height: 32, side: 4, size: 14, wide: true))
+                .contextMenu {
+                    ForEach(RoamMeme.all.filter { $0.family == model.movement }) { act in
+                        Button(act.title) { request = RoamDemo(SCRoamWatch, meme: act.id) }
+                    }
+                }
+                .help("Try the next meme. Right-click to choose one for your pet.")
+                .accessibilityHint("Try the next meme in the preview")
+                .disabled(!prefs.roaming.memes || !prefs.tricks)
         }.disabled(reduced || !prefs.roaming.enabled)
     }
     private func tryButton(_ label: String, _ move: SCRoamMove, toy: PlayItem? = nil) -> some View {
@@ -82,6 +92,9 @@ struct RoamSettingsPage: View {
             Toggle("Hide in the wallpaper", isOn: $prefs.roaming.wallpaper)
                 .disabled(!prefs.roaming.enabled || !prefs.tricks)
                 .help("A little fold appears in the overlay. Your wallpaper stays untouched.")
+            Toggle("Play meme animations", isOn: $prefs.roaming.memes)
+                .disabled(!prefs.roaming.enabled || !prefs.tricks)
+                .help("Occasional antics on a spare screen. Each movement family has its own set.")
         }.toggleStyle(ExtraCursorToggle())
             .padding(.horizontal, 12).padding(.vertical, panel ? 5 : 10)
             .background(look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -96,7 +109,7 @@ struct RoamSettingsPage: View {
         if !prefs.roaming.enabled {
             return "Your pet watches from one spot on a spare display or waits offscreen."
         }
-        if !prefs.tricks { return "Turn on Little tricks in Settings for toys and wallpaper hiding." }
+        if !prefs.tricks { return "Turn on Little tricks in Settings for toys, memes and wallpaper hiding." }
         if prefs.gameMode != .away {
             return "Select Free Roam in Behavior to use this in games. A crosshair stays still."
         }

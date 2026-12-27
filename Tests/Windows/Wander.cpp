@@ -1,6 +1,7 @@
 // Real monitor bounds, synthetic shelves. No desktop capture, system input,
 // settings, external windows, or application launches.
 #include "Desktop.hpp"
+#include "PetFiles.hpp"
 #include "Encode.hpp"
 #include <filesystem>
 #include <set>
@@ -22,6 +23,7 @@ vector<Surface> fakeWindows(SCDisplay d) {
             {2, {d.left + .53 * d.width, d.top + .45 * d.height, .43 * d.width, .49 * d.height}, true}};
 }
 #include "SpareJourney.hpp"
+#include "RoamChecks.hpp"
 void geometry() {
     const SCDisplay area{-1400, 0, 1400, 1000};
     // Check the actual shared planner rather than duplicating its interval operations.
@@ -315,6 +317,17 @@ int wmain(int argc, wchar_t **argv) {
         if (argc == 2 && !std::wcscmp(argv[1], L"--journey")) {
             handoff();
             CoUninitialize();
+            return 0;
+        }
+        const bool software = argc > 1 && !std::wcscmp(argv[1], L"--warp");
+        const int arg = software ? 2 : 1;
+        if (argc == arg + 2 && !std::wcscmp(argv[arg], L"--acts")) {
+            auto studio = Studio::open(software);
+            test(bool(studio), "graphics for performance sheets");
+            checkPerformances(*studio, argv[arg + 1]);
+            studio.reset();
+            CoUninitialize();
+            std::printf("PASS %d Free Roam performance checks in %d frames\n", assertions, frames);
             return 0;
         }
         exercise();

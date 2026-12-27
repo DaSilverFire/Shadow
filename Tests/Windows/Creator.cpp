@@ -33,6 +33,7 @@ class Scene {
     Studio &studio;
     const Where where;
     const bool dark;
+    const double scale;
     std::shared_ptr<Studio::Canvas> canvas;
     double t = 100;
     std::vector<uint8_t> bytes;
@@ -44,20 +45,26 @@ class Scene {
             ++picks;
             return vector<std::pair<wstring, wstring>>{{pickedId, pickedName}};
         };
+        h.audition = [&](const auto &rows) {
+            acts = rows;
+            return selectedAct;
+        };
         h.update = [&](updates::Action action) { actions.push_back(action); };
         return h;
     }
 
   public:
     Prefs prefs;
-    int picks = 0;
+    int picks = 0, selectedAct = -1;
+    vector<wstring> acts;
     wstring pickedId, pickedName;
     updates::View update;
     vector<updates::Action> actions;
     Pages pages;
-    Scene(Studio &s, bool dog, Where place = Where::Window, bool night = false)
-        : studio(s), where(place), dark(night),
-          canvas(s.canvas(place == Where::Window ? Size{862, 541} : Size{int(Pages::panelWide), int(Pages::height(Page::Cats))})),
+    Scene(Studio &s, bool dog, Where place = Where::Window, bool night = false, double k = 1, Page page = Page::Cats)
+        : studio(s), where(place), dark(night), scale(k),
+          canvas(s.canvas({int(std::lround((place == Where::Window ? 862 : Pages::panelWide) * k)),
+                           int(std::lround((place == Where::Window ? 541 : Pages::height(page)) * k))})),
           pages(s, prefs, house()) {
         if (!canvas)
             throw std::runtime_error("test canvas");
@@ -66,7 +73,7 @@ class Scene {
         pages.ui.reduced = false;
     }
     double frame(double dt = 1. / 60) {
-        const double requested = pages.draw(*canvas, 1, t, where, dark);
+        const double requested = pages.draw(*canvas, scale, t, where, dark);
         t += dt;
         if (!pages.isFine())
             throw std::runtime_error("drawing a page");
@@ -97,6 +104,18 @@ class Scene {
         event(Event::Up, at, count);
         frame();
     }
+    void context(Spot at) {
+        event(Event::Move, at);
+        for (const auto kind : {Event::Down, Event::Up}) {
+            Event e;
+            e.kind = kind;
+            e.at = at;
+            e.button = SCSecondary;
+            pages.ui.feed(e);
+            frame();
+        }
+        frame();
+    }
     void key(UINT k) {
         Event e;
         e.kind = Event::Key;
@@ -108,6 +127,7 @@ class Scene {
 };
 
 #include "PlayChecks.hpp"
+#include "CollectionChecks.hpp"
 
 // Replay the same preview requests with a synthetic display clock. No HWND,
 // real mouse events, monitor changes or game process are needed.
@@ -320,17 +340,41 @@ void spareControls(Studio &studio) {
         expect(s.pages.gamesTab == 1 && game.mode() == GameMode::Away, "open free roam");
         auto &options = game.roam;
         const auto toggle = [&](int n) {
-            s.click({panel ? 135. : 650., (panel ? 342. : 208.) + (panel ? 29.5 : 43.2) * n});
+            s.click({panel ? 135. : 650., (panel ? 341. : 205.) + (panel ? 28. : 37.) * n});
         };
         const RoamSettings prior = options;
-        expect(prior.enabled && prior.play && prior.windows && prior.wallpaper, "activities default on");
+        expect(prior.enabled && prior.play && prior.windows && prior.wallpaper && prior.memes, "activities default on");
         const int demos[]{Wander::Jump, Wander::Chase, Wander::Toss, Wander::Dive};
         for (int i = 0; i < 4; ++i) {
-            s.click({(panel ? 56. : 86.) + i * (panel ? 88. : 122.), panel ? 301. : 401.});
+            s.click({(panel ? 48. : 74.) + i * (panel ? 70.8 : 97.6), panel ? 301. : 401.});
             expect((s.pages.spareDemo == demos[i] || (i == 1 && s.pages.spareDemo == Wander::Toss)) &&
                        options == prior && s.prefs.cat == L"Shadow",
                    "preview independent of desktop settings");
         }
+        const Spot cycle{panel ? 326. : 462., panel ? 299. : 402.};
+        s.click(cycle);
+        expect(s.pages.previewAct() == 1, "first family preview on a separate route");
+        s.click(cycle);
+        expect(s.pages.previewAct() == 2, "second request cycles without restarting the deck");
+        s.selectedAct = 3;
+        s.context(cycle);
+        expect(s.acts.size() == 4 && s.acts.front().starts_with(L"Crab Jump") && s.pages.previewAct() == 4,
+               "right-click selects only cat performances");
+        s.selectedAct = 2;
+        s.click({panel ? 352. : 499., cycle.y});
+        expect(s.pages.previewAct() == 3 && options == prior, "menu arrow plays a named act");
+        toggle(5);
+        s.click(cycle);
+        expect(!options.memes && !s.pages.previewAct(), "disabled performances stop and ignore clicks");
+        toggle(5);
+        s.prefs.tricks = false;
+        s.click(cycle);
+        expect(!s.pages.previewAct() && options.memes, "Little tricks temporarily suspends acts");
+        s.prefs.tricks = true;
+        s.pages.ui.reduced = true;
+        s.click(cycle);
+        expect(!s.pages.previewAct(), "reduce motion keeps the preview still");
+        s.pages.ui.reduced = false;
         toggle(0);
         expect(!options.fullscreen && options.enabled, "full screen independent of roaming");
         toggle(1);
@@ -490,7 +534,7 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
     save();
     expect(s.prefs.profile().finish.ownMemeCoat && s.prefs.profile().finish.coat == 0x8c533e, "editing a covered colour reveals it");
     open(656);
-    s.click({542, 213}); // Neck
+    s.click({513, 213}); // Neck
     s.click({550, 261}); // Collar, the second of five neckwear buttons
     save();
     expect(!s.prefs.profile().finish.meme && s.prefs.profile().finish.wear == Wear::collar,
@@ -501,7 +545,8 @@ void createInCostume(Studio &studio, bool dog) {
     Scene s(studio, dog);
     s.pages.customize(true);
     s.frame();
-    s.click({481, 232});
+    s.click({723, 212}); // Classics
+    s.click({481, 270});
     s.click({732, 160});
     previewSeen = 0;
     s.click({530, 254});
@@ -580,14 +625,16 @@ void make(Studio &studio, bool dog) {
     const Spot add{446., 476};
     s.click(add);
     expect(s.pages.isCustomizing(), "the plus opens the creator");
-    s.click({481, 232});
+    s.click({723, 212}); // Classics
+    s.click({481, 270});
     s.click({555, 30});
     expect(!s.pages.isCustomizing() && s.prefs.cat == original && s.prefs.pets.empty(), "cancel a new pet");
     vector<wstring> made;
     for (int copy = 0; copy < 2; copy++) {
         s.pages.customize(true);
         s.frame();
-        s.click({481, 232});
+        s.click({723, 212}); // Classics
+        s.click({481, 270});
         s.key(VK_RIGHT);
         s.key(VK_LEFT);
         s.click({665, 30});
@@ -602,7 +649,7 @@ void make(Studio &studio, bool dog) {
     s.pages.customize();
     s.frame();
     s.click({470, 160}); // Looks
-    s.click({576, 236});
+    s.click({576, 270});
     s.key(VK_ESCAPE);
     expect(!s.pages.isCustomizing() && s.prefs.profile() == before && s.prefs.profile().face == before.face, "cancel preserves saved design and face");
     s.pages.customize();
@@ -619,6 +666,10 @@ int wmain(int argc, wchar_t **argv) {
     try {
         auto studio = Studio::open(argc > 1 && !std::wcscmp(argv[1], L"--warp"));
         expect(bool(studio), "graphics device");
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--collections")) {
+            collectionChecks(*studio);
+            return 0;
+        }
         if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--divider")) {
             arrows(*studio);
             std::printf("PASS %d divider controls\n", checks);
@@ -656,10 +707,11 @@ int wmain(int argc, wchar_t **argv) {
         }
         playChecks(*studio);
         gameChooser(*studio);
-        expect(CatFile::all().size() == 44 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "16 styles do not add premade pets");
+        collectionChecks(*studio);
+        expect(CatFile::all().size() == 44 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
         const auto atlas = Resource::find(L"LOOKS", L"FACE");
         int width = 0, height = 0;
-        expect(atlas && !decode(atlas, width, height).empty() && width == 576 && height == 576, "all 16 thumbnails embedded");
+        expect(atlas && !decode(atlas, width, height).empty() && width == 576 && height == 1152, "all 32 thumbnails embedded");
         for (bool dog : {false, true}) {
             std::printf("Testing %s\n", dog ? "dogs" : "cats");
             std::printf("Costumes\n");

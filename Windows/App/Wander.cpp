@@ -1,12 +1,15 @@
 #include "Wander.hpp"
 
 namespace win {
-void Wander::start(SCDisplay work, double size, SCPoint from, double yaw) {
+void Wander::start(SCDisplay work, double size, SCPoint from, double yaw, const SCModel *motion,
+                   const RoamSettings &settings, bool tricks) {
     stop();
     if (!enough(work, size))
         return;
     sc_roam_start(route.get(), work, size, from, yaw);
     if (fits(work, size)) {
+        family = motion ? int(sc_model_species(motion)) : -1;
+        sc_roam_memes(route.get(), settings.allowsMemes(tricks) ? family : -1);
         // The starting point may be on the game display. Use the planner's
         // bounded position for frame zero as well as all subsequent frames.
         static_cast<SCRoamFrame &>(result) = sc_roam_advance(route.get(), 0., 1., from, {});
@@ -14,6 +17,7 @@ void Wander::start(SCDisplay work, double size, SCPoint from, double yaw) {
 }
 void Wander::stop() {
     sc_roam_stop(route.get());
+    family = -1;
     requested = SCRoamNone;
     result = {};
     cover.reset();
@@ -38,10 +42,17 @@ void Wander::tryMove(Move move, Item toy) {
     requested = move == Toss ? SCRoamBall : toy;
     sc_roam_try(route.get(), move);
 }
+bool Wander::tryMeme(int kind) {
+    if (!active() || !sc_roam_try_meme(route.get(), kind))
+        return false;
+    requested = SCRoamNone;
+    return true;
+}
 Wander::Frame Wander::advance(double dt, double tempo, SCPoint attention, const RoamSettings &s,
                               bool tricks, std::optional<SCPoint> visitor) {
     if (!active())
         return {};
+    sc_roam_memes(route.get(), s.allowsMemes(tricks) ? family : -1);
     auto &bag = bags[pet];
     const Item next = requested == SCRoamNone ? bag.peek(rng) : requested;
     const SCRoamOptions options{

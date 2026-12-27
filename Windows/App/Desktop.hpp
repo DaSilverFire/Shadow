@@ -93,12 +93,12 @@ class Desktop {
         GameMode follower = GameMode::Away;
         bool inGame = false;
         Reason reason = Disabled;
-        bool watching = false, reduced = false;
+        bool watching = false, performing = false, reduced = false;
         Wander::Move activity = Wander::Watch;
         bool cursorAvailable = true; // or the arrow can't be changed on this computer
         bool drawing = true;         // or there is no way to draw him
         bool operator==(const State &o) const {
-            return follower == o.follower && inGame == o.inGame && reason == o.reason && activity == o.activity && watching == o.watching && reduced == o.reduced && cursorAvailable == o.cursorAvailable && drawing == o.drawing;
+            return follower == o.follower && inGame == o.inGame && reason == o.reason && activity == o.activity && performing == o.performing && watching == o.watching && reduced == o.reduced && cursorAvailable == o.cursorAvailable && drawing == o.drawing;
         }
         const wchar_t *words() const;
     };

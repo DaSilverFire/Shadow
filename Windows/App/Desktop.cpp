@@ -139,6 +139,8 @@ const wchar_t *Desktop::State::words() const {
     if (!drawing)
         return L"Can’t be drawn on this computer";
     if (watching) {
+        if (performing)
+            return L"Performing on the spare screen";
         switch (activity) {
         case Wander::Jump: return L"Leaping across the spare screen";
         case Wander::Perch: return L"Perched on a window";
@@ -591,8 +593,10 @@ void Desktop::publish() {
     s.inGame = route.inGame;
     s.reduced = reduced;
     s.watching = outing == Outing::Watching;
-    if (s.watching && outingPet.active())
+    if (s.watching && outingPet.active()) {
         s.activity = Wander::Move(outingPet.frame().move);
+        s.performing = outingPet.frame().meme != 0;
+    }
     s.cursorAvailable = available;
     s.drawing = studio != nullptr;
     {
@@ -800,6 +804,7 @@ double Desktop::roam() {
         if (outingPet.active() && (!explore || !outingPet.fits(work, size) || pending >= 0)) {
             leaveSpare();
             setOutAt = t;
+            publish();
         }
         const bool sprint = explore && prefs.edges.enabled && prefs.edges.zoom.spare &&
                             prefs.edges.zoom.frequency != ZoomSettings::Off && !near_ && pending < 0;
@@ -809,16 +814,17 @@ double Desktop::roam() {
             (std::hypot(portrait.anchor.x - retreat.at.x, portrait.anchor.y - retreat.at.y) < 1.8 * size || t - setOutAt > 8.)) {
             sc_lure(engine, {});
             outingPet.setPet(prefs.cat);
-            outingPet.start(work, size, portrait.anchor, portrait.yaw);
+            outingPet.start(work, size, portrait.anchor, portrait.yaw, cat->motion(), settings, prefs.tricks);
         }
         if (outingPet.active()) {
             if (outingPet.asks(t))
                 outingPet.observe(settings.windows || (settings.wallpaper && prefs.tricks) ? hand->view(work, game) : vector<Surface>{}, t);
             const auto aim = t - arrowMovedAt < 1.5 && !over ? at : retreat.look;
             const auto before = outingPet.frame().move;
+            const int previousAct = outingPet.frame().meme;
             const auto frame = outingPet.advance(elapsed, speed, aim, settings, prefs.tricks,
                                                   near_ ? std::optional<SCPoint>(at) : std::nullopt);
-            if (before != frame.move)
+            if (before != frame.move || previousAct != frame.meme)
                 publish();
             senses->take();
             const auto f = poseWander(engine, frame, prefs.options(), t, portrait);
@@ -830,7 +836,8 @@ double Desktop::roam() {
             if (ok)
                 stage->raise();
             hand->shown(*stage, f, t);
-            moving = frame.move != Wander::Watch && frame.move != Wander::Perch && frame.move != Wander::Nap;
+            // A performance uses Watch and SCIdle, but the rig and timed signs still move.
+            moving = !frame.resting();
             return moving ? 0. : (frame.clip == SCSleep ? 1. / 15 : 1. / 30);
         }
         if (!zooming) {

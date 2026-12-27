@@ -9,6 +9,7 @@ struct LookShelf: View {
     let selected: PetLook?
     let choose: (URL, PetLook?) -> Void
     @Environment(\.look) private var theme
+    @State private var page: PetLook.Collection?
     private var looks: [PetLook] {
         model.family.woodland ? [] : PetLook.available(forDog: model.isDog, in: files)
     }
@@ -18,15 +19,27 @@ struct LookShelf: View {
     }
     var body: some View {
         GeometryReader { space in
-            let entries = looks
+            let available = looks
+            let pages = PetLook.Collection.allCases.filter { section in
+                available.contains { $0.collection == section }
+            }
+            let current = page ?? selected?.collection ?? pages.first ?? .new
+            let entries = available.filter { $0.collection == current }
             let wide = space.size.width, height = space.size.height
-            let gap: Double = height < 285 ? 6 : 9
-            let size = max(37, min((height - 84 - 2*gap) / 2 - 20, (wide - 3*gap) / 4 - 10, 84))
+            let gap: Double = height < 290 ? 5 : 8
+            let header: Double = pages.count > 1 ? 34 + gap : 0
+            let size = max(32, min((height - header - 59 - 4*gap) / 2 - 22, (wide - 3*gap) / 4 - 9, 84))
             VStack(alignment: .leading, spacing: gap) {
-                if !entries.isEmpty {
+                if !available.isEmpty {
+                    if pages.count > 1 {
+                        PetSegments(title: "Coat collection", items: pages,
+                                    selection: Binding(get: { current }, set: { page = $0 }),
+                                    label: { $0.rawValue }, height: 26)
+                    }
                     Choice(name: "Coat styles", items: entries.map(Optional.some),
                            chosen: Binding(get: { selected }, set: { if let value = $0 { use(value) } }),
-                           gap: gap, columns: 4, words: { $0?.title ?? "" }) { item, on, lit, focused in
+                           gap: gap, columns: 4, words: { $0?.title ?? "" },
+                           help: { $0?.title }) { item, on, lit, focused in
                         if let item {
                             tile(item, side: size, on: on, lit: lit, focused: focused)
                         }
@@ -38,6 +51,7 @@ struct LookShelf: View {
                     breeds(wide, height)
                 }
             }.frame(maxWidth:.infinity, maxHeight:.infinity)
+                .onChange(of: model.family) { _, _ in page = nil }
         }
     }
 

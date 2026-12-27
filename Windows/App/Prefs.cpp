@@ -366,6 +366,7 @@ Prefs Prefs::load() {
     s.roam.windows = read(L"SpareWindows", 1);
     s.roam.play = read(L"SparePlay", 1);
     s.roam.wallpaper = read(L"SpareWallpaper", 1);
+    s.roam.memes = read(L"SpareMemes", 1);
     s.roam.fullscreen = read(L"FullScreenRoam", 1);
     // The retired GamePointer and FollowCustom values carry no app
     // identity. Leave them untouched for rollback, never opt an app in.
@@ -437,6 +438,7 @@ void Prefs::save() const {
     write(L"SpareWindows", sight.roam.windows);
     write(L"SparePlay", sight.roam.play);
     write(L"SpareWallpaper", sight.roam.wallpaper);
+    write(L"SpareMemes", sight.roam.memes);
     write(L"PlayScene", playScene);
     write(L"SoloPlay", independentPlay);
     write(L"PlayInverted", playInverted);

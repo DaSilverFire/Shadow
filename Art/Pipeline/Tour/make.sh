@@ -49,7 +49,7 @@ inspect_frames() {
     "$run" slime-proof "$dir/Proof"
 }
 encode_frames() {
-    ffmpeg -v error -nostdin -y -f rawvideo -pix_fmt rgba -s:v 1920x1080 -framerate 60 -i pipe:0 \
+    ffmpeg -v error -nostdin -y -f rawvideo -pix_fmt rgba -s:v "${3:-1920x1080}" -framerate 60 -i pipe:0 \
       -vf 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p' -an -c:v libx264 \
       -threads "${SHADOW_JOBS:-4}" -preset fast -crf 15 -g 120 -profile:v high \
       -color_primaries bt709 -color_trc bt709 -colorspace bt709 -movflags +faststart "$1"
@@ -86,14 +86,27 @@ join_tour() {
     ffprobe -v error -show_entries stream=codec_name,channels,width,height,r_frame_rate,nb_frames,duration \
       -of compact "$dir/Shadow.mp4"
 }
+render_room() {
+    local detail="$dir/playroom"
+    mkdir -p "$detail"
+    "$run" playroom-proof "$detail/Proof"
+    "$run" playroom "$detail" | encode_frames "$detail/video.mp4" 12 1280x720
+    "$run" sounds "$detail/sounds"
+    "${PYTHON:-python3}" "$here/Score.py" "$detail" --playroom
+    ffmpeg -v error -nostdin -y -i "$detail/video.mp4" -i "$detail/Music.wav" \
+      -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -ar 48000 \
+      -metadata title="Shadow · The wind-up mouse" -metadata artist=Shadow -movflags +faststart "$dir/Playroom.mp4"
+    ffmpeg -v error -nostdin -i "$dir/Playroom.mp4" -map 0:v -map 0:a -f null -
+}
 case "$step" in
-    all) build_tour; record_pages; inspect_frames; render_chase; render_tour; score_tour; join_tour ;;
+    all) build_tour; record_pages; inspect_frames; render_chase; render_tour; score_tour; join_tour; render_room ;;
     build) build_tour ;;
     pages) record_pages ;;
     proof) inspect_frames ;;
     wheel) render_chase ;;
+    playroom) render_room ;;
     scenes) render_tour ;;
     score) score_tour ;;
     join) join_tour ;;
-    *) echo 'Choose all, build, pages, proof, wheel, scenes, score or join.' >&2; exit 2 ;;
+    *) echo 'Choose all, build, pages, proof, wheel, playroom, scenes, score or join.' >&2; exit 2 ;;
 esac

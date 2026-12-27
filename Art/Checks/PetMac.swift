@@ -115,7 +115,13 @@ import SwiftUI
         look.wardrobe.backTint = 0x73fdea
         look.coat = 0x435578
         look.otherEye = 0x0faded
-        for set in ChristmasLook.allCases {
+        let sets = OutfitSet.fresh + OutfitSet.winter
+        precondition(Set(sets.map(\.id)).count == 12)
+        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.hat)) == Set(PetFinish.Hat.allCases.suffix(6)))
+        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.clothes)) == Set(PetFinish.Clothes.allCases.suffix(6)))
+        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.back)) == Set(PetFinish.Back.allCases.suffix(6)))
+        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.glasses)) == Set(PetFinish.Eyewear.allCases.suffix(6)))
+        for set in sets {
             let trial = look.withOutfit(set.clothes)
             precondition(trial.coat == look.coat && trial.otherEye == look.otherEye)
             precondition(trial.wardrobe.tail == look.wardrobe.tail && trial.wardrobe.mark == look.wardrobe.mark)

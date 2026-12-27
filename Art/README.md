@@ -4,9 +4,23 @@
 
 [Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
 
+## New in 0.4.0
+
+[![Eight new looks for cats and eight for dogs](Preview/Coats40.png)](Blender/Coats)
+
+[See the cats from six angles](Preview/CatTurns.png) · [See the dogs from six angles](Preview/DogTurns.png) · [Watch the new Play toys](Preview/Playroom.mp4)
+
+**Choose a coat.** In **Pets**, choose Cats or Dogs and press **+**. Pick a face under **New coats**, or choose **Classics** for the original styles. The 44 built-in pets stay where they are. Only the designs you save join their row. The [cat creator](Preview/CatStudio40.png) and [dog creator](Preview/DogStudio40.png) show the two sizes of the window.
+
+**Dress your pet.** Go to **Customize → Outfit → Sets** to try [Tea time, Air mail, Record shop, In bloom, Stargazer or Trail guide](Preview/Outfits40.png). Each outfit has a hat, clothing, glasses and a back accessory. Change a single piece on its own rack, recolour it or use **None** to clear that layer. Christmas sets are still available.
+
+**Watch the spare screen.** In **Settings → Games & Apps → Free Roam**, turn on **Play meme animations**. Press **Meme** for another preview, or right-click the button to choose a performance. Your pet uses the family selected in **Moves like**. A nearby pointer interrupts the act. The crosshair stays still, and Reduce Motion and Little tricks take priority. [Watch the 16 animations](Preview/RoamMemes.mp4) · [See the cast](Preview/RoamMemes.png).
+
+**Play in the sunroom.** Look for Shadow under a crescent moon. The wind-up mouse has a moving brass key, a thread tail and tiny wheels. Drag the cardboard box onto the rug, or open [Peekaboo](Preview/Peekaboo.png) to spot the mouse just above its front flap. [Watch the 12-second close-up](Preview/Playroom.mp4).
+
 ## Meet the woodland pets in Mac 3.8
 
-Shadow has 44 pets across six families. The creator also offers 16 extra cat and dog Looks. Open **Pets**, pick a family and click a face. Try a long stroke across the head or double-click to see a favorite trick.
+Shadow has 44 pets across six families. The creator also offers 32 cat and dog looks. Open **Pets**, pick a family and click a face. Try a long stroke across the head or double-click to see a favorite trick.
 
 [![Four foxes, four rabbits, three red pandas and three raccoons](Preview/Woodland.png)](Pipeline/Animals/README.md)
 
@@ -66,7 +80,7 @@ Open [Settings → Updates](Preview/Updates.png) or the [circular arrows in the 
 
 ## Mac and Windows 3.6
 
-Choose **Pets → Customize → Memes**. Selecting a look plays its own short action. **My colors** keeps your pet's coat and eyes. **Replay** runs the gesture again. Use **Done** to save and **Take off** to restore the previous outfit. Changing an outfit piece while wearing a costume returns to regular clothes. The sixteen creator designs and seventeen original pets keep their own places.
+Choose **Pets → Customize → Memes**. Selecting a look plays its own short action. **My colors** keeps your pet's coat and eyes. **Replay** runs the gesture again. Use **Done** to save and **Take off** to restore the previous outfit. Changing an outfit piece while wearing a costume returns to regular clothes. All 32 creator designs are separate from the original pets.
 
 | Cats | Dogs |
 | --- | --- |
@@ -79,9 +93,9 @@ Choose **Pets → Customize → Memes**. Selecting a look plays its own short ac
 
 [The ears](Preview/Ears.mp4) move independently. Short ears rotate about their folds. Longer ears trail the head and rebound. [Dogs have a fitted hinged chin](Preview/Mouths.mp4) and a curved tongue that comes over the lip for a pant and tucks away to bark. A cat [finishes purring](Preview/Purr.mp4) on the spot for 2.6 seconds at normal speed, then catches up to the latest pointer position. Moving the pointer keeps the dot accurate. A new deliberate click, roll or tumble still takes priority.
 
-The Windows edition now includes all 44 pets, 16 extra Looks and 28 costume reactions. See the [Windows controls](../Windows/Readme.txt).
+The Windows edition now includes all 44 pets, 32 creator looks and 28 costume reactions. See the [Windows controls](../Windows/Readme.txt).
 
-[Meet the original 17 pets](Preview/AllPets.png) · [Explore the 16 new looks](Preview/CreatorLooks.png) · [Watch the new reactions](Preview/Reactions35.mp4) · [Watch Shadow purr](Preview/Purr.mp4) · [Christmas outfits](Preview/Christmas.png)
+[Meet the original 17 pets](Preview/AllPets.png) · [Explore the 16 classic looks](Preview/CreatorLooks.png) · [Watch the new reactions](Preview/Reactions35.mp4) · [Watch Shadow purr](Preview/Purr.mp4) · [Christmas outfits](Preview/Christmas.png)
 
 Watch [the complete Mac tour](Preview/Shadow.mp4) or [a full minute of rest and the wake-up](Preview/Settle.mp4).
 
@@ -116,7 +130,7 @@ The app draws built-in pets live from local `.cat` files. Each holds a skinned 3
 
 ![Eight cat and eight dog designs available through the creator](Preview/CreatorLooks.png)
 
-Choose **Pets → Cats or Dogs → + → Looks**. Start with one of the new designs or an original pet below them. The row of premade pets stays at 11 cats and 6 dogs. Only saved designs join that row.
+Choose **Pets → Cats or Dogs → + → Looks**. Start with one of the new designs or an original pet below them. The built-in rows stay at 11 cats and 11 dogs. Only saved designs join that row.
 
 * [Create a cat](Preview/CatLooks.png) with a Snowshoe mask, split tortoiseshell markings, silver stripes, a Turkish Van cap, an Oriental silhouette, a Somali brush, a Harlequin eye patch or a dilute calico coat.
 * [Create a dog](Preview/DogLooks.png) with Shiba Inu, Border collie, Beagle, blue merle, Rottweiler, chocolate Lab, Samoyed or red heeler features.
@@ -147,9 +161,9 @@ Each [custom pet](Preview/MyCat.png) has its own name, thumbnail and settings. T
 
 **Customize** opens a working copy in the main window. Choose a nickname, coat, either eye, pads, page colour and outfit. Drag the preview to turn the pet. Choose **Done** to apply the changes or **Cancel** to keep the previous look.
 
-**Outfit** has five independent layers. The neckwear includes collars, bandanas, bows and scarves, with five fabric patterns. The racks hold [29 hats](Preview/Hats.png), [17 outfits](Preview/Outfit.png), [17 face accessories](Preview/Glasses.png) and [17 back accessories](Preview/Back.png). Scroll or use the arrows and dots. Pick **None** to clear just that layer. The colour control appears below the choices. A collar can hold a bell, disc, heart or star.
+**Outfit** has five independent layers. The neckwear includes collars, bandanas, bows and scarves, with five fabric patterns. The racks hold 35 hats, 23 garments, 23 face accessories and 23 back accessories. Scroll or use the arrows and dots. Pick **None** to clear just that layer. The colour control appears below the choices. A collar can hold a bell, disc, heart or star.
 
-[Christmas](Preview/Christmas.png) opens first in December and stays available all year. Try Santa, Reindeer, Elf, Snowman, Gingerbread or Christmas tree on any pet. **Undo set** restores what the pet wore before the first set you tried in this editing session. **Take off** clears the outfit and keeps the pet's other features. Individual pieces are on their usual racks, including the reindeer's red nose under **Glasses**. A set is a shortcut to ordinary pieces, so you can keep the antlers and swap the sweater.
+[Christmas](Preview/Christmas.png) is available all year in **Outfit → Sets**. Try Santa, Reindeer, Elf, Snowman, Gingerbread or Christmas tree on any pet. **Undo set** restores what the pet wore before the first set you tried in this editing session. **Take off** clears the outfit and keeps the pet's other features. Individual pieces are on their usual racks, including the reindeer's red nose under **Glasses**. A set is a shortcut to ordinary pieces, so you can keep the antlers and swap the sweater.
 
 In **Motion**, choose Shared, Mellow, Curious or Playful under **Personality**. Tune animation rate, sensitivity, time to sit and time to sleep for one pet or use the common settings. By default the pet stays on its feet for about 15 seconds and sleeps around a minute after the last movement. The sleep timer includes standing, sitting and lying down. A previous custom delay longer than a second is preserved on upgrade.
 
@@ -169,7 +183,7 @@ Open [Settings → Cursor dot → Arrows](Preview/Arrows.png) in the main window
 
 In **Pet cursor** and **Pinned**, the dot changes to arrows at a resize handle. Drag a window by its title bar to see four directions. On Mac, the window must start moving first. You can turn off **Move arrows on title bars** and keep resize feedback. **Beside arrow** leaves the desktop pointer with the app.
 
-[Pointer symbols](Preview/PointerSymbols.png) use your dot colours on Mac. A pointing hand marks links. An open hand closes when you grab an image. Zoom tools keep their plus and minus signs. Copy, alias, menu and help badges sit beside the click point. A waiting ring turns while an app is busy and stays still with Reduce Motion. These symbols depend on the cursor the app requests.
+[Pointer symbols](Preview/PointerSymbols.png) use your dot colours on Mac. Two short arcs appear beside the dot over links. An open hand closes when you grab an image. Zoom tools keep their plus and minus signs. Copy, alias, menu and help badges sit beside the click point. A waiting ring turns while an app is busy and stays still with Reduce Motion. These symbols depend on the cursor the app requests.
 
 ### Games & Apps
 

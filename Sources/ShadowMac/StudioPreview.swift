@@ -39,8 +39,14 @@ struct StudioPreview: NSViewRepresentable {
                         let radius = Double(points[j * 5 + 3]) + (j >= 7 ? 0.20 : 0.12)
                         let middle = x * c - y * s
                         let high = height * cos(p.elevation) + (x * s + y * c) * sin(p.elevation)
-                        left = max(left, (radius - middle) * p.span)
-                        right = max(right, (middle + radius) * p.span)
+                        // A muzzle or glasses can extend past the head's
+                        // floor shadow. Keep the same clearance in stills,
+                        // recipe exports and the spinning editor preview.
+                        let snout = model.name == "Frankie" ? 0.242 : model.isDog ? 0.108 : 0
+                        let rim = model.finish.wardrobe.glasses == .none ? 0.0 : 0.138
+                        let extra = j == 2 ? max(snout, rim) * (0.67 + 0.33 * abs(s)) : 0
+                        left = max(left, (radius + extra - middle) * p.span)
+                        right = max(right, (middle + radius + extra) * p.span)
                         let hat = model.meme != nil || model.finish.wardrobe.hat != .none || model.finish.wardrobe.ears == .tall
                         let crown = model.longEars ? (hat ? 0.882 : 0.78) : hat ? 0.495 : 0.36
                         up = max(up, (high + radius + (j == 2 ? crown : 0)) * p.span)
@@ -49,7 +55,10 @@ struct StudioPreview: NSViewRepresentable {
                 }
             }
             let cap = model.imported != nil ? 0.68 : model.meme != nil ? 0.70 : samples == 1 ? 1.10 : 0.83
-            scale = min(cap, 0.92 / max(0.001, left + right, up + down))
+            // Leave a little breathing room at the rear three-quarter
+            // angle, where the ear tips extend past the sampled spheres.
+            let margin = model.name == "Frankie" ? 0.862 : (model.isDog ? 0.90 : 0.92)
+            scale = min(cap, margin / max(0.001, left + right, up + down))
             center = CGPoint(x: 0.5 + (left - right) * scale * 0.5, y: 0.5 + (up - down) * scale * 0.5)
         }
         func pose(_ model: CatModel, _ clip: Clip, _ yaw: Double, _ side: Double, _ phase: Double)
@@ -124,6 +133,7 @@ struct StudioPreview: NSViewRepresentable {
             if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.motionHandle != next.model.motionHandle
                 || showing?.model.imported !== next.model.imported || showing?.model.meme != next.model.meme
                 || showing?.model.finish.wardrobe.hat != next.model.finish.wardrobe.hat
+                || showing?.model.finish.wardrobe.glasses != next.model.finish.wardrobe.glasses
                 || showing?.model.finish.wardrobe.ears != next.model.finish.wardrobe.ears {
                 framing = Framing(next.model, next.clip, next.yaw)
             }

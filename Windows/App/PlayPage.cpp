@@ -325,7 +325,7 @@ void Pages::roundControls(const Box &b, const Round &state) {
     }
     if (find) {
         const double width = window ? 98. : (w - 16) / 3;
-        static const wchar_t *const names[] = {L"Left", L"Middle", L"Right"};
+        static const wchar_t *const names[] = {L"1 · Left", L"2 · Middle", L"3 · Right"};
         const bool enabled = ui.enabled;
         ui.enabled = enabled && state.picking;
         for (int i = 0; i < 3; ++i) {

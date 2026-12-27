@@ -4,6 +4,10 @@
 
 The main film runs for 78 seconds at 1920 × 1080 and 60 fps. The eleven chapters are embedded in the MP4. The eight-second comparison and twelve-second close-up are silent. The close-up samples the split and reunion at 240 Hz for the second pass.
 
+[Watch the twelve-second Play close-up](../../Preview/Playroom.mp4) for a better view of the painting, mouse and Peekaboo layers. [Playroom.swift](Playroom.swift) follows the mouse on the rug and finds two clues from the positions of the visible toy. Use the `build` stage followed by `playroom` to remake it without rendering the whole tour. The result is 1280 × 720 at 60 fps. The second box is chosen by the game.
+
+For 0.4.0 the two chapters at 0:36 and 0:42 use the new coat and outfit controls, the [wind-up mouse and layered parcel](../../Preview/MouseBox40.png), and the painting above the [sunroom rug](../../Preview/Play.png). To find the acts that play on spare monitors, watch [the separate Free Roam film](../../Preview/RoamMemes.mp4).
+
 | Time | Scene |
 | --- | --- |
 | 0:00 | Meet Shadow |
@@ -11,8 +15,8 @@ The main film runs for 78 seconds at 1920 × 1080 and 60 fps. The eleven chapter
 | 0:16 | Split into five, run a circle, merge and wait with the spinner |
 | 0:22 | Switch between the six families |
 | 0:30 | Costume reactions from the new families |
-| 0:36 | Create a cat with a beanie and overalls |
-| 0:42 | Throw the tennis ball for Biscuit in the sunroom |
+| 0:36 | Choose Black smoke, try In bloom and Stargazer, then turn and save the cat |
+| 0:42 | Play fetch with Biscuit, then wind up the mouse beside the parcel |
 | 0:48 | Import Acorn, try red panda movement and find Export |
 | 0:58 | Size and color the cursor, choose a game to follow and try the crosshair |
 | 1:06 | The menu-bar pet and a vertical sprint |

@@ -48,7 +48,7 @@ class Wander {
         bool airborne() const { return move == Jump && air > .001; }
         bool underground() const { return move == Dive || move == Emerge || move == Under; }
     };
-    explicit Wander(uint32_t seed) : rng(seed) {}
+    explicit Wander(uint32_t seed) : rng(seed), actorRandom(seed ^ 0x639d1ab7u) {}
     void start(SCDisplay, double size, SCPoint origin, double heading);
     void stop();
     bool active() const { return live; }
@@ -57,6 +57,10 @@ class Wander {
     bool asks(double now) const;
     void observe(const vector<Surface> &frontToBack, double now);
     void tryMove(Move);
+    void enableMemes(int family);
+    bool tryMeme(int kind);
+    int act = 0;
+    double actPhase = 0, actSide = 0;
     int nextToy = SCRoamNone;
     int item = SCRoamNone;
     double ageInMove() const { return elapsed; }
@@ -70,6 +74,8 @@ class Wander {
     void begin(Move, double seconds, SCPoint to, uintptr_t key = 0);
     void depart();
     void plan(const RoamSettings &, bool tricks);
+    void perform(int kind);
+    int drawAct();
     void step(double dt, SCPoint attention, const RoamSettings &, bool tricks, std::optional<SCPoint>);
     bool leap();
     void land();
@@ -83,6 +89,16 @@ class Wander {
     double random(double low, double high);
     Frame result;
     std::mt19937 rng;
+    // Isolate the toy and route random numbers. Watching a preview cannot
+    // spend an automatic turn, and stopping a visit preserves the rotation.
+    std::minstd_rand actorRandom;
+    struct Deck {
+        std::array<int,4> slots{};
+        int remaining = 0, previous = 0, preview = 0;
+    };
+    std::array<Deck,6> decks{};
+    int species = -1, invite = 0;
+    double nextAct = 0, lead = 0, stageYaw = 0, firstYaw = 0;
     bool live = false, findingPaper = false;
     SCDisplay area{};
     SCPoint first{}, last{}, bend{};
@@ -176,6 +192,9 @@ SCPoint Wander::safe(SCPoint p) const {
 }
 void Wander::stop() {
     item = nextToy = SCRoamNone;
+    act = invite = 0;
+    actPhase = actSide = 0;
+    species = -1;
     live = findingPaper = false;
     shelves.clear();
     covered.clear();
@@ -189,6 +208,7 @@ void Wander::start(SCDisplay room, double height, SCPoint origin, double yaw) {
     area = room;
     size = height;
     time = nextScan = stride = 0;
+    nextAct = std::uniform_real_distribution<>(5.25, 9.5)(actorRandom);
     lastGlance = -1;
     platform = 0;
     hops = activity = visits = 0;
@@ -253,6 +273,8 @@ SCPoint Wander::point() {
     return best;
 }
 void Wander::begin(Move next, double seconds, SCPoint destination, uintptr_t key) {
+    act = 0;
+    actPhase = actSide = 0;
     first = result.anchor;
     last = safe(destination);
     elapsed = 0;
@@ -363,7 +385,61 @@ void Wander::findEdge() {
 void Wander::burrow() {
     begin(Dive, 1.42, result.anchor);
 }
+void Wander::enableMemes(int family) {
+    if (family < 0 || family >= int(decks.size())) family = -1;
+    if (species == family) return;
+    species = family;
+    invite = 0;
+    if (act) {
+        rest = SCIdle;
+        begin(Watch,.52,result.anchor);
+    }
+}
+int Wander::drawAct() {
+    auto &deck = decks[size_t(species)];
+    if (!deck.remaining) {
+        for (int k = 1; k <= sc_roam_meme_count(); ++k)
+            if (sc_roam_meme_species(k) == species && deck.remaining < int(deck.slots.size()))
+                deck.slots[size_t(deck.remaining++)] = k;
+        if (!deck.remaining) return 0;
+        auto end = deck.slots.begin()+deck.remaining;
+        std::shuffle(deck.slots.begin(),end,actorRandom);
+        if (deck.remaining > 1 && end[-1] == deck.previous) std::swap(end[-1],end[-2]);
+    }
+    return deck.previous = deck.slots[size_t(--deck.remaining)];
+}
+bool Wander::tryMeme(int kind) {
+    if (!live || species < 0 || (kind && sc_roam_meme_species(kind) != species)) return false;
+    if (!kind) {
+        auto &lastKind = decks[size_t(species)].preview;
+        for (int n = 0; n < sc_roam_meme_count(); ++n) {
+            lastKind = lastKind % sc_roam_meme_count()+1;
+            if (sc_roam_meme_species(lastKind) == species) { kind = lastKind; break; }
+        }
+    }
+    if (!kind) return false;
+    request.reset();
+    invite = kind;
+    return true;
+}
+void Wander::perform(int kind) {
+    const double duration = sc_roam_meme_seconds(kind);
+    if (!(duration > 0)) return;
+    findingPaper = false;
+    rest = SCIdle;
+    firstYaw = heading;
+    const double side = actorRandom() % 2 ? 1. : -1.;
+    const bool profile = kind == 4 || kind == 7 || kind == 11;
+    stageYaw = side * (kind == 7 ? -.95 : profile ? .862 : .334);
+    // Allow enough time for a rear-facing animal to turn toward the viewer.
+    lead = .18 + std::abs(std::remainder(stageYaw-firstYaw, tau)) * .191;
+    begin(Watch, lead + duration + .14, result.anchor);
+    act = kind;
+    actSide = side;
+    nextAct = time + length + std::uniform_real_distribution<>(13., 23.)(actorRandom);
+}
 void Wander::tryMove(Move next) {
+    invite = 0;
     if (!live)
         return;
     if (result.underground() || result.move == Jump) {
@@ -388,6 +464,9 @@ void Wander::plan(const RoamSettings &settings, bool tricks) {
         const auto move = *std::exchange(request, {});
         tryMove(move);
         return;
+    }
+    if (species >= 0 && tricks && time >= nextAct && !platform && !findingPaper && lastGlance < 0) {
+        if (const int kind = drawAct()) { perform(kind); return; }
     }
     const int task = activity++ % 8;
     // A visit includes exploration, two different windows if available,
@@ -426,8 +505,15 @@ Wander::Frame Wander::advance(double dt, double tempo, SCPoint attention, const 
 void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bool tricks, std::optional<SCPoint> visiting) {
     time += dt;
     elapsed += dt;
+    if (!tricks || visiting) invite = 0;
+    if (act && !tricks) {
+        rest = SCIdle;
+        begin(Watch,.52,result.anchor);
+    }
+    if (invite && !result.underground() && result.move != Jump && !platform)
+        perform(std::exchange(invite, 0));
     if (visiting && !result.underground() && result.move != Jump && result.move != Perch) {
-        if (lastGlance < 0) {
+        if (lastGlance < 0 || act) {
             findingPaper = false;
             rest = SCPerk;
             begin(Watch, 1.2, result.anchor);
@@ -489,6 +575,13 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
     switch (f.move) {
     case Watch:
     case Perch:
+        if (act) {
+            actPhase = std::clamp((elapsed-lead) / sc_roam_meme_seconds(act), 0., 1.);
+            heading = std::remainder(firstYaw + std::remainder(stageYaw-firstYaw,tau) *
+                                     ease(std::clamp(elapsed/lead, 0., 1.)), tau);
+            loop(SCIdle,.90);
+            break;
+        }
         if (f.move == Perch)
             f.anchor = between(previous, last, 1. - std::exp(-dt * 12.));
         turnTo(attention, 2.8, true);
@@ -763,6 +856,14 @@ void sc_roam_try(SCRoam *r, int32_t move) {
     if (r && move >= SCRoamWatch && move <= SCRoamNap)
         r->request = move;
 }
+void sc_roam_memes(SCRoam *r, int32_t species) {
+    if (r) r->route.enableMemes(species);
+}
+int sc_roam_try_meme(SCRoam *r, int32_t kind) {
+    if (!r || !r->route.tryMeme(kind)) return 0;
+    r->request = -1;
+    return 1;
+}
 SCRoamFrame sc_roam_advance(SCRoam *r, double dt, double tempo, SCPoint attention, SCRoamOptions options) {
     using namespace shadow::roaming;
     if (!r || !r->route.active() || !std::isfinite(dt + tempo)) return {};
@@ -775,21 +876,5 @@ SCRoamFrame sc_roam_advance(SCRoam *r, double dt, double tempo, SCPoint attentio
                                 options.visiting ? std::make_optional(options.visitor) : std::nullopt);
     return {f.move, f.clip, route.item, f.ledge, f.anchor, f.ground, f.toy, f.size, f.yaw, f.phase,
             f.age, f.pace, f.air, f.fold, f.sink, f.ripple, f.direction, f.play, f.arc, f.beat,
-            f.contact, route.ageInMove()};
-}
-
-SCOutput sc_roam_pose(SCCompanion *engine, SCRoamFrame f, SCOptions opt, double t, SCPortrait *picture) {
-    if (!engine || !picture || !(f.size > 0))
-        return {};
-    auto &pose = *picture;
-    opt.size = f.size;
-    auto out = sc_act(engine, opt, f.clip, f.phase, f.anchor, f.yaw, t);
-    out.velocity = f.pace;
-    sc_portrait(engine, &pose);
-    const double visibility = (1 - std::clamp(f.air / f.size * 4., 0., 1.)) * (1 - f.fold) * (1 - f.sink);
-    for (int i = 0; i < pose.poolCount; ++i)
-        pose.pools[i][4] *= float(visibility);
-    if (f.clip == SCSleep)
-        out.breath = sc_clip(SCSleep).seconds;
-    return out;
+            f.contact, route.ageInMove(), route.act, route.actPhase, route.actSide};
 }

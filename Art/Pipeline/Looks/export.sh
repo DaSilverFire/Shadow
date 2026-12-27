@@ -57,6 +57,10 @@ PLIST
         exit
     fi
     "$app/Contents/MacOS/gallery" "$out"
+    "$app/Contents/MacOS/gallery" "$out" --look-turns
+    "$app/Contents/MacOS/gallery" "$out" --roam-board
+    "$app/Contents/MacOS/gallery" "$out" --clockwork
+    "$app/Contents/MacOS/gallery" "$out" --sets
     "$app/Contents/MacOS/gallery" "$out" --families
     "$app/Contents/MacOS/gallery" "$out" --arrivals
     if command -v ffmpeg >/dev/null; then
@@ -65,6 +69,7 @@ PLIST
                 -pix_fmt rgba -r 60 -i pipe:0 -an -c:v libx264 -crf 15 -pix_fmt yuv420p \
                 -threads 3 -preset veryfast -movflags +faststart "$out/$2.mp4"
         }
+        movie --roam RoamMemes
         movie --film Reactions35
         movie --faces Mouths
         movie --cats CatFaces
@@ -93,7 +98,7 @@ fi
     "$here/Export.cpp" -o "$stage/export"
 tracks="$stage/tracks"
 [[ "$mode" != tracks ]] || tracks="$out"
-"$stage/export" "$base/Assets/Cats" "$tracks" --families
+"$stage/export" "$base/Assets/Cats" "$tracks" --families "$@"
 if [[ "$mode" = tracks ]]; then exit; fi
 if [[ $# = 0 ]]; then
     for dir in "$tracks"/*; do set -- "$@" "$(basename "$dir")"; done

@@ -216,10 +216,12 @@ private struct PlayPainter {
         let s = min(1.13, w / 710)
         if !compact {
             at(w * 0.73, y - 76, s) { shelf() }
+            // Fit between the curtain rod and the shelf at every window width.
+            let artScale = min(1.01, max(0.65, (w*0.23 - 117) / 43))
+            at(w * 0.505, y - 88, artScale) { portrait() }
         } else {
-            at(w * 0.67, y - 80, 0.87) { portrait() }
+            at(w * 0.659, y - 80, 0.95) { portrait() }
         }
-        if w > 845 { at(w * 0.505, y - 88, 0.91) { portrait() } }
         at(w - 46, y + 12, compact ? 0.82 : 1.05) { plant() }
         if !compact { at(34, y + 18, 0.75) { plant() } }
         let ry = (h - y) * 0.349
@@ -288,18 +290,139 @@ private struct PlayPainter {
         rect(-97, 1, 194, 11, 5, a)
         rect(-98, -2, 196, 8, 4, b)
     }
+    /// A small gouache of Shadow at the lookout. Everything inside the
+    /// mount is clipped, right down to the highlights along the tail.
     private func portrait() {
-        let wood = tone(0xb46846, 0x382b4d)
-        rect(-37, -37, 74, 80, 10, ink, 0.17)
-        rect(-36, -40, 72, 77, 8, wood)
-        rect(-31, -35, 62, 67, 5, tone(0xfff0cc, 0xe7c6af))
-        rect(-25, -29, 50, 55, 2, tone(0xa7ccc2, 0x697090))
-        oval(0, 4, 15, 15, 0x26203a)
-        fill([-15, 0, -13, -18, -3, -7, 4, -8, 12, -18, 15, 1], 0x26203a)
-        oval(-6, 4, 2.3, 3.5, 0xffcf55)
-        oval(6, 4, 2.3, 3.5, 0xffcf55)
-        oval(0, 22, 18, 11, 0x26203a)
-        spark(-17, -18, 4, 0xffedb6)
+        let frame = tone(0x864432,0x32233e)
+        let light = tone(0xf2ac67,0xb97567)
+        let metal = tone(0xffdb82,0xf3bb78)
+        let mount = tone(0xffefd2,0xf1d4bc)
+        func gradient(_ bounds: CGRect, _ stops: [Int]) {
+            let colors = stops.map { color($0) } as CFArray
+            let g = CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB)!,colors:colors,locations:nil)!
+            c.saveGState()
+            c.clip(to:bounds)
+            c.drawLinearGradient(g,start:CGPoint(x:bounds.minX,y:bounds.minY),
+                                 end:CGPoint(x:bounds.minX,y:bounds.maxY),options:[])
+            c.restoreGState()
+        }
+        func paint(_ path: CGPath, _ n: Int, _ opacity: Double = 1) {
+            c.addPath(path)
+            c.setFillColor(color(n,opacity))
+            c.fillPath()
+        }
+        func brush(_ path: CGPath, _ n: Int, _ width: Double, _ opacity: Double = 1) {
+            c.addPath(path)
+            c.setStrokeColor(color(n,opacity))
+            c.setLineWidth(width)
+            c.strokePath()
+        }
+        func p(_ x:Double,_ y:Double) -> CGPoint { CGPoint(x:x,y:y) }
+
+        stroke([-27,-35,0,-53,27,-35],frame,1.24,0.73)
+        oval(0,-53,2.45,2.45,frame)
+        oval(-0.3,-53.6,1.56,1.51,metal)
+        rect(-42,-34,86,81,5,ink,0.098)
+        rect(-41,-35,85,80,4,ink,0.16)
+        rect(-41,-39,82,81,4,frame)
+        rect(-39.6,-38.6,79.2,78.1,2.9,tone(0xc87442,0x774352))
+        fill([-38,-37,38,-37,33,-32,-33,-32],light)
+        fill([-38,-37,-33,-32,-33,32,-38,37],light,0.76)
+        stroke([-35,34,-35,-34,34,-34],mount,0.85,0.69)
+        stroke([34,-33.5,34,34,-34,34],frame,1.03,0.80)
+        for sx in [-1.0,1] {
+            for sy in [-1.0,1] {
+                stroke([39*sx,37*sy,34*sx,32*sy],frame,0.72,0.48)
+            }
+        }
+        rect(-34,-33,68,66,1.8,metal)
+        rect(-32.7,-31.7,65.4,63.4,1.3,frame)
+        rect(-31.8,-30.7,63.6,61.4,1.1,mount)
+        rect(-28.6,-27.9,57.2,55.9,0.69,tone(0xc98954,0xb99088))
+
+        let paper = CGRect(x:-28,y:-27.2,width:56,height:54.55)
+        c.saveGState()
+        defer { c.restoreGState() }
+        c.clip(to:paper)
+        gradient(paper, night ? [0x212140,0x48407b,0xa477a0,0xffb688]
+                              : [0x263960,0x5368a0,0xe69c94,0xffd386])
+
+        let moon = tone(0xffebaf,0xffefcb)
+        for r in 0..<7 {
+            oval(-15,-14,8.4+Double(r)*1.17,8.4+Double(r)*1.17,moon,0.031)
+        }
+        let crescent = CGMutablePath()
+        crescent.move(to:p(-12.4,-21.4))
+        crescent.addCurve(to:p(-7.52,-11.7),control1:p(-16.95,-17.2),control2:p(-13.15,-10.3))
+        crescent.addCurve(to:p(-22.1,-15.9),control1:p(-11.29,-4.3),control2:p(-21.1,-7))
+        crescent.addCurve(to:p(-12.4,-21.4),control1:p(-22.6,-20.7),control2:p(-16.51,-23.3))
+        paint(crescent,moon)
+        for (x,y,r) in [(-21.6,-1.0,1.72),(-1.4,-20.4,2.43),(20.8,-13.6,2.1),(3.0,-14.5,0.98),(16.4,-20.7,1.21)] {
+            spark(x,y,r,moon,0.98)
+        }
+        for (x,y) in [(-24.0,-22.0),(-5.1,-5.0),(11.7,-17.4),(23,-0.5),(-11,0.7),(-4,-11.6),(7.3,-22.9)] {
+            oval(x,y,0.50,0.5,moon,0.82)
+        }
+        let cloud = CGMutablePath()
+        cloud.move(to:p(-30,4.6))
+        cloud.addQuadCurve(to:p(-18,4.2),control:p(-24,1.4))
+        cloud.addQuadCurve(to:p(-5,5.1),control:p(-9,1.0))
+        cloud.addLine(to:p(-31,5.7))
+        paint(cloud,0xffd1aa,0.73)
+        stroke([13,2.93,26,2.41,29,3],0xffd3bb,1.1,0.52)
+        fill([-29,14,-23,8,-17,12,-10,7,0,15,15,11,22,6,29,10,29,29,-29,29],
+             tone(0x85668a,0x735384))
+        fill([-29,12,-23,11,-14,17,-3,14,7,16,16,11,23,13,29,9,29,29,-29,29],0x3f3c67)
+        let shore = CGMutablePath()
+        shore.move(to:p(-31,24))
+        shore.addCurve(to:p(29,17.4),control1:p(-14,18.7),control2:p(15,23.6))
+        shore.addLine(to:p(29,30))
+        shore.addLine(to:p(-30,30))
+        paint(shore,0x23223e)
+        for x in [-25.6,-21.3,22.3,26.6] {
+            let y = x < 0 ? (x < -24 ? 13.1:16.3) : (x < 24 ? 12.6:8.7)
+            fill([x,y,x-2.6,y+6,x-1.32,y+5.7,x-3.51,y+9,x-1.97,y+8.6,x-4.0,24,
+                  x+4,24,x+1.97,y+8.6,x+3.51,y+9,x+1.32,y+5.7,x+2.6,y+6],0x25233f)
+        }
+
+        let fur = 0x161324
+        let tail = CGMutablePath()
+        tail.move(to:p(4,19))
+        tail.addCurve(to:p(-15,17.6),control1:p(-3,24.9),control2:p(-14.6,22.82))
+        tail.addCurve(to:p(-11.4,12.2),control1:p(-16.13,13.4),control2:p(-12.87,11.36))
+        brush(tail,0xffca89,4.61,0.81)
+        brush(tail,fur,3.86)
+        let cat = CGMutablePath()
+        cat.move(to:p(-3.8,21))
+        cat.addCurve(to:p(-1.1,8.6),control1:p(-5.2,17.6),control2:p(-4.8,11.5))
+        cat.addQuadCurve(to:p(-6.2,-0.1),control:p(-7.05,6.25))
+        cat.addLine(to:p(-5.33,-10.7))
+        cat.addQuadCurve(to:p(-3.93,-11.12),control:p(-5.28,-12.95))
+        cat.addLine(to:p(1.33,-6.59))
+        cat.addQuadCurve(to:p(8.01,-6.97),control:p(4.37,-7.57))
+        cat.addLine(to:p(12.76,-12.9))
+        cat.addQuadCurve(to:p(14.09,-12.19),control:p(14.03,-14.37))
+        cat.addLine(to:p(15.45,-2.05))
+        cat.addQuadCurve(to:p(11.04,8.51),control:p(17.49,5.93))
+        cat.addCurve(to:p(15.2,21.69),control1:p(15.5,12.53),control2:p(17.77,18.69))
+        cat.addQuadCurve(to:p(-3.8,21),control:p(6,24.13))
+        cat.closeSubpath()
+        brush(cat,0xffcd8f,1.08,0.9)
+        paint(cat,fur)
+        for x in [0.1,8.4] {
+            oval(x,1.42,2.16,2.63,0xffc846)
+            oval(x,1.63,1.28,1.85,fur)
+            oval(x-0.56,0.24,0.53,0.52,0xfff6d1)
+        }
+        for x in [2.6,7.0] {
+            let paw = CGMutablePath()
+            paw.move(to:p(x-1.31,17.4))
+            paw.addCurve(to:p(x+1.37,20.89),control1:p(x-2.1,21.04),control2:p(x-1.0,22.05))
+            brush(paw,0x746686,0.72)
+        }
+        for x in [-22.43,-18.12,17.72,19.59,23.74] {
+            oval(x,23.86+1.56*sin(x*2.4),0.58,0.52,metal)
+        }
     }
     private func shelf() {
         let wood = tone(0xa9613d, 0x352843)

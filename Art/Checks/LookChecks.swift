@@ -10,10 +10,16 @@ import SwiftUI
         let store = UserDefaults(suiteName:name)!
         defer { store.removePersistentDomain(forName:name) }
         let originals = Set(files.map(CatModel.name))
-        precondition(PetLook.catalog.count == 16 && Set(PetLook.catalog.map(\.id)).count == 16)
+        precondition(PetLook.catalog.count == 32 && Set(PetLook.catalog.map(\.id)).count == 32)
         precondition(PetLook.catalog.allSatisfy { originals.contains($0.base) && !originals.contains($0.title) })
-        precondition(PetLook.available(forDog:false,in:files).count == 8)
-        precondition(PetLook.available(forDog:true,in:files).count == 8)
+        precondition(PetLook.available(forDog:false,in:files).count == 16)
+        precondition(PetLook.available(forDog:true,in:files).count == 16)
+        for canine in [false, true] {
+            let available = PetLook.available(forDog:canine, in:files)
+            for group in PetLook.Collection.allCases {
+                precondition(available.filter { $0.collection == group }.count == 8)
+            }
+        }
         precondition(Set(Greeting.surprises.map{$0.kind(0)}) == [3,4,5,6,10,11,12,13])
         for t in 0..<16 {
             precondition(Greeting.surprise.kind(t) == Greeting.surprises[t%8].kind(0))
@@ -37,6 +43,21 @@ import SwiftUI
                 draft.motion = .playful
                 let pet = base.wearing(draft.finish)
                 precondition(pet.design==design && !pet.finish.isPlain && pet.handle == base.handle)
+                let set = OutfitSet.fresh[(Int(design.index)-1) % OutfitSet.fresh.count]
+                var sharing = draft
+                sharing.finish = sharing.finish.withOutfit(set.clothes)
+                sharing.finish.wardrobe.hatTint = 0x7397B4
+                let file = PetFile(name:"Pocket",template:design.base,profile:sharing)
+                let encoded = try! JSONEncoder().encode(file)
+                let decoded = try! JSONDecoder().decode(PetFile.self,from:encoded)
+                let reopened = try! decoded.draft(files:files)
+                precondition(reopened.model.design==design && reopened.profile.finish==sharing.finish)
+                if design.dog {
+                    var fur = PetFinish()
+                    fur.selectLook(design)
+                    checkMargins(base.wearing(fur), design.title)
+                    checkMargins(reopened.model, design.title + " in " + set.id)
+                }
                 precondition(base.finish.isPlain && prefs.cat==previous && prefs.profile != draft)
                 let first = pet.faceData()!
                 var changed = draft.finish
@@ -59,7 +80,7 @@ import SwiftUI
             }
         }
         let loaded=Preferences(store:store)
-        precondition(loaded.customIDs.count==16 && loaded.designs(in: .dog).count==8 && loaded.designs(in: .cat).count==8)
+        precondition(loaded.customIDs.count==32 && loaded.designs(in: .dog).count==16 && loaded.designs(in: .cat).count==16)
         for (id,profile) in saved {
             precondition(loaded.profile(for:id)==profile && loaded.thumbnail(for:id) != nil)
             loaded.removePet(id)
@@ -69,10 +90,40 @@ import SwiftUI
         precondition(!String(decoding:old,as:UTF8.self).contains("lookKey"))
         let prior = try! JSONDecoder().decode(PetFinish.self,from:old)
         precondition(prior.isPlain && prior.look==nil)
-        print("All 16 creator looks, thumbnails, distinct saved profiles, custom colours, outfits, legacy defaults and removal checked")
+        print("All 32 creator looks, thumbnails, distinct saved profiles, custom colours, outfits, legacy defaults and removal checked")
+        print("Checked nose, ear and accessory clearance in all 16 dog looks, with and without outfits")
         for key in ["Shadow","Biscuit"] {
             let pet = CatModel(url:files.first { CatModel.name($0)==key }!)!
             contacts(pet)
+        }
+    }
+
+    /// The stills exported by PetCheck have to leave space for the entire
+    /// profile, including a long snout. Ignore faint floor shadows.
+    private static func checkMargins(_ pet: CatModel, _ label: String) {
+        let shots: [(Clip, Double, Double)] = [
+            (.idle, 0.08, -0.67), (.idle, 0.10, 1.57), (.idle, 0.31, 2.67),
+            (.walk, 0.21, -1.14), (.run, 0.52, 1.20)
+        ]
+        let side = 312
+        for (clip, phase, yaw) in shots {
+            let image = StudioPreview.image(pet, clip: clip, yaw: yaw, pixels: side, phase: phase)!
+            precondition(image.alphaInfo == .premultipliedFirst && image.bitsPerPixel == 32)
+            let pixels = image.dataProvider!.data!
+            let row = image.bytesPerRow
+            // CatRenderer returns premultiplied BGRA in little-endian memory.
+            let clear = withExtendedLifetime(pixels) {
+                let bytes = CFDataGetBytePtr(pixels)!
+                for i in 0..<side {
+                    for j in 0..<3 {
+                        let far = side - 1 - j
+                        if bytes[i*row+j*4+3] > 80 || bytes[i*row+far*4+3] > 80
+                            || bytes[j*row+i*4+3] > 80 || bytes[far*row+i*4+3] > 80 { return false }
+                    }
+                }
+                return true
+            }
+            precondition(clear, "Cropped \(label), \(clip), yaw \(yaw)")
         }
     }
 

@@ -6,9 +6,11 @@ struct RoamDemo: Equatable {
     let id = UUID()
     let move: SCRoamMove
     let toy: PlayItem?
-    init(_ move: SCRoamMove, toy: PlayItem? = nil) {
+    let meme: Int32?
+    init(_ move: SCRoamMove, toy: PlayItem? = nil, meme: Int32? = nil) {
         self.move = move
         self.toy = toy
+        self.meme = meme
     }
 }
 
@@ -134,11 +136,16 @@ final class MiniDesktop: NSView {
         let work = area
         if !route.fits(work, unit) {
             let begin = SCPoint(x: unit * 1.18, y: work.height - unit * 0.46)
-            route.start(work, size: unit, at: begin, yaw: 0.55, pet: actor.name)
+            route.start(work, size: unit, at: begin, yaw: 0.55, pet: actor.name,
+                        movement: sc_model_species(actor.motionHandle))
         }
         if route.asks(now) { route.observe(desks, now: now) }
         if let pending, !calm {
-            route.tryMove(pending.move, toy: pending.toy)
+            if let kind = pending.meme {
+                route.tryMeme(kind)
+            } else {
+                route.tryMove(pending.move, toy: pending.toy)
+            }
             self.pending = nil
         }
         let look = SCPoint(x: work.width * 0.64, y: work.height * 1.4)

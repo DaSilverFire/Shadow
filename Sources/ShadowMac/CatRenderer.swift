@@ -16,6 +16,7 @@ struct PetFinish: Equatable, Codable {
         case cowboy = "Cowboy", party = "Party", propeller = "Propeller", pirate = "Pirate", berry = "Strawberry", sailor = "Sailor cap"
         case duck = "Duckling", hearts = "Hearts", halo = "Halo", saucer = "UFO", night = "Nightcap", ribbon = "Ribbon"
         case santa = "Santa hat", deer = "Antlers", elf = "Elf hat", frost = "Snow hat", cookie = "Cookie", pine = "Fir tree"
+        case teacup = "Teacup", post = "Post cap", vinyl = "Vinyl", tulip = "Tulip", planet = "Planet", trail = "Trail hat"
         var color: UInt32 {
             switch self {
             case .beanie: return 0xd84255
@@ -47,6 +48,12 @@ struct PetFinish: Equatable, Codable {
             case .frost: return 0x333353
             case .cookie: return 0xcf7639
             case .pine: return 0x139258
+            case .teacup: return 0x4cbaba
+            case .post: return 0x3860a9
+            case .vinyl: return 0xef4778
+            case .tulip: return 0xf45565
+            case .planet: return 0x8961db
+            case .trail: return 0xb97446
             case .none: return 0
             }
         }
@@ -55,6 +62,7 @@ struct PetFinish: Equatable, Codable {
         case none = "None", knit = "Sweater", varsity = "Varsity", overalls = "Overalls", sailor = "Sailor", rain = "Raincoat"
         case tux = "Tuxedo", bee = "Bumblebee", stars = "Pajamas", argyle = "Argyle", explorer = "Explorer", check = "Gingham"
         case claus = "Santa coat", nordic = "Snowflakes", elf = "Elf tunic", snow = "Snow coat", icing = "Icing", tinsel = "Tinsel"
+        case cafe = "Cafe apron", courier = "Courier", spectrum = "Equalizer", meadow = "Meadow", comet = "Comet", quilt = "Puffer"
         var color: UInt32 {
             switch self {
             case .knit: return 0xd44451
@@ -74,6 +82,12 @@ struct PetFinish: Equatable, Codable {
             case .snow: return 0xebf7ff
             case .icing: return 0xbd692e
             case .tinsel: return 0x097048
+            case .cafe: return 0x269493
+            case .courier: return 0x3e68b4
+            case .spectrum: return 0x363056
+            case .meadow: return 0x15826c
+            case .comet: return 0x5840a6
+            case .quilt: return 0xe76733
             case .none: return 0
             }
         }
@@ -84,6 +98,7 @@ struct PetFinish: Equatable, Codable {
         case arcade = "Arcade", goggles = "Goggles"
         case rudolf = "Red nose", candy = "Peppermint", holly = "Holly", ice = "Frost"
         case lights = "Lights", snowball = "Snowballs"
+        case sugar = "Sugar rings", wings = "Wing tips", remix = "Remix", vine = "Vines", astral = "Starlight", peak = "Alpine"
         var color: UInt32 {
             switch self {
             case .none: return 0
@@ -103,6 +118,12 @@ struct PetFinish: Equatable, Codable {
             case .ice: return 0x81dffb
             case .lights: return 0x29604c
             case .snowball: return 0x6495d3
+            case .sugar: return 0xc26d43
+            case .wings: return 0x2853a2
+            case .remix: return 0xff3978
+            case .vine: return 0x317350
+            case .astral: return 0x7b54cb
+            case .peak: return 0x264957
             }
         }
     }
@@ -112,6 +133,7 @@ struct PetFinish: Equatable, Codable {
         case bee = "Bee wings", gift = "Present"
         case sack = "Toy sack", sleigh = "Sleigh", snow = "Snow pal", canes = "Candy canes"
         case wreath = "Wreath", stocking = "Stocking"
+        case teapot = "Teapot", mail = "Mailbag", stereo = "Stereo", bouquet = "Bouquet", scope = "Telescope", bedroll = "Bedroll"
         var color: UInt32 {
             switch self {
             case .none: return 0
@@ -132,6 +154,12 @@ struct PetFinish: Equatable, Codable {
             case .canes: return 0xe62b3c
             case .wreath: return 0x159659
             case .stocking: return 0xe63040
+            case .teapot: return 0x55babb
+            case .mail: return 0xbb633a
+            case .stereo: return 0x4969d7
+            case .bouquet: return 0xffaa56
+            case .scope: return 0x6352be
+            case .bedroll: return 0x35795a
             }
         }
     }
@@ -1446,7 +1474,7 @@ final class CatRenderer {
                 float sweet=length(float2(p.x,(fract((z+.04)*5.7)-.5)/5.7));
                 float3 candy=z>.714?accent:z>.532?float3(.13,.76,.69):float3(1,.75,.19);
                 c=mix(c,candy,front*(1.-smoothstep(.049,.064,sweet)));
-            } else {
+            } else if(cut==17) {
                 float turn=3.28*(y-.28*z+.061*cos(11*x+8*z));
                 float strand=fract(turn)-.5;
                 float along=5.8*(z+.62*x);
@@ -1456,6 +1484,80 @@ final class CatRenderer {
                 float3 light=tone<1?float3(1,.8,.14):tone<2?float3(1,.16,.24):float3(.46,.88,1);
                 c=mix(c,light,1.-smoothstep(.112,.147,bulb));
                 c=mix(c,float3(1,.8,.17),stroke(edge-.041,.021));
+            } else if(cut==18) {
+                // Cafe apron with a bib, two straps and a tied waist.
+                float weft=smoothstep(.05,.33,cos(23.*(z-.31*y)));
+                c=mix(milk,mix(dye,milk,.69),weft);
+                float stripe=stroke(x-.222,.042)*smoothstep(.72,.82,z);
+                float bib=max((1.-smoothstep(.254,.271,x))*chest,
+                              (1.-smoothstep(.69,.72,z))*chest);
+                float band=stroke(y-.24*z+.251,.068);
+                c=mix(c,dye,max(max(stripe,bib),band));
+                c=mix(c,milk,stroke(z-.595+.4*x*x,.017)*bib);
+                float button=length(float2(x-.215,z-.761));
+                c=mix(c,float3(1,.70,.15),front*(1.-smoothstep(.03,.044,button)));
+            } else if(cut==19) {
+                // Diagonal courier sash, bound seams and brass buttons.
+                c=mix(dye,dye*.69,stroke(p.x,.016)*front);
+                c=mix(c,milk,stroke(hem-.067,.023));
+                float button=length(float2(p.x+.048,(fract((z-.02)*6.)-.5)/6.));
+                c=mix(c,float3(1,.77,.28),front*(1.-smoothstep(.022,.037,button)));
+                float strap=stroke(z-.76+p.x*.78-.088*y,.086);
+                c=mix(c,float3(.63,.285,.122),strap);
+                c=mix(c,float3(1,.788,.46),stroke(abs(z-.76+p.x*.78-.088*y)-.065,.007));
+            } else if(cut==20) {
+                float u=(p.x+1.35*y)*8.2;
+                float j=floor(u);
+                float bar=1.-smoothstep(.24,.34,abs(fract(u)-.5));
+                float peak=.78+.193*cos(j*5.16)+.079*cos(j*2.93);
+                bar*=smoothstep(.546,.568,z)*(1.-smoothstep(peak,peak+.026,z));
+                float3 neon=mix(float3(.225,.898,.978),float3(1.,.229,.532),saturate((z-.55)*2.75));
+                c=mix(dye,neon,bar);
+                c=mix(c,milk,stroke(hem-.053,.013));
+                c=mix(c,float3(1.,.333,.51),stroke(hem-.092,.014));
+            } else if(cut==21 || cut==22) {
+                // Project on the three local planes of the unposed skin.
+                // A flower on the flank should stay round even in profile.
+                float3 axes=abs(cross(dfdx(p),dfdy(p)));
+                axes/=max(.00000001,max(axes.x,max(axes.y,axes.z)));
+                axes*=axes;
+                axes*=axes;
+                axes*=axes;
+                axes/=max(.00001,axes.x+axes.y+axes.z);
+                float3 ground=cut==21 ? dye : dye*(.84+.151*cos(10.*(p.x-.93*y)+z*4.));
+                c=ground;
+                for(int k=0;k<3;++k) {
+                    float2 uv=(k==0 ? p.yz : k==1 ? p.xz : p.xy)*3.14+float2(.13,.37);
+                    uv.x+=.50*floor(uv.y);
+                    float2 a=fract(uv)-.5;
+                    float r=length(a);
+                    float aaPrint=clamp(.59*fwidth(r),.036,.148);
+                    float3 swatch;
+                    if(cut==21) {
+                        float petals=.215+.065*cos(5.*atan2(a.y,a.x));
+                        float3 ivory=mix(milk,float3(1.,.618,.70),step(0.,cos(floor(uv.x)*7.+floor(uv.y)*2.)));
+                        swatch=mix(ground,ivory,1.-smoothstep(petals-aaPrint,petals+aaPrint,r));
+                        swatch=mix(swatch,float3(1.,.695,.10),1.-smoothstep(.069,.119,r));
+                    } else {
+                        float star=.25-.515*sqrt(abs(a.x*a.y));
+                        swatch=mix(ground,milk,1.-smoothstep(star-aaPrint,star+aaPrint,r));
+                    }
+                    c+=(swatch-ground)*axes[k];
+                }
+                if(cut==21) {
+                    c=mix(c,milk,stroke(edge-.046,.024));
+                } else {
+                    float trail=z-.826+.50*p.x+.224*cos(2.*y);
+                    c=mix(c,float3(.92,.48,.929),stroke(trail+.058,.019));
+                    c=mix(c,float3(1.,.764,.25),stroke(trail,.039));
+                    c=mix(c,milk,stroke(hem-.043,.017));
+                }
+            } else if(cut==23) {
+                float ribbing=cos(34.*(z-.43*y-.131*x*x));
+                c=dye*(.901+.092*ribbing);
+                c=mix(c,dye*.60,1.-smoothstep(-.96,-.73,ribbing));
+                c=mix(c,float3(.157,.24,.274),1.-smoothstep(.113,.137,edge));
+                c=mix(c,milk,max(front*stroke(x,.02),stroke(edge-.068,.014)));
             }
             float lit=saturate(dot(n,float3(-.46,.60,.69))*.68+.36);
             c=(c*(.68+.36*lit)+.09*pow(saturate(1.-n.z),2.5))*(.76+.24*smoothstep(.0,.042,edge));

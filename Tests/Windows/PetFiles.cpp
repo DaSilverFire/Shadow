@@ -3,6 +3,7 @@
 #include "Encode.hpp"
 #include "RenderComparison.hpp"
 #include "PetFiles.hpp"
+#include "PetFraming.hpp"
 #include "Voice.hpp"
 #include "Pages.hpp"
 #include <filesystem>
@@ -78,6 +79,74 @@ void roundTrip(Studio &studio, bool warp, const char *stage, const Cat &a, const
     std::printf("%s median: alpha %d, peak %d, total %d, over one %d\n", stage, d.alpha, d.peak, d.total, d.aboveOne);
     test(d.matches(warp), "visible pet changed across round trip");
 }
+// Share the editor and recipe camera. Only faint contact shadows may reach
+// the three-pixel border. Exercise the cached view with glasses on and off.
+void margins(Studio &studio, const fs::path &out) {
+    if (CatFile::all().size() != 44)
+        return;
+    constexpr int width = 312;
+    constexpr struct Shot { int clip; double phase, yaw; } shots[] = {
+        {SCIdle, .08, -.67}, {SCIdle, .10, 1.57}, {SCIdle, .31, 2.67}, {SCWalk, .21, -1.14}, {SCRun, .52, 1.20}};
+    constexpr int across = width * int(std::size(shots));
+    auto page = studio.canvas({width, width});
+    test(bool(page), "camera target");
+    vector<uint8_t> pixels(width * width * 4), sheet(across * width * 16 * 4);
+    int count = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        int row = 0;
+        for (const auto &d : PetDesign::all()) {
+            if (!d.info.dog)
+                continue;
+            const auto base = CatFile::named(d.base)->open();
+            Finish f;
+            f.selectLook(&d);
+            const auto set = freshSets[(d.index - 1) % std::size(freshSets)].outfit();
+            if (pass)
+                f = f.in(set);
+            const auto pet = dressed(base, f);
+            for (int j = 0; j < int(std::size(shots)); ++j) {
+                const auto &shot = shots[j];
+                Framing frame;
+                auto other = f;
+                other.glasses = pass ? Eyewear::none : set.glasses;
+                frame.look(*dressed(base, other), shot.clip, shot.yaw);
+                frame.look(*pet, shot.clip, shot.yaw);
+                Framing clean;
+                clean.look(*pet, shot.clip, shot.yaw);
+                test(frame.scale == clean.scale && frame.middle.x == clean.middle.x && frame.middle.y == clean.middle.y,
+                     "the camera notices both putting on and taking off glasses");
+                SCPortrait p{};
+                sc_model_portrait(pet->motion(), shot.clip, shot.phase, shot.yaw, width * frame.scale, &p);
+                studio.clear(*page);
+                test(studio.draw(*pet, p, *page, width * frame.middle.x, width * frame.middle.y, !pet->paleLine) &&
+                     studio.read(*page, page->size, pixels.data(), width * 4), "read a full turn");
+                const auto alpha = [&](int x, int y) { return pixels[(y * width + x) * 4 + 3]; };
+                int painted = 0, edge = 0;
+                for (int y = 0; y < width; ++y) {
+                    for (int x = 0; x < width; ++x) {
+                        if (alpha(x, y) <= 80)
+                            continue;
+                        ++painted;
+                        if (std::min({x, y, width - 1 - x, width - 1 - y}) < 3)
+                            ++edge;
+                    }
+                    std::memcpy(sheet.data() + ((row * width + y) * across + j * width) * 4,
+                                pixels.data() + y * width * 4, width * 4);
+                }
+                if (edge)
+                    std::fprintf(stderr, "%s yaw %.2f outfit %d, %d clipped pixels\n", narrow(d.key).c_str(), shot.yaw, pass, edge);
+                test(!edge && painted > 1500, "clear muzzle, ear and accessory edges");
+                ++count;
+            }
+            ++row;
+        }
+        test(row == 16, "all original and new dog designs");
+        const auto file = pass ? L"DogOutfits.png" : L"DogTurns.png";
+        test(encode((out / file).wstring(), sheet.data(), across, 16 * width), "save profile checks");
+    }
+    std::printf("PASS %d poses with clear edges across all dog designs and their outfits\n", count);
+}
+
 void movement(Studio &studio, const fs::path &out) {
     constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter};
     constexpr auto width = std::size(families) * side;
@@ -153,6 +222,36 @@ void wardrobe(const fs::path &out) {
         test(exchange::read(path, SCSpeciesCat).profile == p, "wardrobe or greeting lost on export");
     }
     std::puts("All 28 costume recipes, clothing, colors, saved motion and greetings passed");
+    int designs = 0;
+    for (const auto &design : PetDesign::all()) {
+        Profile p;
+        p.nickname = design.title;
+        p.base = design.base;
+        p.finish.selectLook(&design);
+        p.finish.tail = Finish::Plume;
+        p.finish.marks = Finish::Socks;
+        p.finish.ears = Finish::Tilted;
+        p.finish.coat = 0x87c4de;
+        p.finish.eyes = 0xc37020;
+        const int index = designs++ % 6;
+        for (int mode = 0; mode < 3; ++mode) {
+            const Finish clothing = mode == 2 ? Finish::christmas(ChristmasLook(index)) : freshSets[index].outfit();
+            auto &f = p.finish;
+            f = f.in(clothing);
+            if (mode == 1) {
+                f.hatDye = 0xa93fe1; f.clothDye = 0x30cc90;
+                f.glassDye = 0x031bc3; f.backDye = 0xe32090;
+                p.movement = SCSpeciesRabbit;
+            }
+            const auto path = (out / (L"Coat-" + std::to_wstring(design.index) + L"-" + std::to_wstring(mode) + L".shadowpet")).wstring();
+            exchange::write(path, p, {});
+            const auto imported = exchange::read(path, SCSpeciesCat).profile;
+            test(imported == p && imported.finish.design(imported.base) == &design,
+                 "portable design key, gear and personal colours");
+        }
+    }
+    test(designs == 32, "all new and classic designs available");
+    std::puts("32 coat keys, all 24 new pieces, custom dyes and original Christmas sets round-tripped");
 }
 void editor(Studio &studio, const fs::path &source, const fs::path &out) {
     Prefs prefs;
@@ -329,6 +428,7 @@ int wmain(int argc, wchar_t **argv) {
             test(bool(studio), "graphics");
             const fs::path source = argv[argc - 2], out = fs::path(argv[argc - 1]) / "Exchange";
             test(fs::create_directory(out), "use a new output directory");
+            margins(*studio, out);
             editor(*studio, source, out);
             models(*studio, source, out, warp);
             wardrobe(out);

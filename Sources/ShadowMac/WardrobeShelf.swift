@@ -22,7 +22,7 @@ struct WardrobeShelf: View {
         case .clothes: return PetFinish.Clothes.allCases.map(\.rawValue)
         case .glasses: return PetFinish.Eyewear.allCases.map(\.rawValue)
         case .back: return PetFinish.Back.allCases.map(\.rawValue)
-        case .neck, .christmas: return []
+        case .neck, .sets: return []
         }
     }
     private var piece: (name: String, label: String, color: UInt32, tint: Binding<UInt32?>) {
@@ -34,7 +34,7 @@ struct WardrobeShelf: View {
             let label = item.glasses == .rudolf ? "Nose" : "Frame"
             return (item.glasses.rawValue, label, item.glasses.color, $finish.wardrobe.eyeTint)
         case .back: return (item.back.rawValue, "Back", item.back.color, $finish.wardrobe.backTint)
-        case .neck, .christmas: return ("", "", 0, .constant(nil))
+        case .neck, .sets: return ("", "", 0, .constant(nil))
         }
     }
     private func select(_ index: Int, in item: inout PetFinish) {
@@ -43,7 +43,7 @@ struct WardrobeShelf: View {
         case .clothes: item.wardrobe.clothes = PetFinish.Clothes.allCases[index]
         case .glasses: item.wardrobe.glasses = PetFinish.Eyewear.allCases[index]
         case .back: item.wardrobe.back = PetFinish.Back.allCases[index]
-        case .neck, .christmas: break
+        case .neck, .sets: break
         }
     }
     private var chosen: Int { names.firstIndex(of: piece.name) ?? 0 }
@@ -54,7 +54,7 @@ struct WardrobeShelf: View {
         case .clothes: return "\(number) outfits"
         case .glasses: return "\(number) face accessories"
         case .back: return "\(number) back accessories"
-        case .neck, .christmas: return ""
+        case .neck, .sets: return ""
         }
     }
 
@@ -166,7 +166,11 @@ struct WardrobeShelf: View {
                 Image(systemName: "nosign").font(.system(size: 21, weight: .medium))
                     .foregroundStyle(look.soft).frame(maxHeight: .infinity)
             } else if let picture = images[i] {
-                Image(decorative: picture, scale: 2).resizable().scaledToFit().frame(maxHeight: .infinity)
+                let crop = rack == .glasses || rack == .hats
+                Image(decorative: picture, scale: 2).resizable().scaledToFit()
+                    .background(Circle().fill(crop ? look.card.opacity(0.70) : .clear))
+                    .clipShape(RoundedRectangle(cornerRadius: crop ? 200 : 0, style: .circular))
+                    .frame(maxHeight: .infinity)
             } else {
                 Color.clear
             }
@@ -222,15 +226,20 @@ private extension CatModel {
 
 /// Each picture is a true try-on of the edited pet. A single action can
 /// restore the outfit that was on the pet before trying the collection.
-struct ChristmasShelf: View {
+struct OutfitShelf: View {
     let model: CatModel
     @Binding var finish: PetFinish
     @Binding var previous: PetFinish?
     @Environment(\.look) private var look
-    @State private var images: [ChristmasLook: CGImage] = [:]
+    @State private var images: [String: CGImage] = [:]
+    @State private var chosenPage: OutfitSet.Collection?
 
-    private var selected: ChristmasLook? {
-        ChristmasLook.allCases.first { finish.withOutfit($0.clothes) == finish }
+    private var page: OutfitSet.Collection {
+        chosenPage ?? (OutfitSet.winter.contains { finish.withOutfit($0.clothes) == finish } ? .christmas : .fresh)
+    }
+    private var outfits: [OutfitSet] { page == .fresh ? OutfitSet.fresh : OutfitSet.winter }
+    private var selected: String? {
+        outfits.first { finish.withOutfit($0.clothes) == finish }?.id
     }
     private func change(_ item: PetFinish) {
         if previous == nil { previous = finish }
@@ -238,18 +247,24 @@ struct ChristmasShelf: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            Choice(name: "Christmas outfits", items: ChristmasLook.allCases.map(Optional.some),
+        VStack(spacing: 6) {
+            PetSegments(title: "Outfit sets", items: OutfitSet.Collection.allCases,
+                        selection: Binding(get: { page }, set: { chosenPage = $0 }),
+                        label: { $0.rawValue }, height: 24)
+            Choice(name: page.rawValue, items: outfits.map { Optional($0.id) },
                    chosen: Binding(get: { selected }, set: { choice in
-                       if let choice { change(choice.clothes) }
-                   }), gap: 6, columns: 3, words: { $0?.rawValue ?? "" }) { option, chosen, lit, focus in
+                       if let choice, let item = outfits.first(where: { $0.id == choice }) {
+                           chosenPage = page
+                           change(item.clothes)
+                       }
+                   }), gap: 6, columns: 3, words: { $0 ?? "" }) { option, chosen, lit, focus in
                 if let item = option {
                     let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
                     VStack(spacing: 0) {
                         if let image = images[item] {
                             Image(decorative: image, scale: 2).resizable().scaledToFit().frame(maxHeight: .infinity)
                         } else { Color.clear }
-                        Text(item.rawValue).font(.round(13, chosen ? .heavy : .semibold))
+                        Text(item).font(.round(13, chosen ? .heavy : .semibold))
                             .minimumScaleFactor(0.84).lineLimit(1)
                     }
                     .padding(.top, 2).padding(.bottom, 6)
@@ -266,8 +281,9 @@ struct ChristmasShelf: View {
                 }
             }
             HStack(spacing: 7) {
-                Image(systemName: "snowflake")
-                Text("Christmas sets").font(.round(14, .bold))
+                Image(systemName: page == .christmas ? "snowflake" : "hanger")
+                Text(selected ?? "Mix & match").font(.round(14, .bold))
+                    .lineLimit(1).minimumScaleFactor(0.78)
                 Spacer(minLength: 2)
                 if let restore = previous {
                     Button("Undo set") {
@@ -280,13 +296,13 @@ struct ChristmasShelf: View {
                     .disabled(finish.withOutfit(PetFinish()) == finish)
             }.frame(height: 36)
         }
-        .task(id: model.name) {
-            for item in ChristmasLook.allCases {
+        .task(id: model.name + page.rawValue) {
+            for item in outfits {
                 guard !Task.isCancelled else { return }
                 var regular = finish
                 regular.wearMeme(nil)
                 let pet = model.wearing(regular.withOutfit(item.clothes))
-                images[item] = StudioPreview.image(pet, clip: .idle, yaw: -0.54, pixels: 246)
+                images[item.id] = StudioPreview.image(pet, clip: .idle, yaw: -0.67, pixels: 246)
                 await Task.yield()
             }
         }

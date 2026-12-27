@@ -35,9 +35,9 @@ def main(probe, destination):
                 shutil.copyfile(probe, f)
             else:
                 f.write_bytes(("test release " + name).encode())
-        archive = destination / "Shadow-0.4.0-Windows-x64.zip"
-        feed.package(portable, archive, "0.4.0", 65000)
-        data = json.loads(feed.manifest(portable, archive, "0.4.0", 65000, "v4.0", "Test update"))
+        archive = destination / "Shadow-0.4.1-Windows-x64.zip"
+        feed.package(portable, archive, "0.4.1", 65000)
+        data = json.loads(feed.manifest(portable, archive, "0.4.1", 65000, "v4.0", "Test update"))
         issue(data, feed.FEED)
         for name, field, value in (
             ("product", "product", "local.other.app"), ("arch", "platform", "macOS"),
@@ -56,7 +56,7 @@ def main(probe, destination):
         build = int(next(s.split()[-1] for s in version_header.read_text().splitlines() if s.startswith("#define SHADOW_BUILD ")))
         issue(dict(data, build=build), "samebuild.json")
         issue(dict(data, build=build-1), "previousbuild.json")
-        for label in ("0.4.9", "0.4.10", "0.5.0", "1.0.0.0"):
+        for label in ("3.8.4", "0.4.0", "0.4.9", "0.4.10", "0.5.0", "1.0.0.0"):
             issue(dict(data, version=label, file=f"Shadow-{label}-Windows-x64.zip"), label + ".json")
         print("Disposable signatures and %d entries ready." % len(data["files"]))
 

@@ -7,6 +7,17 @@ import ShadowCore
 /// input monitors, installed preferences, speakers or live cursor are involved.
 @MainActor enum PlayChecks {
     static func check(_ files: [URL]) {
+        let still = ToyArt.clockwork
+        let steps = (0..<12).map { ToyArt.mouse(at: (Double($0)+0.25)/12) }
+        precondition(Set(steps.map { ObjectIdentifier($0.image) }).count == 12)
+        precondition(ToyArt.mouse(at: 1).image === still.image && ToyArt.mouse(at: .nan).image === still.image)
+        precondition(steps.allSatisfy { $0.image.width == 216 && $0.image.height == 138 && $0.anchor == still.anchor })
+        for (item,size,origin) in [(ToyArt.boxBack, CGSize(width:164,height:104), CGPoint(x:82,y:34)),
+                                  (ToyArt.boxFront, CGSize(width:112,height:50), CGPoint(x:56,y:16))] {
+            precondition(item.size == size)
+            precondition(abs(item.anchor.x * size.width - origin.x) < 0.001)
+            precondition(abs(item.anchor.y * size.height - origin.y) < 0.001)
+        }
         var deck = ToyBag()
         var previous: PlayItem?
         for _ in 0..<64 {
@@ -121,19 +132,47 @@ import ShadowCore
         precondition((rounds.round?.score ?? 0) > 0)
         f.crown = f.anchor
         act(.start(.find))
+        let maximum = size.height
+        let firstHeight = rounds.petHeight(maximum, elapsed: 1/60)
+        precondition(firstHeight < maximum && firstHeight > maximum - 5)
+        precondition(firstHeight == rounds.petHeight(maximum, elapsed: 1/60))
+        let miceByPose = Set((0..<12).map { ObjectIdentifier(ToyArt.mouse(at: (Double($0)+0.25)/12).image) })
         for attempt in 0...3 {
             step(12)
             precondition(rounds.round?.picking == false)
+            let layers = (rounds.cover.layer?.sublayers ?? []).filter {
+                guard !$0.isHidden, let image = $0.contents else { return false }
+                return image as AnyObject === ToyArt.boxBack.image
+                    || image as AnyObject === ToyArt.boxFront.image
+                    || miceByPose.contains(ObjectIdentifier(image as AnyObject))
+            }
+            precondition(layers.count == 9, "All three parcels stay in front of the walking pet")
+            for j in 0...2 {
+                let back = layers[3*j], clue = layers[3*j+1], flap = layers[3*j+2]
+                precondition(back.contents as AnyObject === ToyArt.boxBack.image
+                    && flap.contents as AnyObject === ToyArt.boxFront.image)
+                precondition(miceByPose.contains(ObjectIdentifier(clue.contents as AnyObject)))
+                precondition(back.position == flap.position && clue.position.x == flap.position.x)
+                precondition(back.opacity == 1 && flap.opacity == 1)
+            }
+            let roomHeight = rounds.petHeight(maximum, elapsed: 0)
+            precondition(maximum - roomHeight > rounds.boxCenter(1).y + 9)
+            precondition(roomHeight > maximum * 0.5)
             // Derive the answer from the rendered clue, never the random generator.
             let mice = (rounds.cover.layer?.sublayers ?? []).filter {
-                !$0.isHidden && $0.opacity > 0.9 && ($0.contents as? NSObject) === ToyArt.clockwork.image
+                guard !$0.isHidden, $0.opacity > 0.9, let image = $0.contents else { return false }
+                return miceByPose.contains(ObjectIdentifier(image as AnyObject))
             }
             precondition(mice.count == 1)
             let box = (0...2).first { abs(rounds.boxCenter($0).x - mice[0].position.x) < 1 }!
+            let unit = min(1, max(0.66, size.width / 500))
+            let lift = (mice[0].position.y - rounds.boxCenter(box).y) / unit
+            precondition((33...38).contains(lift), "The mouse should peek over the front flap")
             act(.assist(box))
             precondition(rounds.round?.found == nil)
             step(33)
             precondition(rounds.round?.picking == true)
+            precondition(mice.allSatisfy { $0.isHidden || $0.opacity == 0 })
             mouse(.leftMouseDown, rounds.boxCenter(attempt == 0 ? (box + 1) % 3 : box))
             precondition(rounds.round?.found == (attempt != 0) && rounds.round?.score == attempt)
             act(.assist(box))
@@ -141,6 +180,18 @@ import ShadowCore
             if attempt < 3 { step(38) }
         }
         precondition(rounds.round?.finished == true)
+        let returning = rounds.petHeight(maximum, elapsed: 1/60)
+        precondition(returning < maximum)
+        step(10)
+        precondition(rounds.petHeight(maximum, elapsed: 0) == maximum)
+        rounds.reduced = true
+        act(.start(.find))
+        let instant = rounds.petHeight(maximum, elapsed: 1/120)
+        step()
+        precondition(instant == rounds.petHeight(maximum, elapsed: 0) && instant < maximum)
+        act(.finish)
+        precondition(rounds.petHeight(maximum, elapsed: 0) == maximum)
+        step()
         for calm in [false, true] {
             rounds.reduced = calm
             props.reduceMotion = calm
@@ -174,6 +225,13 @@ import ShadowCore
         step(10)
         precondition(rounds.boxCenter(2).x < rounds.size.width)
         act(.finish)
+        // The boxes and game state leave immediately. Keep drawing only
+        // through the short release of the pet's floor boundary.
+        precondition(rounds.round == nil && rounds.active.isEmpty && !props.isHidden)
+        precondition((rounds.cover.layer?.sublayers ?? []).allSatisfy { $0.isHidden })
+        precondition(rounds.needsFrames)
+        step(7)
         precondition(!rounds.needsFrames && rounds.round == nil && rounds.active.isEmpty)
+        precondition(rounds.petHeight(maximum, elapsed: 0) == maximum)
     }
 }

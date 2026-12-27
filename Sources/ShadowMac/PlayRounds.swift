@@ -80,6 +80,7 @@ final class PlayRounds {
     private var grab = CGPoint.zero
     private var didDrag = false
     private var curtain = 0.0
+    private var rowProgress = 0.0
     private var choice = 0
     private var answer = 0
     private var targetDelay = 0.0
@@ -91,6 +92,7 @@ final class PlayRounds {
     private var scurry = CGVector.zero
     private var winding = 0.0
     private var windRest = 0.0
+    private var axleTurns = 0.0
     private(set) var feather = CGPoint.zero
     private var perch = CGPoint.zero
     private var sway = CGVector.zero
@@ -113,7 +115,21 @@ final class PlayRounds {
     private var unit: Double { min(1, max(0.66, size.width / 500)) }
     private var safeHeight: Double { max(90, size.height - 88) }
     var playing: Bool { round != nil }
+    private var showingBoxes: Bool { round?.game == .find && round?.finished == false }
+    private func nextRow(_ elapsed: Double) -> Double {
+        let step = reduced ? 1 : min(0.08, max(0, elapsed)) / 0.22
+        return min(1, max(0, rowProgress + (showingBoxes ? step : -step)))
+    }
+    private func rowEase(_ u: Double) -> Double { u * u * (3 - 2 * u) }
+    /// Only the pet's floor ends at the far edge of the Peekaboo row.
+    /// The engine still gets the real pointer and all three hit targets.
+    func petHeight(_ height: Double, elapsed: Double) -> Double {
+        let progress = nextRow(elapsed)
+        guard progress > 0 else { return height }
+        return height - rowEase(progress) * min(height * 0.5, boxCenter(0).y + 16 * unit)
+    }
     var needsFrames: Bool {
+        if showingBoxes ? rowProgress < 1 : rowProgress > 0 { return true }
         if !bursts.isEmpty || celebrate > 0 { return true }
         if let round, !round.finished { return round.game != .find || !round.picking }
         return !active.isEmpty
@@ -295,6 +311,7 @@ final class PlayRounds {
             scurry = .zero
             winding = 0
             windRest = 0.25
+            axleTurns = 0
             notice?("Wind-up mouse")
         }
         if item == .feather {
@@ -372,7 +389,7 @@ final class PlayRounds {
         round?.picking = false
     }
     func boxCenter(_ i: Int) -> CGPoint {
-        CGPoint(x: size.width * (0.22 + Double(i) * 0.28), y: safeHeight * 0.47)
+        CGPoint(x: size.width * (0.22 + Double(i) * 0.28), y: safeHeight * 0.34)
     }
     private func pick(_ index: Int) {
         guard (0..<3).contains(index), round?.picking == true, round?.finished == false else { return }
@@ -456,6 +473,7 @@ final class PlayRounds {
     func tick(_ dt: Double, frame: SCOutput, pointer: CGPoint, props: PlayProps, toys: Toys) -> SCLure? {
         guard size.width > 120, size.height > 120 else { return nil }
         let step = min(0.08, max(0, dt))
+        rowProgress = nextRow(step)
         clock += step
         let paw = CGPoint(x: frame.paws.x, y: size.height - frame.paws.y)
         let head = CGPoint(x: frame.crown.x, y: size.height - frame.crown.y)
@@ -489,7 +507,7 @@ final class PlayRounds {
             SCLure(kind: Int32(kind.rawValue), at: SCPoint(x: p.x, y: size.height - p.y), high: high)
         }
         var aim: SCLure?
-        if round?.game == .find, round?.finished == false {
+        if showingBoxes {
             curtain += step
             if choice < 0 && curtain > 1.35 { round?.picking = true }
             if choice >= 0 && curtain > 1.25 { hide() }
@@ -505,21 +523,21 @@ final class PlayRounds {
                     ? (reduced
                         ? 1 : min(1, min(curtain * 5, max(0, (choice < 0 ? 0.91 : 1.25) - curtain) * 5)))
                     : 0
-                floor.place(
-                    "shade", of: ToyArt.shade, key + "s", at: CGPoint(x: p.x, y: p.y - 17 * unit),
-                    scale: 1.46 * unit)
-                floor.place("back", of: ToyArt.boxBack, key + "b", at: p, scale: 0.84 * unit)
-                // Keep the clue above even a large pet with a tall hat. A
-                // layer per box keeps the mouse behind the same front flap.
+                // In this game only the mouse goes inside. Keep the whole
+                // parcel in front of the pet, including its painted shadow.
+                // The ordinary Play box still opens around a jumping pet.
+                let appear = rowEase(rowProgress)
+                cover.place("back", of: ToyArt.boxBack, key + "b", at: p, scale: 0.84 * unit,
+                            opacity: appear)
                 cover.place(
-                    "mouse", of: ToyArt.clockwork, key + "mouse",
-                    at: CGPoint(x: p.x, y: p.y + (10 + 57 * lift) * unit),
-                    scale: unit * 0.90, opacity: lift)
-                cover.place("front", of: ToyArt.boxFront, key + "f", at: p, scale: 0.84 * unit)
+                    "mouse", of: ToyArt.mouse(at: reduced || lift == 0 ? 0 : 0.65 * curtain), key + "mouse",
+                    at: CGPoint(x: p.x, y: p.y + (9 + 27 * lift) * unit),
+                    scale: unit * 0.90, opacity: lift * appear)
+                cover.place("front", of: ToyArt.boxFront, key + "f", at: p, scale: 0.84 * unit,
+                            opacity: appear)
             }
             if choice >= 0 { aim = lure(SCLurePrey, boxCenter(answer)) }
         } else {
-            floor.trim("crate", to: 0)
             cover.trim("crate", to: 0)
         }
         if round?.game == .toss, round?.finished == false {
@@ -577,6 +595,7 @@ final class PlayRounds {
         if active.contains(.mouse) {
             winding += step
             windRest = max(0, windRest - step)
+            let previous = runner
             if dragged != .mouse && !reduced {
                 if winding > 1.28 {
                     winding = 0
@@ -593,6 +612,9 @@ final class PlayRounds {
                     scurry.dx = 0
                     windRest = 0.24
                 }
+                // One slow revolution of the key per three wheel turns.
+                axleTurns = (axleTurns + distance(runner, previous) / max(1, unit*91))
+                    .truncatingRemainder(dividingBy: 1)
             }
             let bump = landed.map { distance($0, runner) < 44 } ?? false
             if (bump
@@ -606,12 +628,13 @@ final class PlayRounds {
                 windRest = 0
                 burst(runner)
             }
-            let lean = reduced ? 0 : 0.066 * sin(clock * (windRest > 0 ? 4 : 24))
+            let lean = reduced ? 0 : 0.036 * sin(6 * .pi * axleTurns)
             floor.place(
-                "shadow", of: ToyArt.shade, "ms", at: CGPoint(x: runner.x, y: runner.y - 12 * unit),
+                "shadow", of: ToyArt.shade, "ms", at: CGPoint(x: runner.x, y: runner.y - 17 * unit),
                 scale: 0.76 * unit)
             floor.place(
-                "mouse", of: ToyArt.clockwork, "clock", at: runner, scale: unit, flipped: direction > 0,
+                "mouse", of: ToyArt.mouse(at: reduced ? 0 : axleTurns), "clock", at: runner,
+                scale: unit, flipped: direction > 0,
                 turn: lean)
             if aim == nil || focus == .mouse { aim = lure(SCLurePrey, runner) }
         } else {

@@ -15,6 +15,7 @@ enum CursorGlyph: Equatable {
     func image(style: DotStyle, scale: Double) -> CGImage {
         switch self {
         case .arrow(let role): return ArrowInk.image(role, style: style, scale: scale)
+        case .tool(.link): return LinkInk.image(style, side: side, scale: scale, includeDot: true)
         case .tool(let role): return ToolInk.image(role, style: style, side: side, scale: scale)
         }
     }
@@ -45,8 +46,40 @@ enum CursorTool: String, CaseIterable {
     }
 }
 
+/// The live control draws only the brackets. Its dot remains the very same
+/// layer with the same colors, scale and hotspot on either side of the link.
+enum LinkInk {
+    static func image(_ style: DotStyle, side: Double, scale: Double, includeDot: Bool) -> CGImage {
+        let n = Int((side * min(6, max(1, scale))).rounded())
+        let density = Double(n) / side
+        let page = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n*4,
+                             space: CGColorSpace(name:CGColorSpace.sRGB)!,
+                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        page.translateBy(x: Double(n)/2, y: Double(n)/2)
+        page.scaleBy(x: density, y: density)
+        if includeDot {
+            for (r,ink) in [(style.radius,style.rim), (style.innerRadius,style.line),
+                            (style.innerRadius-style.lineWidth,style.center)] {
+                page.setFillColor(ink)
+                page.fillEllipse(in:CGRect(x:-r,y:-r,width:2*r,height:2*r))
+            }
+        }
+        let gap = style.radius + 3.25
+        let arc = Double.pi * 25 / 180
+        page.setLineCap(.round)
+        for (w,color) in [(3.45,style.rim),(2.31,style.line),(1.11,style.center)] {
+            page.setLineWidth(w)
+            page.setStrokeColor(color)
+            for mid in [0.0,Double.pi] {
+                page.addArc(center:.zero,radius:gap,startAngle:mid-arc,endAngle:mid+arc,clockwise:false)
+                page.strokePath()
+            }
+        }
+        return page.makeImage()!
+    }
+}
+
 /// Original, small vector drawings. Only the dot preferences provide colors.
-/// The hand's finger or the center of the lens is at the actual hotspot.
 private struct ToolInk {
     let c: CGContext
     let style: DotStyle
@@ -109,7 +142,8 @@ private struct ToolInk {
             sign.addLines(between: [p(-3.4, 0), p(3.4, 0)])
             if role == .zoomIn { sign.addLines(between: [p(0, -3.4), p(0, 3.4)]) }
             pen(sign, style.line, 1.75)
-        case .link, .grab, .grabbing:
+        case .link: break // LinkInk keeps the dot at its native size.
+        case .grab, .grabbing:
             hand(role)
         case .precise, .cell:
             let ticks = CGMutablePath()
@@ -162,34 +196,11 @@ private struct ToolInk {
         }
     }
 
-    /// Lead with the index over a link. Fold the fingers into a distinct
-    /// shorter grip during a captured pan.
+    /// Open hand and closed dragging hand remain separate tool cursors.
     private func hand(_ role: CursorTool) {
         let palm = CGMutablePath()
         let detail = CGMutablePath()
-        if role == .link {
-            palm.move(to: p(-1.45, 7))
-            palm.addLine(to: p(-1.45, 0))
-            palm.addCurve(to: p(1.45, 0), control1: p(-1.45, -2.1), control2: p(1.45, -2.1))
-            palm.addLine(to: p(1.45, 5.1))
-            palm.addCurve(to: p(4.55, 5.7), control1: p(2.1, 4), control2: p(4.55, 4.2))
-            palm.addCurve(to: p(7.4, 6.55), control1: p(5.65, 4.87), control2: p(7.2, 5.3))
-            palm.addCurve(to: p(10.1, 8.1), control1: p(9, 5.75), control2: p(10.1, 6.8))
-            palm.addCurve(to: p(8.1, 15.8), control1: p(10.3, 11.7), control2: p(9.4, 14))
-            palm.addLine(to: p(8.1, 17.2))
-            palm.addQuadCurve(to: p(6.8, 18.25), control: p(8, 18.25))
-            palm.addLine(to: p(1.3, 18.25))
-            palm.addQuadCurve(to: p(0.3, 17.1), control: p(0.3, 18.25))
-            palm.addLine(to: p(0.3, 16.2))
-            palm.addLine(to: p(-5.5, 9.7))
-            palm.addCurve(to: p(-3.3, 7.6), control1: p(-7, 7.3), control2: p(-4.75, 6.1))
-            palm.addLine(to: p(-1.45, 9.2))
-            for i in 0...2 {
-                let x = 1.53 + Double(i) * 2.9
-                let y = 5.3 + Double(i) * 0.74
-                detail.addLines(between: [p(x, y), p(x, y + 2)])
-            }
-        } else if role == .grab {
+        if role == .grab {
             palm.move(to: p(-5.6, 0))
             palm.addLine(to: p(-7.25, -6.25))
             palm.addCurve(to: p(-4.48, -7.1), control1: p(-7.85, -8.6), control2: p(-5.2, -9.0))

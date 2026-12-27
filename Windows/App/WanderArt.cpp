@@ -80,7 +80,7 @@ Spot play(Ui &u, const Wander::Frame &f, const Cat &pet, const SCPortrait &pose,
         if (f.item == SCRoamFood)
             put(Shade, pos, .49);
         if (f.item == SCRoamMouse)
-            put(Shade, pos + Spot{0, 9 * k}, .68);
+            put(Shade, pos + Spot{0, 12 * k}, .68);
         if (f.item == SCRoamLaser)
             put(Dot, pos, 1 + .08 * f.beat);
     } else
@@ -103,7 +103,7 @@ Spot play(Ui &u, const Wander::Frame &f, const Cat &pet, const SCPortrait &pose,
             }
             break;
         case SCRoamMouse:
-            put(Mouse, pos, .72, -dir, .065 * std::sin(f.age * 22));
+            u.place(art.mouse(t * 1.43), pos, .72 * k, -dir, -.035 * std::sin(t * 23), a);
             break;
         case SCRoamFeather:
             put(Feather, pos, .82, dir, .36 * std::sin(f.age * 5));

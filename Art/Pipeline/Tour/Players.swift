@@ -30,9 +30,13 @@ import ShadowCore
             let plain = CatModel(url: src)!
             var finish = PetFinish()
             if split.count > 1 {
-                if split[1] == "cap" || split[1] == "denim" {
-                    finish.wardrobe.hat = .beanie
-                    if split[1] == "denim" { finish.wardrobe.clothes = .overalls }
+                if let design = PetLook.catalog.first(where: { $0.id == split[1] }) {
+                    precondition(design.base == plain.name)
+                    finish.selectLook(design)
+                    if split.count > 2 {
+                        let set = OutfitSet.fresh.first { $0.id == split[2] }!
+                        finish = finish.withOutfit(set.clothes)
+                    }
                 } else {
                     finish.wearMeme(PetMeme(rawValue: split[1]))
                 }
@@ -139,6 +143,8 @@ import ShadowCore
     let dog: PointerTake
     let props = PlayProps(frame: NSRect(origin: .zero, size: FetchTake.field))
     let toys = Toys()
+    let rounds = PlayRounds()
+    static let mouseFrame = 282
     let ball: CGPoint
     var caught = false, returned = false
     let h = FetchTake.field.height
@@ -149,6 +155,8 @@ import ShadowCore
         props.setArea(props.bounds.size, reset: true)
         toys.family = .dog
         toys.setArea(props.bounds.size)
+        rounds.resize(props.bounds.size)
+        rounds.action(.place(.box, point(124, 80)), props: props, toys: toys, pointer: .zero)
         ball = point(props.center.x, h - props.center.y)
     }
     func seek(_ n: Int) {
@@ -173,9 +181,9 @@ import ShadowCore
                 type = .mouseMoved
                 p = release
             }
-            if i == 311 {
+            if i == Self.mouseFrame {
                 precondition(returned)
-                toys.give(.butterfly, pointer: point(p.x, h - p.y), at: point(359, 278))
+                rounds.action(.place(.mouse, point(266, 100)), props: props, toys: toys, pointer: p)
             }
             let local = point(p.x, h - p.y)
             let event = NSEvent.mouseEvent(
@@ -185,8 +193,10 @@ import ShadowCore
             dog.input.hold = Int32(props.held.rawValue)
             dog.step(p, down: i >= 39 && i < 66)
             let l = props.animate(dog.output, picture: dog.pose, now: dog.input.now, elapsed: 1 / 60)
-            let t = toys.animate(dog.output, now: dog.input.now, elapsed: 1 / 60)
-            sc_lure(dog.engine, l ?? t)
+            _ = toys.animate(dog.output, now: dog.input.now, elapsed: 1 / 60)
+            let chase = rounds.tick(1 / 60, frame: dog.output, pointer: local, props: props, toys: toys)
+            // Keep the throw in charge until the dog has brought the ball back.
+            sc_lure(dog.engine, l ?? chase ?? SCLure())
             props.holdBall(&dog.pose, now: dog.input.now)
             if props.carrying { caught = true }
             if caught && !props.carrying { returned = true }
@@ -224,13 +234,16 @@ import ShadowCore
                 }
             }
         }
+        overlay(rounds.floor)
         overlay(toys.floor)
         dog.draw(b, cast)
         overlay(props.mouth)
         overlay(toys.cover)
-        let fly = cast.page("room").at("Butterfly")
+        overlay(rounds.cover)
+        let mouse = cast.page("room").at("Mouse")
         let frame = Double(dog.tick)
-        let p = move(dog.target, fly, kick(frame, 283, 310, 347), arc: 18)
-        b.cursor(p, 6, kick(frame, 306, 311, 323) + kick(frame, 33, 39, 54))
+        let press = Double(Self.mouseFrame)
+        let p = move(dog.target, mouse, kick(frame, press - 33, press, press + 35), arc: 18)
+        b.cursor(p, 6, kick(frame, press - 6, press, press + 12) + kick(frame, 33, 39, 54))
     }
 }

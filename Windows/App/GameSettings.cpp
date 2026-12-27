@@ -124,7 +124,7 @@ void Pages::exploreSettings(const Box &b) {
     const Box scene{b.x, b.y, panel ? b.w : b.w - side - 18, panel ? 122. : 196.};
     spareScene(scene);
     const double top = scene.bottom() + 8;
-    const double width = (scene.w - 18) / 4;
+    const double width = (scene.w - 24) / 5;
     const bool on = s.enabled && !ui.reduced && prefs.enabled;
     auto preview = [&](int n, const wchar_t *text, Wander::Move move, bool allowed) {
         ui.enabled = on && allowed;
@@ -144,9 +144,46 @@ void Pages::exploreSettings(const Box &b) {
     preview(1, L"Toy", Wander::Chase, s.play && prefs.tricks);
     preview(2, canine(prefs.movement()) ? L"Ball" : L"Yarn", Wander::Toss, s.play && prefs.tricks);
     preview(3, L"Hide", Wander::Dive, s.wallpaper && prefs.tricks);
+    // The main part cycles. The chevron, context click and keyboard
+    // menu all show the same movement-specific catalogue.
+    const Box button{scene.x + 4 * (width + 6), top, width, 32};
+    const Id meme = id("roam meme");
+    ui.enabled = on && s.allowsMemes(prefs.tricks);
+    const bool click = ui.press(meme, button, Press::pill(6, 14), [&](const Box &at, Colour ink) {
+        ui.words(L"Meme", {at.x + 4, at.y, at.w - 20, at.h}, {panel ? 12.5 : 14., 700}, ink, Side::Middle);
+        ui.icon(Icon::Down, {at.right() - 11, at.middle().y}, 10, ink);
+    });
+    ui.help(meme, button, L"Try the next meme. Right-click or use the arrow to choose one.");
+    const bool context = ui.enabled && ((ui.over(button) && (ui.in.released & SCSecondary)) ||
+                                        (ui.focus(meme) && (ui.take(VK_APPS) || (ui.in.shift && ui.take(VK_F10)))));
+    if ((click || context) && ui.enabled && sparePreview && current) {
+        int kind = 0;
+        if (context || (ui.in.released & SCPrimary && ui.in.at.x >= button.right() - 19)) {
+            vector<wstring> rows;
+            vector<int> kinds;
+            const int family = int(sc_model_species(current->motion()));
+            for (int k = 1; k <= sc_roam_meme_count(); ++k) {
+                if (sc_roam_meme_species(k) != family)
+                    continue;
+                wchar_t duration[32];
+                std::swprintf(duration, std::size(duration), L"   %.1f s", sc_roam_meme_seconds(k));
+                rows.push_back(wide(sc_roam_meme_name(k)) + duration);
+                kinds.push_back(k);
+            }
+            const int index = rows.empty() ? -1 : house.audition(rows);
+            kind = index >= 0 && size_t(index) < kinds.size() ? kinds[size_t(index)] : -1;
+        }
+        if (kind >= 0) {
+            spareDemo = -1;
+            demoToy = SCRoamNone;
+            sparePreview->plan.stop();
+            sparePreview->request = kind;
+            ui.again();
+        }
+    }
     ui.enabled = true;
-    const double x = b.right() - side, y = panel ? top + 40 : b.y, high = panel ? 29.5 : 43.2;
-    ui.fill({x, y, side, 5 * high + 8}, ui.look.pale(), 16);
+    const double x = b.right() - side, y = panel ? top + 40 : b.y, high = panel ? 28. : 37.;
+    ui.fill({x, y, side, 6 * high + 8}, ui.look.pale(), 16);
     auto choice = [&](int i, const wchar_t *text, bool &value, const wchar_t *help, bool active = true) {
         const Box q{x + 4, y + 4 + i * high, side - 8, high};
         ui.enabled = active;
@@ -175,6 +212,9 @@ void Pages::exploreSettings(const Box &b) {
            s.enabled && prefs.tricks);
     choice(4, L"Hide in the wallpaper", s.wallpaper,
            L"Lift one edge, slip behind the wallpaper and return.", s.enabled && prefs.tricks);
+    choice(5, L"Play meme animations", s.memes,
+           L"Perform short tricks on a spare display using your pet's movement family.",
+           s.enabled && prefs.tricks);
     if (before != s) {
         sparePreview.reset();
         spareDemo = -1;
@@ -184,12 +224,13 @@ void Pages::exploreSettings(const Box &b) {
         ui.reduced       ? L"Reduced motion keeps your pet watching quietly."
         : !prefs.enabled ? L"Resume your pet to preview roaming."
         : !s.enabled     ? L"Your pet watches from the side of a free display."
-        : !prefs.tricks  ? L"Turn on Little tricks in Settings to bring toys and hide in the wallpaper."
+        : !prefs.tricks  ? L"Turn on Little tricks for toys, memes and wallpaper hiding."
+        : prefs.sight.enabled ? L"Select Free Roam in Behavior to use these settings in games."
         : s.fullscreen
             ? L"Games, full-screen apps and custom cursors start Free Roam. With one display, your pet "
               L"waits offscreen."
             : L"Games and custom cursors start Free Roam. Full-screen videos always stay clear.";
-    const double line = panel ? y + high * 5 + 14 : top + 44;
+    const double line = panel ? y + high * 6 + 14 : top + 44;
     ui.paragraph(text, {b.x, line, b.w, b.bottom() - line + 4}, {panel ? 12. : 14., 600},
                  ui.look.soft());
 }

@@ -234,6 +234,26 @@ static void creatorDesigns() {
         check(stable, "the styled rest mesh keeps the original joints and weights");
     }
     check(kittens + puppies > 0 && !PetDesign::find(L"unavailable"), "known and missing creator keys");
+    if (CatFile::all().size() == 44)
+        check(kittens == 16 && puppies == 16 && keys.size() == 32, "sixteen looks for each creator");
+    for (int i = 0; i < 6; ++i) {
+        const auto f = freshSets[i].outfit();
+        check(int(f.hat) == 30 + i && int(f.clothes) == 18 + i && int(f.glasses) == 18 + i && int(f.back) == 18 + i,
+              "new outfit maps to four individual pieces");
+        check(!f.hatDye && !f.clothDye && !f.glassDye && !f.backDye, "set uses the original dyes");
+        Finish original;
+        original.selectLook(PetDesign::find(L"shiba"));
+        original.ears = Finish::Tilted;
+        original.tail = Finish::Plume;
+        original.face = Finish::Narrow;
+        original.marks = Finish::Blaze;
+        original.markDye = 0xcb8653;
+        original.coat = 0xc1bd9a;
+        original.wear = Wear::scarf;
+        check(original.in(f).in(original) == original, "outfit changes preserve the complete body and face");
+        const auto classic = Finish::christmas(ChristmasLook(i));
+        check(original.in(f).in(classic) == original.in(classic), "old holiday outfit can replace a new set");
+    }
     std::printf("%d cat and %d dog designs checked\n", kittens, puppies);
 }
 static void noseTaps() {
@@ -939,7 +959,8 @@ static void settings() {
     check(p.dot.outer == outer && p.dot.diameter == radius && p.dot.text.kind == TextPointer::Dot, "3.2 settings load with the default text dot");
     check(p.dot.arrows == ArrowStyle{}, "older profiles gain directional arrows and move handles");
     check(p.edges.enabled && !p.sight.enabled && !p.sound && p.pets.empty(), "new controls have safe defaults");
-    check(p.sight.roam == RoamSettings{} && p.sight.roam.enabled, "old profiles can explore a spare display");
+    check(p.sight.roam == RoamSettings{} && p.sight.roam.enabled && p.sight.roam.memes,
+          "old profiles default to enabled roaming acts");
     const DWORD off = 0, on = 1;
     RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Games", REG_DWORD, &off, sizeof off);
     for (const auto cursor : {off, on}) {
@@ -979,6 +1000,7 @@ static void settings() {
         p.sight.enabled = trial % 2;
         p.sight.roam = {bool(trial & 1), bool(trial & 2), bool(trial & 4), bool(trial & 8)};
         p.sight.roam.fullscreen = trial % 4 != 0;
+        p.sight.roam.memes = trial % 3 != 1;
         p.playScene = trial % 3;
         p.independentPlay = trial % 2;
         p.playInverted = trial % 4 == 1;
@@ -1039,6 +1061,7 @@ static void settings() {
         check(copy.cat == p.cat && copy.dot == p.dot && copy.edges == p.edges, "text settings, edges and selected pet round trip");
         check(std::abs(copy.sight.x - p.sight.x) < 1e-6 && std::abs(copy.sight.y - p.sight.y) < 1e-6, "crosshair placement precision");
         copy.sight.x = p.sight.x, copy.sight.y = p.sight.y;
+        check(copy.sight.roam.memes == p.sight.roam.memes, "roaming performances survive an unrelated opt-out");
         check(copy.followed == p.followed,
               "per-app additions, cursor choices and removals survive reopening");
         check(copy.playScene == p.playScene && copy.playInverted == p.playInverted &&
@@ -1051,6 +1074,27 @@ static void settings() {
         }
     }
     std::puts("480 custom profiles saved and restored");
+    p.pets.clear();
+    for (const auto &d : PetDesign::all()) {
+        const auto *file = CatFile::named(d.base);
+        if (!file || file->name != d.base)
+            continue;
+        Profile made;
+        made.base = d.base;
+        made.made = d.index;
+        made.finish.selectLook(&d);
+        made.finish = made.finish.in(freshSets[(d.index - 1) % 6].outfit());
+        made.finish.otherEye = 0x4a3723;
+        made.finish.eyes = 0x5e9b40;
+        made.finish.hatDye = 0x550011;
+        made.finish.backDye = 0x09a3b5;
+        p.keep(Prefs::newId(), made);
+    }
+    p.save();
+    const auto savedCoats = Prefs::load();
+    for (const auto &[id, profile] : p.pets)
+        check(profile == savedCoats.profile(id), "new and classic coat keys, dyes and all four outfit slots reopen");
+    std::printf("%zu saved coats reopened with the fresh sets\n", p.pets.size());
 
     // 3.4 stored a base and a reaction without a design key. An unfamiliar key must
     // fall back to that same base without showing the missing style's old thumbnail.
@@ -1165,11 +1209,55 @@ static void comparisonLimits() {
     check(!ThumbnailDifference(original, steadyCoat(draws)).matches(), "reject a persistent one-pixel error");
 }
 
+// A profile view catches the prints on the fabric. From behind, the bag is no longer
+// obscured by the head. Check that each of the 24 pieces takes its own dye on the GPU.
+static void renderOutfits(Studio &studio, const wstring &out) {
+    if (CatFile::all().size() != 44)
+        return;
+    constexpr int side = 320;
+    constexpr double angles[] = {-.3, 1.45, -2.75};
+    constexpr const wchar_t *models[] = {L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit"};
+    static_assert(std::size(models) == std::size(freshSets));
+    constexpr int width = int(std::size(angles)) * side, height = int(std::size(models)) * side;
+    vector<uint8_t> sheet(width * height * 4);
+    for (int row = 0; row < int(std::size(models)); ++row) {
+        const auto *file = CatFile::named(models[row]);
+        check(file && file->name == models[row], "outfit model");
+        const auto base = file->open();
+        const auto outfit = freshSets[row].outfit();
+        const auto draw = [&](const Finish &finish, int col) {
+            const auto pet = dressed(base, finish);
+            auto tile = studio.still(*pet, SCIdle, .2, angles[col], side);
+            vector<uint8_t> pixels(side * side * 4);
+            check(tile && studio.read(*tile, tile->size, pixels.data(), side * 4), "read back outfit");
+            return pixels;
+        };
+        Finish::Dye Finish::*const dyes[] = {&Finish::hatDye, &Finish::clothDye, &Finish::glassDye, &Finish::backDye};
+        for (int col = 0; col < int(std::size(angles)); ++col) {
+            const auto original = draw(outfit, col);
+            for (int y = 0; y < side; ++y)
+                std::memcpy(sheet.data() + ((row * side + y) * width + col * side) * 4, original.data() + y * side * 4, side * 4);
+            for (int part = 0; part < 4; ++part) {
+                constexpr int bestView[] = {0, 1, 0, 2};
+                if (bestView[part] != col)
+                    continue;
+                auto recoloured = outfit;
+                recoloured.*dyes[part] = 0x04ff85;
+                const ThumbnailDifference diff(original, draw(recoloured, col), side);
+                check(!diff.alpha && diff.distinct > 32, "each piece accepts a dye without changing shape");
+            }
+        }
+    }
+    check(encode(out + L"\\Outfits.png", sheet.data(), width, height), "save all six sets from three sides");
+    std::puts("All 24 pieces changed colour independently on six models");
+}
+
 // Direct3D and Direct2D share the real render target. No screen is captured or touched.
 static void render(const wstring &out, bool warp) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     auto studio = Studio::open(warp);
     check(bool(studio), "Direct3D and Direct2D");
+    renderOutfits(*studio, out);
     // Check real run-pose compositing and cache reuse with every family.
     {
         constexpr int side = 176, cols = 6;
@@ -1230,6 +1318,9 @@ static void render(const wstring &out, bool warp) {
                 if (warp)
                     break;
             }
+            if (!warp)
+                check(std::all_of(draws.begin() + 1, draws.end(), [&](const auto &frame) { return frame == draws.front(); }),
+                      "cached portraits are pixel-identical across all seven draws");
             auto pixels = warp ? std::move(draws.front()) : steadyCoat(draws);
             check(!pixels.empty(), "stable colour and coverage on identical draws");
             return pixels;
@@ -1259,7 +1350,7 @@ static void render(const wstring &out, bool warp) {
         for (int j = 0; j < thumb; j++)
             std::memcpy(faces.data() + ((y + j) * across + x) * 4, exact.data() + j * thumb * 4, thumb * 4);
     }
-    std::puts(warp ? "Coat restoration matched byte for byte on WARP" : "Coat restoration matched over seven fixed-pose draws per state");
+    std::puts(warp ? "Coat restoration matched byte for byte on WARP" : "Every fixed-pose portrait repeated exactly over seven draws per state");
     const auto png = encode(faces.data(), across, down);
     const auto name = out + L"\\Looks.png";
     FILE *output = _wfopen(name.c_str(), L"wb");
