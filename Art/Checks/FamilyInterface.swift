@@ -88,15 +88,22 @@ import SwiftUI
         if dog { prefs.choose(.dog) }
         let album = CatAlbum(CatModel(url: supply.file(prefs.base)!)!)
         let activity = WindowActivity()
-        var cached: AnyView?
+        // The desktop normally updates the album when the chosen body changes.
+        // Mirror that binding here without starting a second desktop overlay.
+        prefs.onChange = { [weak prefs, weak album] in
+            guard let prefs, let album, prefs.base != album.model.name,
+                  let file = supply.file(prefs.base), let model = CatModel(url: file) else { return }
+            album.use(model)
+        }
+        var cached: (model: CatModel, image: AnyView)?
         let pages = AppPages(place: menu ? .panel : .window, album: album, sounds: Soundboard(), prefs: prefs,
                              activity: activity, transport: Transport())
             .frame(width: size.width, height: size.height)
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.stillCat, { page in
-                if let cached { return cached }
+                if let cached, cached.model === page.album.model { return cached.image }
                 let image = portrait(page, size: size)
-                cached = image
+                cached = (page.album.model, image)
                 return image
             })
         let host = NSHostingView(rootView: pages)
@@ -190,7 +197,10 @@ import SwiftUI
                 key(36, "\r")
                 try save("UseReturn")
                 precondition(prefs.page == .cats && prefs.family == .dog)
+                precondition(album.model.isDog && cached?.model.name == prefs.base)
                 prefs.choose(.cat)
+                flush(0.36)
+                precondition(!album.model.isDog && cached?.model.name == prefs.base)
                 click(x, y)
                 click(650, 220)
                 precondition(prefs.page == .cats && !prefs.collectionOpen)
