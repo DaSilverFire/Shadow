@@ -68,6 +68,10 @@ class Performer {
         bool outline = true; // his line can be left out on a light page, if it is the pale one
         bool pettable = false;
     };
+    // Use the stable torso bounds for keyboard access and click routing alike.
+    static Box body(const Style &s) {
+        return {s.paws.x - .30 * s.size, s.paws.y - .85 * s.size, .95 * s.size, .95 * s.size};
+    }
     void show(Ui &, const Box &area, const Style &, const Company &, Voice &);
     void ask(int clip) { sc_request(engine, clip); }
     void pat() { patted = true; }

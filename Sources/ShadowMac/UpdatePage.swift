@@ -34,7 +34,7 @@ struct UpdatePage: View {
             HStack {
                 Text("App updates").font(.round(panel ? 21 : 24, .heavy)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done", action: close).press(.strong(36)).keyboardShortcut(.defaultAction)
+                SettingsDone(close: close)
             }
             VStack(spacing: 14) {
                 HStack(spacing: 13) {
@@ -43,7 +43,7 @@ struct UpdatePage: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Shadow for Mac").font(.round(19, .bold))
-                        Text("Version \(state.version)  ·  Build \(state.build)").font(.round(14, .medium))
+                        Text("Version \(state.version)  ·  Build \(state.build)").font(.round(14, .medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             .foregroundStyle(look.soft)
                     }
                     Spacer(minLength: 0)
@@ -67,15 +67,15 @@ struct UpdatePage: View {
                     .font(.round(13, .medium)).foregroundStyle(look.soft).lineLimit(1).minimumScaleFactor(0.8)
             }
             .padding(16)
-            .background(look.pale, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(look.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             HStack {
-                Text("Check daily").font(.round(16, .bold)).accessibilityHidden(true)
+                Text("Check for updates daily").font(.round(16, .bold)).accessibilityHidden(true)
                 Spacer()
-                Toggle("Check daily", isOn: Binding(get: { state.daily }, set: { state.enableDaily($0) }))
-                    .toggleStyle(.switch).labelsHidden().accessibilityLabel("Check daily")
+                Toggle("Check for updates daily", isOn: Binding(get: { state.daily }, set: { state.enableDaily($0) }))
+                    .toggleStyle(.switch).tint(look.strong).labelsHidden().accessibilityLabel("Check for updates daily")
                     .help("Only checks while Shadow is open. You choose whether to install.")
             }
-            Text("Checks use GitHub. Your pet and settings stay on this Mac. You choose when to install.")
+            Text("Shadow checks GitHub while the app is open. Your pets and settings stay on this Mac. You decide when to install.")
                 .font(.round(14, .medium)).foregroundStyle(look.soft)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

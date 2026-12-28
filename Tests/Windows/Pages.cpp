@@ -2,35 +2,42 @@
 //   Pages.exe <folder> <scale> window:cats:Mochi:dark panel:settings:Mango:light ...
 // After the page (cats, play, settings), the pet and the light there can be more:
 //   help programs paused switched excused                                          what is on the page
-//   dot outer=459fff outline= inner=ff557f dotsize=14 ratio=65                      the page for the dot, and how it looks
-//   customize features christmas outfit hats clothes glasses back personality      where he gets his looks, and which sheet
-//   import=fig | import=acorn | import=glb                                          examples under Art/Creator, draft only
-//   sets newset=0..5 | christmas set=0..5                                        matching outfits
-//   starter library=0..13 shelf=0..4 loved=Jun needed=Jun                         starter applies to the whole invocation
-//   poses=0..5 | styles tipstyle=6,3 trail=3,3 clicks=2                            pose and cursor editors
-//   create looks design=shiba                                                      choose a coat in the new pet creator
-//   fullsets setkey=geeble own=1 regular=1                                        set, own colors, regular greeting
-//   piece=head,cheer piece=clothes,bongo                                          slot and stable source key
-//   details glint=2 tip=1 glintdye=ff557f tipdye=459fff favorite=3                   painted tail, eyes and greeting
-//   text=0..4 pen=32,3                                                             dot, beam, slim beam, split, ring and beam height, weight
-//   edges=0|1 noedges reduce ending=3                                               edge settings and reduced motion
-//   sight=0..2 marked shape=0..4 aim=.25,.75 right                                 game crosshair, position and list
-//   made=Juniper                                                                   he is one that somebody has made from this one, and so are
+//   dot outer=459fff outline= inner=ff557f dotsize=14 ratio=65                      the page for the
+//   dot, and how it looks customize features christmas outfit hats clothes glasses back personality
+//   where he gets his looks, and which sheet import=fig | import=acorn | import=glb examples under
+//   Art/Creator, draft only sets newset=0..5 | christmas set=0..5 matching outfits starter library=0..13
+//   shelf=0..4 loved=Jun needed=Jun                         starter applies to the whole invocation
+//   preview orchard coast topic=0..3                                              Room Preview,
+//   landscape, settings topic poses=0..5 | styles tipstyle=6,3 trail=3,3 clicks=2 pose and cursor
+//   editors create looks design=shiba                                                      choose a coat
+//   in the new pet creator fullsets setkey=geeble own=1 regular=1 set, own colors, regular greeting
+//   piece=head,cheer piece=clothes,bongo                                          slot and stable source
+//   key details glint=2 tip=1 glintdye=ff557f tipdye=459fff favorite=3                   painted tail,
+//   eyes and greeting text=0..4 pen=32,3 dot, beam, slim beam, split, ring and beam height, weight
+//   edges=0|1 noedges reduce ending=3                                               edge settings and
+//   reduced motion sight=0..2 marked shape=0..4 aim=.25,.75 right                                 game
+//   crosshair, position and list made=Juniper he is one that somebody has made from this one, and so are
 //   others=3                                                                       so many more
-//   name=Momo coat=8c533e eyes= other= beans= page= wear=1 pattern=2 tag=1 fabric=  how he looks, as numbers from Racks.hpp
-//   hat=2 worn=3 frame=1 bag=1 ears=1 tail=2 head=1 marks=1 set=0 hatdye= clothdye= glassdye= backdye= markdye=   and more of that
-//   mood=1                                                                         mellow, curious or playful
+//   name=Momo coat=8c533e eyes= other= beans= page= wear=1 pattern=2 tag=1 fabric=  how he looks, as
+//   numbers from Racks.hpp hat=2 worn=3 frame=1 bag=1 ears=1 tail=2 head=1 marks=1 set=0 hatdye=
+//   clothdye= glassdye= backdye= markdye=   and more of that mood=1 mellow, curious or playful
 //   write=Momo                                                                     on the keyboard
 //   862x541                                                                        its size in points
-//   at=430,300  click=430,300  down=9,9  up=9,9  key=9  ctrl=51  wheel=200         what a hand does, in this order
-//   glide=700,200,.3                                                                over there in so many seconds
-//   shot                                                                            a picture in between
-//   then=0.5                                                                        some time before it goes on
-//   seconds=2                                                                       from the last of that to the picture
-//   soak=2000,3                                                                     so many rounds: 1 turns the pages, 2 changes the pet, 3 both, and
-//                                                                                   4 opens Customize, looks at every rack and dresses him.
-//                                                                                   Says what the app itself holds at the least in each quarter,
-//                                                                                   and what Windows gives the whole process. Wine doesn't know that
+//   at=430,300  click=430,300  down=9,9  up=9,9  key=9  ctrl=51  wheel=200         what a hand does, in
+//   this order glide=700,200,.3                                                                over
+//   there in so many seconds shot a picture in between then=0.5 some time before it goes on seconds=2
+//   from the last of that to the picture soak=2000,3 so many rounds: 1 turns the pages, 2 changes the
+//   pet, 3 both, and
+//                                                                                   4 opens Customize,
+//                                                                                   looks at every rack
+//                                                                                   and dresses him.
+//                                                                                   Says what the app
+//                                                                                   itself holds at the
+//                                                                                   least in each
+//                                                                                   quarter, and what
+//                                                                                   Windows gives the
+//                                                                                   whole process. Wine
+//                                                                                   doesn't know that
 // Says afterwards what the settings have become.
 #include "../../Windows/App/Pages.hpp"
 #include "Encode.hpp"
@@ -94,6 +101,7 @@ int wmain(int argc, wchar_t **argv) {
         double w = where == Where::Panel ? Pages::panelWide : 862, h = where == Where::Panel ? Pages::height(page) : 541, wait = 2;
         bool excused = false;
         House house;
+        house.preview = std::find(words.begin() + 4, words.end(), L"preview") != words.end();
         house.changed = [] {};
         updates::View update;
         house.updateView = [&] { return update; };
@@ -159,6 +167,8 @@ int wmain(int argc, wchar_t **argv) {
                 prefs.playScene = 2;
             else if (what == L"nosolo")
                 prefs.independentPlay = false;
+            else if (what == L"topic")
+                pages.topic = std::clamp(int(x), 0, 3);
             else if (what == L"dot") pages.editing = true;
             else if (what == L"arrows") pages.arrowsTab(), prefs.dot.arrows.open = x > 0;
             else if (what == L"arrowlength") prefs.dot.arrows.length = x;
@@ -213,7 +223,8 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"ratio") prefs.dot.innerPercent = x;
             else if (what == L"excused") excused = true;
             else if (what == L"import") imported = rest == L"fig" ? L"Fig.shadowpet" : rest == L"glb" ? L"Acorn.glb" : L"Acorn.shadowpet";
-            else if (what == L"starter") continue;
+            else if (what == L"starter" || what == L"preview")
+                continue;
             else if (what == L"library") pages.browse(rest.empty() ? -1 : int(x));
             else if (what == L"shelf") pages.libraryTab = std::clamp(int(x), 0, 4);
             else if (what == L"loved") prefs.favoritePets.insert(rest);
@@ -377,6 +388,8 @@ int wmain(int argc, wchar_t **argv) {
             return ok && encode(wstring(argv[1]) + L"\\" + as + L".png", px.data(), size.wide, size.high);
         };
         Spot from, was; // of a hand that glides
+        if (house.preview)
+            pages.ui.anywhere = was = {w * .69, h * .66};
         double leftAt = 0;
         // Everything the hand does comes once he has arrived.
         if (!hand.empty())

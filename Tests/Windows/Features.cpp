@@ -1117,12 +1117,16 @@ static void updatePreferences() {
     bool quit = false;
     {
         Manager manual;
-        check(!manual.view().daily && manual.view().checked == L"Never" && manual.wait() > 1000, "manual update default");
+        check(manual.view().daily && manual.view().checked == L"Never" && manual.wait() > 35 &&
+                  manual.wait() <= 45,
+              "daily checks start enabled after a delay on a clean profile");
         manual.tick(true, true, quit);
         check(!quit && !manual.view().busy(), "opening Shadow never starts a first-run lookup");
         manual.perform(Action::Install);
         manual.perform(Action::Download);
         check(!manual.view().busy(), "no download or restart without a verified update");
+        manual.perform(Action::Daily);
+        check(!manual.view().daily && !Manager{}.view().daily, "explicit off survives reopening");
         manual.perform(Action::Daily);
         check(manual.view().daily && manual.wait() > 35 && manual.wait() <= 45, "opt in with a startup delay");
     }

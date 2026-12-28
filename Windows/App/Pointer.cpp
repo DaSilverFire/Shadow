@@ -4,7 +4,9 @@ namespace win {
 namespace {
 // As in winuser.h, where some of the names hide behind older versions of Windows.
 constexpr DWORD shapes[] = {32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651, 32671, 32672};
+#ifndef SHADOW_ROOM_PREVIEW
 wstring signal(DWORD parent, bool arm) { return L"Local\\ShadowPointer_" + std::to_wstring(parent) + (arm ? L"_armed" : L"_ready"); }
+#endif
 /// Tells Windows how large a display the cursors made meanwhile are meant for, so that it can fit
 /// them to the others. Windows 11 knows about this.
 class MeantFor {
@@ -30,6 +32,7 @@ double chosenSize() {
     return std::clamp(v / 32., 1., 4.);
 }
 int sideFor(UINT dpi) { return std::clamp(int(std::lround(32. * dpi / 96 * chosenSize())), 32, 256); }
+#ifndef SHADOW_ROOM_PREVIEW
 /// Another Shadow.exe, without a window.
 HANDLE launch(const wstring &words, DWORD *number = nullptr) {
     const wstring self = thisFile();
@@ -48,6 +51,7 @@ HANDLE launch(const wstring &words, DWORD *number = nullptr) {
     CloseHandle(p.hThread);
     return p.hProcess;
 }
+#endif
 } // namespace
 
 vector<uint8_t> Pointer::picture(int side, const DotStyle &s, bool hollow, TextMouse::Phase phase) {
@@ -123,6 +127,7 @@ HCURSOR Pointer::make(UINT dpi, const DotStyle &s, bool hollow) {
     const int side = sideFor(dpi);
     return make(picture(side, s, hollow), side, {side / 2, side / 2}, dpi);
 }
+#ifndef SHADOW_ROOM_PREVIEW
 void Pointer::style(const DotStyle &s, UINT dpi) {
     if (s == how)
         return;
@@ -203,6 +208,7 @@ void Pointer::readable(TextMouse::Phase phase, bool typing, UINT dpi) {
     if (id && taken() && replace(id, dpi, phase, typing))
         changedShape = id, changedPhase = phase, changedTyping = typing;
 }
+#endif
 HCURSOR Pointer::make(const vector<uint8_t> &pixels, int side, POINT hot, UINT dpi) {
     BITMAPV5HEADER h{};
     h.bV5Size = sizeof h, h.bV5Width = side, h.bV5Height = -side, h.bV5Planes = 1, h.bV5BitCount = 32;
@@ -233,6 +239,7 @@ bool Pointer::isOrdinary(HCURSOR c) {
             return true;
     return false;
 }
+#ifndef SHADOW_ROOM_PREVIEW
 void Pointer::restore() { SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0); }
 
 bool Pointer::hire() {
@@ -461,4 +468,5 @@ Pointer::~Pointer() {
         if (h)
             CloseHandle(h);
 }
+#endif
 } // namespace win

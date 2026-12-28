@@ -147,7 +147,7 @@ struct PetCollection: View {
             } label: {
                 Image(systemName: selecting ? "xmark" : "chevron.backward")
             }
-            .press(.disc(36, size: 15)).keyboardShortcut(.cancelAction)
+            .press(.disc(36, size: 15)).keyboardShortcut(searching ? nil : .cancelAction)
             .accessibilityLabel(selecting ? "Cancel selection" : "Back to Pets")
             .accessibilityIdentifier("library.back")
             .help(selecting ? "Cancel selection" : "Back to Pets")
@@ -191,6 +191,11 @@ struct PetCollection: View {
             }
             options(available)
         }
+        .background {
+            if !compact {
+                BookShelf().frame(width: 111, height: 65)
+            }
+        }
     }
 
     private func options(_ available: [Entry]) -> some View {
@@ -227,36 +232,54 @@ struct PetCollection: View {
         .accessibilityLabel("Pet library options")
     }
 
-    @ViewBuilder private var filters: some View {
+    @ViewBuilder private var filterTabs: some View {
         if selecting {
             PetSegments(title: "Selection", items: SelectionTab.allCases, selection: $chooseTab,
                         label: { $0 == .selected ? "Selected (\(shelf.selection?.count ?? 0))" : $0.rawValue },
                         height: compact ? 27 : 30)
-                .frame(maxWidth: 528)
+        } else {
+            PetSegments(title: "Show", items: Filter.allCases.filter {
+                (canDownload || $0 != .more) && (!prefs.customIDs.isEmpty || $0 != .mine)
+            }, selection: $tab, label: { $0.rawValue }, height: compact ? 27 : 30)
         }
+    }
+
+    @ViewBuilder private var search: some View {
         if !reviewing {
             HStack(spacing: 9) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(look.soft)
                     TextField("Search pets", text: $query).textFieldStyle(.plain).font(.round(14, .medium))
                         .focused($searching).accessibilityIdentifier("library.search")
+                        .onExitCommand {
+                            if query.isEmpty { searching = false } else { query = "" }
+                        }
                     if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        Button { query = ""; searching = true } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.plain).accessibilityLabel("Clear search")
                     }
-                }.padding(.horizontal, 11).frame(maxWidth: .infinity).frame(height: 36)
-                    .background(look.full, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .padding(.horizontal, 11).frame(minWidth: 142, maxWidth: .infinity).frame(height: 36)
+                .background(look.pale, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(FocusRing(on: searching, corner: 12, gap: 0))
                 FamilyButton(family: family, supply: shelf.supply, filter: true) {
                     searching = false
                     showFamilies()
-                }.frame(width: compact ? 144 : 172)
+                }.frame(width: compact ? 144 : 153)
             }
         }
-        if !selecting {
-            PetSegments(title: "Show", items: Filter.allCases.filter {
-                (canDownload || $0 != .more) && (!prefs.customIDs.isEmpty || $0 != .mine)
-            }, selection: $tab, label: { $0.rawValue }, height: compact ? 27 : 30)
-            .frame(maxWidth: 528)
+    }
+
+    @ViewBuilder private var filters: some View {
+        if compact {
+            filterTabs
+            search
+        } else {
+            HStack(spacing: 14) {
+                filterTabs.frame(minWidth: 355, maxWidth: 423)
+                if reviewing { Spacer() }
+                else { search }
+            }
         }
     }
 
@@ -265,7 +288,7 @@ struct PetCollection: View {
         let personal = designs
         let available = list.filter(shelf.available)
         let selected = shelf.selectedPets
-        VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+        VStack(alignment: .leading, spacing: compact ? 10 : 12) {
             heading(list, available: available)
             filters
             if let key = shelf.current {
@@ -347,10 +370,10 @@ struct PetCollection: View {
                     LazyVGrid(
                         columns: [
                             GridItem(
-                                .adaptive(minimum: compact ? 151 : 182, maximum: 292),
-                                spacing: compact ? 9 : 14)
+                                .adaptive(minimum: compact ? 151 : 161, maximum: 292),
+                                spacing: compact ? 9 : 12)
                         ],
-                        spacing: compact ? 9 : 14
+                        spacing: compact ? 9 : 12
                     ) {
                         ForEach(personal, id: \.self) { id in design(id) }
                         ForEach(list) { item in
@@ -376,7 +399,7 @@ struct PetCollection: View {
             if active && !selected.isEmpty { chooseTab = .selected }
         }
         .onChange(of: chooseTab) { _, _ in searching = false }
-        .padding(.horizontal, compact ? 16 : 30).padding(.top, compact ? 16 : 34).padding(.bottom, 14)
+        .padding(.horizontal, compact ? 16 : 26).padding(.top, compact ? 16 : 35).padding(.bottom, 14)
         .foregroundStyle(look.ink).background(look.page)
         .confirmationDialog(
             "Get \(toAdd.count) pets?",
@@ -409,15 +432,9 @@ struct PetCollection: View {
         let active = prefs.cat == id
         let moves = p.movement ?? CatModel.family(named: template)
         let count = p.assignedActions?.count ?? 0
-        return VStack(spacing: 6) {
-            Group {
-                if let face = prefs.thumbnail(for: id) ?? shelf.supply.face(template) {
-                    Image(nsImage: face).resizable().scaledToFit()
-                } else {
-                    Image(systemName: "pawprint.fill")
-                }
-            }.frame(width: compact ? 71 : 92, height: compact ? 71 : 92)
-                .background(look.pale, in: Circle()).clipShape(Circle())
+        return VStack(spacing: 5) {
+            AlbumPortrait(family: moves, face: prefs.thumbnail(for: id) ?? shelf.supply.face(template),
+                          side: compact ? 66 : 72)
             Text(display).font(.round(compact ? 16 : 18, .bold)).lineLimit(1).minimumScaleFactor(0.68)
             Text(
                 ready
@@ -471,19 +488,12 @@ struct PetCollection: View {
         let here = shelf.installed.contains(id)
         let chosen = prefs.cat == id
         let loved = prefs.favoritePets.contains(id)
-        return VStack(spacing: 6) {
+        return VStack(spacing: 5) {
             ZStack(alignment: .topTrailing) {
                 Button {
                     activate(pet)
                 } label: {
-                    Group {
-                        if let image = shelf.supply.face(id) {
-                            Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
-                        } else {
-                            Image(systemName: "pawprint.fill").font(.system(size: 36))
-                        }
-                    }.frame(width: compact ? 71 : 92, height: compact ? 71 : 92)
-                        .background(look.pale, in: Circle()).clipShape(Circle())
+                    AlbumPortrait(family: pet.family, face: shelf.supply.face(id), side: compact ? 66 : 72)
                         .frame(maxWidth: .infinity).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .disabled(!here && shelf.current != nil)
@@ -494,6 +504,8 @@ struct PetCollection: View {
                     Image(systemName: loved ? "heart.fill" : "heart").font(
                         .system(size: 16, weight: .semibold)
                     ).frame(width: 28, height: 28)
+                        .foregroundStyle(loved ? (look.dark ? Color(red: 1, green: 0.6, blue: 0.64)
+                                                       : Color(red: 0.68, green: 0.16, blue: 0.25)) : look.soft)
                 }
                 .buttonStyle(.plain).accessibilityLabel((loved ? "Unfavorite " : "Favorite ") + id)
                 .help(loved ? "Remove from favorites" : "Keep in favorites")
@@ -517,7 +529,7 @@ struct PetCollection: View {
                     }
                 }.press(
                     Press(
-                        kind: here && !chosen ? .pale : .strong, height: 32, side: 10, size: 13, wide: true)
+                        kind: chosen ? .strong : .pale, height: 30, side: 8, size: 13, wide: true)
                 )
                 .disabled(!here && shelf.current != nil)
                 .accessibilityLabel((here ? (chosen ? "Using " : "Use ") : "Download ") + id)
@@ -537,9 +549,10 @@ struct PetCollection: View {
                 }
             }
         }
-        .padding(compact ? 9 : 12).background(
+        .padding(9).frame(maxWidth: .infinity).background(
             look.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
+        .environment(\.look, look.onCard)
         .overlay(
             RoundedRectangle(cornerRadius: 20).strokeBorder(chosen ? look.strong : .clear, lineWidth: 2))
     }

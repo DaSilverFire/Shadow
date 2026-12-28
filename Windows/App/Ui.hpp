@@ -38,8 +38,62 @@ struct Type {
 };
 enum class Side { Left, Middle, Right };
 enum class Icon {
-    None, Pause, Play, Check, Plus, Minus, Cross, Bin, Never, Grid, Up, Down, Flake, Sound, Mute, Half, Undo, Redo, Question, Paw, Sliders, CatHead, DogHead, FoxHead, RabbitHead, Hand, Sparkle,
-    Smaller, Larger, Restore, Close, Previous, Next
+    None,
+    Pause,
+    Play,
+    Check,
+    Plus,
+    Minus,
+    Cross,
+    Bin,
+    Never,
+    Grid,
+    Up,
+    Down,
+    Flake,
+    Sound,
+    Mute,
+    Half,
+    Undo,
+    Redo,
+    Question,
+    Paw,
+    Sliders,
+    CatHead,
+    DogHead,
+    FoxHead,
+    RabbitHead,
+    Hand,
+    Sparkle,
+    Arrow,
+    Battery,
+    Note,
+    Wave,
+    Screen,
+    Scope,
+    Heart,
+    Edge,
+    Keyboard,
+    Gamepad,
+    EyeOff,
+    Ball,
+    Cog,
+    Pencil,
+    Copy,
+    Import,
+    Export,
+    Palette,
+    Shirt,
+    Layers,
+    Motion,
+    Film,
+    Search,
+    Smaller,
+    Larger,
+    Restore,
+    Close,
+    Previous,
+    Next
 };
 
 /// What is under every control: what it is, so that it can be known again in the next picture.
@@ -142,6 +196,8 @@ class Ui {
     // ---- Drawing ----------------------------------------------------------------------------------
     void fill(const Box &, Colour, double corner = 0);
     void edge(const Box &, Colour, double width, double corner = 0); // inside of it
+    void wash(const vector<Spot> &, double top, double bottom, Colour, Colour);
+    void blend(const Box &, Colour from, Colour to, bool down);
     void disc(Spot, double radius, Colour);
     void ring(Spot, double radius, Colour, double width); // inside as well
     void dashes(Spot, double radius, Colour, double width, double on, double off); // the same, in pieces so long
@@ -226,7 +282,8 @@ class Ui {
     struct Wrote {
         bool changed = false, done = false; // done: with the Enter key
     };
-    Wrote field(Id, const Box &, wstring &text, const wstring &empty, const Type &, size_t longest);
+    Wrote field(Id, const Box &, wstring &text, const wstring &empty, const Type &, size_t longest,
+                bool search = false);
     /// Where the next letter goes, for as long as something is being written.
     std::optional<Spot> caret() const { return writing ? std::optional<Spot>(caretAt) : std::nullopt; }
     /// The pointer is over something to write in.
@@ -302,6 +359,5 @@ class Ui {
     /// Of the colour that is being chosen, as its own numbers don't always tell them.
     double hue = 0, full = 0, bright = 0;
     Id huesOf = 0;
-    void blend(const Box &, Colour from, Colour to, bool down);
 };
 } // namespace win

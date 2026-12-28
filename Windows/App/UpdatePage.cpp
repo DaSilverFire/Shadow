@@ -2,6 +2,7 @@
 #include <shobjidl.h>
 
 namespace win {
+#ifndef SHADOW_ROOM_PREVIEW
 namespace {
 wstring chooseUpdate(HWND owner) {
     Ref<IFileOpenDialog> dialog;
@@ -50,12 +51,12 @@ void Front::updateTick() {
     auto &manager = *program.updates;
     if (!pendingUpdate && !manager.view().busy() && manager.wait() > .05)
         return;
-    const auto state = desktop.state();
+    const auto state = desktop->state();
     const HWND owner = panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
     const bool showing = owner && IsWindowVisible(owner) && !IsIconic(owner) && pages && pages->updatesOpen &&
                          pages->page == Page::Settings && GetForegroundWindow() == owner;
-    const bool safe = !importing.valid() && !(pages && pages->isCustomizing()) && !state.inGame &&
-                      state.follower == GameMode::Away && (state.reason == Desktop::Active || (showing && state.reason == Desktop::Disabled));
+    const bool safe =
+        PageTiming::quietForUpdate(state, importing.valid(), pages && pages->isCustomizing(), showing);
     const auto action = std::exchange(pendingUpdate, {});
     if (action && pages && pages->updatesOpen) {
         if (*action == Action::Notes) {
@@ -83,12 +84,16 @@ void Front::updateTick() {
     if (quit)
         program.quit();
 }
+#endif
 void Pages::updateButton(const Box &b) {
     const auto status = house.updateView();
-    Press style = Press::pill();
+    Press style = Press::pill(12, 15);
+    ui.describe(id("open updates"), b, L"Updates");
     style.on = status.badge();
     if (ui.press(id("open updates"), b, style, status.badge() ? L"Update" : L"Updates",
-                 status.badge() ? Icon::Down : Icon::None, L"Check for updates or use a local Windows release")) {
+                 status.badge() ? Icon::Down : Icon::Redo,
+                 house.preview ? L"About updates in the preview"
+                               : L"Check for updates or use a local Windows release")) {
         updatesOpen = true;
         ui.forget();
         ui.again();
@@ -101,6 +106,7 @@ void Pages::updatePage() {
     const double w = std::min(642., all.w - (panel ? 36 : 62)), left = (all.w - w) / 2;
     const double top = panel ? head + 5 : std::max(head + 8, (all.h - 338) / 2);
     ui.words(L"Updates", {left, top, w - 85, 36}, {panel ? 21. : 25., 800}, ui.look.ink());
+    ui.describe(id("updates done"), {left + w - 72, top, 72, 36}, L"Done");
     if (ui.press(id("updates done"), {left + w - 72, top, 72, 36}, Press::strong(36), L"Done") || ui.take(VK_ESCAPE)) {
         updatesOpen = false;
         ui.forget();
@@ -120,6 +126,12 @@ void Pages::updatePage() {
     const wstring installed = L"Version " + wide(version) + L"  ·  Build " + std::to_wstring(build);
     ui.words(L"Shadow for Windows", {x + 64, first, width - 64, 25}, {18, 800}, ui.look.ink());
     ui.words(installed, {x + 64, first + 26, width - 64, 20}, {14, 600}, ui.look.soft());
+    if (house.preview) {
+        const wstring text = L"This preview uses a separate profile. Your installed copy manages the "
+                             L"desktop cursor and software updates.";
+        ui.paragraph(text, {x, first + 68, width, panel ? 130. : 92.}, {15, 650}, ui.look.ink());
+        return;
+    }
     const bool progress = v.phase == Phase::Downloading;
     if (!panel && v.bytes)
         ui.words(number(std::round(v.bytes / 1e6)) + L" MB", {x, first, width, 28}, {15, 700}, ui.look.ink(), Side::Right);
@@ -143,6 +155,7 @@ void Pages::updatePage() {
     const auto button = [&](const Box &b, Action action, const wstring &title, bool strong, const wstring &hint = {}) {
         auto style = strong ? Press::strong(bh) : Press::pale(bh);
         style.size = panel ? 14.5 : 15.5;
+        ui.describe(id("update action", int(action)), b, title);
         if (ui.press(id("update action", int(action)), b, style, title, Icon::None, hint)) {
             house.update(action);
             ui.again();

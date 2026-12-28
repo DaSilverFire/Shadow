@@ -242,7 +242,7 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
     else if (feels && !nosePress && !ui.in.pressed && (at.x != hand.x || at.y != hand.y) && !(ui.in.held && ui.caught()))
         petting.touch(ui.in.held & SCPrimary ? Petting::Drags : Petting::Moves, at, root, portrait, ui.now);
     hand = at;
-    const Box him{s.paws.x - .30 * s.size, s.paws.y - .85 * s.size, .95 * s.size, .95 * s.size};
+    const Box him = body(s);
     if (ui.in.pressed & (SCPrimary | SCSecondary)) {
         const auto part = Petting::target(at, root, portrait);
         const bool nose = feels && Petting::nose(*cat, at, root, portrait);

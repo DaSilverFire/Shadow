@@ -10,6 +10,11 @@
 namespace win {
 // The cursor can belong to another app while Shadow's pages are visible.
 struct PageTiming {
+    static bool quietForUpdate(const Desktop::State &state, bool importing, bool customizing,
+                               bool showing) {
+        return !importing && !customizing && !state.inGame && state.follower == GameMode::Away &&
+               (state.reason == Desktop::Active || (showing && state.reason == Desktop::Disabled));
+    }
     static bool covered(RECT page, RECT above) {
         return !IsRectEmpty(&page) && above.left <= page.left && above.top <= page.top &&
                above.right >= page.right && above.bottom >= page.bottom;
@@ -30,6 +35,8 @@ class Front {
         updates::Manager *updates = nullptr;
     };
     Front(Prefs &, Desktop &, Program);
+    // A local room preview has no desktop service or update manager.
+    Front(Prefs &, Program);
     ~Front();
     /// As a window. False if there is no way to draw it on this computer.
     bool open();
@@ -50,6 +57,7 @@ class Front {
     HANDLE clock() const { return timer; } // set when the time has come
 
   private:
+    friend struct PreviewWindowTests;
     struct Pane {
         HWND handle = nullptr;
         Where where = Where::Window;
@@ -89,7 +97,7 @@ class Front {
     double frame(const Pane &) const; // of the window, in pixels, where it can be made larger
 
     Prefs &prefs;
-    Desktop &desktop;
+    Desktop *desktop = nullptr;
     Program program;
     std::unique_ptr<Studio> studio;
     std::unique_ptr<Pages> pages;

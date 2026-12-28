@@ -23,8 +23,8 @@ bool menu(Ui &ui, Id key, Box at, const wstring &label, const wstring &hint) {
 } // namespace
 
 PoseEditor::PoseEditor(const CatRef &base, const Profile &source, const MeshRef &geometry,
-                       double heading)
-    : profile(source), mesh(geometry), yaw(heading) {
+                       double heading, int room)
+    : profile(source), mesh(geometry), scene(room), yaw(heading) {
     auto plain = profile;
     plain.animations.reset();
     original = customized(base, plain, mesh);
@@ -334,7 +334,7 @@ void PoseEditor::preview(Ui &ui, Studio &studio, House &house, Box b) {
         ui.again();
     } else
         ui.help(id("turn pose"), plate, L"Drag to turn the preview");
-    ui.disc(plate.middle(), side / 2, ui.look.moon());
+    scenery.paint(ui, Home::Fitting, plate, scene, {side * .5, side * .85}, side / 468, side * .18);
     framing.look(*pet, book.slot, yaw);
     SCPortrait p{};
     sc_model_portrait(pet->motion(), book.slot, book.phase, yaw, framing.scale * side * ui.k, &p);

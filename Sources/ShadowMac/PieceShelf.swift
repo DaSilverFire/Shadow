@@ -84,23 +84,28 @@ struct PieceShelf: View {
                     Button("Show all") { query = ""; wearingOnly = false }.press(.pale(31))
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3),
-                                  spacing: 7) {
-                            ForEach(items) { item in
-                                tile(item).id(item.id)
-                            }
-                        }.padding(.vertical, 2).padding(.trailing, 6)
+                GeometryReader { area in
+                    // Fit complete rows so a piece never loses its set name at rest.
+                    let count = area.size.height >= 418 ? 4.0 : 3.0
+                    let row = max(89, floor((area.size.height - 4 - 7 * (count - 1)) / count))
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3),
+                                      spacing: 7) {
+                                ForEach(items) { item in
+                                    tile(item, height: row).id(item.id)
+                                }
+                            }.padding(.vertical, 2).padding(.trailing, 6)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .onChange(of: query) { _, _ in
+                            if let id = items.first?.id { proxy.scrollTo(id, anchor: .top) }
+                        }
+                        .onChange(of: wearingOnly) { _, _ in
+                            if let id = items.first?.id { proxy.scrollTo(id, anchor: .top) }
+                        }
+                        .onChange(of: focus) { _, id in if let id { proxy.scrollTo(id) } }
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .onChange(of: query) { _, _ in
-                        if let id = items.first?.id { proxy.scrollTo(id, anchor: .top) }
-                    }
-                    .onChange(of: wearingOnly) { _, _ in
-                        if let id = items.first?.id { proxy.scrollTo(id, anchor: .top) }
-                    }
-                    .onChange(of: focus) { _, id in if let id { proxy.scrollTo(id) } }
                 }
             }
         }
@@ -113,7 +118,7 @@ struct PieceShelf: View {
         return "Show just the pieces your pet is wearing"
     }
 
-    private func tile(_ item: OutfitPiece) -> some View {
+    private func tile(_ item: OutfitPiece, height: Double) -> some View {
         let worn = item.worn(finish)
         let key = model.name + "/" + (finish.lookKey ?? "") + "/" + item.id
         let verb = worn ? "Remove " : "Wear "
@@ -123,16 +128,16 @@ struct PieceShelf: View {
                 Group {
                     if let picture = pictures[key] {
                         Image(decorative: picture, scale: 2).resizable().interpolation(.high).scaledToFit()
-                            .padding(isolated ? 8 : 0)
+                            .padding(isolated ? min(8, height * 0.06) : 0)
                     } else {
                         Image(systemName: "hanger").font(.title2).foregroundStyle(look.soft)
                     }
-                }.frame(maxWidth: .infinity).frame(height: 65)
+                }.frame(maxWidth: .infinity).frame(height: max(42, height - 46))
                 Text(item.name).font(.round(13, .bold)).lineLimit(1).minimumScaleFactor(0.80)
                 Text(item.style.title).font(.round(11.5, .semibold)).foregroundStyle(look.soft)
                     .lineLimit(1).minimumScaleFactor(0.80)
             }
-            .frame(maxWidth: .infinity).padding(.horizontal, 5).padding(.top, 5).padding(.bottom, 8)
+            .frame(maxWidth: .infinity).padding(.horizontal, 5).frame(height: height)
             .contentShape(Rectangle())
         }
         .buttonStyle(PieceButton(worn: worn))

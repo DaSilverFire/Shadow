@@ -13,17 +13,11 @@ struct FamilyAnchor: PreferenceKey {
     }
 }
 
-struct FamilyPortrait: View {
-    let family: PetSpecies?
-    let supply: PetSupply
-    let diameter: Double
-    var selected = false
-    @Environment(\.look) private var look
-
+extension PetSpecies {
     // Keep the backgrounds distinct from the coat, even for a family with no installed models.
-    private var tint: Color {
+    var portraitTint: Color {
         let rgb: Int
-        switch family {
+        switch self {
         case .cat: rgb = 0xffda79
         case .dog: rgb = 0xa9e7d5
         case .fox: rgb = 0xffc19e
@@ -38,10 +32,21 @@ struct FamilyPortrait: View {
         case .guineaPig: rgb = 0xffbddc
         case .wolf: rgb = 0xadcff6
         case .bear: rgb = 0xbfe6af
-        case nil: return (selected ? look.onStrong : look.ink).opacity(0.11)
         }
         return Color(.sRGB, red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
                      blue: Double(rgb & 255) / 255)
+    }
+}
+
+struct FamilyPortrait: View {
+    let family: PetSpecies?
+    let supply: PetSupply
+    let diameter: Double
+    var selected = false
+    @Environment(\.look) private var look
+
+    private var tint: Color {
+        family?.portraitTint ?? (selected ? look.onStrong : look.ink).opacity(0.11)
     }
 
     var body: some View {

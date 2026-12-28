@@ -88,12 +88,19 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
+#ifdef SHADOW_ROOM_PREVIEW
+      VALUE "FileDescription", "Shadow Room Preview"
+      VALUE "ProductName", "Shadow Room Preview"
+      VALUE "OriginalFilename", "Shadow Room Preview.exe"
+      VALUE "InternalName", "ShadowRoomPreview"
+#else
       VALUE "FileDescription", "Shadow"
       VALUE "ProductName", "Shadow"
-      VALUE "FileVersion", SHADOW_LABEL
-      VALUE "ProductVersion", SHADOW_VERSION
       VALUE "OriginalFilename", "Shadow.exe"
       VALUE "InternalName", "Shadow"
+#endif
+      VALUE "FileVersion", SHADOW_LABEL
+      VALUE "ProductVersion", SHADOW_VERSION
     END
   END
   BLOCK "VarFileInfo"

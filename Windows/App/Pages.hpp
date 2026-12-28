@@ -4,6 +4,7 @@
 // notification area, with the same pages arranged for their size. The counterpart of Pages.swift,
 // PlayField.swift, ControlRoom.swift and PetStudio.swift.
 #include "Show.hpp"
+#include "Home.hpp"
 #include "Updates.hpp"
 #include "PetFiles.hpp"
 #include "PetSupply.hpp"
@@ -15,6 +16,7 @@ enum class Where { Window, Panel };
 
 /// What the pages want from the app around them.
 struct House {
+    bool preview = false;
     std::function<updates::View()> updateView = [] { return updates::View{}; };
     std::function<void(updates::Action)> update = [](updates::Action) {};
     std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
@@ -78,10 +80,12 @@ class Pages {
         bool large = false, active = true;
     } buttons;
     Ui ui;
+    Home home;
     /// What can lie over a page. For tests as well.
     bool help = false, programs = false, editing = false;
     bool aiming = false, edging = false, zooming = false, updatesOpen = false;
     int sightPage = 0;
+    int topic = -1;   // Motion (panel), Cursor, Reactions, Apps
     int gamesTab = 0; // Behavior, Free Roam, Follow apps, Game list
     void gamesPage(int tab);
     bool pickingInstalled = false;
@@ -110,9 +114,12 @@ class Pages {
     void names();
     void frame();
     void cats();
+    const wchar_t *petStatus() const;
     void kinds(const Box &);
+    void petActions(Box copy, Box favorite);
     std::optional<Box> familyAnchor;
     void familyButton(const Box &);
+    static Colour familyInk(int family);
     void familyPortrait(int family, Spot center, double size);
     void familyPicker();
     void collection();
@@ -136,10 +143,13 @@ class Pages {
     void updateButton(const Box &);
     void updatePage();
     void motion(double x, double &y, double w, double h, double gap);
-    void habits(double x, double &y, double w, double h, double gap);
+    void controlRoom();
+    void desk(Box);
+    void reactions(Box);
+    void links(Box, bool apps);
     void pointers(const Box &);
     void programCard();
-    void pause(const Box &, double height);
+    void pause(const Box &, double height, bool quiet = false);
     void changed();
     int pointerMode() const;
     void tell(const wstring &);
@@ -186,7 +196,6 @@ class Pages {
     bool blend(); // true if it is another colour now
     // The dot, which is the same with every pet
     void editDot();
-    void tools(const Box &);
     void editSight();
     void gameModes();
     void gameScene(const Box &, GameMode);
@@ -242,7 +251,6 @@ class Pages {
     void styles(const Box &, double gap);
     const Art &sampleTip();
     void dotSample(Spot middle, double scale);
-    void dotButton(double right, double y, double height);
 
     Studio &studio;
     Prefs &prefs;

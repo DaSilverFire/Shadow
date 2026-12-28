@@ -53,11 +53,13 @@ struct DyeRow: View {
             name + " · " + (colors.first(where: { $0.1 == v })?.0 ?? "Original")
         }
         return HStack(spacing: 6) {
+            // Keep “Toe beans” and “Markings” readable in the smallest
+            // inspector. Let the swatches give up a few points first.
             Text(name).font(.round(14, .bold)).lineLimit(1).minimumScaleFactor(0.85)
-            Spacer(minLength: 0)
+                .frame(minWidth: 69, maxWidth: .infinity, alignment: .leading)
             Choice(name: name, items: choices,
                    chosen: Binding(get: { tint }, set: { tint = $0; picked() }),
-                   gap: 4, words: title, help: title) { number, chosen, lit, focused in
+                   gap: 3, words: title, help: title) { number, chosen, lit, focused in
                 let c = number.map(value)
                 ZStack {
                     Circle().fill(c.map { Look.tone($0) } ?? look.pale).padding(2)
@@ -71,9 +73,10 @@ struct DyeRow: View {
                     Circle().strokeBorder(chosen ? look.ink : lit ? look.soft : Color.clear,
                                           lineWidth: chosen ? 2 : 1)
                 }
-                .frame(width: 26, height: 26)
+                .frame(minWidth: 22, idealWidth: 26, maxWidth: 26).frame(height: 26)
                 .overlay(FocusRing(on: focused, gap: 0.5))
             }
+            .layoutPriority(1)
             ColorPicker("Custom " + name.lowercased(), selection: customColor, supportsOpacity: false)
                 .labelsHidden().controlSize(.small).frame(width: 32, height: 30)
                 .help("Custom " + name.lowercased())

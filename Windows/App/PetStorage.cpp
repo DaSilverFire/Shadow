@@ -1,3 +1,4 @@
+#include "ProfileRoot.hpp"
 #include "PetFiles.hpp"
 #include "PetSupply.hpp"
 #include <shlobj.h>
@@ -26,7 +27,7 @@ Path library(const wstring &id, const wstring &folder, bool create) {
     if (base.empty()) {
         PWSTR app = nullptr;
         require(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &app)), storage);
-        base = Path(app) / L"Shadow" / L"Models";
+        base = Path(app) / SHADOW_DATA_FOLDER / L"Models";
         CoTaskMemFree(app);
     }
     if (create) {

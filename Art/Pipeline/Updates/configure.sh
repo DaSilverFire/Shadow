@@ -9,7 +9,7 @@ for key in SUVerifyUpdateBeforeExtraction SURequireSignedFeed SURequireFeedBundl
     plutil -insert "$key" -bool YES "$plist"
 done
 plutil -insert SUSignedFeedFailureExpirationInterval -integer 0 "$plist"
-# Shadow owns the opt-in daily lookup. Sparkle performs the installation.
+# Shadow owns the daily lookup and its opt-out. Sparkle performs the installation.
 for key in SUEnableAutomaticChecks SUAutomaticallyUpdate SUAllowsAutomaticUpdates SUEnableSystemProfiling SUEnableJavaScript; do
     plutil -insert "$key" -bool NO "$plist"
 done

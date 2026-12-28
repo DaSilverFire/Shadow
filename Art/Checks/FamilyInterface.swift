@@ -45,17 +45,18 @@ import SwiftUI
         let pack = URL(fileURLWithPath: CommandLine.arguments[1])
         let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        for mode in ["Window", "Panel", "Cat", "Dog", "Mixed"] {
+        for mode in ["Window", "Panel", "Cat", "Dog", "Mixed", "CreatorKeys", "Desk", "PanelDesk"] {
             try autoreleasepool { try exercise(mode, pack: pack, root: root) }
         }
-        print("Picker, menu panel, library, offline batch, breed download, wardrobe and save all passed.")
+        print("Picker, menu panel, library, offline batch, breed download, wardrobe, naming, save and Settings navigation passed.")
     }
 
     private static func exercise(_ mode: String, pack: URL, root: URL) throws {
-        let menu = mode == "Panel"
+        let menu = mode.hasPrefix("Panel")
         let dog = mode == "Dog"
         let dark = !menu && !dog
-        let size = menu ? CGSize(width: 380, height: 598) : dog ? AppWindow.least : AppWindow.size
+        let size = menu ? CGSize(width: 380, height: AppPages.height(mode == "PanelDesk" ? .settings : .cats))
+                        : dog ? AppWindow.least : AppWindow.size
         let bounds = CGRect(origin: .zero, size: size)
         let window = Panel(contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel],
                            backing: .buffered, defer: false)
@@ -95,15 +96,15 @@ import SwiftUI
                   let file = supply.file(prefs.base), let model = CatModel(url: file) else { return }
             album.use(model)
         }
-        var cached: (model: CatModel, image: AnyView)?
+        var cached: (model: CatModel, style: CatPortrait?, image: AnyView)?
         let pages = AppPages(place: menu ? .panel : .window, album: album, sounds: Soundboard(), prefs: prefs,
                              activity: activity, transport: Transport())
             .frame(width: size.width, height: size.height)
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.stillCat, { page in
-                if let cached, cached.model === page.album.model { return cached.image }
+                if let cached, cached.model === page.album.model, cached.style == page.portrait { return cached.image }
                 let image = portrait(page, size: size)
-                cached = (page.album.model, image)
+                cached = (page.album.model, page.portrait, image)
                 return image
             })
         let host = NSHostingView(rootView: pages)
@@ -214,11 +215,11 @@ import SwiftUI
             click(menu ? 285 : 297, menu ? 243 : 285)
             precondition(shelf.selection == ["Ash", "Auburn"])
             try save(mode + "Selection")
-            click(menu ? 277 : 750, menu ? 128 : 165)
+            click(menu ? 277 : 750, menu ? 128 : 113)
             try save(mode + "Filter")
             key(53, "\u{1b}")
             precondition(prefs.collectionOpen && shelf.selection == ["Ash", "Auburn"])
-            click(menu ? 294 : 473, menu ? 83 : 112)
+            click(menu ? 294 : 339, menu ? 83 : 112)
             try save(mode + "Review")
             click(menu ? 275 : 727, menu ? 558 : 500)
             settle()
@@ -228,10 +229,10 @@ import SwiftUI
         case "Cat":
             prefs.createPet()
             try save("Looks")
-            click(476, 286)
+            click(503, 156)
             precondition(shelf.installed.count == 12 && shelf.current == nil)
             try save("Offer")
-            click(755, 472)
+            click(757, 491)
             settle()
             precondition(shelf.installed.count == 13 && shelf.installed.contains("Chai") && prefs.cat == "Shadow")
             try save("Abyssinian")
@@ -240,36 +241,102 @@ import SwiftUI
         case "Dog":
             prefs.createPet()
             try save("DogLooks")
-            click(494, 206)
+            click(484, 90)
             search("shiba")
             try save("Shiba")
-            showSets(641, 155)
+            showSets(319, 294)
             try save("DogSets")
-            click(580, 155)
-            click(448, 207)
+            click(319, 255)
+            click(474, 90)
             try save("DogPieces")
-            click(390, 310)
+            click(452, 209)
             click(696, 30)
             precondition(!prefs.customizing && prefs.profile.finish.piece(.head) == .geeble)
             precondition(prefs.profile.finish.meme(for: .dog) == nil)
         case "Mixed":
             prefs.createPet()
             flush()
-            showSets(738, 155)
+            showSets(380, 318)
             try save("Sets")
-            click(480, 248)
+            click(503, 146)
             try save("FullSet")
-            click(676, 160)
+            click(380, 275)
             try save("OutfitPieces")
-            click(500, 333)
-            click(540, 265)
+            click(519, 204)
+            click(542, 131)
             search("clap")
-            click(498, 341)
+            click(515, 210)
             try save("Mixed")
             click(794, 31)
             let edit = prefs.profile.finish
             precondition(!prefs.customizing && edit.piece(.head) == .cheer && edit.piece(.detail) == .gnarp)
             precondition(edit.piece(.clothes) == .gnarp && edit.meme(for: .cat) == nil)
+        case "CreatorKeys":
+            // The heading edits the name in place. Neither Return nor Escape
+            // in the field should invoke a command on the surrounding draft.
+            prefs.createPet()
+            flush()
+            click(147, 105)
+            search("Willow")
+            key(36, "\r")
+            precondition(prefs.customizing && prefs.customIDs.isEmpty)
+            click(147, 105)
+            search("This edit is gone")
+            key(53, "\u{1b}")
+            precondition(prefs.customizing && prefs.customIDs.isEmpty)
+            click(391, 135)
+            flush(0.55)
+            click(639, 111)
+            click(793, 385)
+            try save("Shape")
+            click(147, 487)
+            try save("Movement")
+            click(595, 195)
+            try save("Personality")
+            click(796, 26)
+            precondition(!prefs.customizing && prefs.displayName == "Willow")
+            precondition(prefs.family == .cat && prefs.movement == .dog)
+            let edited = prefs.profile.finish.wardrobe
+            precondition(edited.face == .round && edited.mark == .spots)
+            let options = LookOption.all(in: .dog, entries: supply.entries).map(\.title)
+            precondition(options.contains("Beagle") && options.contains("Beagle coat"))
+        case "Desk", "PanelDesk":
+            prefs.page = .settings
+            flush()
+            let layout = CompanionSettings.Plan(size)
+            let left = layout.left + layout.column + layout.gap
+            let y = menu ? 88 : max(64, layout.top - 138) + 20
+            let x = menu ? 129 : left + layout.column * 0.40
+            if menu {
+                try save("PanelMotion")
+                click(146, y)
+            }
+            try save(mode + "Cursor")
+            // Reach each subpage, then confirm we have really returned to
+            // the mode selector. Use a different value after every dismissal.
+            for (index, name) in ["Dot", "Edges", "Sight"].enumerated() {
+                let modeX = menu ? [184.0, 284, 91] : [633.0, 748, 514]
+                let row = menu ? [286.0, 365, 444] : [279.0, 367, 451]
+                click(x, row[index])
+                try save(mode + name)
+                if index == 1 { key(36, "\r") } else { key(53, "\u{1b}") }
+                click(modeX[index], menu ? 179 : 174)
+                precondition(prefs.pointerMode == [1, 0, 2][index], "Did not return from " + name)
+            }
+            click(menu ? 232 : left + layout.column / 2, y)
+            try save(mode + "Reactions")
+            click(menu ? 319 : left + layout.column * 0.86, y)
+            try save(mode + "Apps")
+            let head = menu ? 120 : max(64, layout.top - 138) + 54
+            let bottom = menu ? 493 : layout.top + 4 * layout.row + 3 * layout.space + 60
+            for (index, name) in ["Behavior", "Roam", "Follow", "Games", "Exceptions"].enumerated() {
+                click(x, head + 8 + (Double(index) + 0.5) * (bottom - head - 16) / 5)
+                try save(mode + name)
+                key(53, "\u{1b}")
+            }
+            click(menu ? 146 : left + layout.column / 6, y)
+            click(menu ? 184 : 633, menu ? 179 : 174)
+            precondition(prefs.pointerMode == 1 && prefs.page == .settings)
         default: preconditionFailure()
         }
     }

@@ -156,7 +156,14 @@ void libraryUI(Studio &studio, const wstring &folder) {
             click(mark(L"Jun"));
             expect(queue.selected().size() == 3 && queue.selected().contains(L"Jun"),
                    "mixed selection across a search and another family");
-            click(id("clear search"));
+            click(id("find pet"));
+            s.key(VK_ESCAPE);
+            expect(control(s, id("find pet")).name == L"Search pets" && ui.selected(id("find pet")) &&
+                       queue.selecting() && queue.selected().size() == 3,
+                   "Escape clears the library query without discarding choices");
+            s.key(VK_ESCAPE);
+            expect(!ui.selected(id("find pet")) && queue.selecting() && queue.selected().size() == 3,
+                   "Escape leaves an empty search field without cancelling selection");
             click(id("select shown"));
             expect(queue.selected().size() == 7,
                    "add only the five visible red pandas without duplicates");

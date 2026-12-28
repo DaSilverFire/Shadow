@@ -56,9 +56,9 @@ struct CreatorGrid {
         const auto list = id("creator results", pieces), search = id("creator search", pieces);
         const auto clear = id("clear creator search", pieces);
         const auto placeholder = pieces ? L"Search pieces or sets" : L"Search breeds, coats or names";
-        const double trailing = pieces ? 106 : 79;
-        const Box field{b.x, b.y, b.w - trailing - (query.empty() ? 0 : 38), 32};
-        const auto wrote = ui.field(search, field, query, placeholder, {13, 600}, 40);
+        const double trailing = pieces ? 96 : 74;
+        const Box field{b.x, b.y, b.w - trailing - (query.empty() ? 0 : 36), 34};
+        const auto wrote = ui.field(search, field, query, placeholder, {13, 600}, 40, true);
         ui.describe(search, field,
                     query.empty() ? wstring(placeholder) : wstring(placeholder) + L", " + query,
                     Ui::Role::Edit);
@@ -72,6 +72,8 @@ struct CreatorGrid {
                 reset = true;
                 ui.focusKey(search);
             }
+        } else if (ui.selected(search) && ui.take(VK_ESCAPE)) {
+            ui.focusKey(0, false);
         }
         if (pieces) {
             const auto count =
@@ -79,7 +81,7 @@ struct CreatorGrid {
             if (!count)
                 wornOnly = false;
             const auto key = id("worn pieces");
-            const Box box{b.right() - 98, b.y, 98, 32};
+            const Box box{b.right() - 89, b.y, 89, 34};
             const bool enabled = ui.enabled;
             ui.enabled = enabled && count > 0;
             const wstring title = L"Worn " + std::to_wstring(count);
@@ -121,11 +123,17 @@ struct CreatorGrid {
             return -1;
         }
         const bool horizontal = pieces && view.h < 198;
-        const int columns = horizontal ? 2 : view.w >= 426 ? 4 : 3;
+        const int columns = horizontal ? 2 : (view.w >= 446 && !pieces) ? 4 : 3;
         const int rows = (n + columns - 1) / columns;
-        constexpr double gap = 6;
+        constexpr double gap = 7;
         const double w = (view.w - (columns - 1) * gap) / columns;
-        const double h = std::clamp(std::floor((view.h - gap) / 2), horizontal ? 65. : 94., 131.);
+        // Size to a whole number of rows. Keep the last visible item's caption inside the shelf.
+        const int visibleRows = horizontal ? 2 : view.h >= (pieces ? 418 : 460) ? 4 : 3;
+        const double h = std::clamp(std::floor((view.h - gap * (visibleRows - 1)) / visibleRows),
+                                    horizontal ? 65.
+                                    : pieces   ? 84.
+                                               : 100.,
+                                    145.);
         const double step = h + gap, total = rows * step - gap;
         const auto key = [&](int index) { return items[order[index]].key; };
         if (std::exchange(reveal, false) || reset) {
@@ -144,8 +152,8 @@ struct CreatorGrid {
                              : ui.take(VK_RIGHT) ? focused + 1
                              : ui.take(VK_UP)    ? focused - columns
                              : ui.take(VK_DOWN)  ? focused + columns
-                             : ui.take(VK_PRIOR) ? std::max(0, focused - 2 * columns)
-                             : ui.take(VK_NEXT)  ? std::min(n - 1, focused + 2 * columns)
+                             : ui.take(VK_PRIOR) ? std::max(0, focused - visibleRows * columns)
+                             : ui.take(VK_NEXT)  ? std::min(n - 1, focused + visibleRows * columns)
                                                  : focused;
             if (wheel) {
                 ui.focusKey(0, false);
@@ -178,7 +186,8 @@ struct CreatorGrid {
             ui.fill(card, item.on ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), glow), 15);
             if (item.on)
                 ui.edge(card, ui.look.strong(), 2, 15);
-            const double side = horizontal ? std::min(51., h - 18) : std::min(w - 29, h - 51);
+            const double side =
+                horizontal ? std::min(51., h - 18) : std::min(w - 29, h - (pieces ? 46 : 51));
             const auto center = horizontal ? Spot{card.x + 11 + side * .5, card.middle().y + 2}
                                            : Spot{card.middle().x, card.y + (h - 44) * .5};
             paint(order[i], center, side);
@@ -192,15 +201,26 @@ struct CreatorGrid {
                     ui.icon(Icon::Down, badge + Spot{0, 2}, 11, ui.look.ink());
                 }
             } else if (pieces) {
-                ui.ring(badge, 7, ui.look.ink(.42), 1.5);
+                ui.ring(badge, 7.5, ui.look.soft(), 1.6);
+                ui.icon(Icon::Plus, badge, 9, ui.look.soft());
             }
             const double left = horizontal ? side + 13 : 3;
             const Box title{card.x + left, horizontal ? card.middle().y - 23 : card.bottom() - 48,
                             w - left - 4, 29};
-            label(ui, title, item.title);
-            ui.words(item.detail, {title.x, title.bottom() + 1, title.w, 15},
-                     ui.fitted(item.detail, {11.5, 600}, title.w - 3, .76), ui.look.soft(),
-                     Side::Middle);
+            if (pieces) {
+                const auto source = item.detail.substr(0, item.detail.find(L" · "));
+                const Box name{title.x, card.bottom() - 39, title.w, 18};
+                ui.words(item.title, name, ui.fitted(item.title, {13, 750}, name.w - 3, .72),
+                         ui.look.ink(), Side::Middle);
+                ui.words(source, name.moved(0, 17), ui.fitted(source, {11.5, 650}, name.w - 3, .76),
+                         ui.look.soft(), Side::Middle);
+                ui.help(item.key, card, item.title + L" · " + item.detail);
+            } else {
+                label(ui, title, item.title);
+                ui.words(item.detail, {title.x, title.bottom() + 1, title.w, 15},
+                         ui.fitted(item.detail, {11.5, 600}, title.w - 3, .76), ui.look.soft(),
+                         Side::Middle);
+            }
             if (ui.focus(item.key))
                 ui.focusRing(card.in(4), 11, 0);
         }

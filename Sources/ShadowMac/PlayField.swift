@@ -70,6 +70,7 @@ struct PlayField: View {
     private var wide: Bool { place == .window }
     private var pointerMode: Int32 { atHead || help ? 0 : prefs.pointerMode }
     private var family: PetSpecies { prefs.movement }
+    private var shelfLook: Look { switched ? look.switched : look }
     private var solo: Bool { prefs.independentPlay && !reduced }
 
     private func event(_ text: String) {
@@ -87,7 +88,7 @@ struct PlayField: View {
             shelf
             if !wide { Spacer(minLength: 0) }
         }
-        .background(look.page)
+        .background(shelfLook.page)
         .coordinateSpace(name: "playroom")
         .disabled(help)
         .overlay(alignment: .topLeading) {
@@ -128,8 +129,8 @@ struct PlayField: View {
                         liveToys: { special = $0 }, progress: { score = $0 }),
                     outline: true))
             if !status.isEmpty && score == nil {
-                Text(status).font(.round(14, .bold)).lineLimit(1).foregroundStyle(look.ink)
-                    .padding(.horizontal, 13).padding(.vertical, 7).background(look.card, in: Capsule())
+                Text(status).font(.round(14, .bold)).lineLimit(1).foregroundStyle(shelfLook.ink)
+                    .padding(.horizontal, 13).padding(.vertical, 7).background(shelfLook.card, in: Capsule())
                     .padding(.bottom, 10).allowsHitTesting(false)
             }
         }.clipped()
@@ -147,8 +148,16 @@ struct PlayField: View {
         .padding(.horizontal, wide ? 20 : 12)
         .frame(maxWidth: .infinity)
         .frame(height: wide ? 132 : 139)
-        .background(look.card)
-        .environment(\.look, look.onCard)
+        .background(shelfLook.card)
+        .overlay(alignment: .top) {
+            // A narrow wood lip keeps the rack visually separate from the
+            // playfield. The size and drag coordinate space do not change.
+            LinearGradient(colors: [Color(red: 0.97, green: 0.72, blue: 0.45),
+                                    Color(red: 0.67, green: 0.38, blue: 0.27)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 5).opacity(shelfLook.dark ? 0.7 : 1).allowsHitTesting(false)
+        }
+        .environment(\.look, shelfLook.onCard)
     }
 
     private var tools: some View {
@@ -160,7 +169,7 @@ struct PlayField: View {
                 HStack(spacing: 2) {
                     tab("Toys", false)
                     tab("Games", true)
-                }.padding(3).background(look.pale, in: Capsule()).fixedSize()
+                }.padding(3).background(shelfLook.onCard.pale, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).fixedSize()
                 Spacer(minLength: 0)
                 Button {
                     prefs.playScene = prefs.playScene.next
@@ -268,6 +277,7 @@ struct PlayField: View {
                         if selected {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: wide ? 14 : 11, weight: .bold))
+                                .foregroundStyle(shelfLook.strong)
                                 .padding(.trailing, wide ? 6 : 2)
                                 .offset(y: wide ? -1 : -7)
                         }
@@ -277,6 +287,12 @@ struct PlayField: View {
                     Press(
                         kind: .bare, height: wide ? 67 : 49, side: 0, wide: true, on: selected, corner: 14)
                 )
+                .overlay {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(shelfLook.strong.opacity(0.79), lineWidth: 1.5).allowsHitTesting(false)
+                    }
+                }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 6, coordinateSpace: .named("playroom"))
                         .updating($dragging) { value, state, _ in state = (item, value.location) }
@@ -308,7 +324,7 @@ struct PlayField: View {
                                 ShelfIcon(item: game.symbol, family: family, side: 40)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(game.title).font(.round(15, .bold))
-                                    Text(game.prompt).font(.round(12)).foregroundStyle(look.soft)
+                                    Text(game.prompt).font(.round(12)).foregroundStyle(shelfLook.soft)
                                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                                         .multilineTextAlignment(.leading)
                                 }

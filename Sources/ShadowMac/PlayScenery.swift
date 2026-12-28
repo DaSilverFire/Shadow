@@ -37,14 +37,14 @@ struct PlayScenery: View, Equatable {
             context.withCGContext { c in
                 let scale = min(size.height / 448, max(0.68, size.width / 495))
                 c.scaleBy(x: scale, y: scale)
-                let art = PlayPainter(c: c, w: size.width / scale, h: size.height / scale, night: night)
+                let art = RoomPainter(c: c, w: size.width / scale, h: size.height / scale, night: night)
                 art.draw(scene)
             }
         }.accessibilityHidden(true).allowsHitTesting(false)
     }
 }
 
-private struct PlayPainter {
+struct RoomPainter {
     let c: CGContext
     let w, h: Double
     let night: Bool
@@ -53,17 +53,17 @@ private struct PlayPainter {
     private var ink: Int { tone(0x744334, 0x1b1a32) }
     private var gold: Int { tone(0xffb244, 0xf5b951) }
 
-    private func tone(_ day: Int, _ dark: Int) -> Int { night ? dark : day }
-    private func color(_ n: Int, _ a: Double = 1) -> CGColor {
+    func tone(_ day: Int, _ dark: Int) -> Int { night ? dark : day }
+    func color(_ n: Int, _ a: Double = 1) -> CGColor {
         CGColor(
             srgbRed: Double(n >> 16 & 255) / 255, green: Double(n >> 8 & 255) / 255,
             blue: Double(n & 255) / 255, alpha: a)
     }
-    private func oval(_ x: Double, _ y: Double, _ rx: Double, _ ry: Double, _ n: Int, _ a: Double = 1) {
+    func oval(_ x: Double, _ y: Double, _ rx: Double, _ ry: Double, _ n: Int, _ a: Double = 1) {
         c.setFillColor(color(n, a))
         c.fillEllipse(in: CGRect(x: x - rx, y: y - ry, width: rx * 2, height: ry * 2))
     }
-    private func rect(
+    func rect(
         _ x: Double, _ y: Double, _ width: Double, _ height: Double,
         _ radius: Double, _ n: Int, _ a: Double = 1
     ) {
@@ -76,26 +76,26 @@ private struct PlayPainter {
             c.fill(box)
         }
     }
-    private func path(_ coords: [Double]) {
+    func path(_ coords: [Double]) {
         c.beginPath()
         for i in stride(from: 0, to: coords.count - 1, by: 2) {
             let p = CGPoint(x: coords[i], y: coords[i + 1])
             if i == 0 { c.move(to: p) } else { c.addLine(to: p) }
         }
     }
-    private func fill(_ points: [Double], _ n: Int, _ a: Double = 1) {
+    func fill(_ points: [Double], _ n: Int, _ a: Double = 1) {
         path(points)
         c.closePath()
         c.setFillColor(color(n, a))
         c.fillPath()
     }
-    private func stroke(_ points: [Double], _ n: Int, _ line: Double = 2, _ a: Double = 1) {
+    func stroke(_ points: [Double], _ n: Int, _ line: Double = 2, _ a: Double = 1) {
         path(points)
         c.setLineWidth(line)
         c.setStrokeColor(color(n, a))
         c.strokePath()
     }
-    private func wash(_ y: Double, _ end: Double, _ a: Int, _ b: Int, _ alpha: Double = 1) {
+    func wash(_ y: Double, _ end: Double, _ a: Int, _ b: Int, _ alpha: Double = 1) {
         c.saveGState()
         defer { c.restoreGState() }
         c.clip(to: CGRect(x: 0, y: y, width: w, height: end - y))
@@ -104,7 +104,7 @@ private struct PlayPainter {
             colors: [color(a, alpha), color(b, alpha)] as CFArray, locations: [0, 1])!
         c.drawLinearGradient(g, start: CGPoint(x: 0, y: y), end: CGPoint(x: 0, y: end), options: [])
     }
-    private func at(_ x: Double, _ y: Double, _ scale: Double = 1, _ angle: Double = 0, _ draw: () -> Void)
+    func at(_ x: Double, _ y: Double, _ scale: Double = 1, _ angle: Double = 0, _ draw: () -> Void)
     {
         c.saveGState()
         c.translateBy(x: x, y: y)
@@ -113,13 +113,13 @@ private struct PlayPainter {
         draw()
         c.restoreGState()
     }
-    private func spark(_ x: Double, _ y: Double, _ r: Double, _ n: Int, _ a: Double = 1) {
+    func spark(_ x: Double, _ y: Double, _ r: Double, _ n: Int, _ a: Double = 1) {
         at(x, y, r) {
             fill(
                 [0, -1, 0.22, -0.24, 0.79, 0, 0.22, 0.24, 0, 1, -0.22, 0.24, -0.79, 0, -0.22, -0.24], n, a)
         }
     }
-    private func paw(_ x: Double, _ y: Double, _ scale: Double, _ n: Int, _ alpha: Double) {
+    func paw(_ x: Double, _ y: Double, _ scale: Double, _ n: Int, _ alpha: Double) {
         at(x, y, scale, -0.18) {
             oval(-4, 3, 6, 5, n, alpha)
             oval(4, 3, 6, 5, n, alpha)
@@ -146,7 +146,7 @@ private struct PlayPainter {
     private func sky(_ y: Double, _ depth: Double) {
         wash(y, y + depth, tone(0x7ac9f3, 0x212447), tone(0xfceacb, 0x71649b))
     }
-    private func skyLight(_ x: Double, _ y: Double, _ r: Double) {
+    func skyLight(_ x: Double, _ y: Double, _ r: Double) {
         oval(x, y, r * 1.6, r * 1.6, 0xfff4ca, 0.13)
         oval(x, y, r * 1.23, r * 1.23, 0xfff4ca, 0.21)
         oval(x, y, r, r, 0xfff6c8)
@@ -156,7 +156,7 @@ private struct PlayPainter {
             }
         }
     }
-    private func stars(_ width: Double, _ start: Double, _ depth: Double) {
+    func stars(_ width: Double, _ start: Double, _ depth: Double) {
         guard night else { return }
         for i in 0..<Int(width / 14) {
             let x = (Double(i) * 47.39).truncatingRemainder(dividingBy: width)
@@ -164,7 +164,7 @@ private struct PlayPainter {
             if i % 5 == 0 { spark(x, y, 3.3, 0xffefa4, 0.95) } else { oval(x, y, 1.1, 1.1, 0xffedcf, 0.75) }
         }
     }
-    private func cloud(_ x: Double, _ y: Double, _ scale: Double) {
+    func cloud(_ x: Double, _ y: Double, _ scale: Double) {
         at(x, y, scale) {
             let n = tone(0xfffaf0, 0x8577a9)
             oval(10, 1, 43, 9, n)
@@ -202,9 +202,9 @@ private struct PlayPainter {
         rect(0, y - 16, w, 12, 0, tone(0xffedcf, 0x967087))
         rect(0, y - 16, w, 3, 0, tone(0xfff7db, 0xbb96a0))
         rect(0, y + 1, w, 6, 0, ink, 0.12)
-        let x = w * (compact ? 0.22 : 0.27)
-        let scale = compact ? 0.89 : 1.05
-        at(x, y - 33, scale) { casement() }
+        let x = w * (compact ? 0.258 : 0.27)
+        let scale = min(compact ? 0.49 : 0.59, (y - 60) / 230)
+        at(x, y - 31, scale) { bay(.sunroom) }
         let light = tone(0xfff6bf, 0xaaa8ff)
         for shift in [0.0, 64.0] {
             fill(
@@ -216,7 +216,7 @@ private struct PlayPainter {
         let s = min(1.13, w / 710)
         if !compact {
             at(w * 0.73, y - 76, s) { shelf() }
-            // Fit between the curtain rod and the shelf at every window width.
+            // Keep the painting between the window and shelf as the window grows.
             let artScale = min(1.01, max(0.65, (w*0.23 - 117) / 43))
             at(w * 0.505, y - 88, artScale) { portrait() }
         } else {
@@ -244,55 +244,9 @@ private struct PlayPainter {
         }
         for side in [-1.0, 1] { paw(w / 2 + side * rx * 0.70, cy, 0.96, tone(0xd97451, 0x754462), 0.39) }
     }
-    private func casement() {
-        let a = tone(0xb87443, 0x392a49)
-        let b = tone(0xfff4d8, 0xc29693)
-        rect(-89, -118, 178, 130, 34, ink, 0.17)
-        rect(-85, -121, 170, 128, 34, a)
-        rect(-84, -121, 168, 123, 33, b)
-        c.saveGState()
-        c.addPath(
-            CGPath(
-                roundedRect: CGRect(x: -75, y: -113, width: 150, height: 115), cornerWidth: 26,
-                cornerHeight: 26, transform: nil))
-        c.clip()
-        sky(-114, 118)
-        at(-75, -113) { stars(150, 3, 80) }
-        skyLight(32, -76, 14)
-        if !night {
-            cloud(-43, -69, 0.62)
-            cloud(64, -55, 0.49)
-        }
-        oval(-49, 9, 88, 50, tone(0x86bdb0, 0x54568b))
-        oval(46, 8, 99, 42, tone(0x80b876, 0x414576))
-        for j in 0..<12 {
-            let x = Double(j) * 16 - 86.0
-            let z = Double(j * 9 % 11)
-            oval(x, z - 4, 18, 19 + z, tone(0x578d67, 0x343a63))
-        }
-        rect(-3, -119, 6, 131, 0, b)
-        rect(-86, -50, 174, 5, 1, b)
-        c.restoreGState()
-        for sign in [-1.0, 1] {
-            c.saveGState()
-            c.scaleBy(x: sign, y: 1)
-            let curtain = tone(0xe88758, 0x89566a)
-            let edge = tone(0xc26347, 0x643d61)
-            fill([94, -119, 54, -118, 62, -92, 74, -62, 65, -16, 58, -1, 92, 0], edge)
-            fill([89, -117, 56, -117, 63, -91, 77, -63, 69, -22, 66, -1, 87, 0], curtain)
-            stroke([72, -112, 77, -83, 81, -66], 0xffebce, 3, 0.38)
-            rect(72, -66, 20, 9, 3, gold)
-            oval(76, -56, 4, 6, gold)
-            c.restoreGState()
-        }
-        rect(-102, -126, 204, 6, 3, a)
-        for sign in [-1.0, 1] { oval(sign * 103, -123, 6, 6, gold) }
-        rect(-97, 1, 194, 11, 5, a)
-        rect(-98, -2, 196, 8, 4, b)
-    }
     /// A small gouache of Shadow at the lookout. Everything inside the
     /// mount is clipped, right down to the highlights along the tail.
-    private func portrait() {
+    func portrait() {
         let frame = tone(0x864432,0x32233e)
         let light = tone(0xf2ac67,0xb97567)
         let metal = tone(0xffdb82,0xf3bb78)
@@ -424,7 +378,7 @@ private struct PlayPainter {
             oval(x,23.86+1.56*sin(x*2.4),0.58,0.52,metal)
         }
     }
-    private func shelf() {
+    func shelf() {
         let wood = tone(0xa9613d, 0x352843)
         rect(-100, 5, 200, 10, 4, ink, 0.18)
         for x in [-65.0, 65] { rect(x, 7, 10, 21, 4, wood) }
@@ -447,7 +401,7 @@ private struct PlayPainter {
             oval(0, 0, 2, 2, ink)
         }
     }
-    private func plant() {
+    func plant() {
         oval(0, 1, 39, 6, ink, 0.2)
         for i in 0..<9 {
             let k = Double(i - 4)

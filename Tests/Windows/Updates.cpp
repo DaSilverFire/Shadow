@@ -155,21 +155,22 @@ void catalog(const Path &fixture, const Key &key) {
     test(check(work, source, key).phase == Phase::Ahead && calls == 1, "no downgrade on mixed Mac release");
     row = listing(version);
     test(check(work, source, key).phase == Phase::Current && calls == 2, "current version");
-    row = listing("0.4.4", false);
+    row = listing("0.4.5", false);
     test(check(work, source, key).phase == Phase::Manual && calls == 3, "no unattended unsigned updates");
-    row = listing("0.4.4");
+    row = listing("0.4.5");
     const auto r = check(work, source, key);
-    test(r.phase == Phase::Available && r.package && r.latest == "0.4.4" && calls == 5,
+    test(r.phase == Phase::Available && r.package && r.latest == "0.4.5" && calls == 5,
          "check never downloads a package");
     auto later = listing("1.0.0.0");
     later.replace(later.find("false"), 5, "true");
     auto beta = listing("0.9.99");
     beta.replace(beta.rfind("false"), 5, "true");
-    row = listing("3.8.4") + "," + later + "," + listing("0.4.4") + "," + beta;
+    row = listing("3.8.4") + "," + later + "," + listing("0.4.5") + "," + beta;
     test(check(work, source, key).phase == Phase::Available,
          "skip draft and prerelease even across a numbering change");
     row = listing("3.8.4") + "," + listing(version);
-    test(check(work, source, key).phase == Phase::Current, "keep 0.4.3 ahead of the old numbering");
+    test(check(work, source, key).phase == Phase::Current,
+         "keep the preview ahead of the old numbering");
     row = listing("0.9.98");
     rejects("feed mismatch", [&] { check(work, source, key); });
     work.cancel = true;
@@ -262,11 +263,11 @@ void rehearsal(const Path &fixture, const Path &out, const char *type) {
 void payload(const Path &fixture, const Path &out, const Key &key) {
     auto original = readText(fixture / feedName, maxFeed);
     auto p = authenticate(original, key);
-    test(p.release.label == "0.4.4" && p.revision == 65000 && p.files.size() == 16, "signed record");
+    test(p.release.label == "0.4.5" && p.revision == 65000 && p.files.size() == 16, "signed record");
     rejects("test key accepted by real app", [&] { authenticate(original, publicKey()); });
-    rejects("wrong tag", [&] { authenticate(original, key, Release{"0.4.4", "v4.1", true}); });
+    rejects("wrong tag", [&] { authenticate(original, key, Release{"0.4.5", "v4.1", true}); });
     auto altered = original;
-    altered.at(altered.find("0.4.4")) = '4';
+    altered.at(altered.find("0.4.5")) = '4';
     rejects("modified release", [&] { authenticate(altered, key); });
     for (const auto *v : {"0.4.9", "0.4.10", "0.5.0", "1.0.0.0"})
         test(authenticate(readText(fixture / (string(v) + ".json"), maxFeed), key).release.label == v,
@@ -275,9 +276,19 @@ void payload(const Path &fixture, const Path &out, const Key &key) {
                       "huge", "duplicate", "traversal", "overlap", "outside"})
         rejects(name, [&] { authenticate(readText(fixture / (string(name) + ".json"), maxFeed), key); });
     const auto zip = readText(fixture / p.file, maxZip);
-    if constexpr (build == 60)
-        test(authenticate(readText(fixture / "0.4.3.2.json", maxFeed), key).release.label == "0.4.3.2",
+    if constexpr (build == 59)
+        rejects("old reader skips four components",
+                [&] { authenticate(readText(fixture / "0.4.4.1.json", maxFeed), key); });
+    else
+        test(authenticate(readText(fixture / "0.4.4.1.json", maxFeed), key).release.label == "0.4.4.1",
              "strictly later signed point fix recognized");
+    if constexpr (build > 60) {
+        for (auto label : {"0.4.3.2.json", "0.4.4.json"})
+            rejects(label, [&] { authenticate(readText(fixture / label, maxFeed), key); });
+    } else {
+        test(authenticate(readText(fixture / "0.4.4.json", maxFeed), key).release.label == "0.4.4",
+             "0.4.3 and 0.4.3.1 readers accept the signed three-component release");
+    }
     const auto transport = [&](const string &url, uint64_t n, const Work &, const Sink &write) {
         test(url == string(releaseSite) + "/download/v4.0/" + p.file && n == zip.size(), "pinned download");
         for (size_t i = 0; i < zip.size(); i += 1103)
@@ -348,6 +359,35 @@ int wmain(int argc, wchar_t **argv) {
                 return 0;
             }
             return 2;
+        }
+        // Verify a real packaged build with a disposable key. Never launch it.
+        if (argc == 4 && action == L"--next-package") {
+            const Path folder = fs::absolute(argv[2]), trial = fs::absolute(argv[3]);
+            const auto key = testKey(folder);
+            const auto data = readText(folder / feedName, maxFeed);
+            const auto offer = latest("[" + listing("0.4.4", true, "v0.4.4") + "]");
+            test(offer && offer->signedFeed && offer->label == "0.4.4",
+                 "discover the three-component version");
+            rejects("never trust a disposable key in the app",
+                    [&] { authenticate(data, publicKey(), *offer); });
+            if (string(version) != "0.4.4") {
+                test(fs::create_directory(trial), "fresh output");
+                const auto pkg = localPackage(folder / feedName, key);
+                test(pkg.release.label == "0.4.4" && pkg.revision > build, "upgrade to a newer build");
+                Work work;
+                const auto staged = download(pkg, trial, work, {});
+                verify(staged->stage, pkg);
+                checkIdentity(staged->stage / "Shadow.exe", "0.4.4", pkg.revision);
+                test(!fs::exists(trial / "Shadow.exe"), "no update without consent");
+                std::printf("PASS %s (%d) to 0.4.4 (%d), original reader, local test signature, 16 "
+                            "staged files verified, no installation.\n",
+                            version, build, int(pkg.revision));
+            } else {
+                rejects("current version cannot reinstall itself",
+                        [&] { authenticate(data, key, *offer); });
+                std::puts("PASS 0.4.4 rejects a self-update.");
+            }
+            return 0;
         }
         if (argc == 4 && action == L"--inspect-pair") {
             inspectPair(fs::absolute(argv[2]), fs::absolute(argv[3]));

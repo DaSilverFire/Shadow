@@ -57,18 +57,21 @@ void heart(Ui &ui, Spot m, bool filled, Colour color) {
 // ones with no installed body yet, are available through the same picker.
 void Pages::kinds(const Box &b) {
     const auto &downloads = *house.downloads;
-    const double h = (b.h - 5) / 2, left = (b.w - 7) * .47;
-    const Box picker{b.x, b.y, left, h}, shelf{picker.right() + 7, b.y, b.w - left - 7, h};
-    const auto control = Press::pill(9, 14);
+    const double left = (b.w - 7) * .5;
+    const Box picker{b.x, b.y, left, b.h}, shelf = picker.moved(left + 7, 0);
     familyButton(picker);
-    const wstring label = downloads.busy() ? L"Getting " + downloads.current() : L"Pet library";
-    if (ui.press(id("pet library"), shelf, control, label, Icon::Grid,
+    const wstring label = downloads.busy()          ? L"Getting pets"
+                          : prefs.restoreID.empty() ? L"Pet library"
+                                                    : L"Restore pet";
+    if (ui.press(id("pet library"), shelf, Press::pill(12, 15), label, Icon::Grid,
                  L"Browse every pet, favorites and saved designs"))
         browse();
     ui.describe(id("pet library"), shelf, label);
-    const Box copy = picker.moved(0, h + 5), other = shelf.moved(0, h + 5);
-    if (ui.press(id("copy pet"), copy, control, L"Make a copy", Icon::None,
-                 L"Start a new design with this look and all its animations")) {
+}
+
+void Pages::petActions(Box copy, Box other) {
+    if (ui.press(id("copy pet"), copy, Press::disc(copy.w), L"", Icon::Copy,
+                 L"Make a copy with this outfit and animations")) {
         house.copy();
         ui.again();
     }
@@ -77,18 +80,17 @@ void Pages::kinds(const Box &b) {
     const wstring name = prefs.base(prefs.cat);
     const bool loved = prefs.favoritePets.contains(name);
     const wstring text = !missing.empty() ? L"Restore " + prefs.base(missing)
-                         : loved          ? L"Favorited"
-                                          : L"Favorite";
-    const bool tapped = ui.press(id("quick favorite"), other, control, [&](const Box &at, Colour ink) {
-        const auto font = ui.fitted(text, {14, 650}, at.w - 32, .7);
-        const double x = at.middle().x - (ui.wide(text, font) + 24) / 2;
-        if (missing.empty())
-            heart(ui, {x + 10, at.middle().y}, loved, ink);
-        else
-            ui.icon(Icon::Restore, {x + 10, at.middle().y}, 16, ink);
-        ui.words(text, {x + 24, at.y, 0, at.h}, font, ink);
-    });
-    ui.describe(id("quick favorite"), other, text);
+                         : loved          ? L"Remove from favorites"
+                                          : L"Add to favorites";
+    const bool tapped =
+        ui.press(id("quick favorite"), other, Press::disc(other.w), [&](const Box &at, Colour ink) {
+            if (missing.empty())
+                heart(ui, at.middle(), loved, ink);
+            else
+                ui.icon(Icon::Restore, at.middle(), 16, ink);
+        });
+    ui.describe(id("quick favorite"), other, text, Ui::Role::Check, loved);
+    ui.help(id("quick favorite"), other, text);
     if (tapped) {
         if (!missing.empty())
             browse(int(prefs.file(missing)->family));
@@ -162,8 +164,23 @@ void Pages::collection() {
     const double wide = std::min(all.w - (compact ? 28 : 48), 1160.);
     const double x = (all.w - wide) * .5, end = x + wide;
     const auto text = ui.look.ink();
-    const bool escape = !modal && ui.take(VK_ESCAPE);
+    bool escape = !modal && ui.take(VK_ESCAPE);
     const bool wasSelecting = downloads.selecting();
+    const bool review = wasSelecting && selectionTab == 2;
+    if (escape && !review && !downloads.busy() && ui.selected(id("find pet"))) {
+        if (query.empty())
+            ui.focusKey(0, false);
+        else {
+            query.clear();
+            resettingLibrary = true;
+            ui.again();
+        }
+        escape = false;
+    }
+    if (!compact) {
+        const double middle = std::clamp(all.w * .535, 393., all.w - 212.);
+        home.paint(ui, Home::Album, {middle - 51, 0, 102, 59}, 0);
+    }
     const bool back = button(ui, id("back from library"), {x, 64, compact ? 75. : 84., 34}, L"Back",
                              false, Icon::Previous);
     if (back || (escape && !wasSelecting && !downloads.busy())) {
@@ -186,7 +203,6 @@ void Pages::collection() {
     const double familyEnd = compact ? end : select.x - 8;
     const Box family{familyEnd - 147, compact ? 107. : 64., 147, 34};
     const double searchWidth = compact ? wide - 155 : std::min(326., wide - 502);
-    const bool review = wasSelecting && selectionTab == 2;
     if (review) {
         const double start = family.x - searchWidth - 8;
         const wstring line = L"All choices across searches and families";
@@ -196,7 +212,7 @@ void Pages::collection() {
         const Box search{family.x - searchWidth - 8, family.y, searchWidth - (query.empty() ? 0 : 40),
                          34};
         if (ui.field(id("find pet"), search, query, compact ? L"Search pets" : L"Name, family or breed",
-                     {14, 600}, 32)
+                     {14, 600}, 32, true)
                 .changed)
             resettingLibrary = true;
         ui.describe(id("find pet"), search, query.empty() ? L"Search pets" : L"Search pets, " + query,
@@ -232,11 +248,6 @@ void Pages::collection() {
                                     L"Available", L"Mine"};
     auto &pageTab = selecting ? selectionTab : libraryTab;
     const int tab = ui.segments(id("library tabs"), tabs, titles, pageTab);
-    const double segment = (tabs.w - 6) / titles.size();
-    for (int i = 0; i < int(titles.size()); ++i)
-        ui.describe(Ui::choiceKey(id("library tabs"), i),
-                    {x + 4 + segment * i, tabs.y + 4, segment - 2, 28}, titles[i], Ui::Role::Tab,
-                    i == tab, id("library tabs"));
     if (tab != pageTab)
         pageTab = tab, resettingLibrary = true;
     const bool mine = !selecting && libraryTab == 4;
@@ -326,7 +337,7 @@ void Pages::collection() {
         y += 54;
     }
     const double gutter = 10;
-    const int columns = std::clamp(int((wide + gutter) / 164), 2, 7);
+    const int columns = std::clamp(int((wide + gutter) / 177), 2, 7);
     const int rows = (int(shown.size()) + columns - 1) / columns;
     const double w = (wide + gutter) / columns - gutter;
     const Box footer{x, all.h - (compact ? 90 : 52), wide, compact ? 76. : 34.};
@@ -425,17 +436,41 @@ void Pages::collection() {
         }
         const bool checked = selecting && !ready && downloads.selected().contains(name);
         const double glow = selecting && !ready && !downloads.busy() ? ui.lit(key, ui.over(b)) : 0;
-        ui.fill(b, checked ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), glow), 19);
+        ui.fill(b, mix(ui.look.card(), ui.look.fullLit(), glow), 22);
         if (checked || (active && !selecting))
-            ui.edge(b, ui.look.strong(), 2, 19);
-        const double side = h - 90;
+            ui.edge(b, ui.look.strong(), 2.5, 22);
+        // Each card is a little arched window in the family's color.
+        const double side = std::min(h - 92, (w - 66) / 1.12);
         const Spot center{b.middle().x, b.y + 9 + side / 2};
-        const auto color = profile.pageDye() ? Finish::rgb(*profile.pageDye()) : file->eye;
-        ui.disc(center, side / 2, with(Look::readable({color[0], color[1], color[2]})));
-        if (const auto &art = face(pet))
-            ui.place(art, {center.x, center.y + side * .08}, side * .84 / art.w);
+        const auto tint = familyInk(int(file->family));
+        const double r = side * .56;
+        const Box frame{center.x - r, center.y - side * .5, 2 * r, side};
+        ui.clip({frame.x, frame.y, frame.w, r + 1});
+        ui.disc({center.x, frame.y + r}, r, mix(tint, ui.look.card(), .22));
+        ui.unclip();
+        ui.fill({frame.x, frame.y + r, frame.w, side - r}, tint, std::min(10., side * .14));
+        // The straight sides meet the arch at its widest point. Only the
+        // bottom corners round in. Do not leave a seam beside the portrait.
+        ui.fill({frame.x, frame.y + r - 1, frame.w, side * .27 + 1}, tint);
+        ui.blend({frame.x, frame.y + r - 1, frame.w, side * .21}, mix(tint, ui.look.card(), .22), tint,
+                 true);
+        const auto raw =
+            !profile.face.empty() ? Resource{profile.face.data(), profile.face.size()} : file->face;
+        auto &image = portraits[L"album/" + pet];
+        if (!image && raw) {
+            int pw = 0, ph = 0;
+            if (const auto px = decode(raw, pw, ph); !px.empty())
+                image = ui.art(px.data(), pw, ph, pw * 4, pw / 48., .5, 1);
+        }
+        ui.clip(frame);
+        if (image)
+            ui.place(image, {center.x, frame.bottom() + side * .015},
+                     side * .91 / std::max(image.w, image.h));
+        else
+            ui.icon(Icon::Paw, center, side * .43, with(Look::soot));
+        ui.unclip();
         if (selecting && !ready) {
-            const Spot center{b.x + 20, b.y + 20};
+            const Spot center{b.right() - 20, b.y + 20};
             ui.disc(center, 10, checked ? ui.look.strong() : ui.look.pale());
             if (checked)
                 ui.icon(Icon::Check, center, 13, ui.look.onStrong());
@@ -473,28 +508,21 @@ void Pages::collection() {
                            : L"Needs " + name;
             if (edits && ready)
                 detail += L" · " + std::to_wstring(edits) + L" edited";
-        } else if (!ready && e)
+        } else if (!ready && e && !selecting)
             detail += L" · " + volumeOf(name);
         else if (libraryTab == 1 && !reason.empty())
             detail += L" · " + reason;
         ui.words(title, {b.x + 6, b.bottom() - 81, b.w - 12, 22},
-                 ui.fitted(title, {17, 800}, b.w - 14, .65), text, Side::Middle);
+                 ui.fitted(title, {17, 800}, b.w - 14, .45), text, Side::Middle);
         ui.words(detail, {b.x + 5, b.bottom() - 60, b.w - 10, 18},
-                 ui.fitted(detail, {12.5, 600}, b.w - 12, .7), ui.look.soft(), Side::Middle);
+                 ui.fitted(detail, {12.5, 600}, b.w - 12, .6), ui.look.soft(), Side::Middle);
         if (selecting) {
             const Box label{b.x + 10, b.bottom() - 38, b.w - 20, 30};
             const bool getting = downloads.current() == name;
-            if (!ready)
-                ui.fill(label, checked ? ui.look.strong() : ui.look.pale(), 15);
             ui.words(ready     ? L"On this PC"
                      : getting ? L"Getting…"
-                     : checked ? L"Selected"
-                               : L"Select",
-                     label, {14, 700},
-                     ready     ? ui.look.soft()
-                     : checked ? ui.look.onStrong()
-                               : text,
-                     Side::Middle);
+                               : volumeOf(name),
+                     label, {14, 700}, ready ? ui.look.soft() : text, Side::Middle);
             if (ui.focus(key))
                 ui.focusRing(b.in(4), 15, 0);
             continue;

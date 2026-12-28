@@ -79,6 +79,7 @@ struct PoseStudio: View {
     let profile: PetProfile
     let name: String
     let running: Bool
+    let scene: PlayScene
     let close: (PoseBook?) -> Void
 
     @Environment(\.look) private var look
@@ -105,13 +106,14 @@ struct PoseStudio: View {
     @State private var proposed = ""
 
     init(
-        model: CatModel, profile: PetProfile, name: String, running: Bool,
+        model: CatModel, profile: PetProfile, name: String, running: Bool, scene: PlayScene = .sunroom,
         close: @escaping (PoseBook?) -> Void
     ) {
         self.model = model
         self.profile = profile
         self.name = name
         self.running = running
+        self.scene = scene
         self.close = close
         let actions = profile.animations ?? []
         _book = State(
@@ -339,12 +341,18 @@ struct PoseStudio: View {
             GeometryReader { space in
                 let side = min(space.size.width, space.size.height)
                 ZStack {
-                    Circle().fill(look.pale).frame(width: side * 0.87, height: side * 0.87)
-                    StudioPreview(
-                        model: current, clip: book.slot, yaw: yaw, speed: speed, play: isPlaying,
-                        sample: book.phase, progress: { clock.phase = $0 }
-                    )
-                    .frame(width: side, height: side)
+                    PetRoom(space: .fitting, look: look, scene: scene,
+                            center: CGPoint(x: space.size.width / 2, y: space.size.height / 2 + side * 0.35),
+                            scale: side / 468)
+                        .equatable().clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+                    if still != nil {
+                        StudioPreview.still(current, clip: book.slot, yaw: yaw, side: side, phase: book.phase)
+                    } else {
+                        StudioPreview(
+                            model: current, clip: book.slot, yaw: yaw, speed: speed, play: isPlaying,
+                            sample: book.phase, progress: { clock.phase = $0 }
+                        ).frame(width: side, height: side)
+                    }
                 }
                 .frame(width: space.size.width, height: space.size.height)
                 .contentShape(Rectangle())

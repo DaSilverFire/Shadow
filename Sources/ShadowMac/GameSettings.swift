@@ -11,20 +11,20 @@ struct GameSettings: View {
     let crosshair: () -> Void
     let close: () -> Void
     @Environment(\.look) private var look
-    private enum Page: String, CaseIterable {
+    enum Page: String, CaseIterable {
         case behavior = "Behavior"
         case roam = "Free Roam"
         case apps = "Follow apps"
         case list = "Game list"
     }
-    @State private var page = Page.behavior
+    @State var page = Page.behavior
 
     var body: some View {
         VStack(spacing: panel ? 9 : 14) {
             HStack(spacing: 10) {
                 Text("Games & Apps").font(.round(panel ? 21 : 24, .heavy)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done", action: close).press(.strong(36)).keyboardShortcut(.defaultAction)
+                SettingsDone(close: close)
             }
             PetSegments(
                 title: "Games and apps", items: Page.allCases, selection: $page,

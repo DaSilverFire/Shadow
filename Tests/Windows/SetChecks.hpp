@@ -113,12 +113,12 @@ void setChecks(Studio &studio) {
         expect(!canReplay() && !wearing().setAction(), "remove stops claps");
         activate(teal);
         expect(wearing() == mixed && s.prefs.profile() == original, "draft only");
-        s.click({665, 30});
+        s.click(s.center(id("done tailoring")));
         expect(!s.pages.isCustomizing() && s.prefs.profile().finish == mixed && s.prefs.called() == L"Pep", "save mixed design");
         expect(s.prefs.mode() == 1 && s.prefs.sight.roam == roam && s.prefs.file()->name == L"Shadow", "body and unrelated settings unchanged");
         s.settle();
         reactionSeen = 0;
-        s.click({626, 247}, 2);
+        s.click(s.center(win::id("pat")), 2);
         expect(reactionSeen == SCFlourishHop, "ordinary greeting while incomplete");
         s.pages.customize();
         s.frame();

@@ -67,7 +67,7 @@ struct DotEditor: View {
                         ? "Restore the original arrows"
                         : tab == .style ? "Reset the shape, effects and palette" : editingText ? "Restore the original text cursor" : "Restore the original gold dot"
                 )
-                Button("Done", action: close).press(.strong(36)).keyboardShortcut(.defaultAction)
+                SettingsDone(close: close)
             }
             PetSegments(
                 title: "Cursor appearance", items: Tab.allCases, selection: $tab,

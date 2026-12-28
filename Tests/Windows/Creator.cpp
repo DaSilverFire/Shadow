@@ -184,10 +184,33 @@ class Scene {
 #include "GroveUi.hpp"
 #include "LibraryUi.hpp"
 #include "CreatorGridUi.hpp"
+#include "HomeUi.hpp"
 
 // Replay the same preview requests with a synthetic display clock. No HWND,
 // real mouse events, monitor changes or game process are needed.
 void pageTiming(Studio &studio) {
+    Desktop::State state;
+    const auto quiet = [&](bool showing = false) {
+        return PageTiming::quietForUpdate(state, false, false, showing);
+    };
+    expect(!quiet() && quiet(true), "paused app can restart only from the visible updater");
+    state.reason = Desktop::Active;
+    expect(quiet() && !PageTiming::quietForUpdate(state, true, false, true) &&
+               !PageTiming::quietForUpdate(state, false, true, false),
+           "no automatic lookup during imports or editing");
+    state.inGame = true;
+    expect(!quiet() && !quiet(true), "full-screen activity takes priority over the updater");
+    state.inGame = false;
+    for (auto mode : {GameMode::Beside, GameMode::Dot}) {
+        state.follower = mode;
+        expect(!quiet(), "respect game following");
+    }
+    state.follower = GameMode::Away;
+    for (auto reason : {Desktop::Game, Desktop::Screen, Desktop::Excluded, Desktop::OwnCursor,
+                        Desktop::Crosshair, Desktop::FullScreen, Desktop::Video, Desktop::Snipping}) {
+        state.reason = reason;
+        expect(!quiet() && !quiet(true), "no timer check during protected activity");
+    }
     const RECT game{0, 0, 3840, 2160}, left{-1700, 50, -838, 591}, right{3870, 150, 4500, 820};
     const RECT inside{130, 100, 992, 641}, partial{-2, 50, 860, 591};
     const auto rate = [&](Desktop::Reason reason, RECT page, bool cloaked, HRESULT status) {
@@ -242,7 +265,7 @@ void pageTiming(Studio &studio) {
 }
 
 void nose(Studio &studio, bool dog) {
-    const Spot nose = dog ? Spot{530, 328} : Spot{526, 320};
+    const Spot nose = dog ? Spot{548, 339} : Spot{564, 327};
     for (int action = 0; action < 3; action++) {
         Scene s(studio, dog);
         s.settle();
@@ -268,17 +291,17 @@ void nose(Studio &studio, bool dog) {
 void greetingsOn(Studio &studio, bool dog, Where place) {
     Scene s(studio, dog, place, dog);
     s.settle();
-    const Spot pet = place == Where::Window ? Spot{626, 247} : Spot{201, 249};
+    const Spot pet = s.center(id("pat"));
     for (size_t i = 1; i < std::size(welcome); i++) {
         const auto choice = welcome[i];
         if (place == Where::Window) {
-            s.click({252, 297});
+            s.click(s.center(id("customize")));
             expect(s.pages.isCustomizing(), "Customize opens");
-            s.click({595, 160});
-            s.click({497. + 128 * (i % 3), 375. + 34 * (i / 3)});
-            s.click({777, 345}); // Try it
+            s.sheet(L"Details");
+            s.click(s.center(Ui::choiceKey(id("favorite"), int(i))));
+            s.click(s.center(id("try greeting")));
             expect(s.prefs.profile().favorite != choice, "preview leaves the saved pet unchanged");
-            s.click({665, 30});
+            s.click(s.center(win::id("done tailoring")));
             expect(!s.pages.isCustomizing() && s.prefs.profile().favorite == choice, "selected greeting saved by Done");
         } else {
             auto p = s.prefs.profile();
@@ -457,7 +480,7 @@ void updateControls(Studio &studio) {
         Scene s(studio, false, place, panel);
         s.pages.page = Page::Settings;
         s.frame();
-        const Spot open{panel ? 184. : 643., panel ? 522. : 469.};
+        const Spot open = s.center(id("open updates"));
         const Spot main{panel ? 180. : 245., panel ? 296. : 316.};
         const Spot second{panel ? 180. : 536., panel ? 338. : 316.};
         const Spot daily{panel ? 86. : 168., panel ? 394. : 386.};
@@ -507,22 +530,25 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
     original.favorite = Greeting::Hop;
     s.prefs.keep(id, original);
     s.settle();
-    auto open = [&](double tab) {
+    auto open = [&](const wchar_t *tab) {
         s.pages.customize();
         s.frame();
-        s.click({tab, 160});
+        s.sheet(tab);
     };
     const auto save = [&] {
-        s.click({665, 30});
+        s.click(s.center(win::id("done tailoring")));
         expect(!s.pages.isCustomizing(), "Done closes the draft");
     };
     const auto gesture = [&](int kind) {
         reactionSeen = 0;
-        s.click({626, 247}, 2);
+        s.click(s.center(win::id("pat")), 2);
+        if (reactionSeen != kind)
+            std::fprintf(stderr, "Pet %s expected %d, received %d\n", narrow(id).c_str(), kind,
+                         reactionSeen);
         expect(reactionSeen == kind, "window double-click follows Details");
     };
-    open(720);
-    s.click({482, 254});
+    open(L"Sets");
+    s.click(s.center(Ui::choiceKey(win::id("full sets"), 0)));
     s.key(VK_ESCAPE);
     expect(s.prefs.profile() == original && !s.pages.isCustomizing(), "Escape discards a costume");
     vector<const Costume *> choices;
@@ -534,15 +560,15 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
     for (int i = 0; i < int(choices.size()); ++i) {
         const auto &style = *choices[size_t(i)];
         const auto before = s.prefs.profile();
-        open(720);
+        open(L"Sets");
         previewSeen = 0;
         s.click(s.center(Ui::choiceKey(win::id("full sets"), i)));
         expect(previewSeen == style.kind, "a card previews the right costume");
         previewSeen = 0;
-        s.click({776, 476});
+        s.click(s.center(win::id("replay costume")));
         expect(previewSeen == style.kind, "Replay repeats the current preview");
         if (!i)
-            s.click({468, 475});
+            s.click(s.center(win::id("my colors")));
         expect(s.prefs.profile() == before, "trying a costume leaves the original alone");
         save();
         const auto &profile = s.prefs.profile();
@@ -556,42 +582,43 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
         panel.prefs.keep(id, profile);
         panel.settle();
         reactionSeen = 0;
-        panel.click({201, woodland(family) ? 280. : 249.}, 2);
+        panel.click(panel.center(win::id("pat")), 2);
         expect(reactionSeen == style.kind, "tray panel uses the same double-click");
     }
-    open(595);
-    s.click({461, 373});
+    open(L"Details");
+    s.click(s.center(win::id("costume reaction")));
     save();
     expect(s.prefs.profile().finish.regularReaction, "Details restores the normal greeting");
     gesture(SCFlourishHop);
     const auto saved = s.prefs.profile();
-    open(720);
-    s.click({677, 475});
+    open(L"Sets");
+    s.click(s.center(win::id("remove costume")));
     s.key(VK_ESCAPE);
     expect(s.prefs.profile() == saved && saved.face == s.prefs.profile().face, "cancel Take off");
-    open(720);
-    s.click({677, 475});
+    open(L"Sets");
+    s.click(s.center(win::id("remove costume")));
     save();
     expect(s.prefs.profile() == original, "Take off restores the underlying outfit and greeting");
     gesture(SCFlourishHop);
 
     s.pages.ui.reduced = true;
-    open(720);
+    open(L"Sets");
     previewSeen = 0;
-    s.click({482, 254});
-    s.click({776, 476});
+    s.click(s.center(Ui::choiceKey(win::id("full sets"), 0)));
+    expect(!s.pages.ui.assist(win::id("replay costume"), true),
+           "replay stays disabled with reduced motion");
     expect(!previewSeen, "reduced motion suppresses costume previews");
     save();
     gesture(0);
     s.pages.ui.reduced = false;
     s.pages.customize();
     s.frame();
-    s.click({645, 226}); // A different coat
+    s.click(s.center(Ui::choiceKey(win::id("dye", 0), 3))); // A different coat
     save();
     expect(s.prefs.profile().finish.ownMemeCoat && s.prefs.profile().finish.coat == 0x8c533e, "editing a covered colour reveals it");
-    open(656);
+    open(L"Outfit");
     s.click(s.center(Ui::choiceKey(win::id("rack"), 2))); // Neck
-    s.click({550, 261}); // Collar, the second of five neckwear buttons
+    s.click(s.center(Ui::choiceKey(win::id("wear"), 1))); // Collar, the second of five neckwear buttons
     save();
     expect(!s.prefs.profile().finish.meme && s.prefs.profile().finish.wear == Wear::collar,
            "editing a covered outfit reveals it");
@@ -602,9 +629,9 @@ void createInCostume(Studio &studio, bool dog) {
     s.pages.customize(true);
     s.frame();
     s.gridClick(win::id("coat", dog ? 9 : 1));
-    s.click({732, 160});
+    s.sheet(L"Sets");
     previewSeen = 0;
-    s.click({482, 254});
+    s.click(s.center(Ui::choiceKey(win::id("full sets"), 0)));
     expect(previewSeen == (dog ? SCFlourishGeeble : SCFlourishGnarp), "pointer selects the first costume");
     s.key(VK_RIGHT);
     expect(previewSeen == (dog ? SCFlourishWow : SCFlourishKeys), "arrow after click selects the next costume");
@@ -612,16 +639,16 @@ void createInCostume(Studio &studio, bool dog) {
     expect(previewSeen == (dog ? SCFlourishBonk : SCFlourishHuh), "down moves a row");
     s.key(VK_UP);
     expect(previewSeen == (dog ? SCFlourishWow : SCFlourishKeys), "up moves back a row");
-    s.click({665, 30});
+    s.click(s.center(win::id("done tailoring")));
     const auto &p = s.prefs.profile();
     expect(p.isMade() && p.finish.lookKey == (dog ? L"shiba" : L"snowshoe"), "creator retains the new base");
     expect(p.finish.meme == (dog ? SCFlourishWow : SCFlourishKeys) && !p.finish.ownMemeCoat &&
            !p.face.empty(), "create and keyboard-select a costume");
     s.pages.customize();
     s.frame();
-    s.click({732, 160});
-    s.click({677, 475});
-    s.click({665, 30});
+    s.sheet(L"Sets");
+    s.click(s.center(win::id("remove costume")));
+    s.click(s.center(win::id("done tailoring")));
     expect(!s.prefs.profile().finish.meme && s.prefs.profile().finish.lookKey == (dog ? L"shiba" : L"snowshoe"),
            "removing a saved costume retains the creator design");
 }
@@ -642,14 +669,14 @@ void wildCreator(Studio &studio, SCSpecies species) {
     s.click(s.center(win::id("create")));
     expect(s.pages.isCustomizing(), "plus on the rail opens the creator");
     s.gridClick(Ui::choiceKey(win::id("base"), columns));
-    s.click({732, 160});
+    s.sheet(L"Sets");
     previewSeen = 0;
     s.click(s.center(Ui::choiceKey(win::id("full sets"), 0)));
     expect(previewSeen == first, "first wild card");
     for (size_t i = 1; i < sets.size(); ++i)
         s.key(VK_RIGHT);
     expect(previewSeen == last, "keyboard reaches the last available card");
-    s.click({665, 30});
+    s.click(s.center(win::id("done tailoring")));
     const auto id = s.prefs.cat;
     const auto saved = s.prefs.profile();
     expect(saved.isMade() && saved.base == templates[columns]->name && saved.finish.lookKey.empty(), "unique wild breed retained");
@@ -663,12 +690,12 @@ void wildCreator(Studio &studio, SCSpecies species) {
     expect(s.prefs.cat == id && s.prefs.profile() == saved, "last custom wild pet remembered");
     s.settle();
     reactionSeen = 0;
-    s.click({626, 247}, 2);
+    s.click(s.center(win::id("pat")), 2);
     expect(reactionSeen == last, "custom wild pet plays the saved action");
     s.pages.customize();
     s.frame();
-    s.click({425, 30});
-    s.click({557, 330});
+    s.click(s.center(win::id("remove")));
+    s.click(s.center(win::id("go")));
     expect(s.prefs.cat == saved.base && !s.prefs.pets.count(id) && s.prefs.everyone(species).size() == CatFile::kind(species).size(), "remove one wild design only");
 }
 
@@ -680,7 +707,7 @@ void make(Studio &studio, bool dog) {
     s.click(s.center(id("create")));
     expect(s.pages.isCustomizing(), "the plus opens the creator");
     s.gridClick(win::id("coat", dog ? 9 : 1));
-    s.click({555, 30});
+    s.click(s.center(win::id("cancel")));
     expect(!s.pages.isCustomizing() && s.prefs.cat == original && s.prefs.pets.empty(), "cancel a new pet");
     vector<wstring> made;
     for (int copy = 0; copy < 2; copy++) {
@@ -689,7 +716,7 @@ void make(Studio &studio, bool dog) {
         s.gridClick(win::id("coat", dog ? 9 : 1));
         s.key(VK_RIGHT);
         s.key(VK_LEFT);
-        s.click({665, 30});
+        s.click(s.center(win::id("done tailoring")));
         const auto &p = s.prefs.profile();
         expect(p.isMade() && p.finish.lookKey == (dog ? L"shiba" : L"snowshoe"), "select a style with pointer and keyboard");
         expect(p.base == (dog ? L"Koda" : L"Latte") && !p.face.empty(), "the correct base and custom face were saved");
@@ -706,8 +733,8 @@ void make(Studio &studio, bool dog) {
     expect(!s.pages.isCustomizing() && s.prefs.profile() == before && s.prefs.profile().face == before.face, "cancel preserves saved design and face");
     s.pages.customize();
     s.frame();
-    s.click({425, 30});
-    s.click({557, 330});
+    s.click(s.center(win::id("remove")));
+    s.click(s.center(win::id("go")));
     expect(!s.pages.isCustomizing() && s.prefs.cat == before.base && !s.prefs.pets.count(made[1]), "remove just one duplicate");
     expect(s.prefs.pets.count(made[0]) && !s.prefs.pets.count(original), "other design and original unaffected");
 }
@@ -718,6 +745,36 @@ int wmain(int argc, wchar_t **argv) {
     try {
         auto studio = Studio::open(argc > 1 && !std::wcscmp(argv[1], L"--warp"));
         expect(bool(studio), "graphics device");
+        if (argc >= 2 && !std::wcscmp(argv[1], L"--outfits")) {
+            for (auto family : families) {
+                if (argc > 2 && _wtoi(argv[2]) != int(family))
+                    continue;
+                std::printf("Testing %s\n", narrow(speciesInfo(family).title).c_str());
+                std::fflush(stdout);
+                if (woodland(family))
+                    wildCreator(*studio, family);
+                else {
+                    createInCostume(*studio, canine(family));
+                    make(*studio, canine(family));
+                }
+                wearAndRemove(*studio, family);
+            }
+            std::printf("PASS %d saved outfit and gesture checks\n", checks);
+            return 0;
+        }
+        if (argc == 2 && !std::wcscmp(argv[1], L"--home")) {
+            roomControls(*studio);
+            return 0;
+        }
+        if (argc == 2 && !std::wcscmp(argv[1], L"--gestures")) {
+            for (bool dog : {false, true}) {
+                nose(*studio, dog);
+                for (Where w : {Where::Window, Where::Panel})
+                    greetingsOn(*studio, dog, w);
+            }
+            std::printf("PASS %d nose, petting and greeting checks\n", checks);
+            return 0;
+        }
         if (argc > 1 && (!std::wcscmp(argv[1], L"--wardrobe") || !std::wcscmp(argv[1], L"--look-downloads"))) {
             const bool starter = !std::wcscmp(argv[1], L"--look-downloads");
             preloadTestLibrary = !starter;

@@ -20,9 +20,8 @@ struct EdgeEditor: View {
                 Text("Screen edges").font(.round(panel ? 20 : 24, .heavy)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Toggle("Play at screen edges", isOn: $prefs.edges.enabled)
-                    .labelsHidden().toggleStyle(.switch)
-                Button("Done", action: close).press(Press(kind: .strong, height: 36, side: 15, size: 15))
-                    .keyboardShortcut(.defaultAction)
+                    .labelsHidden().toggleStyle(.switch).tint(look.strong)
+                SettingsDone(close: close, side: 15)
             }
             PetSegments(
                 title: "Edge activity", items: [false, true], selection: $zoomies,
@@ -74,7 +73,13 @@ struct EdgeEditor: View {
     }
     private var sample: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(look.pale)
+            GeometryReader { bounds in
+                // Keep the left and right edges plain enough for the reaching paws.
+                let scale = min(bounds.size.width / 465, bounds.size.height / 446)
+                PetRoom(space: .panel, look: look, scene: prefs.playScene,
+                        center: CGPoint(x: bounds.size.width / 2, y: bounds.size.height * 0.86), scale: scale)
+                    .equatable().opacity(0.66)
+            }
             if zoomies {
                 HStack {
                     ForEach([false, true], id: \.self) { other in
@@ -92,7 +97,7 @@ struct EdgeEditor: View {
                     ForEach([false, true], id: \.self) { flip in
                         if flip { Spacer() }
                         Image(systemName: flip ? "chevron.compact.right" : "chevron.compact.left")
-                            .font(.system(size: 29, weight: .heavy)).foregroundStyle(look.soft.opacity(0.4))
+                            .font(.system(size: 29, weight: .heavy)).foregroundStyle(look.ink.opacity(0.67))
                             .padding(8)
                     }
                 }

@@ -4,6 +4,16 @@
 
 [Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
 
+## A room for Shadow · 0.4.4
+
+[![Shadow watches from a rug under the moonlit window](Preview/Pets044.png)](Handoff/Home044.md)
+
+Choose a scene in [Play](Preview/Play044.png) and look through the window back in Pets. In the [creator](Preview/Wardrobe044.png), click your pet’s name to edit it and choose **Shape** to see each option on your pet. The [menu panel](Preview/Menu044.png) keeps Pause and Quit close by.
+
+[Pet library](Preview/Library044.png) · [Settings](Preview/Settings044.png) · [Design notes and local preview](Handoff/Home044.md)
+
+[Shape on Windows](Preview/WindowsShape044.png) · [Windows wardrobe](Preview/WindowsWardrobe044.png) · [Windows library](Preview/WindowsLibrary044.png)
+
 ## Finding a pet in 0.4.3.1
 
 [![The family picker inside the Pets window](Preview/Families0431.png)](Preview/Families0431.png)
@@ -63,7 +73,7 @@ Tap an equipped piece again to take it off. **Done** saves the mix and **Cancel*
 
 [Watch the 31-second preview with sound](Preview/Riverside.mp4) · [Open the six example pets](Creator/Riverside) · [Edit the rigs in Blender](Pipeline/Animals/README.md)
 
-**Happy Claps** starts with a crouch. Shadow rises on his back paws and claps five times as he hops. In **Settings → Games & Apps → Free Roam**, right-click **Act** and choose **Happy Claps**. To put a star bow and jacket on your cat and replay it on demand, choose **Pets → Customize → Sets → Clap Club**. **Done** keeps the outfit. Try double-clicking your pet on the Pets page.
+**Happy Claps** starts with a crouch. Shadow rises on his back paws and claps five times as he hops. In **Settings → Apps → Free Roam**, right-click **Act** and choose **Happy Claps**. To put a star bow and jacket on your cat and replay it on demand, choose **Pets → Customize → Sets → Clap Club**. **Done** keeps the outfit. Try double-clicking your pet on the Pets page.
 
 **Dachshunds** stretch into a long, turning shape while an app launches or the cursor is busy. Frankie, Pretzel and Schnitzel stay in one piece, then return to their usual proportions. A click or scroll interrupts the wait. Reduce Motion keeps the simple spinner.
 
@@ -90,7 +100,7 @@ The day or night choice now stays with your room between launches. When Peekaboo
 
 **Dress your pet.** Go to **Customize → Outfit → Presets** to try [Tea time, Air mail, Record shop, In bloom, Stargazer or Trail guide](Preview/Outfits40.png). Each outfit has a hat, clothing, glasses and a back accessory. Change a single piece on its own rack, recolour it or use **None** to clear that layer. Christmas sets are still available.
 
-**Watch the spare screen.** In **Settings → Games & Apps → Free Roam**, turn on **Play Free Roam acts**. Press **Act** for another preview, or right-click the button to choose a performance. Your pet uses the family selected in **Moves like**. A nearby pointer interrupts the act. The crosshair stays still, and Reduce Motion and Little tricks take priority. [Watch the 16 animations](Preview/RoamMemes.mp4) · [See the cast](Preview/RoamMemes.png).
+**Watch the spare screen.** In **Settings → Apps → Free Roam**, turn on **Play Free Roam acts**. Press **Act** for another preview, or right-click the button to choose a performance. Your pet uses the family selected in **Moves like**. A nearby pointer interrupts the act. The crosshair stays still, and Reduce Motion and Little tricks take priority. [Watch the 16 animations](Preview/RoamMemes.mp4) · [See the cast](Preview/RoamMemes.png).
 
 **Play in the sunroom.** Look for Shadow under a crescent moon. The wind-up mouse has a moving brass key, a thread tail and tiny wheels. Drag the cardboard box onto the rug, or open [Peekaboo](Preview/Peekaboo.png) to spot the mouse just above its front flap. [Watch the 12-second close-up](Preview/Playroom.mp4).
 
@@ -148,7 +158,7 @@ Cats and dogs also have their [eight earlier costumes](Preview/Memes.mp4). See t
 
 ## Mac updates
 
-Open [Settings → Updates](Preview/Updates.png) or the [circular arrows in the menu panel](Preview/UpdatesPanel.png). **Check for Updates…** is also in both menus. Checks are manual unless you turn on **Check daily**. The updater contacts GitHub for releases. Your pet, preferences and input stay local. You decide whether to install. The [distribution guide](Pipeline/Updates/README.md) covers signed feeds and the test app.
+Open **Settings → Updates** in the [window](Preview/Settings044.png) or menu panel. **Check for Updates…** is also in both menus. In 0.4.4 the app checks daily by default. If you turned it off, it stays off. The updater contacts GitHub for releases. Your pet, preferences and input stay local. You decide whether to install. The [distribution guide](Pipeline/Updates/README.md) covers signed feeds and the test app.
 
 ## Cat expressions
 
@@ -247,7 +257,7 @@ In **Motion**, choose Shared, Mellow, Curious or Playful under **Personality**. 
 
 Open [Settings → Pet size](Preview/PetSize.png) and drag the slider. Watch your pet stand on the track as the size changes. The five labels are **Tiny**, **Small**, **Medium**, **Large** and **Huge**. The slider keeps the finer adjustments between them. Click a slider and use the arrow keys to nudge it. Your existing sizes stay the same when you update.
 
-In [Settings → Cursor dot](Preview/CursorDot.png), choose separate colours for the outer ring, outline and inner circle. **Dot size** changes the entire pointer. **Inner circle** changes how much of the dot the centre fills. The two backgrounds show the actual size and a close-up. Your choices apply to every pet and to Play. Reset restores the gold dot.
+In [Settings → Cursor → Cursor dot](Preview/CursorDot.png), choose separate colours for the outer ring, outline and inner circle. **Dot size** changes the entire pointer. **Inner circle** changes how much of the dot the centre fills. The two backgrounds show the actual size and a close-up. Your choices apply to every pet and to Play. Reset restores the gold dot.
 
 For a quick change, right-click the menu-bar icon and choose **Pet Size** or **Dot Size**. Each menu checks the nearest named size.
 
@@ -255,7 +265,7 @@ In [Text cursor](Preview/TypingDot.png), **My dot** uses your usual colours. It 
 
 The optional [I-beam, Slim, Split and Ring](Preview/TextCursor.png) styles are still available. Adjust ink, height and weight for the beams. **Reset** on the Text cursor tab brings back My dot without changing your colours.
 
-Open [Settings → Cursor dot → Arrows](Preview/Arrows.png) in the main window or the [menu panel](Preview/ArrowPanel.png). Choose **Solid tips** or **Open tips**, set the size and drag the divider. All five directions take their colours from **Dot**. Each tab has its own **Reset**.
+Open [Settings → Cursor → Cursor dot → Arrows](Preview/Arrows.png) in the main window or the [menu panel](Preview/ArrowPanel.png). Choose **Solid tips** or **Open tips**, set the size and drag the divider. All five directions take their colours from **Dot**. Each tab has its own **Reset**.
 
 In **Pet cursor** and **Pinned**, the dot changes to arrows at a resize handle. Drag a window by its title bar to see four directions. On Mac, the window must start moving first. You can turn off **Move arrows on title bars** and keep resize feedback. **Beside arrow** leaves the desktop pointer with the app.
 

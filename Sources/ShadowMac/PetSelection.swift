@@ -18,14 +18,7 @@ struct PickPetCard: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 20, style: .continuous) }
 
     private var portrait: some View {
-        let side: Double = compact ? 66 : 83
-        return Group {
-            if let image = supply.face(pet.name) {
-                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
-            } else { Image(systemName: "pawprint.fill").font(.system(size: 30)) }
-        }
-        .frame(width: side, height: side)
-        .background(look.pale, in: Circle()).clipShape(Circle())
+        AlbumPortrait(family: pet.family, face: supply.face(pet.name), side: compact ? 64 : 72)
     }
 
     private var checkmark: some View {

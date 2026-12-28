@@ -1,9 +1,12 @@
-SHADOW FOR WINDOWS 0.4.3.1 (BUILD 60)
+SHADOW FOR WINDOWS 0.4.4 (BUILD 63)
 =====================================
 
 START HIM
   Copy this folder to your PC and double-click Shadow.exe. There is nothing to install.
   Your pets and preferences carry over when you update. Quit an older copy first.
+  Pets, Play and Settings are at the top. Ctrl+1, Ctrl+2 and Ctrl+3 open them.
+  A tall window places the seat below the name. In Play, change rooms to see
+  a different view through the windows in Pets, the editor and Settings.
 
 UPDATES
   Choose Settings > Updates, or right-click the tray icon and choose Check for updates.
@@ -13,16 +16,15 @@ UPDATES
   Your pets and preferences stay in place. If the new app fails to start, Shadow
   tries to restore the old one. The previous version stays in a Shadow backup folder.
 
-  Check daily is off until you enable it. Daily checks are quiet and wait for
-  an unmetered connection. They never download or restart the app on their own.
+  Check daily starts on for new profiles. A saved choice stays in effect.
+  Daily checks are quiet and wait for an unmetered connection. They never download or restart the app on their own.
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Moving from 0.4.3 or earlier to 0.4.3.1? Older Windows copies skip this
-  four-part version, even with Update from file. Extract the official ZIP
-  into a separate folder, quit Shadow from the tray and open the new copy.
+  Windows 0.4.3 and 0.4.3.1 can both recognize 0.4.4. For a manual update,
+  quit Shadow, extract the complete ZIP into a new folder and start the new copy.
   Your pets and settings carry over. Keep the old folder as a backup.
-  Starting with this build, the updater also understands four-part fixes.
+  The updater also understands four-part fixes.
   It still requires a verified newer version and a higher build number.
 
 PET LIBRARY
@@ -35,6 +37,8 @@ PET LIBRARY
   Choose Select to pick several. Check a card or choose Select shown.
   Clear shown affects only these results. Change the search or family and
   keep picking. Selected shows your whole list, including hidden choices.
+  In search, Esc clears your text. Press it again to leave the field.
+  Outside search, Esc cancels the selection or stops a transfer in progress.
   Check the total size, then choose Get selected. Your active pet stays put.
   If you cancel or a transfer fails, only unfinished pets stay selected.
   Choose Get selected again to retry. To get a whole filtered group at
@@ -62,8 +66,10 @@ WHAT YOU SHOULD SEE
   Stroke your pet on the Pets page or give it a pat. Cats purr, dogs wag, foxes nuzzle,
   rabbits nudge your hand, red pandas hug and raccoons wash their paws.
   Otters cuddle their paws and ferrets rub their foreheads against your hand.
-  Customize gives him a name, other ears, another tail and markings, other colours, and a pace of
-  his own. Under Outfit there are hats, clothes, glasses, scarves and bows, things to carry on his
+  In Customize, click the name above the portrait. Enter accepts the draft name.
+  Escape cancels the rename. Shape compares faces, ears, tails and markings.
+  Use the section list to switch between colors, details, outfits and motion.
+  Under Outfit there are hats, clothes, glasses, scarves and bows, things to carry on his
   back, and whole matching outfits. In Outfit > Presets, try Everyday or Christmas.
   Tea time, Air mail, Record shop, In bloom, Stargazer and Trail guide each add
   four pieces. Recolour or swap a piece, take it off or choose Undo set.
@@ -96,7 +102,7 @@ WHAT YOU SHOULD SEE
   trick leaves a splash of his own colour before he springs back up.
   Tap the nose for a sneeze, a front paw for a high five or the tail for play. Holding the
   mouse button or dragging across the nose still counts as petting.
-  In Settings, Cursor dot changes the colours and size of the dot. Open its Text cursor tab
+  In Settings > Cursor, Cursor dot changes the colours and size of the dot. Open its Text cursor tab
   to try five different marks. My dot gets smaller when you select text. With Typing on, the
   mark disappears when you type and comes back when you use the mouse.
   In Cursor dot > Styles, pick a shape and palette, then try a motion, a
@@ -115,7 +121,7 @@ WHAT YOU SHOULD SEE
   stay unchanged. Choose Beside arrow to keep the ordinary Windows pointer.
   Right-click the tray icon for Pet size and Dot size presets. The sliders in Settings
   keep your exact values between presets. Sounds are off until you enable them.
-  The percentage button beside Sounds opens Effects volume. This starts
+  In Settings > Reactions, the speaker beside Sounds opens Effects volume. It starts
   at 84% and also controls sounds in Play. Your system volume stays separate.
   When you change it, watch the speech bubble grow or shrink in one motion.
   On longer waits, Frankie, Pretzel and Schnitzel stretch and spin as a single dog.
@@ -137,7 +143,7 @@ MAKE OR SHARE A PET
   Or open Acorn.shadowpet for a chipmunk that moves like a red panda.
   The library offers Clover for Fig and Jun for Acorn. The draft opens once
   you get the matching pet.
-  Choose Moves like to change the walk, voice, greetings, treats and dreams.
+  Choose Moves like under the portrait to change the walk, voice, greetings, treats and dreams.
   Names can contain up to 18 characters, including joined emoji and accents.
   Only Create saves a new pet. Cancel leaves the original and your desktop alone.
   Choose Export or press Ctrl+S to save a portable .shadowpet file. The question mark
@@ -163,7 +169,7 @@ WHAT TO TRY
     or use Tab and Enter. Pop twelve bubbles together, flick the ball through
     three targets, or watch the mouse and pick a box with 1, 2 or 3. Choose
     Play again to replay, or Leave to return to the game shelf.
-  - Open Settings > Games & Apps. Behavior chooses Free Roam or a fixed
+  - Open Settings > Apps > Games & Apps. Behavior chooses Free Roam or a fixed
     Crosshair for games. Try a Jump, Toy, Ball or Hide in Free Roam, even
     with one monitor. On a spare display, your pet can explore the whole
     work area, jump along window tops and bring toys from Play. A curled
@@ -193,7 +199,7 @@ WHAT TO TRY
     hide an overlay or lock their own pointer in place.
   - Shadow keeps animating on a visible page beside a game. Cover the window
     completely or minimize it to save drawing work.
-  - Rest the mouse near an outside edge, then slide along it. Settings > Edges controls how
+  - Rest the mouse near an outside edge, then slide along it. Settings > Cursor > Edges controls how
     long your pet waits, how he greets you, and the chance, length and landing of his zoomies.
     A click interrupts the trip. He can still cross from one monitor to the next normally.
   - Let him sleep with Little tricks on. Each family has four dreams, with eleven in all.

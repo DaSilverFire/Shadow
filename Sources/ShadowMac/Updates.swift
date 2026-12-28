@@ -139,14 +139,16 @@ final class ShadowUpdates: NSObject, ObservableObject {
         version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development"
         build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Local"
         checked = store.object(forKey: Self.lastKey) as? Date
-        daily = store.bool(forKey: Self.dailyKey)
+        // No saved choice on a clean install or an upgrade means daily. Never
+        // overwrite a deliberate opt-out or turn installation on with checks.
+        daily = store.object(forKey: Self.dailyKey) == nil || store.bool(forKey: Self.dailyKey)
         super.init()
     }
 
     func start(whenIdle: @escaping () -> Bool) {
         mayInterrupt = whenIdle
         #if canImport(Sparkle)
-        // Only this app's opt-in timer can initiate a background lookup.
+        // Only Shadow schedules background checks. Keep Sparkle’s timer off.
         // Sparkle handles presentation and the complete update transaction.
         if controller == nil {
             let engine = SPUStandardUpdaterController(startingUpdater: false,
@@ -191,7 +193,7 @@ final class ShadowUpdates: NSObject, ObservableObject {
         let next = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.daily else { return }
-                guard self.mayInterrupt(), !self.looking else { self.schedule(retry: true); return }
+                guard !self.looking else { self.schedule(retry: true); return }
                 self.check(automatic: true)
             }
         }
@@ -202,7 +204,8 @@ final class ShadowUpdates: NSObject, ObservableObject {
 
     func check(automatic: Bool = false, alert: Bool = false) {
         guard !automatic || daily else { return }
-        if !automatic && !mayInterrupt() {
+        if !mayInterrupt() {
+            if automatic { schedule(retry: true); return }
             wantsAlert = alert
             report("Finish editing first", "Save or cancel any pet changes and return to Shadow before checking for updates.")
             return

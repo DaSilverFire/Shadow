@@ -83,7 +83,19 @@ import AppKit
             }
             precondition(!update.looking)
         }
-        precondition(!updater.daily && updater.checked == nil)
+        precondition(updater.daily && updater.checked == nil)
+        precondition(store.object(forKey: ShadowUpdates.dailyKey) == nil)
+        updater.start { false }
+        updater.check(automatic:true)
+        precondition(!updater.looking && calls == 0)
+        updater.start { true }
+        updater.check(automatic:true)
+        finish(updater)
+        precondition(calls == 1 && updater.checked != nil && updater.message == nil)
+        updater.enableDaily(false)
+        let optedOut = ShadowUpdates(store:store)
+        precondition(!optedOut.daily && optedOut.checked == updater.checked)
+        calls = 0
         updater.check(automatic:true)
         precondition(!updater.looking && calls == 0)
         updater.check()
@@ -105,6 +117,6 @@ import AppKit
         offline.check()
         finish(offline)
         precondition(offline.message?.contains("unchanged") == true && offline.checked == last)
-        print("Mac release selection, strict version parsing, manual checks, daily opt-in, cancellation and offline status passed")
+        print("Mac release selection, strict version parsing, manual checks, daily default and persistent opt-out, cancellation and offline status passed")
     }
 }

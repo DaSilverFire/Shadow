@@ -12,7 +12,9 @@ The starter includes six cats and six dogs. For Fig, choose **Get Clover** when 
 
 To create a pet, choose **+** or **Make a copy**. In **Looks**, search one grid of breeds and coats by name. The caption names the underlying pet. **Shiba Inu** uses Yuzu’s body and **Shiba coat** uses Koda’s. A download arrow lets you check the size before getting a missing body. Trying another look keeps your draft’s name and movement. Choose **Create** or **Done** to save.
 
-**Moves like** changes the walk, voice, reactions, treats and dreams. Your pet keeps its body. All fourteen movements are available offline. Sets fit when body and movement match. Imported models bring their own art. Frankie, Pretzel and Schnitzel keep their stretch-and-spin wait when renamed or given another walk.
+Click the name above the portrait to rename your draft. **Enter** keeps the new name in the draft and **Escape** restores the previous name. **Shape** shows how each face, ear, tail and marking choice looks on this pet without accessories. Use the section list or its arrow keys to move between tools.
+
+**Moves like** below the portrait changes the walk, voice, reactions, treats and dreams. Your pet keeps its body. All fourteen movements are available offline. Sets fit when body and movement match. Imported models bring their own art. Frankie, Pretzel and Schnitzel keep their stretch-and-spin wait when renamed or given another walk.
 
 Choose a name of up to 18 characters. Joined emoji, flags and combining accents count as one character each. The file limit for a name is 512 UTF-8 bytes.
 
@@ -24,7 +26,7 @@ To set your own pace, add a motion object to your recipe. The two times count se
 
 ## Animate your pet
 
-1. Choose **Make a copy** to start a new design from the selected pet, or **Customize** to edit it. Inside Customize, the two overlapping squares copy the current draft. Choose **Animate** beside the preview.
+1. Choose **Make a copy** to start a new design from the selected pet, or **Customize** to edit it. Inside Customize, the two overlapping squares copy the current draft. Choose **Animate** in the top bar.
 2. Choose an action above the preview and select **Try a move → Little wave**. Drag the pet to turn it. Use **Compare** to see the original family movement.
 3. Choose a diamond on the timeline or use the previous and next buttons. Adjust the sliders for the head, face, paws, tail, body or turn. **Add pose** inserts a key. **Pose time** moves an interior key between its neighbors. **Smooth**, **Linear** and **Hold** control how a pose leads into the next.
 4. **Speed** changes playback in the editor. **Strength** changes the saved movement. **Undo** and **Redo** also work with Ctrl+Z and Ctrl+Y. The take menu lets you rename a take, switch back to the family action or use a saved take.

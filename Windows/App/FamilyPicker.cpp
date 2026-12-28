@@ -57,20 +57,24 @@ void availability(Ui &ui, Spot center, bool selected) {
 }
 } // namespace
 
-void Pages::familyPortrait(int family, Spot center, double size) {
-    // These are the catalog portraits, including for families whose bodies
-    // aren't installed. No model or network request is needed to draw them.
+Colour Pages::familyInk(int family) {
     static constexpr uint32_t tint[] = {0xffda79, 0xa9e7d5, 0xffc19e, 0xc8c3f6, 0xffc2c2,
                                         0xabcdfd, 0x98e2e8, 0xecd3ad, 0xf7c48c, 0xdcc2f7,
                                         0xffda92, 0xffbddc, 0xadcff6, 0xbfe6af};
     static_assert(std::size(tint) == std::size(families));
+    const auto rgb = Finish::rgb(tint[std::clamp(family, 0, allFamilies - 1)]);
+    return with({rgb[0], rgb[1], rgb[2]});
+}
+
+void Pages::familyPortrait(int family, Spot center, double size) {
+    // These are the catalog portraits, including for families whose bodies
+    // aren't installed. No model or network request is needed to draw them.
     if (family < 0 || family >= allFamilies) {
         ui.disc(center, size * .5, ui.look.ink(.11));
         ui.icon(Icon::Grid, center, size * .49, ui.look.ink());
         return;
     }
-    const auto rgb = Finish::rgb(tint[family]);
-    ui.disc(center, size * .5, with({rgb[0], rgb[1], rgb[2]}));
+    ui.disc(center, size * .5, familyInk(family));
     const auto *entry = PetSupply::shared().find(speciesInfo(families[family]).favorite);
     if (entry) {
         if (const auto &art = portrait(L"family/" + entry->name, entry->face)) {

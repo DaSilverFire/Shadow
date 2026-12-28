@@ -22,21 +22,17 @@ struct PetSegments<Value: Hashable>: View {
             }
             .padding(.horizontal, items.count >= 5 ? 3:6).frame(maxWidth: .infinity).frame(height: height)
             .foregroundStyle(chosen ? look.onStrong : look.ink)
-            .background(Capsule().fill(chosen ? look.strong : lit ? look.paleLit : .clear))
-            .overlay(FocusRing(on: focused, gap: 1))
+            .background(chosen ? look.strong : lit ? look.paleLit : .clear,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(FocusRing(on: focused, corner: 10, gap: 1))
         }
-        .padding(4).background(Capsule().fill(look.pale))
+        .padding(4).background(look.pale, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
 /// One draft, one pet. Neither the desktop nor the stored profile changes before Done.
 struct PetStudio: View {
-    private enum Page: String, CaseIterable {
-        case model = "Model"
-        case looks = "Looks"
-        case features = "Features", colors = "Colors", details = "Details", outfit = "Outfit"
-        case sets = "Sets", motion = "Personality"
-    }
+    private typealias Page = StudioSection
     enum Rack: String, CaseIterable {
         case sets = "Presets", pieces = "Pieces", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
 
@@ -69,6 +65,7 @@ struct PetStudio: View {
     @State private var guideVisible = false
     @State private var choosingMovement = false
     @State private var editingPoses = false
+    @State private var typing = false
     private let creating: Bool
     private let customID: String?
     @Environment(\.look) private var look
@@ -149,14 +146,18 @@ struct PetStudio: View {
 
     var body: some View {
         GeometryReader { g in
-            let w = min(g.size.width - 48, 1060)
-            let h = min(g.size.height - 88, 558)
-            let form = min(498, max(392, w * 0.52))
-            let side = min(w - form - 22, h - 114)
+            let compact = g.size.width < 815
+            let w = min(g.size.width - (compact ? 26 : 36), 1120)
+            let h = min(g.size.height - 76, 600)
+            let form = max(compact ? 478 : 502, min(624, w * 0.63))
+            let gap = compact ? 12.0 : 18.0
+            let side = max(1, min(w - form - gap, h - ((creating || customID != nil) ? 140 : 106)))
             ZStack {
                 theme.page
                 if editingPoses {
-                    PoseStudio(model: dressed, profile: draft, name: name, running: running) { result in
+                    PoseStudio(
+                        model: dressed, profile: draft, name: name, running: running, scene: prefs.playScene
+                    ) { result in
                         if let result {
                             do {
                                 var edited = draft
@@ -175,24 +176,35 @@ struct PetStudio: View {
                         editingPoses = false
                     }
                 } else {
-                VStack(spacing: 0) {
-                    header(compact:g.size.width<860).frame(height: 60)
-                    Spacer(minLength: 0)
-                    HStack(spacing: 22) {
-                        preview(side).frame(width: w - form - 22)
-                        tools(height: h).frame(width: form, height: h)
-                            .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(theme.card))
+                    VStack(spacing: 0) {
+                        header(compact: compact).frame(height: 56)
+                        Spacer(minLength: 0)
+                        HStack(spacing: gap) {
+                            preview(side).frame(width: w - form - gap)
+                            HStack(spacing: 0) {
+                                StudioSections(
+                                    pages: pages, page: $page, choosingMovement: $choosingMovement,
+                                    compact: compact, reset: reset)
+                                theme.onCard.ink.opacity(0.10).frame(width: 1)
+                                tools(height: h)
+                                    .frame(
+                                        maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            }
+                            .frame(width: form, height: h)
+                            .background(theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                             .environment(\.look, theme.onCard)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
-                }
-                .frame(width: g.size.width).padding(.bottom, 22)
+                    .frame(width: g.size.width).padding(.bottom, 16)
                 }
             }
         }
         .environment(\.look, theme)
         .foregroundStyle(theme.ink)
         .onAppear { paused = reduced }
+        .onPreferenceChange(StudioTyping.self) { typing = $0 }
         .onChange(of: draft.finish) { old, new in
             let active = dressed.allowsCostumes ? new.meme(for: model.family) : nil
             if let playing = PetMeme.byKind[reaction], playing != active {
@@ -225,7 +237,7 @@ struct PetStudio: View {
         } message: { Text("The original pet and your other designs will stay in Pets.") }
     }
 
-    private func header(compact:Bool) -> some View {
+    private func header(compact: Bool) -> some View {
         HStack(spacing: compact ? 6:8) {
             Text(prefs.incoming?.origin == .file ? "Import pet" : prefs.incoming != nil ? "New copy" : creating ? prefs.makeTitle : "Customize")
                 .font(.round(19, .heavy)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
@@ -233,15 +245,16 @@ struct PetStudio: View {
             Button { editingPoses = true } label: {
                 if compact { Text("Animate") }
                 else { Label("Animate",systemImage:"timeline.selection") }
-            }.press(Press(kind: .pale,height:36,side:12,size:14))
+            }.press(Press(kind: .bare, height: 36, side: 10, size: 14))
                 .help("Add poses or bring in an animation from a GLB or another pet")
                 .accessibilityIdentifier("pet.animate")
-            Button { guideVisible = true } label: { Image(systemName:"questionmark.circle") }
-                .press(.disc(36,size:16)).accessibilityLabel("Pet creator guide").help("Making models and instructions for AI")
             Button {
                 PetExchange.save(dressed, name:name, profile:draft, prefs:prefs)
-            } label: { Image(systemName:"square.and.arrow.up") }
-                .press(.disc(36,size:15)).accessibilityLabel("Export pet").help("Save this design as a Shadow pet")
+            } label: {
+                if compact { Image(systemName: "square.and.arrow.up") }
+                else { Label("Export", systemImage: "square.and.arrow.up") }
+            }.press(compact ? .disc(36, size: 15) : Press(kind: .bare, height: 36, side: 10, size: 14))
+                .accessibilityLabel("Export pet").help("Save this design as a Shadow pet")
                 .keyboardShortcut("s",modifiers:[.command,.shift])
             if !creating {
                 Button {
@@ -256,21 +269,26 @@ struct PetStudio: View {
                     .press(.disc(36, size: 14)).accessibilityLabel("Remove " + model.family.rawValue)
                     .help("Remove this custom pet")
             }
-            Button("Reset", action: reset).press(Press(kind: .bare, height: 38, side: compact ? 8:14, size: 15))
-                .help("Restore the original name, appearance and shared motion")
+            Button { guideVisible = true } label: { Image(systemName: "questionmark.circle") }
+                .press(Press(kind: .bare, height: 36, size: 17, circle: true))
+                .accessibilityLabel("Pet creator guide").help("Making models and instructions for AI")
+            theme.groove.frame(width: 1, height: 21).padding(.horizontal, compact ? 2 : 8)
             Button("Cancel") { prefs.customizing = false }
-                .press(compact ? Press(height:36,side:13,size:14) : .pale(38)).keyboardShortcut(.cancelAction)
-            Button(creating ? "Create" : "Done", action: save).press(compact ? Press(kind:.strong,height:36,side:15,size:14):.strong(38)).keyboardShortcut(.defaultAction)
-        }.padding(.leading, 98).padding(.trailing, 24)
+                .press(Press(height: 36, side: compact ? 13 : 17, size: 15)).keyboardShortcut(typing ? nil : .cancelAction)
+            Button(creating ? "Create" : "Done", action: save)
+                .press(Press(kind: .strong, height: 36, side: compact ? 15 : 20, size: 15))
+                .keyboardShortcut(typing ? nil : .defaultAction)
+        }.padding(.leading, 98).padding(.trailing, compact ? 13 : 18)
     }
 
     private func preview(_ side: Double) -> some View {
         let speed = draft.motion?.speed ?? prefs.speed
-        return VStack(spacing: 10) {
-            Text.tight(name, by: 0.85).font(.round(31, .heavy)).lineLimit(1).minimumScaleFactor(0.55)
-                .foregroundStyle(theme.dark ? theme.strong : theme.ink)
+        return VStack(spacing: 9) {
+            StudioName(name: name, placeholder: model.name, nickname: $draft.nickname)
             ZStack {
-                Circle().fill(theme.moon)
+                PetRoom(space: .fitting, look: theme, scene: prefs.playScene,
+                        center: CGPoint(x: side / 2, y: side * 0.85), scale: side / 468)
+                    .equatable().clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
                 if still != nil {
                     StudioPreview.still(dressed, clip: clip, yaw: turning, side: side)
                 } else {
@@ -279,7 +297,7 @@ struct PetStudio: View {
                                   audible: prefs.sound && !reduced)
                 }
             }
-            .frame(width: side, height: side).contentShape(Circle())
+            .frame(width: side, height: side).contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { drag in
                     if atDrag == nil { atDrag = turning }
@@ -313,56 +331,44 @@ struct PetStudio: View {
                         .frame(maxWidth:113).accessibilityLabel("Preview action")
                 }
             }
+            if creating || customID != nil {
+                MovementMenu(selected: dressed.movement, choosing: $choosingMovement)
+            }
         }
     }
 
     private func tools(height: Double) -> some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(spacing: 12) {
-                Text("Name").font(.round(15, .bold))
-                TextField(model.name, text: $draft.nickname)
-                    .font(.round(16, .bold)).textFieldStyle(.plain)
-                    .padding(.horizontal, 14).frame(height: 38)
-                    .background(Capsule().fill(theme.onCard.pale))
-                    .accessibilityLabel("Pet name")
-                    .onSubmit(save)
-                    .onChange(of: draft.nickname) { _, value in
-                        if value.count > PetProfile.nameLimit || value.utf8.count > PetProfile.nameByteLimit {
-                            draft.nickname = PetProfile.limited(value)
-                        }
-                    }
-                if creating || customID != nil {
-                    MovementMenu(selected:dressed.movement, choosing:$choosingMovement)
-                }
-            }
+        VStack(alignment: .leading, spacing: 10) {
             if choosingMovement {
-                MovementGrid(selected:dressed.movement, pick:moveLike)
+                MovementGrid(selected: dressed.movement, pick: moveLike)
             } else {
-            PetSegments(title: "Customization", items: pages, selection: $page, label: {
-                $0 == .motion ? "Motion" : $0 == .features && pages.contains(.looks) ? "Shape" : $0.rawValue
-            }, spoken: { $0 == .motion && pages.contains(.looks) ? "Motion" : $0.rawValue })
-            Group {
-                switch page {
-                case .model:
-                    if let mesh = dressed.imported {
-                        ModelShelf(mesh:mesh, model:dressed, compact:height < 458, apply:fitModel,
-                                   audition:audition, play: { audition = $0; paused = reduced; reaction = 0 })
+                Group {
+                    switch page {
+                    case .model:
+                        if let mesh = dressed.imported {
+                            ModelShelf(
+                                mesh: mesh, model: dressed, compact: height < 458, apply: fitModel,
+                                audition: audition,
+                                play: {
+                                    audition = $0; paused = reduced; reaction = 0
+                                })
+                        }
+                    case .looks:
+                        LookShelf(
+                            shelf: prefs.downloads, prefs: prefs, model: model,
+                            selected: draft.finish.look, choose: useTemplate)
+                    case .features: features
+                    case .colors: colors
+                    case .details: details(compact: height < 458)
+                    case .outfit: outfit
+                    case .sets:
+                        SetShelf(model: dressed, finish: $draft.finish, play: previewMeme)
+                    case .motion: personality
                     }
-                case .looks:
-                    LookShelf(shelf: prefs.downloads, prefs: prefs, model: model,
-                              selected: draft.finish.look, choose: useTemplate)
-                case .features: features
-                case .colors: colors
-                case .details: details(compact: height < 458)
-                case .outfit: outfit
-                case .sets:
-                    SetShelf(model: dressed, finish: $draft.finish, play: previewMeme)
-                case .motion: personality
-                }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
-        .padding(.horizontal, 22).padding(.vertical, height < 435 ? 19 : 24)
+        .padding(.horizontal, 15).padding(.vertical, 15)
     }
 
     private func moveLike(_ family: PetSpecies) {
@@ -391,32 +397,16 @@ struct PetStudio: View {
     }
 
     private var features: some View {
-        VStack(spacing: 7) {
-            feature("Face", $draft.finish.wardrobe.face)
-            feature("Ears", $draft.finish.wardrobe.ears)
-            feature("Tail", $draft.finish.wardrobe.tail)
-            feature("Marks", $draft.finish.wardrobe.mark)
-            if draft.finish.wardrobe.mark != .natural {
-                DyeRow(name: "Markings", family: .coat, tint: $draft.finish.wardrobe.markTint,
-                       picked: {}, original: 0xffefcf).frame(height: 35)
-            }
-        }
+        ShapeShelf(model: model, finish: $draft.finish)
         .onChange(of: draft.finish.wardrobe.ears) { _, _ in turning = -0.16 }
         .onChange(of: draft.finish.wardrobe.tail) { _, _ in turning = -1.08 }
         .onChange(of: draft.finish.wardrobe.face) { _, _ in turning = -0.14 }
         .onChange(of: draft.finish.wardrobe.mark) { _, _ in turning = -0.5 }
     }
 
-    private func feature<T>(_ title: String, _ selection: Binding<T>) -> some View
-    where T: CaseIterable & RawRepresentable & Hashable, T.RawValue == String {
-        HStack(spacing: 8) {
-            Text(title).font(.round(14, .bold)).frame(width: 47, alignment: .leading)
-            PetSegments(title: title, items: Array(T.allCases), selection: selection, label: \.rawValue, height: 29)
-        }
-    }
-
     private func details(compact: Bool) -> some View {
-        VStack(alignment:.leading,spacing:compact ? 3 : 7) {
+        VStack(alignment:.leading,spacing:compact ? 7 : 10) {
+            Text("Finishing touches").font(.round(19, .heavy)).accessibilityAddTraits(.isHeader)
             HStack(spacing:7) {
                 Text("Eyes").font(.round(14,.bold)).frame(width:42,alignment:.leading)
                 PetSegments(title:"Eye highlights",items:PetFinish.Glint.allCases,
@@ -437,6 +427,7 @@ struct PetStudio: View {
                 turning = -1.12
                 reaction = 0
             },original:0xfff2d2).frame(height:32)
+            Divider()
             HStack {
                 Text("Double-click in Pets").font(.round(14,.bold))
                 Spacer()
@@ -505,6 +496,10 @@ struct PetStudio: View {
 
     private var colors: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Text("Color palette").font(.round(19, .heavy)).accessibilityAddTraits(.isHeader)
+            Text("Pick a swatch or click the color on the right to mix your own.")
+                .font(.round(13, .medium)).foregroundStyle(theme.soft)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             row("Coat", .coat, $draft.finish.coat)
             Divider().opacity(0.45)
             row(draft.finish.otherEye == nil ? "Eyes" : "Left eye", .eyes, $draft.finish.eyes)
@@ -525,7 +520,7 @@ struct PetStudio: View {
             Divider().opacity(0.45)
             row("Toe beans", .beans, $draft.finish.beans)
             Divider().opacity(0.45)
-            row("Page", .page, $draft.accent)
+            row("Room", .page, $draft.accent)
         }
     }
     private func row(_ name: String, _ family: Dye, _ tint: Binding<UInt32?>) -> some View {
@@ -545,14 +540,18 @@ struct PetStudio: View {
                 item, selected, lit, focus in
                 let colors = theme.onCard
                 Text(item.rawValue)
-                    .font(.round(13, .bold)).minimumScaleFactor(0.80).lineLimit(1)
-                    .padding(.horizontal, 2).frame(maxWidth: .infinity).frame(height: 29)
-                    .frame(width: item == .neck || item == .back || item == .hats ? 40 : nil)
-                    .foregroundStyle(selected ? colors.onStrong : colors.ink)
-                    .background(Capsule().fill(selected ? colors.strong : lit ? colors.paleLit : .clear))
-                    .overlay(FocusRing(on: focus, gap: 1))
+                    .font(.round(13, selected ? .heavy : .semibold))
+                    .minimumScaleFactor(0.86).lineLimit(1)
+                    .padding(.horizontal, 2).frame(maxWidth: .infinity).frame(height: 32)
+                    .frame(width: item == .neck || item == .back || item == .hats ? 39 : nil)
+                    .foregroundStyle(selected ? colors.strong : colors.soft)
+                    .background(lit ? colors.pale : .clear, in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(alignment: .bottom) {
+                        if selected { Capsule().fill(colors.strong).frame(height: 2.5).padding(.horizontal, 5) }
+                    }
+                    .overlay(FocusRing(on: focus, corner: 7, gap: 0))
             }
-            .padding(4).background(Capsule().fill(theme.onCard.pale))
+            .background(alignment: .bottom) { theme.onCard.ink.opacity(0.11).frame(height: 1) }
             if rack == .sets {
                 OutfitShelf(model: model, finish: $draft.finish, previous: $beforeSet)
             } else if rack == .pieces && dressed.allowsCostumes {
@@ -630,13 +629,15 @@ struct PetStudio: View {
     }
     private var personality: some View {
         let selected = Mood.allCases.first { $0.motion == draft.motion }
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: 11) {
+            Text("Personality").font(.round(19, .heavy)).accessibilityAddTraits(.isHeader)
             PetSegments(title: "Personality", items: Mood.allCases.map(Optional.some),
                         selection: Binding(get: { selected }, set: { draft.motion = $0?.motion }),
                         label: { $0?.rawValue ?? "" })
             Text(selected == .shared ? "Uses the motion in Settings."
                  : (selected == nil ? "Custom motion for " : "Motion for ") + name + ".")
                 .font(.round(13)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(theme.soft)
+            Divider()
             tuning("Animation speed", \.speed, range: 0.5...2, step: 0.05) { CompanionSettings.rate($0) }
             tuning("Mouse sensitivity", \.sensitivity, range: 0.45...2.25, step: 0.05) {
                 "\(Int(($0 * 100).rounded()))%"

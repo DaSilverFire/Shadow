@@ -1,5 +1,6 @@
-// Only a user request or the opt-in timer can start a lookup. A background
+// Only a user request or the daily timer can start a lookup. A background
 // result is a badge. Downloading and installing always take separate actions.
+#include "ProfileRoot.hpp"
 #include "UpdatePackage.hpp"
 #include <ctime>
 #include <future>
@@ -7,7 +8,7 @@
 
 namespace win::updates {
 namespace {
-constexpr auto settings = L"Software\\ShadowCat\\Companion\\Updates";
+constexpr auto settings = SHADOW_SETTINGS L"\\Updates";
 constexpr double day = 86400, retry = 3600;
 wstring when(uint64_t seconds) {
     const auto t = static_cast<std::time_t>(seconds);
@@ -40,7 +41,11 @@ struct Manager::State {
 
     State() {
         DWORD enabled = 0, n = sizeof enabled;
-        ui.daily = RegGetValueW(HKEY_CURRENT_USER, settings, L"Daily", RRF_RT_REG_DWORD, nullptr, &enabled, &n) == ERROR_SUCCESS && enabled == 1;
+        // A missing choice is the only default. Honor explicit opt-outs and fail closed on read errors.
+        const auto choice =
+            RegGetValueW(HKEY_CURRENT_USER, settings, L"Daily", RRF_RT_REG_DWORD, nullptr, &enabled, &n);
+        ui.daily = choice == ERROR_FILE_NOT_FOUND || choice == ERROR_PATH_NOT_FOUND ||
+                   (choice == ERROR_SUCCESS && enabled == 1);
         n = sizeof last;
         if (RegGetValueW(HKEY_CURRENT_USER, settings, L"Last", RRF_RT_REG_QWORD, nullptr, &last, &n) != ERROR_SUCCESS)
             last = 0;

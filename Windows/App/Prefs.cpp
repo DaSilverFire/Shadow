@@ -1,17 +1,15 @@
+#include "ProfileRoot.hpp"
 #include "Prefs.hpp"
 #include "PetSupply.hpp"
 #include <objbase.h>
 
 namespace win {
 namespace {
-constexpr auto home = L"Software\\ShadowCat\\Companion",
-               apart = L"Software\\ShadowCat\\Companion\\MakeWay",
-               games = L"Software\\ShadowCat\\Companion\\SightGames",
-               following = L"Software\\ShadowCat\\Companion\\FollowApps",
-               pound = L"Software\\ShadowCat\\Companion\\Pets",
-               grove = L"Software\\ShadowCat\\Companion\\Grove.v1",
-               hearts = L"Software\\ShadowCat\\Companion\\FavoritePets.v1",
-               outfits = L"Software\\ShadowCat\\Companion\\MixedOutfits.v1";
+constexpr auto home = SHADOW_SETTINGS, apart = SHADOW_SETTINGS L"\\MakeWay",
+               games = SHADOW_SETTINGS L"\\SightGames", following = SHADOW_SETTINGS L"\\FollowApps",
+               pound = SHADOW_SETTINGS L"\\Pets", grove = SHADOW_SETTINGS L"\\Grove.v1",
+               hearts = SHADOW_SETTINGS L"\\FavoritePets.v1",
+               outfits = SHADOW_SETTINGS L"\\MixedOutfits.v1";
 std::optional<uint32_t> ask(const wstring &key, const wchar_t *name) {
     DWORD v = 0, size = sizeof v;
     if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS)

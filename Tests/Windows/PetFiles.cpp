@@ -273,32 +273,51 @@ void wardrobe(const fs::path &out) {
     test(designs == 32, "all new and classic designs available");
     std::puts("32 coat keys, all 24 new pieces, custom dyes and original Christmas sets round-tripped");
 }
-void editor(Studio &studio, const fs::path &source, const fs::path &out) {
+void editor(Studio &studio, const fs::path &source, const fs::path &out, Size size = {862, 541},
+            double scale = 1, bool dark = false) {
     Prefs prefs;
     const auto library = out / "Editor";
     prefs.modelDirectory = library.wstring();
-    auto page = studio.canvas({862, 541});
-    vector<uint8_t> pixels(862 * 541 * 4);
-    int writes = 0, exports = 0;
+    auto page = studio.canvas(size);
+    test(bool(page), "import editor canvas");
+    vector<uint8_t> pixels(size_t(size.wide) * size.high * 4);
+    int writes = 0, exports = 0, auditions = 0;
     wstring issue;
     House house;
     house.changed = [&] { ++writes; };
     house.petFile = [&](bool save) { if (save) ++exports; };
     house.issue = [&](const auto &s) { issue = s; };
-    house.audition = [](const auto &names) { return names.size() == SCClipCount ? int(SCSleep) : -1; };
+    house.audition = [&](const auto &names) {
+        test(names.size() == SCClipCount, "all animation samples available");
+        ++auditions;
+        return int(SCSleep);
+    };
     Pages view(studio, prefs, house);
     double t = 100;
     auto draw = [&] {
-        view.draw(*page, 1, t += 1. / 60, Where::Window, false);
-        test(view.isFine() && studio.read(*page, page->size, pixels.data(), 862 * 4), "import editor frame");
+        view.draw(*page, scale, t += 1. / 60, Where::Window, dark);
+        test(view.isFine() && studio.read(*page, page->size, pixels.data(), size.wide * 4),
+             "import editor frame");
         if (!issue.empty())
             throw std::runtime_error(narrow(issue));
     };
-    auto click = [&](double x, double y) {
+    const auto control = [&](const char *name, int item = -1) {
+        const Id key = item < 0 ? id(name) : Ui::choiceKey(id(name), item);
+        for (const auto &c : view.ui.controls)
+            if (c.key == key && c.enabled && !c.name.empty())
+                return c;
+        throw std::runtime_error(std::string("missing import control: ") + name);
+    };
+    auto click = [&](const char *name, int item = -1) {
+        const auto box = control(name, item).box;
+        test(box.x >= 0 && box.y >= 0 && box.w > 0 && box.h > 0 &&
+                 box.right() * scale <= size.wide + .5 && box.bottom() * scale <= size.high + .5,
+             "import editor control inside the window");
+        const auto center = box.middle();
         for (auto kind : {Event::Move, Event::Down, Event::Up}) {
             Event e;
             e.kind = kind;
-            e.at = {x, y};
+            e.at = center;
             e.button = SCPrimary;
             e.clicks = 1;
             view.ui.anywhere = e.at;
@@ -313,29 +332,31 @@ void editor(Studio &studio, const fs::path &source, const fs::path &out) {
         test(view.isCustomizing(), "import opens a draft");
     };
     incoming("Fig.shadowpet");
-    click(767, 106);
-    click(570, 303);
+    click("movement menu");
+    click("move like", SCSpeciesRaccoon);
     test(view.portable().profile.movement == SCSpeciesRaccoon, "alternate movement chosen without changing the template");
-    click(395, 29);
+    click("export pet");
     test(exports == 1 && !writes, "export leaves the draft and desktop unchanged");
-    click(556, 28);
+    click("cancel");
     test(!view.isCustomizing() && !writes && prefs.cat == L"Shadow" && prefs.pets.empty() && !fs::exists(library),
          "cancel leaves the desktop and library alone");
     incoming("Acorn.shadowpet");
-    click(503, 210);
+    click("fit mode", 0);
     test(view.portable().profile.fit->mode == SCBindAuto, "choose auto fit");
-    click(746, 301);
+    click("rotate model");
     test(view.portable().profile.fit->turns == 1, "rotate a model");
-    click(747, 210);
+    click("fit mode", 2);
     test(view.portable().profile.fit->mode == SCBindSolid && !view.portable().profile.fit->turns, "choose solid and reset rotation");
-    click(615, 210);
+    click("fit mode", 1);
     test(view.portable().profile.fit->mode == SCBindNamed, "return to authored rig");
-    click(765, 332);
-    click(290, 489);
-    click(773, 108);
-    click(570, 303);
+    click("model pose", 1);
+    test(control("model pose", 1).checked, "preview a run");
+    click("audition");
+    test(auditions == 1 && control("model pose", 3).checked, "preview a nap from the clip list");
+    click("movement menu");
+    click("move like", SCSpeciesRaccoon);
     test(view.portable().profile.movement == SCSpeciesRaccoon && !writes, "model can audition another family");
-    click(665, 30);
+    click("done tailoring");
     const auto first = prefs.cat;
     test(!view.isCustomizing() && prefs.profile().fit && prefs.profile().base == L"Jun" && prefs.family() == SCSpeciesRedPanda &&
          prefs.movement() == SCSpeciesRaccoon && prefs.called() == L"Acorn" && !prefs.profile().face.empty(), "save imported profile");
@@ -345,16 +366,21 @@ void editor(Studio &studio, const fs::path &source, const fs::path &out) {
     test(selected == forProfile(selected, prefs.profile(), first, prefs.modelDirectory), "no repeated fitting on desktop");
     view.customize();
     draw();
-    click(662, 30);
-    test(prefs.cat == first && prefs.profile().fit, "editing a saved model preserves its ID");
+    test(view.portable().profile.movement == SCSpeciesRaccoon, "saved movement survives reopening");
+    click("done tailoring");
+    test(!view.isCustomizing() && prefs.cat == first && prefs.profile().fit,
+         "editing a saved model preserves its ID");
     incoming("Acorn.shadowpet");
-    click(665, 30);
+    click("done tailoring");
     const auto second = prefs.cat;
     test(first != second && prefs.pets.size() == 2, "importing twice creates independent copies");
     view.customize();
     draw();
-    click(425, 30);
-    click(557, 330);
+    click("remove");
+    click("stay");
+    test(prefs.pets.size() == 2 && view.isCustomizing(), "cancel removal keeps both designs");
+    click("remove");
+    click("go");
     test(!prefs.pets.count(second) && prefs.pets.count(first), "confirmed removal affects only the selected copy");
     rejects([&] { exchange::stored(second, prefs.modelDirectory); }, "removed model still present");
     test(bool(exchange::stored(first, prefs.modelDirectory)), "original saved model must survive");
@@ -447,7 +473,8 @@ void models(Studio &studio, const fs::path &source, const fs::path &out, bool wa
 
 int wmain(int argc, wchar_t **argv) {
     const bool warp = argc == 4 && !std::wcscmp(argv[1], L"--warp");
-    if (argc != 3 && !warp)
+    const bool imports = argc == 4 && !std::wcscmp(argv[1], L"--imports");
+    if (argc != 3 && !warp && !imports)
         return 2;
     try {
         test(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "initialize COM");
@@ -456,12 +483,17 @@ int wmain(int argc, wchar_t **argv) {
             test(bool(studio), "graphics");
             const fs::path source = argv[argc - 2], out = fs::path(argv[argc - 1]) / "Exchange";
             test(fs::create_directory(out), "use a new output directory");
-            setFiles(*studio, out);
-            margins(*studio, out);
-            editor(*studio, source, out);
-            models(*studio, source, out, warp);
-            wardrobe(out);
-            movement(*studio, out);
+            if (imports) {
+                editor(*studio, source, out / "Small", {762, 500}, 1, true);
+                editor(*studio, source, out / "Large", {1400, 900}, 1.25);
+            } else {
+                setFiles(*studio, out);
+                margins(*studio, out);
+                editor(*studio, source, out);
+                models(*studio, source, out, warp);
+                wardrobe(out);
+                movement(*studio, out);
+            }
         }
         CoUninitialize();
         std::printf("PASS %d portable pet checks\n", checks);

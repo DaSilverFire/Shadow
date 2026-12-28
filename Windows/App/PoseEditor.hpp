@@ -10,6 +10,8 @@ class PoseEditor {
     MeshRef mesh;
     CatRef original, dressed;
     Framing framing;
+    Home scenery;
+    int scene;
     PoseBook book;
     std::deque<PoseBook> before, after;
     std::future<Animations> incoming;
@@ -28,7 +30,7 @@ class PoseEditor {
     void timeline(Ui &, Box);
 
   public:
-    PoseEditor(const CatRef &, const Profile &, const MeshRef &, double);
+    PoseEditor(const CatRef &, const Profile &, const MeshRef &, double, int scene);
     enum Result { Editing, Apply, Cancel };
     Result draw(Ui &, Studio &, House &, Box, vector<Box> &top);
     const Animations &actions() const { return profile.animations; }

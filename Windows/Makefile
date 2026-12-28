@@ -20,7 +20,7 @@ parts = $(verify) $(patsubst App/%.cpp,$(OUT)/o/%.o,$(filter-out App/Main.cpp,$(
 testParts = $(filter-out $(OUT)/o/PetHome.o,$(parts)) $(OUT)/o/test-TestLibrary.o
 
 app: $(OUT)/Shadow.exe
-tools: $(OUT)/Grove.exe $(OUT)/Transfers.exe $(OUT)/Media.exe $(OUT)/Arrows.exe $(OUT)/Wander.exe $(OUT)/Updates.exe $(OUT)/Future.exe $(OUT)/PetFiles.exe $(OUT)/Reactions.exe $(OUT)/Mouths.exe $(OUT)/Creator.exe $(OUT)/Features.exe $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe $(OUT)/remote/LibraryQueue.exe
+tools: $(OUT)/Daily.exe $(OUT)/Grove.exe $(OUT)/Transfers.exe $(OUT)/Media.exe $(OUT)/Arrows.exe $(OUT)/Wander.exe $(OUT)/Updates.exe $(OUT)/Future.exe $(OUT)/PetFiles.exe $(OUT)/Reactions.exe $(OUT)/Mouths.exe $(OUT)/Creator.exe $(OUT)/Features.exe $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe $(OUT)/remote/LibraryQueue.exe
 
 $(OUT)/Shadow.exe: $(core) $(parts) $(OUT)/o/Main.o $(OUT)/o/Shadow.res
 	$(CXX) -mwindows -municode -static -s -o $@ $^ $(LIBS)
@@ -111,3 +111,25 @@ $(OUT)/o:
 	mkdir -p $@
 .PHONY: app tools
 -include $(wildcard $(OUT)/o/*.d)
+
+# The UI preview uses the same renderer and a separate profile. Link only the
+# per-window cursor, and omit the desktop, raw input and update installer.
+roomFiles = Front UpdatePage Pointer Prefs PetStorage PetSupply
+desktopFiles = Desktop Senses Stage Updates UpdateInstall
+roomParts = $(filter-out $(addprefix $(OUT)/o/,$(addsuffix .o,$(roomFiles) $(desktopFiles))),$(parts)) $(addprefix $(OUT)/o/preview-,$(addsuffix .o,$(roomFiles)))
+$(OUT)/o/preview-%.o: App/%.cpp App/ProfileRoot.hpp | $(OUT)/o
+	$(CXX) $(FLAGS) -DSHADOW_ROOM_PREVIEW -c $< -o $@
+$(OUT)/o/RoomPreview.o: Preview/RoomPreview.cpp App/ProfileRoot.hpp | $(OUT)/o
+	$(CXX) $(FLAGS) -DSHADOW_ROOM_PREVIEW -c $< -o $@
+$(OUT)/o/RoomPreview.res: $(OUT)/o/Shadow.res
+	$(RC) -DSHADOW_ROOM_PREVIEW -I $(OUT)/pets -I $(OUT)/dreams -O coff Shadow.rc -o $@
+$(OUT)/RoomPreview.exe: $(core) $(roomParts) $(OUT)/o/RoomPreview.o $(OUT)/o/RoomPreview.res
+	$(CXX) -mwindows -municode -static -s -o $@ $^ $(LIBS)
+preview: $(OUT)/RoomPreview.exe
+.PHONY: preview
+$(OUT)/Daily.exe: $(filter-out $(OUT)/o/UpdateTransport.o,$(updater)) $(OUT)/o/Updates.o $(OUT)/o/test-Daily.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/o/preview-isolation.o: ../Tests/Windows/PreviewIsolation.cpp App/ProfileRoot.hpp | $(OUT)/o
+	$(CXX) $(FLAGS) -DSHADOW_ROOM_PREVIEW -c $< -o $@
+$(OUT)/PreviewIsolation.exe: $(core) $(roomParts) $(OUT)/o/preview-isolation.o $(OUT)/o/RoomPreview.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)

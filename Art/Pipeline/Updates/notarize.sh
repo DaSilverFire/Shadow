@@ -14,7 +14,9 @@ cats="$application/Contents/Resources/Cats"
 version=$(plutil -extract CFBundleShortVersionString raw -o - "$application/Contents/Info.plist")
 [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
 collection_version="$version"
-if [[ "$version" == 0.4.3.1 ]]; then collection_version=0.4.3; fi
+case "$version" in
+    0.4.3.1|0.4.4) collection_version=0.4.3 ;;
+esac
 codesign --verify --deep --strict "$application"
 codesign -dvv "$application" 2>&1 | grep -F 'Authority=Developer ID Application:' >/dev/null
 temp=$(mktemp -d "${SHADOW_BUILD_AREA:-$(getconf DARWIN_USER_TEMP_DIR)}/ShadowDistribution.XXXXXXXX")

@@ -9,6 +9,17 @@ final class WindowActivity: ObservableObject {
 }
 
 extension WindowPage {
+    var icon: String {
+        switch self {
+        case .cats: return "pawprint"
+        case .play: return "tennisball"
+        case .settings: return "gearshape"
+        #if DEBUG || SHADOW_AUDIT
+        case .sheet: return "square.grid.3x3"
+        #endif
+        }
+    }
+
     var title: String {
         switch self {
         case .cats: return "Pets"
@@ -166,28 +177,41 @@ struct AppPages: View {
 }
 
 private struct PageNames: View {
+    @ObservedObject private var updates = ShadowUpdates.shared
     @Binding var page: WindowPage
     var wide = false
     @Environment(\.look) private var look
     var body: some View {
-        Choice(name: "Pages", items: WindowPage.allCases, chosen: $page, gap: wide ? 0 : 4, words: \.title)
-        {
-            item, chosen, lit, focused in
-            ZStack {
-                // As wide as it gets, so that nothing moves aside for the bold one.
-                Text(item.title).font(.round(16, .bold)).hidden()
-                Text(item.title).font(.round(16, chosen ? .bold : .semibold))
+        let ready = updates.available != nil
+        Choice(name: "Pages", items: WindowPage.allCases, chosen: $page, gap: 3, words: {
+            $0 == .settings && ready ? "Settings, update available" : $0.title
+        }) { item, chosen, lit, focused in
+            HStack(spacing: 6) {
+                Image(systemName: item == .settings && ready ? "arrow.down.circle.fill" : item.icon)
+                    .symbolVariant(chosen ? .fill : .none)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(item.title).font(.round(15, .bold))
             }
             .foregroundStyle(chosen ? look.onStrong : look.ink)
-            .padding(.horizontal, wide ? 0 : 17).frame(maxWidth: wide ? .infinity : nil).frame(height: 38)
-            .background(Capsule(style: .circular).fill(chosen ? look.strong : lit ? look.pale : .clear))
-            .overlay(FocusRing(on: focused, gap: 1))
+            .padding(.horizontal, wide ? 0 : 13)
+            .frame(maxWidth: wide ? .infinity : nil).frame(height: 34)
+            .background(chosen ? look.strong : lit ? look.paleLit : .clear,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(FocusRing(on: focused, corner: 12, gap: 0))
+        }
+        .padding(4)
+        .background(look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(look.ink.opacity(0.09), lineWidth: 0.75)
+                .allowsHitTesting(false)
         }
     }
 }
 
 struct PauseButton: View {
     @ObservedObject var prefs: Preferences
+    var quiet = false
     var height = 52.0
     var wide = false
     var body: some View {
@@ -200,7 +224,7 @@ struct PauseButton: View {
                 Text(prefs.enabled ? "Pause" : "Resume")
             }
         }
-        .press(.strong(height, wide: wide))
+        .press(quiet && prefs.enabled ? Press(height: height, side: 16, size: 16, wide: wide) : .strong(height, wide: wide))
         .help(prefs.enabled ? "Gives you the normal arrow back" : "\(prefs.displayName) comes back to the desktop")
         .accessibilityLabel((prefs.enabled ? "Pause " : "Resume ") + prefs.displayName)
     }
@@ -246,6 +270,7 @@ struct CatsPage: View {
     /// Where everything goes, for a page of this size.
     struct Plan {
         let size: CGSize
+        /// Stable region shared by the window seat, pet, and gesture tests.
         var moon: CGRect
         var cat: Double
         var paws: CGPoint
@@ -255,17 +280,33 @@ struct CatsPage: View {
         var words: Double
         /// The rest only grows with a very large window.
         var grown = 1.0
+        var stacked = false
         init(window size: CGSize) {
             self.size = size
+            if size.height >= 736 && size.height >= size.width * 0.94 {
+                // A narrow desktop split has room below the name. Center the
+                // stage there and keep the portraits above the bottom edge.
+                stacked = true
+                let k = min(2.45, (size.height - 335) / 490, size.width / 548)
+                let r = 216 * k
+                let middle = CGPoint(x: size.width / 2, y: size.height / 2 - 22)
+                moon = CGRect(x: middle.x - r, y: middle.y - r, width: 2 * r, height: 2 * r)
+                cat = 278 * k
+                paws = CGPoint(x: middle.x - 10 * k - Stance.middle * cat, y: middle.y + 158 * k)
+                type = min(76, size.width * 0.072)
+                left = 36
+                words = size.width - 2 * left
+                return
+            }
             let k = min(3, max(0.8, min(size.width / 862, size.height / 541)))
             grown = max(1, k / 1.25)
-            let r = 226 * k
-            let middle = CGPoint(x: size.width - 190 * k, y: size.height / 2 + 25 * k)
+            let r = 216 * k
+            let middle = CGPoint(x: size.width - 211 * k, y: size.height / 2 + 25 * k)
             moon = CGRect(x: middle.x - r, y: middle.y - r, width: 2 * r, height: 2 * r)
-            cat = 384 * k
+            cat = 278 * k
             // A little to the left, as his tail takes up less room than his head.
-            paws = CGPoint(x: middle.x - 10 * k - Stance.middle * cat, y: middle.y + 200 * k)
-            type = 104 * k
+            paws = CGPoint(x: middle.x - 12 * k - Stance.middle * cat, y: middle.y + 158 * k)
+            type = 88 * k
             left = 36
             words = moon.minX - left - 6
         }
@@ -274,10 +315,10 @@ struct CatsPage: View {
             // Keep the family chooser still when switching between a short
             // list of pets and a long one with two rows of portraits.
             let diameter = 192.0
-            moon = CGRect(x: 205 - diameter / 2, y: 158, width: diameter, height: diameter)
-            cat = 162
+            moon = CGRect(x: 190 - diameter / 2, y: 148, width: diameter, height: diameter)
+            cat = 147
             paws = CGPoint(x: moon.midX - Stance.middle * cat, y: moon.maxY - 14)
-            type = 56
+            type = 43
             left = 22
             words = size.width - 2 * left
         }
@@ -306,8 +347,8 @@ struct CatsPage: View {
             }
             if outfit.tail == .plume || outfit.tail == .brush {
                 room = min(room, 0.86)
-                // The large window crops the moon on the right. Shift a
-                // wide tail inward so its tip stays visible through the wag.
+                // Shift a wide tail inward when the stage reaches the edge,
+                // leaving its tip visible through the whole wag.
                 if moon.maxX > size.width { plan.paws.x -= cat * 0.064 }
             }
             if outfit.hat != .none || outfit.ears == .tall { room = min(room, 0.96) }
@@ -318,7 +359,7 @@ struct CatsPage: View {
                 }
             }
             plan.cat *= room
-            plan.paws.y -= (cat - plan.cat) * 0.47
+            plan.paws.y -= (cat - plan.cat) * 0.18
             plan.paws.x += (cat - plan.cat) * 0.145
             // Bounds from the complete wag and reaction cycle, measured from
             // the forepaws. Fit once, so the page stays still through a wag.
@@ -348,9 +389,10 @@ struct CatsPage: View {
                 .framing(album.model.imported == nil ? prefs.base : "Imported", outfit: album.model.appearance.wardrobe,
                          meme: album.model.setSilhouette)
             ZStack(alignment: .topLeading) {
-                look.page
-                Circle().fill(look.moon).frame(width: plan.moon.width, height: plan.moon.height)
-                    .position(x: plan.moon.midX, y: plan.moon.midY)
+                let zoom = place == .window ? plan.moon.width / 432 : 0.50
+                let base = place == .window ? plan.moon.midY + 158 * zoom : 326
+                PetRoom(space: place == .window && !plan.stacked ? .home : .panel, look: look, scene: prefs.playScene,
+                        center: CGPoint(x: plan.moon.midX, y: base), scale: zoom).equatable()
                 title(plan, texts: true)
                 LiveCat(
                     ground: Playground(
@@ -365,7 +407,7 @@ struct CatsPage: View {
                         outline: false))
                 title(plan, texts: false)
                 if place == .panel {
-                    customize(icon: true).position(x: plan.size.width - 45, y: 110)
+                    customize(icon: true).position(x: plan.size.width - 43, y: 99)
                 }
                 faces(plan)
             }
@@ -377,33 +419,36 @@ struct CatsPage: View {
     /// The words lie under the cat, and what can be pressed over him. Both keep their places.
     @ViewBuilder private func title(_ plan: Plan, texts: Bool) -> some View {
         let window = place == .window
-        VStack(alignment: .leading, spacing: 0) {
-            Group {
+        let layout = plan.stacked ? AnyLayout(HStackLayout(spacing: 14))
+                                  : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+        layout {
+            VStack(alignment: .leading, spacing: 0) {
                 Text.tight(prefs.displayName, by: 0.028 * plan.type).font(.round(plan.type, .heavy))
                     .foregroundStyle(look.dark ? look.strong : look.ink)
                     .lineLimit(1).minimumScaleFactor(0.22).accessibilityAddTraits(.isHeader)
-                    .padding(.trailing, window ? 0 : 52)
-                Text(status).font(.round(window ? 22 * plan.grown : 18)).foregroundStyle(look.ink)
+                    .padding(.trailing, window ? 0 : 53)
+                Text(status).font(.round(window ? 18 * plan.grown : 15)).foregroundStyle(look.ink)
                     .lineLimit(1).minimumScaleFactor(0.7).padding(.leading, window ? 6 : 3)
                     .padding(.trailing, window ? 0 : 48)
             }.opacity(texts ? 1 : 0).accessibilityHidden(!texts)
+            if plan.stacked { Spacer(minLength: 2) }
             if window {
                 HStack(spacing: plan.words < 385 ? 7 : 10) {
-                    PauseButton(prefs:prefs,height:plan.words < 385 ? 46 : 52)
-                    customize(icon:false,compact:plan.words < 385)
+                    customize(icon: false, compact: plan.words < 385)
+                    PauseButton(prefs: prefs, quiet: true, height: 44)
                     Button { PetExchange.choose(prefs) } label: {
                         Image(systemName:"tray.and.arrow.down")
                     }
                     .press(.disc(44,size:17)).accessibilityLabel("Import pet")
                     .keyboardShortcut("o",modifiers:.command)
                     .help("Import a Shadow pet, GLB or OBJ")
-                }.padding(.top, 24 * plan.grown).padding(.leading, 4)
+                }.fixedSize().padding(.top, plan.stacked ? 0 : 24 * plan.grown).padding(.leading, 4)
                     .opacity(texts ? 0 : 1).disabled(texts).accessibilityHidden(texts)
             }
         }
         .frame(width: plan.words, alignment: .leading)
-        .frame(height: window ? plan.size.height * 0.776 : 122)
-        .padding(.leading, plan.left - 2).padding(.top, window ? 0 : 52)
+        .frame(height: plan.stacked ? 108 : window ? plan.size.height * 0.788 : 84)
+        .padding(.leading, plan.left - 2).padding(.top, !window || plan.stacked ? 53 : 0)
         .allowsHitTesting(!texts)
     }
     private var status: String {
@@ -419,36 +464,29 @@ struct CatsPage: View {
     private func customize(icon: Bool, compact: Bool = false) -> some View {
         Button { prefs.customize() } label: {
             HStack(spacing: 8) {
-                if !compact { Image(systemName: "slider.horizontal.3") }
+                if !compact || icon { Image(systemName: "slider.horizontal.3") }
                 if !icon { Text("Customize") }
             }
         }
-        .press(icon ? .disc(44) : compact ? Press(height:46,side:15,size:16) : .pale(52))
+        .press(icon ? .disc(42) : Press(kind: prefs.enabled ? .strong : .pale, height: 44, side: compact ? 16 : 18, size: 16))
         .accessibilityLabel("Customize").help("Customize " + prefs.displayName)
     }
-    /// They end where the moon comes down to them, and how near that is depends on how large they are.
-    private func room(_ plan: Plan, y: Double, gap: Double, sides: ClosedRange<Double>) -> Double {
+    /// Keep the portraits out of the illustrated stage, even with a large family.
+    private func room(_ plan: Plan) -> Double {
         guard place == .window else { return plan.size.width - 2 * 18 }
-        let dy = y - plan.moon.midY
-        var side = sides.lowerBound, room = 0.0
-        for _ in 0..<3 {
-            let reach = plan.moon.width / 2 + side / 2 + 5
-            room = plan.moon.midX - max(0, reach * reach - dy * dy).squareRoot() + side / 2 - plan.left
-            let across = twoRows ? (petCount + 1) / 2 : petCount
-            side = Faces.side(of: across + 1, room: room, gap: gap, sides: sides)
-        }
-        return room
+        return plan.stacked ? min(740, plan.words) : min(554 * plan.grown, plan.words + 8)
     }
     @ViewBuilder private func faces(_ plan: Plan) -> some View {
         let window = place == .window
-        let y = window ? plan.size.height - 62 * plan.grown : 474
+        let centered = !window || plan.stacked
+        let y = window ? plan.size.height - (plan.stacked && twoRows ? 76 : 62 * plan.grown) : 474
         let shortRow = Faces.count(in: prefs.family) < 6
-        let gap = window ? (shortRow ? 9 : plan.size.width < 818 ? 4.0 : 5.5) * plan.grown : (petCount > 12 ? 4 : 7)
+        let gap = window ? (shortRow ? 9 : plan.size.width < 818 ? 4.0 : 5.5) * plan.grown : (petCount > 16 ? 3 : petCount > 12 ? 4 : 7)
         // The add button stays fixed when the faces need to scroll.
         let sides: ClosedRange<Double> = window
-            ? 28...((twoRows ? 39 : 58) * plan.grown)
-            : twoRows ? 30...43 : 43...58
-        let room = room(plan, y: y, gap: gap, sides: sides)
+            ? 28...((twoRows ? (plan.stacked ? 51 : 39) : 58) * plan.grown)
+            : twoRows ? 28...43 : 43...58
+        let room = room(plan)
         let width = min(window ? min(399.0, max(plan.words, 300)) : 344.0, room)
         HStack(spacing:7) {
             FamilyButton(family: prefs.family, supply: prefs.downloads.supply, action: showFamilies)
@@ -458,13 +496,13 @@ struct CatsPage: View {
             }.press(Press(height:40,side:12,size:15,weight:.bold,wide:true))
              .help("Browse pets, install new companions and manage favorites")
         }.frame(width:width)
-            .position(x:window ? plan.left+width/2 : plan.size.width/2,
-                      y:window ? y-(twoRows ? 82:72)*max(1,plan.type/104) : 389)
+            .position(x: centered ? plan.size.width / 2 : plan.left + width / 2,
+                      y: window ? y - (twoRows ? (plan.stacked ? 96 : 82) : 72) * plan.grown : 389)
         Faces(
             prefs: prefs, sides: sides, gap: gap, room: room, twoRows: twoRows
         )
-        .frame(width: room, alignment: window ? .leading : .center)
-        .position(x: window ? plan.left + room / 2 : plan.size.width / 2, y: y)
+        .frame(width: room, alignment: centered ? .center : .leading)
+        .position(x: centered ? plan.size.width / 2 : plan.left + room / 2, y: y)
     }
 }
 

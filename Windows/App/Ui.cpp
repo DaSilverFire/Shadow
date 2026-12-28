@@ -41,7 +41,7 @@ struct Sketch {
         arc(x + w - r, y + r, r, r, -90, 90);
         arc(x + w - r, y + h - r, r, r, 0, 90, false);
         arc(x + r, y + h - r, r, r, 90, 90, false);
-        return arc(x + r, y + r, r, r, 180, 90, false);
+        return arc(x + r, y + r, r, r, 180, 90, false).to(x + w - r, y);
     }
     Ref<ID2D1PathGeometry> made(ID2D1Factory *f, bool solid) const {
         Ref<ID2D1PathGeometry> path;
@@ -441,6 +441,173 @@ const Ui::Glyph &Ui::glyph(Icon i) {
         star(8, 11.4, 7.6), star(16.2, 4.2, 3.6);
         break;
     }
+    case Icon::Arrow:
+        solid.move(3.4, 1.3)
+            .to(17.7, 11.4)
+            .to(11.6, 11.9)
+            .to(15, 18)
+            .to(12.1, 19.4)
+            .to(8.9, 13.1)
+            .to(4.8, 17.6);
+        break;
+    case Icon::Heart:
+        lines.move(10, 17.9)
+            .curve(8, 16.2, 1.5, 11.7, 1.5, 7.6)
+            .curve(1.5, 2.4, 7, 1.2, 10, 5.7)
+            .curve(13, 1.2, 18.5, 2.4, 18.5, 7.6)
+            .curve(18.5, 11.7, 12, 16.2, 10, 17.9);
+        break;
+    case Icon::Note:
+        solid.move(8.8, 3.4).to(16.5, 1.2).to(16.5, 6.5).to(11.4, 8).to(11.4, 15).to(8.8, 15);
+        solid.oval(7.2, 15.5, 4.2, 3.4);
+        break;
+    case Icon::Battery:
+        lines.box(1.5, 5.3, 15.2, 9.4, 2.4).move(19, 9.1).to(19, 10.9);
+        solid.box(2.2, 6.5, 9.5, 7, 1.5);
+        break;
+    case Icon::Wave:
+        for (int k = -2; k <= 2; ++k) {
+            const double v = k == 0 ? 8 : std::abs(k) == 1 ? 5 : 2;
+            lines.move(10 + k * 4, 10 - v).to(10 + k * 4, 10 + v);
+        }
+        break;
+    case Icon::Screen:
+        lines.box(1.5, 2.5, 17, 12.5, 2.6).move(6, 18).to(14, 18).move(10, 15).to(10, 18);
+        break;
+    case Icon::Scope:
+        lines.oval(10, 10, 7, 7);
+        for (double d : {-1., 1.})
+            lines.move(10 + 5 * d, 10).to(10 + 9 * d, 10).move(10, 10 + 5 * d).to(10, 10 + 9 * d);
+        solid.oval(10, 10, 1.5, 1.5);
+        width = 1.65;
+        break;
+    case Icon::Edge:
+        lines.box(1.5, 3.5, 17, 13, 2);
+        solid.box(3.6, 5.4, 5.6, 9.2, 1);
+        break;
+    case Icon::Keyboard:
+        lines.box(1, 4, 18, 12, 2).move(6, 13).to(14, 13);
+        for (int j = 0; j < 2; ++j)
+            for (int k = 0; k < 5; ++k)
+                solid.box(3.1 + k * 3.1, 6.4 + j * 2.8, 1.55, 1.5, .3);
+        width = 1.5;
+        break;
+    case Icon::Gamepad:
+        lines.move(5.5, 5)
+            .to(14.5, 5)
+            .curve(17, 5, 20.5, 17, 17, 17)
+            .curve(14, 17, 13.8, 13, 12, 13)
+            .to(8, 13)
+            .curve(6, 13, 6, 17, 3, 17)
+            .curve(-.5, 17, 3, 5, 5.5, 5);
+        lines.move(4.8, 9.2).to(8, 9.2).move(6.4, 7.6).to(6.4, 10.8);
+        solid.oval(13, 9.8, 1, 1).oval(15.4, 8, 1, 1);
+        width = 1.65;
+        break;
+    case Icon::EyeOff:
+        lines.move(2, 2)
+            .to(18, 18)
+            .move(3.5, 6.6)
+            .to(1, 10)
+            .curve(5, 16, 9, 17, 13, 15.4)
+            .move(7.3, 4.6)
+            .curve(11, 3.6, 16, 5.3, 19, 10)
+            .to(16.5, 13.2);
+        lines.arc(10, 10, 3, 3, 48, 175);
+        width = 1.65;
+        break;
+    case Icon::Ball:
+        lines.oval(10, 10, 8.2, 8.2);
+        lines.move(9, 2).curve(10, 7, 7, 10, 2, 11).move(18, 9).curve(13, 10, 10, 13, 11, 18);
+        width = 1.55;
+        break;
+    case Icon::Cog:
+        for (int j = 0; j < 8; ++j)
+            for (const auto &[t, r] : {std::pair{-.47, 6.6}, {-.25, 8.9}, {.25, 8.9}, {.47, 6.6}}) {
+                double a = (j + t * .5) * pi / 4;
+                const double x = 10 + r * std::cos(a), y = 10 + r * std::sin(a);
+                if (lines.figures.empty())
+                    lines.move(x, y);
+                else
+                    lines.to(x, y);
+            }
+        lines.to(lines.figures[0][0].x, lines.figures[0][0].y).oval(10, 10, 3.1, 3.1);
+        width = 1.6;
+        break;
+    case Icon::Pencil:
+        solid.move(2, 18).to(3, 13.8).to(13, 3.8).to(16.2, 7).to(6.2, 17);
+        solid.move(14.2, 2.6).to(15.3, 1.5).curve(16.6, .2, 19.8, 3.4, 18.5, 4.7).to(17.4, 5.8);
+        break;
+    case Icon::Copy:
+        lines.box(6.5, 6.5, 11.5, 11.5, 2.1);
+        lines.move(4.2, 13.3)
+            .curve(2, 13.3, 2, 12, 2, 10.6)
+            .to(2, 4.4)
+            .curve(2, 2.8, 2.8, 2, 4.4, 2)
+            .to(10.7, 2)
+            .curve(12.4, 2, 13, 2.6, 13, 4.2);
+        break;
+    case Icon::Import:
+    case Icon::Export: {
+        lines.move(5.5, 7.8).to(2, 12).to(2, 18).to(18, 18).to(18, 12).to(14.5, 7.8);
+        lines.move(2, 12).to(7, 12).curve(7.5, 15, 12.5, 15, 13, 12).to(18, 12);
+        const bool down = i == Icon::Import;
+        const double y = down ? 9 : 1.6, end = down ? 5.7 : 4.9;
+        lines.move(10, 1.6).to(10, 9).move(6.6, end).to(10, y).to(13.4, end);
+        width = 1.8;
+        break;
+    }
+    case Icon::Palette:
+        lines.move(13.4, 17.3)
+            .curve(8.5, 20, 1.4, 16.5, 1.4, 10.3)
+            .curve(1.4, 4.1, 5.8, 1, 11.3, 1.5)
+            .curve(18, 2.1, 21.4, 12.6, 15.4, 12.8)
+            .curve(10, 13, 15.9, 15.9, 13.4, 17.3);
+        solid.oval(5.3, 10.5, 1.45, 1.45)
+            .oval(7, 6.1, 1.4, 1.4)
+            .oval(11.5, 5.3, 1.35, 1.35)
+            .oval(14.8, 8.5, 1.3, 1.3);
+        break;
+    case Icon::Shirt:
+        solid.move(1, 5.3)
+            .to(6.4, 2.2)
+            .curve(7.5, 5, 12.5, 5, 13.6, 2.2)
+            .to(19, 5.3)
+            .to(17.6, 10)
+            .to(15.1, 9.2)
+            .to(15.1, 17.9)
+            .to(4.9, 17.9)
+            .to(4.9, 9.2)
+            .to(2.4, 10);
+        break;
+    case Icon::Layers:
+        lines.move(1.5, 6.1).to(10, 1.7).to(18.5, 6.1).to(10, 10.4).to(1.5, 6.1);
+        for (double y : {10., 14.})
+            lines.move(1.5, y).to(10, y + 4.2).to(18.5, y);
+        width = 1.7;
+        break;
+    case Icon::Motion:
+        solid.oval(11, 3, 2.1, 2.1);
+        lines.move(4.4, 10.2)
+            .to(6.2, 6.8)
+            .to(10, 5.8)
+            .to(13.2, 9.1)
+            .to(16.4, 9.5)
+            .move(10, 5.8)
+            .to(9.5, 11)
+            .to(14, 18.7)
+            .move(9.5, 11)
+            .to(8.4, 14.3)
+            .to(4.7, 18.4);
+        break;
+    case Icon::Film:
+        lines.box(4, 3.7, 12, 12.6, 1.8);
+        lines.move(7, 4).to(7, 16).move(13, 4).to(13, 16).move(1, 8).to(1, 12).move(19, 8).to(19, 12);
+        width = 1.6;
+        break;
+    case Icon::Search:
+        lines.oval(8.3, 8.3, 6.1, 6.1).move(12.7, 12.7).to(18, 18);
+        break;
     // The three of a window, on whole pixels at the usual size.
     case Icon::Smaller:
         lines.move(0, 10).to(20, 10);
@@ -732,7 +899,9 @@ double Ui::widthOf(const Press &s, const wstring &text, Icon i) {
 }
 bool Ui::press(Id one, const Box &b, const Press &s, const std::function<void(const Box &, Colour)> &label) {
     const bool fired = hit(one, b), there = over(b) && (!active || active == one);
-    const double glow = lit(one, there), corner = s.corner >= 0 ? s.corner : b.h / 2;
+    const double glow = lit(one, there), corner = s.corner >= 0 ? s.corner
+                                                  : s.circle    ? b.h / 2
+                                                                : std::min(15., b.h * .34);
     Colour ground;
     switch (s.kind) {
     case Press::Strong: ground = mix(look.strong(), look.strongLit(), glow); break;
@@ -752,6 +921,8 @@ bool Ui::press(Id one, const Box &b, const Press &s, const std::function<void(co
         transform();
     }
     fill(b, ground, corner);
+    if (!s.circle && s.kind == Press::Pale && b.h >= 30)
+        edge(b, look.ink(.058), .85, corner);
     label(b, s.kind == Press::Strong ? look.onStrong() : look.ink());
     if (down) {
         zoom = 1;
@@ -764,12 +935,12 @@ bool Ui::press(Id one, const Box &b, const Press &s, const std::function<void(co
 }
 bool Ui::press(Id one, const Box &b, const Press &s, const wstring &text, Icon i, const wstring &say) {
     const bool fired = press(one, b, s, [&](const Box &at, Colour c) {
-        const Type t{s.size, s.weight};
         if (text.empty()) {
             icon(i, at.middle(), s.size * iconSide, c);
             return;
         }
         const double side = i == Icon::None ? 0 : markWide(i) + iconGap;
+        const Type t = fitted(text, {s.size, s.weight}, std::max(1., b.w - side - 10), .70);
         const double x = at.x + (at.w - side - wide(text, t)) / 2;
         if (side)
             icon(i, {x + markWide(i) / 2, at.y + at.h / 2}, markSide, c);
@@ -831,7 +1002,7 @@ int Ui::choice(Id one, const vector<Box> &boxes, int chosen, const Side_ &face, 
     return chosen;
 }
 int Ui::segments(Id one, const Box &b, const vector<wstring> &names, int chosen, const vector<Icon> &icons) {
-    fill(b, look.pale(), b.h / 2);
+    fill(b, look.pale(), std::min(15., b.h * .36));
     vector<Box> boxes;
     const int n = int(names.size());
     const double w = (b.w - 8 - 2 * (n - 1)) / std::max(1, n);
@@ -840,7 +1011,8 @@ int Ui::segments(Id one, const Box &b, const vector<wstring> &names, int chosen,
     return choice(one, boxes, chosen, [&](int i, const Box &at, bool on, double glow, bool focused_) {
         Colour ground = on ? look.strong() : look.paleLit();
         ground.a *= float(on ? 1 : glow);
-        fill(at, ground, at.h / 2);
+        fill(at, ground, std::min(12., at.h * .36));
+        describe(choiceKey(one, i), at, names[i], Role::Tab, on, one);
         const Colour c = on ? look.onStrong() : look.ink();
         const bool drawn = size_t(i) < icons.size();
         const Type t = fitted(names[size_t(i)], {14, 700}, at.w - 12 - (drawn ? 22 : 0), .78);
@@ -849,7 +1021,7 @@ int Ui::segments(Id one, const Box &b, const vector<wstring> &names, int chosen,
             icon(icons[size_t(i)], {x + 8, at.middle().y}, 16, c);
         words(names[size_t(i)], {x + (drawn ? 22 : 0), at.y, 0, at.h}, t, c);
         if (focused_)
-            focusRing(at, at.h / 2, 1);
+            focusRing(at, std::min(12., at.h * .36), 1);
     });
 }
 bool Ui::toggle(Id one, Spot at, const wstring &name, const Type &t, bool &on) {
@@ -929,11 +1101,14 @@ size_t along(const wstring &s, size_t at, int way, bool word) {
 } // namespace
 bool Ui::copyText(const wstring &s) { return copied(s); }
 
-Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, const Type &t, size_t longest) {
+Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, const Type &t,
+                    size_t longest, bool search) {
     Wrote w;
     if (enabled)
         stops.push_back(one);
-    const Box room = b.in(14, 0);
+    Box room = b.in(14, 0);
+    if (search)
+        room.x += 16, room.w -= 16;
     const bool there = over(b) && (!active || active == one);
     wordsBelow |= there;
     // The name and the catalog query can share one page. A shorter,
@@ -1043,9 +1218,11 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
         }
     }
     // The page goes on below it.
-    fill(b, look.pale(), b.h / 2);
+    fill(b, look.pale(), 11);
+    if (search)
+        icon(Icon::Search, {b.x + 15, b.middle().y}, 15, look.soft());
     if (on)
-        edge(b, look.ink(keyed ? 1 : .45), keyed ? 2.5 : 1.5, b.h / 2);
+        edge(b, look.ink(keyed ? 1 : .45), keyed ? 2.5 : 1.5, 11);
     const double x = on ? spot(to) : 0;
     if (on)
         pushed = std::clamp(pushed, std::max(0., x - room.w + 2), std::max(0., x));
@@ -1055,7 +1232,7 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
         fill({room.x + l - pushed, b.middle().y - .62 * t.size, r - l, 1.24 * t.size}, look.ink(.22), 3);
     }
     if (text.empty())
-        words(empty, {room.x, b.y, room.w, b.h}, t, look.ink(.62));
+        words(empty, {room.x, b.y, room.w, b.h}, fitted(empty, t, room.w, .79), look.ink(.72));
     else
         words(text, {room.x - (on ? pushed : 0), b.y, room.w, b.h}, t, look.ink());
     if (on)
@@ -1082,6 +1259,21 @@ Tone colourOf(double hue, double full, double bright) {
     return {f(5), f(3), f(1)};
 }
 } // namespace
+void Ui::wash(const vector<Spot> &p, double top, double bottom, Colour a, Colour b) {
+    Sketch s;
+    s.figures = {p};
+    const auto path = s.made(studio.shapes(), true);
+    Ref<ID2D1GradientStopCollection> stops;
+    Ref<ID2D1LinearGradientBrush> brush_;
+    const D2D1_GRADIENT_STOP colors[] = {{0, D2D1::ColorF(a.r, a.g, a.b, a.a)},
+                                         {1, D2D1::ColorF(b.r, b.g, b.b, b.a)}};
+    auto *pen = static_cast<ID2D1RenderTarget *>(studio.pen());
+    if (path && SUCCEEDED(pen->CreateGradientStopCollection(colors, 2, stops.put())) &&
+        SUCCEEDED(pen->CreateLinearGradientBrush(
+            D2D1::LinearGradientBrushProperties(point({0, top}), point({0, bottom})), stops.get(),
+            brush_.put())))
+        pen->FillGeometry(path.get(), brush_.get());
+}
 void Ui::blend(const Box &b, Colour a, Colour z, bool down) {
     Ref<ID2D1GradientStopCollection> stops_;
     Ref<ID2D1LinearGradientBrush> with_;
@@ -1227,7 +1419,8 @@ Ui::Slid Ui::slide(Id one, const Box &b, double &value, double from, double to, 
     return s;
 }
 bool Ui::bar(Id one, const Box &b, const wstring &name, const wstring &said, double &value, double from, double to, double step, const wstring &say) {
-    fill(b, look.pale(), std::min(18., b.h * .45));
+    if (!look.raised)
+        fill(b, look.pale(), std::min(18., b.h * .45));
     const double was = fade;
     if (!enabled)
         fade *= .45;

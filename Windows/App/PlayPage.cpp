@@ -104,6 +104,10 @@ void Pages::strip(const Box &b) {
     const bool window = where == Where::Window;
     const Look before = ui.look;
     ui.fill(b, ui.look.card());
+    // Only the shelf changes. Keep the existing floor and toy event coordinates.
+    const double light = ui.look.dark ? .7 : 1.;
+    ui.blend({b.x, b.y, b.w, 5}, mix(ui.look.card(), with({.97, .72, .45}), light),
+             mix(ui.look.card(), with({.67, .38, .27}), light), true);
     ui.look = ui.look.onCard();
     const double w = std::min(966., b.w - (window ? 40 : 24)), x = b.x + (b.w - w) * .5,
                  y = b.y + (window ? 10 : 16);
@@ -150,6 +154,7 @@ void Pages::strip(const Box &b) {
         const double start =
             window ? x + tabs + std::max(0., free * .5) : right - 6 * slot + (slot - size) * .5;
         const Box cycle{start, y + 2, sceneWidth, 33};
+        ui.describe(id("play room"), cycle, wstring(L"Change room, ") + scenes[scene]);
         if (ui.press(id("play room"), cycle, Press::pale(33), [&](const Box &q, Colour c) {
                 auto p = q.middle();
                 if (window)
@@ -167,6 +172,7 @@ void Pages::strip(const Box &b) {
         }
         ui.help(id("play room"), cycle, wstring(L"Change room · ") + scenes[scene]);
         const Box light{window ? cycle.right() + 2 : start + slot, y + 1, size, size};
+        ui.describe(id("light"), light, L"Switch between day and night");
         if (ui.press(id("light"), light, Press::bare(size, 15), [&](const Box &q, Colour c) {
                 skyIcon(ui, ui.look.dark != prefs.playInverted, q.middle(), c);
             })) {
@@ -180,6 +186,7 @@ void Pages::strip(const Box &b) {
         Press selected = Press::pale(33);
         selected.on = solo;
         ui.enabled = enabled && !ui.reduced;
+        ui.describe(id("solo play"), paw, L"Solo play", Ui::Role::Check, solo);
         if (ui.press(id("solo play"), paw, selected, [&](const Box &q, Colour c) {
                 const auto m = q.middle();
                 ui.icon(Icon::Paw, {window ? q.x + 19 : m.x, m.y}, 16, c);
@@ -199,6 +206,7 @@ void Pages::strip(const Box &b) {
                 ui.reduced ? L"Solo play pauses with reduced motion"
                            : L"Let your pet pick a toy when the room is quiet");
         auto tool = [&](Id key, int n, Icon symbol, const wchar_t *tip) {
+            ui.describe(key, {right - slot * n + (slot - size) * .5, y + 1, size, size}, tip);
             return ui.press(key, {right - slot * n + (slot - size) * .5, y + 1, size, size},
                             Press::bare(size, 16), L"", symbol, tip);
         };
@@ -233,6 +241,7 @@ void Pages::strip(const Box &b) {
             const Round fresh{game};
             Press style = Press::pale(tile.h);
             style.corner = 15;
+            ui.describe(id("start game", i), tile, Round::title(game));
             if (ui.press(id("start game", i), tile, style, [&](const Box &p, Colour c) {
                     if (window) {
                         kit.button(ui, symbols[i], {p.x + 33, p.middle().y}, .93, family);
@@ -264,6 +273,7 @@ void Pages::strip(const Box &b) {
             style.on = rounds.out(item);
             style.corner = 15;
             const auto key = id("toy", i);
+            ui.describe(key, tile, PlayRounds::name(item, family), Ui::Role::Check, style.on);
             const bool fired = ui.press(key, tile, style, [&](const Box &p, Colour c) {
                 const Spot m{p.middle().x, p.y + (window ? 25. : 26.)};
                 kit.button(ui, item, m, window ? 1. : .82, family);
@@ -298,6 +308,7 @@ void Pages::roundControls(const Box &b, const Round &state) {
     const auto game = state.game;
     const double x = b.x, y = b.y, w = b.w, right = b.right();
     const Box back{x, y, window ? 84. : 73., 36};
+    ui.describe(id("leave game"), back, L"Leave game");
     if (ui.press(id("leave game"), back, Press::pill(8, 14), L"Leave", Icon::None,
                  L"Leave game (Esc)") ||
         ui.take(VK_ESCAPE)) {

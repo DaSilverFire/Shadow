@@ -1,6 +1,5 @@
 #pragma once
-// Bright Eyes. By day a page has the colour of the cat's eyes. By night it is dark for all of
-// them, and only the eyes shine. The same colours and rules as in Look.swift.
+// Warm daylight and plum at night, with a readable accent from the current pet.
 #include "Base.hpp"
 
 namespace win {
@@ -22,16 +21,16 @@ struct Look {
     bool raised = false;
 
     /// Nearly black, for words by day, and for words on the colour of the eyes by night.
-    static constexpr Tone soot{.114, .090, .063}, night{.129, .122, .157}, cream{.984, .969, .941};
+    static constexpr Tone soot{.177, .115, .117}, night{.144, .121, .178}, cream{1., .969, .909};
 
     /// The page, and further down the floor of the room in Play.
-    Tone ground() const { return dark ? night : eye; }
+    Tone ground() const { return dark ? night : mix({1., .951, .875}, eye, .14); }
     Colour page() const { return with(ground()); }
-    Colour room() const { return with(dark ? Tone{.176, .165, .208} : mix(eye, white, .52)); }
+    Colour room() const { return with(dark ? Tone{.177, .146, .213} : mix(ground(), white, .21)); }
     Tone words() const { return dark ? cream : soot; }
     Colour ink(double a = 1) const { return with(words(), a); }
     /// For what comes second. Still easy to read on every page.
-    Colour soft() const { return ink(dark ? .76 : .80); }
+    Colour soft() const { return ink(dark ? .78 : .81); }
     /// The one strong thing on a page: what is chosen, and the first thing to press.
     Tone accent() const { return dark ? eye : soot; }
     Colour strong(double a = 1) const { return with(accent(), a); }
@@ -40,7 +39,8 @@ struct Look {
     /// Whatever else can be pressed, and the same under the pointer. Switched on, and that under
     /// the pointer. All of it is a little white over the page, or a little ink on a card.
     double field(int i) const {
-        static constexpr double card[] = {.07, .13, .15, .21}, late[] = {.10, .19, .21, .29}, day[] = {.36, .62, .80, .96};
+        static constexpr double card[] = {.067, .115, .139, .20}, late[] = {.093, .156, .19, .263},
+                                day[] = {.64, .89, .91, .99};
         return (raised ? card : dark ? late : day)[i];
     }
     Colour tint(int i) const { return with(raised ? words() : white, field(i)); }
@@ -52,7 +52,7 @@ struct Look {
     /// Behind the cat on the first page. By night it is a full moon.
     Colour moon() const { return dark ? with(eye) : with(white, .32); }
     /// Lies over a page, so nothing may shine through.
-    Colour card() const { return with(dark ? Tone{.204, .192, .239} : mix(eye, white, .86)); }
+    Colour card() const { return with(dark ? Tone{.211, .180, .246} : mix(cream, white, .24)); }
     /// The same cat with the light switched on or off, and on a card.
     Look switched() const { return {eye, !dark, raised}; }
     Look onCard() const { return {eye, dark, true}; }

@@ -1,3 +1,4 @@
+#include "ProfileRoot.hpp"
 #include "Front.hpp"
 #include <dwmapi.h>
 #include <imm.h>
@@ -9,10 +10,17 @@
 
 namespace win {
 namespace {
-constexpr wchar_t className[] = L"ShadowWindow";
+// The UI preview links only window-local input. These references disappear
+// at compile time so no cursor guard, raw input or updater can run in it.
+#ifdef SHADOW_ROOM_PREVIEW
+constexpr bool desktopLinked = false;
+#else
+constexpr bool desktopLinked = true;
+#endif
+constexpr wchar_t className[] = SHADOW_WINDOW_CLASS;
 constexpr UINT petDialog = WM_APP + 40, petIssue = WM_APP + 41;
 constexpr double usualWide = 862, usualHigh = 541, leastWide = 762, leastHigh = 500, margin = 12;
-constexpr auto home = L"Software\\ShadowCat\\Companion";
+constexpr auto home = SHADOW_SETTINGS;
 
 bool isDark() {
     DWORD light = 1, size = sizeof light;
@@ -111,7 +119,10 @@ uint32_t buttonOf(UINT m) {
 }
 } // namespace
 
-Front::Front(Prefs &p, Desktop &d, Program q) : prefs(p), desktop(d), program(std::move(q)) {
+Front::Front(Prefs &p, Desktop &d, Program q) : Front(p, std::move(q)) {
+    desktop = &d;
+}
+Front::Front(Prefs &p, Program q) : prefs(p), program(std::move(q)) {
     timer = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* high resolution */, TIMER_ALL_ACCESS);
     if (!timer)
         timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
@@ -141,7 +152,8 @@ bool Front::wake() {
     if (!studio)
         return false;
     House h;
-    if (program.updates) {
+    h.preview = !desktop;
+    if (desktopLinked && desktop && program.updates) {
         h.updateView = [this] { return program.updates->view(); };
         h.update = [this](updates::Action action) { pendingUpdate = action; };
     }
@@ -157,9 +169,12 @@ bool Front::wake() {
     h.resume = [this](PetDraft pending) { resumePet(std::move(pending)); };
     h.pick = [post](bool clips) { post(petDialog, clips ? 3 : 2); };
     h.quit = program.quit;
-    h.status = [this] { return desktop.state().words(); };
-    h.cursorAvailable = [this] { return desktop.state().cursorAvailable; };
-    h.touch = [this] { return prefs.gestures ? desktop.gesture() : SCGesture{}; };
+#ifndef SHADOW_ROOM_PREVIEW
+    if (desktop)
+        h.status = [this] { return desktop->state().words(); };
+    h.cursorAvailable = [this] { return !desktop || desktop->state().cursorAvailable; };
+    h.touch = [this] { return desktop && prefs.gestures ? desktop->gesture() : SCGesture{}; };
+#endif
     h.petFile = [post](bool save) { post(petDialog, save); };
     h.issue = [this, post](const wstring &message) {
         issue = message;
@@ -244,7 +259,9 @@ bool Front::prepare(Pane &p) {
     return p.canvas != nullptr;
 }
 void Front::paint(Pane &p, bool hidden) {
-    if (painting || !wake())
+    if (painting ||
+        (!desktop && p.where == Where::Window && panel.handle && IsWindowVisible(panel.handle)) ||
+        !wake())
         return;
     const double t = now();
     p.due = t + .25;
@@ -256,7 +273,7 @@ void Front::paint(Pane &p, bool hidden) {
     painting = true;
     auto &ui = pages->ui;
     POINT mouse{};
-    if (GetCursorPos(&mouse)) {
+    if ((desktop || ui.in.inside) && GetCursorPos(&mouse)) {
         // Every place the mouse has been, or a quick shake would be missed.
         ui.trail.clear();
         MOUSEMOVEPOINT from{mouse.x & 0xffff, mouse.y & 0xffff, 0, 0}, points[64];
@@ -274,6 +291,10 @@ void Front::paint(Pane &p, bool hidden) {
         }
         ScreenToClient(p.handle, &mouse);
         ui.anywhere = {mouse.x / p.k, mouse.y / p.k};
+    }
+    if (!desktop && !ui.in.inside) {
+        ui.trail.clear();
+        ui.anywhere = {p.size.wide / p.k * .69, p.size.high / p.k * .66};
     }
     lastTrail = t;
     pages->buttons.large = p.handle == window.handle && IsZoomed(p.handle);
@@ -298,7 +319,7 @@ void Front::paint(Pane &p, bool hidden) {
     }
     DWORD cloak = 0;
     const bool cloaked = SUCCEEDED(DwmGetWindowAttribute(p.handle, DWMWA_CLOAKED, &cloak, sizeof cloak)) && cloak;
-    const auto state = desktop.state();
+    const auto state = desktopLinked && desktop ? desktop->state() : Desktop::State{};
     const auto reason = state.reason;
     bool covered = false;
     // Check geometry at most four times a second while visible. A covered
@@ -330,12 +351,14 @@ double Front::tick() {
             window.due = 0;
         }
     }
-    if (program.updates && !busy && !painting)
+    if (desktopLinked && desktop && program.updates && !busy && !painting)
         updateTick();
     if (!painting && !busy && importing.valid() && importing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         finishImport();
     const double t = now();
     for (Pane *p : {&window, &panel}) {
+        if (!desktop && p->where == Where::Window && panel.handle && IsWindowVisible(panel.handle))
+            continue; // Compact preview owns input and rendering while it is open.
         if (!p->handle || !IsWindowVisible(p->handle) || IsIconic(p->handle))
             continue;
         if (t >= p->due || (pages && pages->ui.hasNews()))
@@ -348,6 +371,10 @@ double Front::tick() {
     }
     if (importing.valid())
         return .08;
+    // A minimized creator can hold unsaved work. Suspend draws until restore,
+    // and release the pages only after the actual window is closed.
+    if (window.handle)
+        return 3600;
     if (studio && t - closedAt > 60 && !busy)
         sleep();
     return studio ? 15 : 3600;
@@ -403,7 +430,8 @@ void Front::makeWindow() {
     window.k = 1;
     const DWORD style = WS_OVERLAPPEDWINDOW;
     // Made on that display first, as only then does it know how fine that is.
-    window.handle = CreateWindowExW(0, className, L"Shadow", style, about.rcWork.left + 40, about.rcWork.top + 40, 400, 300, nullptr, nullptr, self, this);
+    window.handle = CreateWindowExW(0, className, SHADOW_WINDOW_TITLE, style, about.rcWork.left + 40,
+                                    about.rcWork.top + 40, 400, 300, nullptr, nullptr, self, this);
     if (!window.handle)
         return;
     DragAcceptFiles(window.handle, TRUE);
@@ -457,7 +485,8 @@ void Front::remember() {
 }
 /// He is on the page himself there, so the one on the desktop keeps away.
 void Front::shown(Pane &p, bool there) {
-    desktop.home(p.handle, there);
+    if (desktopLinked && desktop)
+        desktop->home(p.handle, there);
     p.due = p.checkCoverAt = 0;
     if (there)
         return;
@@ -486,10 +515,12 @@ void Front::makePanel() {
     c.lpfnWndProc = procedure;
     c.hInstance = GetModuleHandleW(nullptr);
     c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    c.lpszClassName = L"ShadowPanel";
+    c.lpszClassName = SHADOW_PANEL_CLASS;
     c.style = CS_DROPSHADOW; // where Windows has no other one for it
     RegisterClassExW(&c); // once, as there is one panel for as long as the program runs
-    panel.handle = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, c.lpszClassName, L"Shadow", WS_POPUP, head.left, head.top, 10, 10, nullptr, nullptr, c.hInstance, this);
+    panel.handle =
+        CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, c.lpszClassName, SHADOW_WINDOW_TITLE, WS_POPUP,
+                        head.left, head.top, 10, 10, nullptr, nullptr, c.hInstance, this);
     if (!panel.handle)
         return;
     const int rounded = 2;
@@ -523,7 +554,10 @@ void Front::hang() {
     panel.due = 0;
 }
 bool Front::fromTray(const RECT &r) {
-    if (window.handle && (IsWindowVisible(window.handle) || IsIconic(window.handle)))
+    if (!desktop && (busy || painting || importing.valid()))
+        return false;
+    if (window.handle && (IsWindowVisible(window.handle) || IsIconic(window.handle)) &&
+        (desktop || (pages && (pages->isCustomizing() || pages->browsing || pages->choosingFamily()))))
         return open();
     if (panel.handle && IsWindowVisible(panel.handle)) {
         dismiss();
@@ -539,6 +573,8 @@ bool Front::fromTray(const RECT &r) {
         makePanel();
     if (!panel.handle)
         return false;
+    if (!desktop)
+        pages->leave();
     hang();
     pages->page = page;
     shown(panel, true);
@@ -554,6 +590,8 @@ void Front::dismiss() {
         return;
     ShowWindow(panel.handle, SW_HIDE);
     shown(panel, false);
+    if (!desktop)
+        window.due = 0;
     dismissedAt = now();
 }
 
@@ -724,7 +762,9 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
             POINT point{};
             if (pages && GetCursorPos(&point) && ScreenToClient(w, &point) && pages->onDivider({point.x / p.k, point.y / p.k}))
                 c = LoadCursorW(nullptr, IDC_SIZEWE);
-            else if (pages && pages->wantsDot() && !desktop.hasDot() && desktop.state().reason != Desktop::Snipping) {
+            else if (pages && pages->wantsDot() &&
+                     (!desktopLinked || !desktop ||
+                      (!desktop->hasDot() && desktop->state().reason != Desktop::Snipping))) {
                 const UINT dpi = UINT(std::lround(p.k * 96));
                 if (!dot || dotFor != dpi || !(dotLike == prefs.dot)) {
                     if (dot)

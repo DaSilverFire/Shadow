@@ -1,4 +1,4 @@
-# Testing Shadow 0.4.3.1 on Windows
+# Testing Shadow 0.4.4 on Windows
 
 Use a clean source copy, MinGW-w64 and an empty output directory. From the project root, run
 `script/test_core.sh` and set `SHADOW_WINDOWS_AREA` to an absolute build path. If the shared library has
@@ -17,6 +17,27 @@ portable folder. Use a disposable profile or Wine prefix for packaged app checks
 with `TestLibrary.cpp` use a private directory under `Tests.local`. The regular helpers verify and read
 the full pack, while the starter tests begin with six cats and six dogs.
 
+## Room Preview
+
+The preview is a separate app with its own preference path, model directory and window classes.
+Build it in the same workspace as the regular app. Choose a new output folder for each ZIP.
+
+```bash
+make -C Windows OUT="$SHADOW_WINDOWS_AREA" preview "$SHADOW_WINDOWS_AREA/PreviewIsolation.exe"
+python3 -B Windows/Preview/package.py "$SHADOW_WINDOWS_AREA/RoomPreview.exe" "$SHADOW_WINDOWS_AREA/local-preview"
+```
+
+Extract the ZIP and run `"Shadow Room Preview.exe" --check-room` in the disposable profile.
+The packaged executable renders the three pages at two sizes with both themes, with no desktop session.
+Use `PreviewIsolation.exe --windows` for the hidden Win32 window and panel test. It checks both swap
+chains, the accessibility controls, typed input, suspension, draft retention and release after close.
+In a fresh test profile run `PreviewIsolation.exe "%LOCALAPPDATA%\Shadow Room Preview 0.4.4" <Acorn.glb>`
+using Windows command prompt syntax and the path to the sample file. The helper refuses a populated
+preview folder. It uses its own registry and writes only the sample body and model under the test profile.
+
+Use `bash Windows/PlayRooms.sh /path/to/new/folder` on macOS to render the room backdrops from the
+shared Swift geometry. Compare the output with `Windows/Art` before replacing any assets.
+
 ## Offscreen checks
 
 Use Windows paths for program arguments. Under Wine, convert absolute paths with `winepath -w`.
@@ -24,6 +45,12 @@ Pass each run a fresh output path. The act sheets need a directory that already 
 
 | Command | Coverage |
 | --- | --- |
+| `Creator.exe --home` | Window and panel sizes, both themes, scenery reuse, rename, Shape, Sets and play state, plus the new settings routes |
+| `Creator.exe --gestures` and `Creator.exe --outfits` | Nose taps, strokes, greetings, dressing and removing accessories across the 14 families |
+| `Daily.exe` | Timed test with a local reply, an offline error, metering, activity and saved daily choices in an isolated registry |
+| `PetFiles.exe <Art/Creator> <folder>` | Clothing, framing, imported models, saved copies and all 196 body and movement pairings |
+| `PetFiles.exe --imports <Art/Creator> <folder>` | Imported designs and model editor at the minimum size in dark mode and at 125% scale in light mode. Use a fresh folder for each run. |
+| `Pages.exe <folder> 2 window:cats:Shadow:dark:starter:preview:orchard` | Room Preview at double resolution, with the Orchard landscape |
 | `Grove.exe <Art/Creator> <Clips> <new folder>` | Resources, offline installs, corruption, clip editing, GLB, restoration, cursor rasters, effects levels |
 | `Transfers.exe` | Real request loop with a local WinHTTP substitute for redirects, partial content, cancellation and failures |
 | `Creator.exe --grove` | Library, favorites, protected removal, copy, poses, cursor styles and audio controls |
@@ -58,4 +85,12 @@ The updater rehearsal uses `Tests/Windows/update_fixture.py` with `Future.exe` a
 It creates its own disposable key. Pass that folder and a new trial path to `Updates.exe`. These checks
 leave production signing and release publication separate.
 
-After authorized signing, use `Updates.exe --inspect-pair <extracted portable folder> <folder with JSON and ZIP>` for a read-only check. The current reader checks the pinned signature, correctly refuses a self-update, then compares all 16 extracted files with the signed ZIP ranges, the literal 0.4.3.1 label and the separate build counter. The same test driver compiled against the 59 application sources verifies that 59 skips this tag and refuses the file update. No public connection, installation or desktop session is needed.
+For a local compatibility check, pass the portable folder to the fixture script in place of
+`Future.exe`. Compare the resulting ZIP with the private portable ZIP byte for byte. Use
+`Updates.exe --next-package <fixture folder> <new trial path>` with the production readers from
+builds 59, 60 and 63. The older readers should accept 0.4.4 and the matching reader must decline a
+self-update. The fixture key stays in the disposable test directory. Keep this record out of releases.
+
+After authorized signing, use `Updates.exe --inspect-pair <extracted portable folder> <folder with JSON and ZIP>`
+for a read-only check. The current reader checks the pinned signature, update order, all 16 extracted
+files, the version label and the separate build counter. No public connection or installation is needed.

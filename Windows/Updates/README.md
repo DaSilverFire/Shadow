@@ -2,7 +2,7 @@
 
 Choose **Settings → Updates** in either window, or right-click the notification icon and choose **Check for updates**. A check compares the Windows ZIP version with the one embedded in the app. A newer Mac tag alone never prompts a Windows install.
 
-**Check daily** is off initially. Opting in enables a check while the app runs on an unmetered connection. A game, screen lock, exclusion, or unfinished pet edit postpones it. A successful background check can add an update badge. The user still chooses **Download** and then **Restart and install**. Nothing runs at login or after quitting Shadow.
+**Check daily** defaults to on when there is no saved choice. An explicit off remains off. The first check waits at least 45 seconds and requires an unmetered connection. A game, screen lock, exclusion, or unfinished pet edit postpones it. A successful background check can add an update badge. The user still chooses **Download** and then **Restart and install**. Nothing runs at login or after quitting Shadow.
 
 **Update from file** accepts a matching pair of `Shadow-Windows.json` and `Shadow-VERSION-Windows-x64.zip` in one folder. Choose either file. The app verifies the same release record and package offline. A plain portable ZIP without a release record still works by manual extraction. Copies through 3.8 build 33 need that one manual upgrade.
 
@@ -14,17 +14,19 @@ Build the portable folder with `script/windows.sh`. Set the version and build in
 
 **Moving from 59 to 60.** Windows 0.4.3 build 59 and earlier skip the 0.4.3.1 tag and filename. Those readers also reject a signed file for that label or a higher build bearing the same version. Distribute the portable ZIP for separate extraction. Keep the previous folder, quit Shadow from the tray and start the new copy. The current profile carries over. Keep the 0.4.3 release available for its pinned pet archive.
 
+Windows 0.4.4 uses the unchanged 0.4.3 catalog. The ZIP version and the pet archive version are independent in `Version.h`. Keep that older archive available. Both 59 and 60 recognize 0.4.4. The separate room preview uses a different entry point, keeps its own profile and has no scheduled check or install action.
+
 To create just the ZIP for a private handoff, choose a fresh output directory.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-0431-build60 0.4.3.1 60 --package-only
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-044-build63 0.4.4 63 --package-only
 ```
 
 For a distribution release, use the release Mac and the [Sparkle tools](../../Art/Pipeline/Updates/README.md) for this project. Verify the tested folder first. This example assumes that the release owner has authorized signing the update record, and that the short, plain-text notes are ready.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-0431-build60 0.4.3.1 60 \
-  --tag v0.4.3.1 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-044-build63 0.4.4 63 \
+  --tag v0.4.4 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
 ```
 
 The signing tool uses the existing project account in Keychain. The public key must match [Shadow.pub](../../Art/Pipeline/Updates/Shadow.pub) and the Windows verifier. The tool signs a Windows-specific message, verifies its signature and writes the release record. It never reads a private key into Python or uploads anything.

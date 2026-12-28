@@ -138,17 +138,17 @@ void groveUI(Studio &studio) {
     press(id("cancel poses"));
     expect(sameActions(both, s.pages.portable().profile.animations), "cancel nested animation edit");
     for (auto family : families) {
-        s.click({771, 105});
+        s.click(s.center(id("movement menu")));
         if (s.pages.portable().profile.movement.value_or(SCSpeciesCat) != family)
             press(Ui::choiceKey(id("move like"), family));
         else
-            s.click({771, 105});
+            s.click(s.center(id("movement menu")));
         expect(s.pages.portable().profile.movement.value_or(SCSpeciesCat) == family,
                "all movement guide choices");
     }
-    s.click({771, 105});
+    s.click(s.center(id("movement menu")));
     press(Ui::choiceKey(id("move like"), SCSpeciesCat));
-    s.click({663, 29});
+    s.click(s.center(id("done tailoring")));
     expect(s.prefs.profile().isMade() && s.prefs.profile().finish == pet.finish &&
                sameActions(s.prefs.profile().animations, both) && s.prefs.profile(L"Shadow") == pet,
            "save copy without changing source");
@@ -158,7 +158,7 @@ void groveUI(Studio &studio) {
     press(id("duplicate draft"));
     expect(sameActions(s.pages.portable().profile.animations, both),
            "copy preserves spare and assigned takes");
-    s.click({663, 29});
+    s.click(s.center(id("done tailoring")));
     expect(s.prefs.cat != original && s.prefs.made().size() == 2 &&
                sameActions(s.prefs.profile().animations, both) &&
                s.prefs.called() != s.prefs.called(original),
@@ -168,6 +168,7 @@ void groveUI(Studio &studio) {
     std::fflush(stdout);
     s.pages.turn(Page::Settings);
     s.frame();
+    press(Ui::choiceKey(id("settings topics"), 1));
     press(id("open effects"));
     s.click({414, 280}); // slider in the centered Effects volume card
     s.key(VK_ESCAPE);

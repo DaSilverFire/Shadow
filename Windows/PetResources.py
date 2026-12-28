@@ -12,8 +12,8 @@ PIPELINE = ROOT / "Art/Pipeline/Library/bundle.py"
 
 
 def main(source, dest):
-    version = ".".join(next(line.split()[-1] for line in (ROOT / "Windows/Version.h").read_text().splitlines()
-                            if line.startswith("#define SHADOW_" + part + " ")) for part in ("MAJOR", "MINOR", "PATCH"))
+    header = (ROOT / "Windows/Version.h").read_text().splitlines()
+    version = json.loads(next(s.split(maxsplit=2)[2] for s in header if s.startswith("#define SHADOW_PET_VERSION ")))
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="library-", dir=dest.parent) as work:
         shared = os.getenv("SHADOW_PETS_BUNDLE")
@@ -24,7 +24,7 @@ def main(source, dest):
         catalog = cats / "PetCatalog.json"
         index = json.loads(catalog.read_bytes())
         if index["version"] != version or index["filename"] != f"Shadow-Pets-{version}.shadowpack":
-            raise ValueError("Pet bundle and Windows version differ")
+            raise ValueError("Pet bundle does not match the pinned catalog version")
         entries = index["pets"]
         if len(entries) != 90 or sum(e["included"] for e in entries) != 12 or sorted(e["name"] for e in entries) != sorted(p.stem for p in source.glob("*.cat")):
             raise ValueError("Use the complete 0.4.3 pet library")

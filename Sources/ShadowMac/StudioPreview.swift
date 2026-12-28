@@ -138,8 +138,8 @@ struct StudioPreview: NSViewRepresentable {
         else { return nil }
         return CatRenderer.image(canvas)
     }
-    @ViewBuilder static func still(_ pet: CatModel, clip: Clip, yaw: Double, side: Double) -> some View {
-        if let picture = image(pet, clip: clip, yaw: yaw, pixels: Int(2 * side)) {
+    @ViewBuilder static func still(_ pet: CatModel, clip: Clip, yaw: Double, side: Double, phase: Double? = nil) -> some View {
+        if side >= 1, let picture = image(pet, clip: clip, yaw: yaw, pixels: Int(2 * side), phase: phase) {
             Image(decorative: picture, scale: 2).resizable().frame(width: side, height: side)
         }
     }

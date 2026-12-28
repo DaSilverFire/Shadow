@@ -27,6 +27,16 @@ def main(probe, destination):
             record = dict(payload=body.decode(), signature=base64.b64encode(sig).decode())
             (destination / filename).write_bytes(feed.canonical(record))
 
+        version_header = Path(__file__).resolve().parents[2] / "Windows/Version.h"
+        build = int(next(s.split()[-1] for s in version_header.read_text().splitlines() if s.startswith("#define SHADOW_BUILD ")))
+        if probe.is_dir():
+            # A supplied production folder is verified but never run. Keep this
+            # test signature and its test.pub in the disposable output folder.
+            archive = destination / "Shadow-0.4.4-Windows-x64.zip"
+            feed.package(probe, archive, "0.4.4", build)
+            data = json.loads(feed.manifest(probe, archive, "0.4.4", build, "v0.4.4", "Compatibility test"))
+            issue(data, feed.FEED)
+            return
         portable = scratch / "new"
         for name in feed.FILES:
             f = portable / name
@@ -35,9 +45,9 @@ def main(probe, destination):
                 shutil.copyfile(probe, f)
             else:
                 f.write_bytes(("test release " + name).encode())
-        archive = destination / "Shadow-0.4.4-Windows-x64.zip"
-        feed.package(portable, archive, "0.4.4", 65000)
-        data = json.loads(feed.manifest(portable, archive, "0.4.4", 65000, "v4.0", "Test update"))
+        archive = destination / "Shadow-0.4.5-Windows-x64.zip"
+        feed.package(portable, archive, "0.4.5", 65000)
+        data = json.loads(feed.manifest(portable, archive, "0.4.5", 65000, "v4.0", "Test update"))
         issue(data, feed.FEED)
         for name, field, value in (
             ("product", "product", "local.other.app"), ("arch", "platform", "macOS"),
@@ -52,11 +62,9 @@ def main(probe, destination):
             bad["files"][0][field] = value
             issue(bad, name + ".json")
         issue(dict(data, build=65001), "wrongbuild.json")
-        version_header = Path(__file__).resolve().parents[2] / "Windows/Version.h"
-        build = int(next(s.split()[-1] for s in version_header.read_text().splitlines() if s.startswith("#define SHADOW_BUILD ")))
         issue(dict(data, build=build), "samebuild.json")
         issue(dict(data, build=build-1), "previousbuild.json")
-        for label in ("3.8.4", "0.4.0", "0.4.1", "0.4.2", "0.4.3", "0.4.3.1", "0.4.3.2", "0.4.9", "0.4.10", "0.5.0", "1.0.0.0"):
+        for label in ("3.8.4", "0.4.0", "0.4.1", "0.4.2", "0.4.3", "0.4.3.1", "0.4.3.2", "0.4.4", "0.4.4.1", "0.4.9", "0.4.10", "0.5.0", "1.0.0.0"):
             issue(dict(data, version=label, file=f"Shadow-{label}-Windows-x64.zip"), label + ".json")
         print("Disposable signatures and %d entries ready." % len(data["files"]))
 

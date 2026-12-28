@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Bright Eyes. By day a page has the colour of the cat's eyes. By night it is dark for all
-/// of them, and only the eyes shine.
+/// Warm plaster by day, plum at night. The pet's own color runs through
+/// the room, selected controls and fabrics, including custom swatches.
 struct Look: Equatable {
     /// The colour of the eyes, red, green and blue from 0 to 1.
     let eye: SIMD3<Double>
@@ -11,9 +11,9 @@ struct Look: Equatable {
     var raised = false
 
     /// Nearly black, for words by day, and for words on the colour of the eyes by night.
-    static let soot = SIMD3(0.114, 0.090, 0.063)
-    static let night = SIMD3(0.129, 0.122, 0.157)
-    static let cream = SIMD3(0.984, 0.969, 0.941)
+    static let soot = SIMD3(0.177, 0.115, 0.117)
+    static let night = SIMD3(0.144, 0.121, 0.178)
+    static let cream = SIMD3(1.0, 0.969, 0.909)
 
     static func tone(_ c: SIMD3<Double>, _ opacity: Double = 1) -> Color {
         Color(.sRGB, red: c.x, green: c.y, blue: c.z, opacity: opacity)
@@ -23,14 +23,16 @@ struct Look: Equatable {
     }
 
     /// The page, and further down the floor of the room in Play.
-    var ground: SIMD3<Double> { dark ? Self.night : eye }
+    var ground: SIMD3<Double> {
+        dark ? Self.night : Self.mix(SIMD3(1, 0.951, 0.875), eye, 0.14)
+    }
     var page: Color { Self.tone(ground) }
-    var floor: SIMD3<Double> { dark ? SIMD3(0.176, 0.165, 0.208) : Self.mix(eye, .one, 0.52) }
+    var floor: SIMD3<Double> { dark ? SIMD3(0.177, 0.146, 0.213) : Self.mix(ground, .one, 0.21) }
     var room: Color { Self.tone(floor) }
     var words: SIMD3<Double> { dark ? Self.cream : Self.soot }
     var ink: Color { Self.tone(words) }
     /// For what comes second. Still easy to read on every page.
-    var softness: Double { dark ? 0.76 : 0.80 }
+    var softness: Double { dark ? 0.78 : 0.81 }
     var soft: Color { Self.tone(words, softness) }
     /// The one strong thing on a page: what is chosen, and the first thing to press.
     var accent: SIMD3<Double> { dark ? eye : Self.soot }
@@ -42,7 +44,7 @@ struct Look: Equatable {
     /// Whatever else can be pressed, and the same under the pointer. Switched on, and that under
     /// the pointer. All of it is a little white over the page, or a little ink on a card.
     var fields: [Double] {
-        raised ? [0.07, 0.13, 0.15, 0.21] : dark ? [0.10, 0.19, 0.21, 0.29] : [0.36, 0.62, 0.80, 0.96]
+        raised ? [0.067, 0.115, 0.139, 0.20] : dark ? [0.093, 0.156, 0.19, 0.263] : [0.64, 0.89, 0.91, 0.99]
     }
     var tint: SIMD3<Double> { raised ? words : .one }
     var pale: Color { Self.tone(tint, fields[0]) }
@@ -50,10 +52,8 @@ struct Look: Equatable {
     var full: Color { Self.tone(tint, fields[2]) }
     var fullLit: Color { Self.tone(tint, fields[3]) }
     var groove: Color { Self.tone(words, dark ? 0.22 : 0.20) }
-    /// Behind the cat on the first page. By night it is a full moon.
-    var moon: Color { dark ? Self.tone(eye) : .white.opacity(0.32) }
     /// Lies over a page, so nothing may shine through.
-    var paper: SIMD3<Double> { dark ? SIMD3(0.204, 0.192, 0.239) : Self.mix(eye, .one, 0.86) }
+    var paper: SIMD3<Double> { dark ? SIMD3(0.211, 0.180, 0.246) : Self.mix(Self.cream, .one, 0.24) }
     var card: Color { Self.tone(paper) }
     /// The same cat with the light switched on or off, and on a card.
     var switched: Look { Look(eye: eye, dark: !dark, raised: raised) }
@@ -207,8 +207,8 @@ struct Press: ButtonStyle {
         }
         var body: some View {
             let shape = RoundedRectangle(
-                cornerRadius: style.corner ?? style.height / 2,
-                style: style.corner == nil ? .circular : .continuous)
+                cornerRadius: style.circle ? style.height / 2 : style.corner ?? min(15, style.height * 0.34),
+                style: style.circle ? .circular : .continuous)
             press.label
                 .font(.round(style.size, style.weight)).lineLimit(1)
                 .foregroundStyle(style.kind == .strong ? look.onStrong : look.ink)
@@ -216,6 +216,12 @@ struct Press: ButtonStyle {
                 .frame(maxWidth: style.wide ? .infinity : nil)
                 .frame(width: style.circle ? style.height : nil, height: style.height)
                 .background(shape.fill(fill))
+                .overlay {
+                    if style.kind != .bare && !style.circle {
+                        shape.strokeBorder(look.ink.opacity(look.dark ? 0.052 : 0.08), lineWidth: 0.75)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(shape)
                 .opacity(enabled ? 1 : 0.45)
                 .scaleEffect(press.isPressed ? 0.97 : 1)
@@ -478,6 +484,7 @@ struct Bar: View {
     let range: ClosedRange<Double>
     let step: Double
     var height = 52.0
+    var grouped = false
     /// Room for the longest name, so that all sliders of a page begin on one line.
     static let label = 136.0, reading = 62.0, side = 16.0, gap = 9.0
     /// Where the knob is, from the left edge of a bar this wide.
@@ -494,9 +501,12 @@ struct Bar: View {
                 .frame(width: Self.reading, alignment: .trailing)
                 .accessibilityHidden(true)
         }
-        .font(.round(16)).foregroundStyle(look.ink).padding(.horizontal, Self.side).frame(height: height)
-        .background(
-            RoundedRectangle(cornerRadius: min(18, height * 0.45), style: .continuous).fill(look.pale))
+        .font(.round(grouped ? 15 : 16)).foregroundStyle(look.ink).padding(.horizontal, Self.side).frame(height: height)
+        .background {
+            if !grouped {
+                RoundedRectangle(cornerRadius: min(18, height * 0.45), style: .continuous).fill(look.pale)
+            }
+        }
     }
 }
 

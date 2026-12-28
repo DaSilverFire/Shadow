@@ -46,12 +46,11 @@ struct SightEditor: View {
                     .isHeader)
                 Spacer(minLength: 2)
                 Toggle("In games", isOn: $prefs.gameSight.enabled)
-                    .labelsHidden().toggleStyle(.switch).tint(.green).accessibilityLabel(
+                    .labelsHidden().toggleStyle(.switch).tint(look.strong).accessibilityLabel(
                         "Game crosshair enabled"
                     )
                     .help("Only show a fixed mark when a game is in front")
-                Button("Done", action: close).press(Press(kind: .strong, height: 36, side: 16, size: 15))
-                    .keyboardShortcut(.defaultAction)
+                SettingsDone(close: close, side: 16)
             }
             if panel {
                 map.frame(height: 132)
@@ -243,8 +242,11 @@ struct GameList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
                     if sight.games.isEmpty {
-                        Text("No extra games").font(.round(14, .medium))
-                            .frame(maxWidth: .infinity, minHeight: expanded ? 84 : 32)
+                        VStack(spacing: 8) {
+                            if expanded { BookShelf().frame(width: 120, height: 71) }
+                            Text("No extra games").font(.round(14, .medium))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: expanded ? 139 : 32)
                     }
                     ForEach(identifiers, id: \.self) { id in
                         HStack {

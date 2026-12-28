@@ -40,50 +40,6 @@ void landscape(Ui &ui, const Box &b) {
 }
 } // namespace
 
-void Pages::tools(const Box &b) {
-    const bool panel = where == Where::Panel;
-    const double w = panel ? 115 : (b.w - 8) * .5;
-    Press s = Press::pill(6, 14);
-    s.height = b.h;
-    s.on = prefs.sight.enabled;
-    const Box sight{b.x, b.y, w, b.h};
-    if (ui.press(id("open sight"), sight, s, [&](const Box &q, Colour ink) {
-            const Type type{14, 700};
-            const double x = q.middle().x - ui.wide(L"Crosshair", type) / 2 - 10;
-            const Spot m{x + 6, q.middle().y};
-            ui.ring(m, 6.3, ink, 1.5);
-            ui.disc(m, 1.4, ink);
-            for (double i : {-1., 1.}) {
-                ui.line({{m.x + i * 4, m.y}, {m.x + i * 8, m.y}}, ink, 1.3);
-                ui.line({{m.x, m.y + i * 4}, {m.x, m.y + i * 8}}, ink, 1.3);
-            }
-            ui.words(L"Crosshair", {x + 18, q.y, q.w, q.h}, type, ink);
-        })) {
-        aiming = true;
-        sightPage = 0;
-        fromGames = false;
-        ui.forget();
-        ui.again();
-    }
-    ui.help(id("open sight"), sight, L"Place a stationary crosshair in games");
-    s.on = false;
-    const Box edge{sight.right() + 7, b.y, b.w - w - 7, b.h};
-    if (ui.press(id("open edge"), edge, s, [&](const Box &q, Colour ink) {
-            const Type type{14, 700};
-            const double x = q.middle().x - ui.wide(L"Edges", type) / 2 - 10;
-            const double y = q.middle().y;
-            ui.edge({x - 1, y - 6, 15, 12}, ink, 1.5, 3);
-            ui.line({{x + 4, y - 5}, {x + 4, y + 5}}, ink, 1.5);
-            ui.words(L"Edges", {x + 19, q.y, q.w, q.h}, type, ink);
-        })) {
-        edging = true;
-        zooming = false;
-        ui.forget();
-        ui.again();
-    }
-    ui.help(id("open edge"), edge, L"Choose edge play, zoomies and greetings");
-}
-
 void Pages::sightMap(const Box &b) {
     GameSight &s = prefs.sight;
     const Id key = id("position map");

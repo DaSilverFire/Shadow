@@ -6,25 +6,17 @@ struct MovementMenu: View {
     @Binding var choosing: Bool
     @Environment(\.look) private var look
     var body: some View {
-        Button {
-            choosing.toggle()
-        } label: {
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: -1) {
-                    Text("Moves like").font(.round(11, .medium)).foregroundStyle(look.soft)
-                    Text(selected.rawValue.capitalized).font(.round(14, .bold)).lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: choosing ? "chevron.up" : "chevron.down").font(
-                    .system(size: 11, weight: .bold))
+        Button { choosing.toggle() } label: {
+            HStack(spacing: 5) {
+                Text("Moves like").foregroundStyle(look.soft)
+                Text(selected.rawValue.capitalized).fontWeight(.bold)
+                Image(systemName: choosing ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
             }
-            .foregroundStyle(look.ink).frame(width: 92, height: 38)
-            .padding(.horizontal, 13).background(Capsule().fill(choosing ? look.full : look.pale))
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .press(Press(kind: .bare, height: 30, side: 12, size: 14, weight: .medium, on: choosing))
         .accessibilityLabel("Moves like").accessibilityValue(selected.rawValue)
-        .help("Choose the movement, reactions, treats and sounds.")
+        .help("Choose the movement, reactions, treats and sounds")
     }
 }
 

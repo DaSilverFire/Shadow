@@ -50,7 +50,8 @@ void riversideUI(Studio &studio) {
         s.key(VK_DOWN);
         s.key(VK_RETURN);
         expect(s.pages.portable().profile.base == dogs.back(), "select the focused breed");
-        s.click({537, 104}, 2);
+        s.click(s.center(id("rename pet")));
+        s.key('A', false, true);
         const wstring who = L"abcdefghijklmnopq", cat = L"\U0001f408\u200d\u2b1b";
         s.type(who + cat + L"!");
         if (s.pages.portable().profile.nickname != who + cat)
@@ -64,13 +65,13 @@ void riversideUI(Studio &studio) {
         s.key(VK_BACK);
         expect(s.pages.portable().profile.nickname == who, "Backspace removes a complete accent");
         s.type(cat);
-        s.click({770, 106});
+        s.click(s.center(id("movement menu")));
         s.click(s.center(Ui::choiceKey(id("move like"), int(SCSpeciesOtter))));
         expect(s.pages.portable().profile.movement == SCSpeciesOtter, "otter movement selection");
-        s.click({770, 106});
+        s.click(s.center(id("movement menu")));
         s.click(s.center(Ui::choiceKey(id("move like"), int(SCSpeciesFerret))));
         expect(s.pages.portable().profile.movement == SCSpeciesFerret, "ferret movement selection");
-        s.click({665, 30});
+        s.click(s.center(id("done tailoring")));
         expect(s.prefs.movement() == SCSpeciesFerret && s.prefs.family() == SCSpeciesDog && s.prefs.called() == who + cat,
                "custom name, body and chosen movement saved together");
     }

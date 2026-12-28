@@ -5,11 +5,13 @@ import SwiftUI
 struct LookOption: Identifiable, Equatable {
     let base: PetCatalog.Entry
     let coat: PetLook?
+    var sameBreed = false
     var id: String { coat.map { "coat." + $0.id } ?? "base." + base.name }
     var title: String {
         if let coat {
             // Yuzu has a dedicated Shiba rig. The painted version uses Koda's shape.
-            return coat.id == "shiba" ? "Shiba coat" : coat.title
+            if coat.id == "shiba" { return "Shiba coat" }
+            return sameBreed ? coat.title + " coat" : coat.title
         }
         return base.breed
     }
@@ -22,7 +24,8 @@ struct LookOption: Identifiable, Equatable {
         var choices = bases.map { Self(base: $0, coat: nil) }
         for look in PetLook.catalog {
             guard let base = bases.first(where: { $0.name == look.base }) else { continue }
-            choices.append(Self(base: base, coat: look))
+            let duplicate = bases.contains { $0.breed.localizedStandardCompare(look.title) == .orderedSame }
+            choices.append(Self(base: base, coat: look, sameBreed: duplicate))
         }
         return choices.sorted {
             let order = $0.title.localizedStandardCompare($1.title)
@@ -60,6 +63,7 @@ struct StudioSearch: View {
                 .foregroundStyle(look.ink)
                 .focused($focused)
                 .accessibilityIdentifier(identifier)
+                .preference(key: StudioTyping.self, value: focused)
                 .onSubmit { focused = false; submit() }
                 .onExitCommand {
                     if query.isEmpty { focused = false } else { query = "" }
@@ -75,8 +79,8 @@ struct StudioSearch: View {
         }
         .foregroundStyle(look.soft)
         .padding(.horizontal, 12).frame(height: 34)
-        .background(look.pale, in: Capsule())
-        .overlay(FocusRing(on: focused, gap: 0))
+        .background(look.pale, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(FocusRing(on: focused, corner: 11, gap: 0))
     }
 }
 

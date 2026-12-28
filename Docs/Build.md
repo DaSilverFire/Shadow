@@ -2,9 +2,15 @@
 
 Run everything from the folder with `Package.swift`. For a ready-to-run copy, use the [release downloads](https://github.com/DaSilverFire/Shadow/releases/latest).
 
+## The 0.4.4 desktop apps
+
+[Room layout and preview](../Art/Handoff/Home044.md) · [Mac builds and updates](../Art/Pipeline/Updates/README.md) · [Windows builds and updates](../Windows/Updates/README.md)
+
+Distribution builds use the shared pet collection below. Mac build 62 and Windows build 63 use separate increasing counters. A Room Preview build is for testing the interface in a separate profile. Use the normal desktop build for the cursor and updater.
+
 ## Build the 0.4.3 collection
 
-The 0.4.3.1 apps keep the 0.4.3 catalog, pack name and download URL. Both desktop apps share the same pet catalog, body data and pose channels. A source build can use the full set. Distribution builds include twelve bodies, all fourteen families of movement and a catalog of optional models. The starter Mac app is checked against a 100 MB limit.
+The 0.4.4 apps keep the 0.4.3 catalog, pack name and download URL. Both desktop apps share the same pet catalog, body data and pose channels. A source build can use the full set. Distribution builds include twelve bodies, all fourteen families of movement and a catalog of optional models. The starter Mac app is checked against a 100 MB limit.
 
 ```sh
 python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats staging/pets 0.4.3
@@ -163,7 +169,7 @@ make -C Windows OUT="$SHADOW_WINDOWS_AREA" tools   # after setting the path as i
 | --- | --- |
 | `Main` | One copy of the program, his head next to the clock, and its menu |
 | `Front` | The app's window and the panel next to the clock |
-| `Updates`, `UpdatePage` | Manual checks, optional daily checks, download progress and consent to restart |
+| `Updates`, `UpdatePage` | Daily checks by default, saved opt-out, manual checks and approval before installing |
 | `UpdateCatalog`, `UpdateTransport`, `UpdatePackage`, `UpdateInstall` | Windows release discovery, HTTPS, package verification, backup and rollback |
 | `PetDialog`, `PetFiles`, `PetCheck` | Import, export, portable recipes and the command-line checker |
 | `PetMesh`, `PetGLB`, `PetStorage` | Geometry, textures, fitting, movement actors and private model files |

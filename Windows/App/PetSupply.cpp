@@ -1,3 +1,4 @@
+#include "ProfileRoot.hpp"
 #include "PetSupply.hpp"
 #include "Pets.hpp"
 #include "../ThirdParty/nlohmann/json.hpp"
@@ -14,7 +15,7 @@ Path location() {
     PWSTR root{};
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &root)))
         return {};
-    const auto folder = Path(root) / L"Shadow" / L"Companions";
+    const auto folder = Path(root) / SHADOW_DATA_FOLDER / L"Companions";
     CoTaskMemFree(root);
     return folder;
 }

@@ -34,7 +34,7 @@ void collectionChecks(Studio &studio) {
         s.key(VK_SPACE);
         const auto look = s.pages.portable().profile.finish.lookKey;
         expect(look == PetDesign::all()[16 + 8 * int(dog)].key, "keyboard selects a focused coat");
-        s.click({665, 30});
+        s.click(s.center(id("done tailoring")));
         expect(s.prefs.profile().finish.lookKey == look && s.prefs.everyone(family).size() == count + 1,
                "create a single new coat");
         s.pages.customize();
@@ -46,27 +46,27 @@ void collectionChecks(Studio &studio) {
         expect(s.prefs.profile().finish.lookKey == look, "cancel preserves the new coat");
         s.pages.customize();
         s.frame();
-        s.click({678, 160});
+        s.sheet(L"Outfit");
         const auto original = s.pages.portable().profile.finish;
         for (int page = 0; page <= 1; ++page) {
             if (page)
-                s.click({728, 258});
+                s.click(s.center(Ui::choiceKey(id("outfit collection"), 1)));
             for (int n = 0; n < 6; ++n) {
-                s.click({498. + 128 * (n % 3), 319. + 87 * (n / 3)});
+                s.click(s.center(Ui::choiceKey(id("outfit set", page), n)));
                 const auto expected = page ? Finish::christmas(ChristmasLook(n)) : freshSets[n].outfit();
                 const auto f = s.pages.portable().profile.finish;
                 expect(f == original.in(expected) && f.lookKey == look, "apply one matching set and keep the coat");
             }
         }
-        s.click({690, 478});
+        s.click(s.center(id("undo set")));
         expect(s.pages.portable().profile.finish == original, "Undo set crosses collections");
-        s.click({535, 258});
-        s.click({628, 405});
+        s.click(s.center(Ui::choiceKey(id("outfit collection"), 0)));
+        s.click(s.center(Ui::choiceKey(id("outfit set", 0), 4)));
         const auto star = original.in(freshSets[4].outfit());
         expect(s.pages.portable().profile.finish == star, "stargazer set");
-        s.click({764, 478});
+        s.click(s.center(id("take off")));
         expect(s.pages.portable().profile.finish == original.in({}), "remove the outfit, keep the model");
-        s.click({690, 478});
+        s.click(s.center(id("undo set")));
         expect(s.pages.portable().profile.finish == original, "undo returns to the pre-set outfit");
         s.key(VK_ESCAPE);
     }

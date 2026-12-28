@@ -11,7 +11,7 @@ enum class Action { Check, Local, Daily, Download, Cancel, Install, Releases, No
 struct View {
     Phase phase = Phase::Idle;
     wstring latest, message, checked, notes;
-    bool daily = false, offline = false;
+    bool daily = true, offline = false;
     int progress = 0;
     uint64_t bytes = 0;
     bool busy() const { return phase == Phase::Checking || phase == Phase::Downloading || phase == Phase::Preparing; }

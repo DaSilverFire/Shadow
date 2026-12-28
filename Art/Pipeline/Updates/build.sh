@@ -12,7 +12,9 @@ version="$1"
 # A UI-only maintenance release uses the exact published pet catalog,
 # including its existing range URLs, hashes and offline pack name.
 collection_version="$version"
-if [[ "$version" == 0.4.3.1 ]]; then collection_version=0.4.3; fi
+case "$version" in
+    0.4.3.1|0.4.4) collection_version=0.4.3 ;;
+esac
 build="$2"
 mkdir -p "$3"
 out=$(cd "$3" && pwd)
