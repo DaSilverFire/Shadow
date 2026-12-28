@@ -51,7 +51,7 @@ struct CostumeRequest {
 
 class Desktop {
   public:
-    enum Reason { Active, Disabled, Game, Screen, Excluded, OwnCursor, Crosshair, FullScreen, Video };
+    enum Reason { Active, Disabled, Game, Screen, Excluded, OwnCursor, Crosshair, FullScreen, Video, Snipping };
     struct Route {
         Reason reason = Active;
         GameMode follower = GameMode::Away;
@@ -64,11 +64,13 @@ class Desktop {
         }
         static Route choose(const Prefs &p, bool sleeping, const wstring &exe, bool detected,
                             bool custom, const wstring &identity = {}, bool full = false,
-                            bool video = false, bool paused = false) {
+                            bool video = false, bool paused = false, bool snipping = false) {
             if (!p.enabled)
                 return {Disabled};
             if (sleeping)
                 return {Screen};
+            if (snipping)
+                return {Snipping};
             if (video)
                 return {Video};
             if (exe.empty())

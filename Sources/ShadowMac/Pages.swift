@@ -4,6 +4,8 @@ import SwiftUI
 /// Whether anyone can see the pages. Nothing in them moves otherwise.
 final class WindowActivity: ObservableObject {
     @Published var visible = false
+    /// The menu panel can be shorter than its host on a small display.
+    @Published var panelHeight = Double.infinity
 }
 
 extension WindowPage {
@@ -34,6 +36,11 @@ struct AppPages: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     /// The pointer is on the names of the pages, or beside them.
     @State private var atHead = false
+    @State private var familyPicker: FamilyDestination?
+
+    private func present(_ target: FamilyDestination?) {
+        withAnimation(reduced ? nil : .easeOut(duration: 0.14)) { familyPicker = target }
+    }
 
     /// Kept free at the top for the names of the pages, and in the panel at the bottom for
     /// Pause and Quit.
@@ -64,7 +71,7 @@ struct AppPages: View {
                 case .window:
                     Group {
                         if prefs.collectionOpen {
-                            PetCollection(prefs:prefs,shelf:prefs.downloads,compact:false)
+                            PetCollection(prefs: prefs, shelf: prefs.downloads, compact: false) { present(.library) }
                         } else if prefs.customizing {
                             PetStudio(prefs: prefs, model: album.model, running: running)
                                 .id(prefs.incoming?.id.uuidString ?? prefs.cat + (prefs.creating ? "/new":"/edit"))
@@ -75,11 +82,29 @@ struct AppPages: View {
                     .modifier(FileDropArea(prefs:prefs))
                 case .panel:
                     if prefs.collectionOpen {
-                        PetCollection(prefs:prefs,shelf:prefs.downloads,compact:true)
-                            .frame(width:Self.panelWidth,height:Self.height(.cats))
+                        PetCollection(prefs: prefs, shelf: prefs.downloads, compact: true) { present(.library) }
+                            .frame(width: Self.panelWidth, height: min(activity.panelHeight, Self.height(.cats)))
                     } else { panel }
                 }
             }
+            .disabled(familyPicker != nil)
+            .accessibilityHidden(familyPicker != nil)
+            .allowsHitTesting(familyPicker == nil)
+            .overlayPreferenceValue(FamilyAnchor.self) { anchor in
+                if let anchor, let familyPicker {
+                    GeometryReader { g in
+                        let visible = CGSize(width: g.size.width, height: min(g.size.height, activity.panelHeight))
+                        let layout = FamilyLayout(size: visible, button: g[anchor], destination: familyPicker)
+                        FamilyPicker(destination: familyPicker, layout: layout, prefs: prefs,
+                                     shelf: prefs.downloads) { present(nil) }
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .onChange(of: activity.visible) { _, visible in if !visible { familyPicker = nil } }
+            .onChange(of: prefs.page) { _, _ in familyPicker = nil }
+            .onChange(of: prefs.customizing) { _, _ in familyPicker = nil }
+            .onChange(of: prefs.collectionOpen) { _, _ in familyPicker = nil }
             .onContinuousHover { at in
                 var there = false
                 if case .active(let p) = at { there = p.y < Self.head }
@@ -92,7 +117,9 @@ struct AppPages: View {
     }
     @ViewBuilder private var page: some View {
         switch prefs.page {
-        case .cats: CatsPage(place: place, prefs: prefs, album: album, sounds: sounds, running: running)
+        case .cats:
+            CatsPage(place: place, prefs: prefs, album: album, sounds: sounds,
+                     running: running && familyPicker == nil) { present(.pets) }
         case .play:
             PlayField(
                 place: place, prefs: prefs, album: album, sounds: sounds, running: running,
@@ -211,6 +238,7 @@ struct CatsPage: View {
     let album: CatAlbum
     let sounds: Soundboard
     let running: Bool
+    let showFamilies: () -> Void
     @State private var beingPetted = false
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -423,24 +451,7 @@ struct CatsPage: View {
         let room = room(plan, y: y, gap: gap, sides: sides)
         let width = min(window ? min(399.0, max(plan.words, 300)) : 344.0, room)
         HStack(spacing:7) {
-            Menu {
-                ForEach(PetSpecies.allCases,id:\.self) { family in
-                    Button {
-                        if Faces.count(in:family)>0 || !prefs.designs(in:family).isEmpty { prefs.choose(family) }
-                        else { prefs.browse(family) }
-                    } label: {
-                        if prefs.family==family { Label(family.title,systemImage:"checkmark") }
-                        else if Faces.count(in:family)==0 {Label(family.title,systemImage:"arrow.down.circle")}
-                        else {Text(family.title)}
-                    }
-                }
-            } label: {
-                Text(prefs.family.title).font(.round(15,.bold)).lineLimit(1)
-            }
-            .menuStyle(.borderlessButton)
-            .foregroundStyle(look.ink).padding(.horizontal,14).frame(maxWidth:.infinity)
-            .frame(height:40).background(look.pale,in:Capsule())
-            .accessibilityLabel("Pet family").accessibilityValue(prefs.family.title)
+            FamilyButton(family: prefs.family, supply: prefs.downloads.supply, action: showFamilies)
             Button {prefs.browse()} label:{
                 Label(prefs.restoreID == nil ? "Pet library" : "Restore pet",systemImage:"square.grid.2x2.fill")
                     .lineLimit(1).minimumScaleFactor(0.8)

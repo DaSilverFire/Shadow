@@ -1,4 +1,5 @@
 #include "Senses.hpp"
+#include "ScreenSurvey.hpp"
 extern "C" {
 #include <hidsdi.h>
 #include <hidpi.h>
@@ -133,6 +134,25 @@ DWORD WINAPI Senses::run(void *raw) {
             }
         },
         0, 0, WINEVENT_OUTOFCONTEXT);
+    // A non-activating snip won't generate a foreground switch. Observe
+    // window visibility only. No hotkeys, screen data or window titles.
+    const HWINEVENTHOOK clipping = SetWinEventHook(
+        EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, nullptr,
+        [](HWINEVENTHOOK, DWORD event, HWND h, LONG object, LONG child, DWORD, DWORD) {
+            if (!only || !h || object != OBJID_WINDOW || child != CHILDID_SELF)
+                return;
+            if (event == EVENT_OBJECT_SHOW) {
+                if (GetAncestor(h, GA_ROOT) != h || !RegionSelector::visible(h))
+                    return;
+                only->selector = h;
+            } else if (only->selector == h)
+                only->selector = nullptr;
+            else
+                return;
+            ++only->front;
+            SetEvent(only->stir);
+        },
+        0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     SetEvent(self->begun);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0)
@@ -140,6 +160,8 @@ DWORD WINAPI Senses::run(void *raw) {
     only = nullptr;
     if (hook)
         UnhookWinEvent(hook);
+    if (clipping)
+        UnhookWinEvent(clipping);
     return 0;
 }
 LRESULT CALLBACK Senses::procedure(HWND w, UINT m, WPARAM a, LPARAM b) {

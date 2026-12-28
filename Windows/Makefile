@@ -20,7 +20,7 @@ parts = $(verify) $(patsubst App/%.cpp,$(OUT)/o/%.o,$(filter-out App/Main.cpp,$(
 testParts = $(filter-out $(OUT)/o/PetHome.o,$(parts)) $(OUT)/o/test-TestLibrary.o
 
 app: $(OUT)/Shadow.exe
-tools: $(OUT)/Grove.exe $(OUT)/Transfers.exe $(OUT)/Media.exe $(OUT)/Arrows.exe $(OUT)/Wander.exe $(OUT)/Updates.exe $(OUT)/Future.exe $(OUT)/PetFiles.exe $(OUT)/Reactions.exe $(OUT)/Mouths.exe $(OUT)/Creator.exe $(OUT)/Features.exe $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe
+tools: $(OUT)/Grove.exe $(OUT)/Transfers.exe $(OUT)/Media.exe $(OUT)/Arrows.exe $(OUT)/Wander.exe $(OUT)/Updates.exe $(OUT)/Future.exe $(OUT)/PetFiles.exe $(OUT)/Reactions.exe $(OUT)/Mouths.exe $(OUT)/Creator.exe $(OUT)/Features.exe $(OUT)/Draw.exe $(OUT)/Pages.exe $(OUT)/Rehearse.exe $(OUT)/Drive.exe $(OUT)/Trial.exe $(OUT)/Hum.exe $(OUT)/Closes.exe $(OUT)/Package.exe $(OUT)/Behavior.exe $(OUT)/remote/LibraryQueue.exe
 
 $(OUT)/Shadow.exe: $(core) $(parts) $(OUT)/o/Main.o $(OUT)/o/Shadow.res
 	$(CXX) -mwindows -municode -static -s -o $@ $^ $(LIBS)
@@ -34,6 +34,10 @@ updater = $(verify) $(OUT)/o/Base.o $(OUT)/o/UpdateCatalog.o $(OUT)/o/UpdatePack
 $(OUT)/Updates.exe: $(updater) $(OUT)/o/test-Updates.o $(OUT)/o/Fixture.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Transfers.exe: $(filter-out $(OUT)/o/UpdateTransport.o,$(updater)) $(OUT)/o/test-Transfers.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+# A private transport in place of WinHTTP. The only pack is one level up.
+$(OUT)/remote/LibraryQueue.exe: $(core) $(filter-out $(OUT)/o/UpdateTransport.o,$(testParts)) $(OUT)/o/test-LibraryQueue.o $(OUT)/o/Shadow.res
+	mkdir -p $(OUT)/remote
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Future.exe: $(updater) $(OUT)/o/test-Updates.o $(OUT)/o/Next.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)

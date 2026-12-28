@@ -44,6 +44,7 @@ void Pages::turn(Page p) {
 }
 void Pages::leave() { tidy(); }
 void Pages::tidy() {
+    familyAnchor.reset();
     closeLibrary();
     updatesOpen = help = programs = aiming = edging = zooming = editing = dragging = known = false;
     cursorSheet = 0;
@@ -81,9 +82,14 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     k = scale, now = t, where = w;
     // Consume a completed transfer before choosing the page to draw. In
     // particular there must be no empty frame between the library and Pets.
-    if (browsing && w == Where::Window && !draft) {
+    if (browsing && !draft) {
+        const bool busy = house.downloads->busy();
         const auto selected = house.downloads->poll();
         if (!selected.empty() && prefs.available(selected)) activate(selected);
+        if (busy && !house.downloads->busy() && house.downloads->selecting()) {
+            selectionTab = 2; // show every unfinished pet, including those hidden by a filter
+            resettingLibrary = true;
+        }
     }
     const auto who = cat();
     if (draft && (!who || w != Where::Window || page != Page::Cats || !isFor(prefs.cat)))
@@ -105,6 +111,10 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     if (const auto *file = prefs.file(); u < 1 || (who && file && who->name != file->name && file->opens()))
         ui.again(.005);
     ui.fill(all, ui.look.page());
+    // Keep the surface behind the grid visible, but route this entire input
+    // frame (including Escape, scrolling and clicks on page tabs) to the grid.
+    const bool covered = choosingFamily();
+    const auto input = covered ? std::exchange(ui.in, Input{}) : Input{};
     std::function<void()> after;
     if (draft)
         tailor();
@@ -119,13 +129,17 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     }
     if (where == Where::Window)
         frame();
-    if (where == Where::Panel) {
+    if (where == Where::Panel && !browsing) {
         const double y = all.h - 18 - 46, each = (all.w - 36 - 10) / 2;
         ui.level = 2;
         pause({18, y, each, 46}, 46);
         if (ui.press(id("quit"), {28 + each, y, each, 46}, Press::pale(46), L"Quit"))
             after = house.quit;
     }
+    if (covered)
+        ui.in = input;
+    if (choosingFamily())
+        familyPicker();
     fine = ui.end();
     const double rest = ui.wait;
     // The list of programs has pictures of its own drawn while it is open, so this one has to be
@@ -224,7 +238,7 @@ void Pages::pause(const Box &b, double high) {
 
 // ---- Who is on the desktop, large, and everyone else ---------------------------------------------------------
 void Pages::cats() {
-    if (browsing && where == Where::Window) {
+    if (browsing) {
         collection();
         return;
     }

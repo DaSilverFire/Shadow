@@ -4,7 +4,7 @@ Run everything from the folder with `Package.swift`. For a ready-to-run copy, us
 
 ## Build the 0.4.3 collection
 
-Both desktop apps share the same pet catalog, body data and pose channels. A source build can use the full set. Distribution builds include twelve bodies, all fourteen families of movement and a catalog of optional models. The starter Mac app is checked against a 100 MB limit.
+The 0.4.3.1 apps keep the 0.4.3 catalog, pack name and download URL. Both desktop apps share the same pet catalog, body data and pose channels. A source build can use the full set. Distribution builds include twelve bodies, all fourteen families of movement and a catalog of optional models. The starter Mac app is checked against a 100 MB limit.
 
 ```sh
 python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats staging/pets 0.4.3
@@ -12,11 +12,11 @@ python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats staging/pets 0.4.3
 Art/Checks/check-studio.sh staging/pets staging/studio
 ```
 
-The studio check requires macOS. It exercises the starter install, downloads from a local file, cancellation, invalid data, restoration, the pose editor, cursor effects and audio without changing your pet. For distribution, follow [Mac updates](../Art/Pipeline/Updates/README.md) and the [Windows guide](../Windows/Readme.txt). Distribute `Shadow-Pets-0.4.3.shadowpack` as its own asset. Read each model from its declared byte range and verify the digest in the bundled catalog before opening it.
+The studio check runs offline on macOS. [FamilyBatch](../Art/Checks/FamilyBatch.swift) covers mixed selections, cancellation, damaged entries, recovery and the full library. [FamilyInterface](../Art/Checks/FamilyInterface.swift) uses local events to exercise both native layouts, keyboard navigation, in-place downloads and a mixed outfit. It renders only the hidden test window. The suite also checks import, poses, cursor effects and audio. For distribution, follow [Mac updates](../Art/Pipeline/Updates/README.md) and the [Windows guide](../Windows/Readme.txt). Distribute `Shadow-Pets-0.4.3.shadowpack` as its own asset. Read each model from its declared byte range and verify the digest in the bundled catalog before opening it.
 
 ## Sets and file exchange in 0.4.3
 
-The desktop apps draw 90 pets. Mac build 60 and Windows build 59 use the [same set definitions](../Art/Creator/SetCatalog.json). The [creator guide](../Art/Creator/README.md) explains the five slots. A selection is saved in `finish.setPieces`. Original whole outfits can still use `finish.memeKey`. A file cannot provide both. The engine derives the reaction from the items on the pet. Free Roam performs its own actions independently.
+The desktop apps draw 90 pets. Mac build 61 and Windows build 60 use the [same set definitions](../Art/Creator/SetCatalog.json). The [creator guide](../Art/Creator/README.md) explains the five slots. A selection is saved in `finish.setPieces`. Original whole outfits can still use `finish.memeKey`. A file cannot provide both. The engine derives the reaction from the items on the pet. Free Roam performs its own actions independently.
 
 Use a full test collection with all 90 bodies available and a fresh output path. Set `APP` to the Mac application bundle or to the Windows executable on its own platform.
 

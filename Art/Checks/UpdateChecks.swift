@@ -33,6 +33,13 @@ import AppKit
             precondition(choose([listing("v7.0", invalid, signed: true)]) == nil)
             precondition(choose([listing("v"+invalid, "7.0", signed: true)]) == nil)
         }
+        let maintenance = listing("v0.4.3.1", "0.4.3.1", signed: true)
+        let previous = listing("v0.4.3", "0.4.3", signed: true)
+        precondition(choose([maintenance, previous])?.version == "0.4.3.1")
+        precondition(choose([previous, maintenance])?.version == "0.4.3.1")
+        precondition(Releases.older("0.4.3", than: "0.4.3.1"))
+        precondition(Releases.older("0.4.3.1", than: "0.4.4"))
+        precondition(!Releases.older("0.4.3.1", than: "0.4.3"))
         precondition(Releases.older("3.7", than: "3.10"))
         precondition(Releases.older("3.5", than: "3.5.1"))
         precondition(!Releases.older("3.7", than: "3.7.0"))

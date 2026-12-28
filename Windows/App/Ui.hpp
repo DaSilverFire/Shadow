@@ -124,6 +124,7 @@ class Ui {
     /// Another picture is wanted this soon.
     void again(double after = 0) { wait = std::min(wait, std::max(0., after)); }
     void forget(); // focus, and whatever is held down. For another page, or another window
+    void isolate(); // only the controls of the topmost sheet are reachable
 
     Studio &studio;
     std::shared_ptr<struct ToyArt> playArt; // tied to this drawing device
@@ -168,7 +169,7 @@ class Ui {
     /// Is the pointer on it, and nothing in between?
     bool over(const Box &);
     /// Pressed and let go on it, or by a key while the keyboard is on it.
-    bool hit(Id, const Box &);
+    bool hit(Id, const Box &, bool tabStop = true);
     /// 0 to 1 while the pointer is on it. It goes there calmly.
     double lit(Id, bool on);
     bool isDown(Id one) const { return active == one; }
@@ -177,10 +178,10 @@ class Ui {
     /// Keyboard on it, and shown.
     bool focus(Id) const;
     bool selected(Id key) const { return enabled && focused == key; }
-    void focusKey(Id key) { focused = key; keyed = true; again(); }
+    void focusKey(Id key, bool show = true) { focused = key; keyed = show; again(); }
     // The Sets controls share their names, positions and actions with the
     // Windows accessibility client. No synthetic pointer event is needed.
-    enum class Role { Button, Tab, Check, Option };
+    enum class Role { Button, Tab, Check, Option, Edit };
     struct Control {
         Id key, group;
         Box box;
@@ -235,6 +236,7 @@ class Ui {
     bool palette(Id, const Box &from, Tone &, bool &open);
     /// How far a list is scrolled. `length` is all of it.
     double scroll(Id, const Box &, double length, bool across = false);
+    void jump(Id one, double at) { rolls[one] = {at, at, false}; again(); }
     void reveal(Id, double from, double to, double room, bool middle = false); // that part of it can be seen
     /// Lies over the page until it is closed. Gives back where its contents go. Without `done` they
     /// have to bring their own buttons.
@@ -291,6 +293,7 @@ class Ui {
     double zoom = 1;
     Spot zoomAt;
     // What is being written, and which of its letters are marked.
+    Id editor = 0;
     size_t from = 0, to = 0;
     wchar_t highSurrogate = 0; // WM_CHAR may deliver the two halves on separate frames.
     double pushed = 0, wroteAt = -10; // how far a long line is moved, and when a key was pressed

@@ -22,7 +22,7 @@ struct WardrobeShelf: View {
         case .clothes: return PetFinish.Clothes.allCases.map(\.rawValue)
         case .glasses: return PetFinish.Eyewear.allCases.map(\.rawValue)
         case .back: return PetFinish.Back.allCases.map(\.rawValue)
-        case .neck, .sets: return []
+        case .neck, .sets, .pieces: return []
         }
     }
     private var piece: (name: String, label: String, color: UInt32, tint: Binding<UInt32?>) {
@@ -34,7 +34,7 @@ struct WardrobeShelf: View {
             let label = item.glasses == .rudolf ? "Nose" : "Frame"
             return (item.glasses.rawValue, label, item.glasses.color, $finish.wardrobe.eyeTint)
         case .back: return (item.back.rawValue, "Back", item.back.color, $finish.wardrobe.backTint)
-        case .neck, .sets: return ("", "", 0, .constant(nil))
+        case .neck, .sets, .pieces: return ("", "", 0, .constant(nil))
         }
     }
     private func select(_ index: Int, in item: inout PetFinish) {
@@ -43,7 +43,7 @@ struct WardrobeShelf: View {
         case .clothes: item.wardrobe.clothes = PetFinish.Clothes.allCases[index]
         case .glasses: item.wardrobe.glasses = PetFinish.Eyewear.allCases[index]
         case .back: item.wardrobe.back = PetFinish.Back.allCases[index]
-        case .neck, .sets: break
+        case .neck, .sets, .pieces: break
         }
     }
     private var special: String? {
@@ -67,7 +67,7 @@ struct WardrobeShelf: View {
         case .clothes: return "\(number) outfits"
         case .glasses: return "\(number) face accessories"
         case .back: return "\(number) back accessories"
-        case .neck, .sets: return ""
+        case .neck, .sets, .pieces: return ""
         }
     }
 
@@ -111,7 +111,7 @@ struct WardrobeShelf: View {
                     Image(systemName: "checkmark.circle.fill")
                     Text(special).font(.round(14, .bold)).lineLimit(1)
                     Spacer()
-                    Text("From Sets").font(.round(13, .medium)).foregroundStyle(look.soft)
+                    Text("From Pieces").font(.round(13, .medium)).foregroundStyle(look.soft)
                 }.padding(.horizontal, 6).frame(height: 36)
             } else if chosen != 0 {
                 DyeRow(name: piece.label, family: .clothing, tint: piece.tint, picked: {}, original: piece.color)

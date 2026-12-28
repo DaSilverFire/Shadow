@@ -1,6 +1,7 @@
 // Isolated test client for the production updater. Does not link the
 // desktop, cursor guard or preferences. No network in the normal suite.
 #include "UpdatePackage.hpp"
+#include "../ThirdParty/nlohmann/json.hpp"
 #include <cstdio>
 using namespace win;
 using namespace win::updates;
@@ -23,6 +24,58 @@ string listing(const string &label, bool feed = true, string tag = "v4.0") {
     return "{\"draft\":false,\"prerelease\":false,\"tag_name\":\"" + tag +
            "\",\"assets\":[{\"name\":\"Shadow-" + label + "-Windows-x64.zip\",\"state\":\"uploaded\"}" +
            (feed ? ",{\"name\":\"Shadow-Windows.json\",\"state\":\"uploaded\"}" : "") + "]}";
+}
+// Read a finished pair without staging, launching or installing anything.
+// A current copy must authenticate its record but refuse a self-update.
+void inspectPair(const Path &folder, const Path &distribution) {
+    const auto bytes = readText(distribution / feedName, maxFeed);
+    const auto env = nlohmann::json::parse(bytes);
+    const auto payload = nlohmann::json::parse(env.at("payload").get<string>());
+    const auto tag = payload.at("tag").get<string>(), label = payload.at("version").get<string>();
+    const auto offer = latest("[" + listing(label, true, tag) + "]");
+    if constexpr (build == 59) {
+        test(label == "0.4.3.1" && !offer && !numbers(label), "59 must skip the point fix");
+        rejects("59 must decline the file update",
+                [&] { localPackage(distribution / feedName, publicKey()); });
+        std::puts("PASS 59 skips 0.4.3.1 in the listing and declines its signed file update.");
+        return;
+    }
+    test(offer && offer->signedFeed && label == version && tag == "v" + label &&
+             payload.at("build") == build,
+         "current release identity");
+    bool current = false;
+    try {
+        authenticate(bytes, publicKey(), *offer);
+    } catch (const std::runtime_error &e) {
+        current = !std::strcmp(e.what(), "This update is for the same or an older version of Shadow.");
+    }
+    test(current, "signature must verify and the current build must reject reinstallation");
+    const string name = "Shadow-" + label + "-Windows-x64.zip";
+    test(payload.at("file") == name, "ZIP filename");
+    const auto zip = readText(distribution / name, maxZip);
+    test(payload.at("size") == zip.size() && payload.at("sha256") == bytesDigest(zip), "whole ZIP");
+    const auto &files = payload.at("files");
+    test(files.size() == paths().size(), "signed file count");
+    uint64_t prior = 0;
+    for (size_t i = 0; i < paths().size(); ++i) {
+        const auto &row = files.at(i);
+        const auto length = row.at("size").get<uint64_t>(), start = row.at("offset").get<uint64_t>();
+        test(row.at("name") == paths()[i] && start >= prior && start < zip.size() && length &&
+                 length <= zip.size() - start,
+             "signed file order and offsets");
+        const auto data = string_view(zip).substr(start, length);
+        test(row.at("sha256") == bytesDigest(data) && data == readText(folder / paths()[i], length),
+             "extracted program and signed ZIP bytes agree");
+        prior = start + length;
+    }
+    checkIdentity(folder / "Shadow.exe", label, build);
+    rejects("wrong internal build", [&] { checkIdentity(folder / "Shadow.exe", label, build - 1); });
+    if (label == "0.4.3.1")
+        rejects("missing literal point fix",
+                [&] { checkIdentity(folder / "Shadow.exe", "0.4.3", build); });
+    std::printf(
+        "PASS Windows x64 %s build %d, pinned signature, %llu files, same-version refusal, ZIP %s\n",
+        version, build, static_cast<unsigned long long>(files.size()), bytesDigest(zip).c_str());
 }
 void catalog(const Path &fixture, const Key &key) {
     test(numbers("3.10") > numbers("3.9.12") && numbers("3.8") == numbers("3.8.0"), "numeric order");
@@ -48,6 +101,23 @@ void catalog(const Path &fixture, const Key &key) {
          "legacy 1.x cannot impersonate stable");
     test(numbers("0.4.0") == Numbers{0, 4, 0, 0} && numbers("1.2.3.4") == Numbers{1, 2, 3, 4},
          "literal resource components");
+    const auto mixed = latest("[" + listing("0.4.3.1", true, "v0.4.3.1") + "," + listing("0.4.3") + "]");
+    if constexpr (build <= 59) {
+        test(!releaseOrder("0.4.3.1") && !latest("[" + listing("0.4.3.1") + "]"),
+             "the shipped reader skips four-part previews");
+        test(mixed && mixed->label == "0.4.3", "previous offer stays intact");
+    } else {
+        test(mixed && mixed->label == "0.4.3.1" && mixed->tag == "v0.4.3.1",
+             "preview point fix sorts above the base version");
+        for (const auto *invalid :
+             {"0.4.3.0", "0.3.7.1", "0.4.3.01", "0.4.3.1.2", "2.0.0.2", "0.4.3.65536"})
+            test(!numbers(invalid), "noncanonical fourth component");
+        test(releaseOrder("0.4.3") < releaseOrder("0.4.3.1") &&
+                 releaseOrder("0.4.3.1") < releaseOrder("0.4.3.10") &&
+                 releaseOrder("0.4.3.10") < releaseOrder("0.4.4") &&
+                 releaseOrder("0.4.3.1") < releaseOrder("1.0.0.0"),
+             "point fixes retain release order");
+    }
     auto draft = listing("9.8"), prerelease = listing("9.7"), pending = listing("9.6");
     draft.replace(draft.find("false"), 5, "true");
     prerelease.replace(prerelease.rfind("false"), 5, "true");
@@ -201,10 +271,13 @@ void payload(const Path &fixture, const Path &out, const Key &key) {
     for (const auto *v : {"0.4.9", "0.4.10", "0.5.0", "1.0.0.0"})
         test(authenticate(readText(fixture / (string(v) + ".json"), maxFeed), key).release.label == v,
              "signed transition label");
-    for (auto name : {"3.8.4", "0.4.0", "0.4.1", "0.4.2", "0.4.3", "samebuild", "previousbuild", "old", "lower", "badname", "product", "arch", "url",
+    for (auto name : {"3.8.4", "0.4.0", "0.4.1", "0.4.2", "0.4.3", "0.4.3.1", "samebuild", "previousbuild", "old", "lower", "badname", "product", "arch", "url",
                       "huge", "duplicate", "traversal", "overlap", "outside"})
         rejects(name, [&] { authenticate(readText(fixture / (string(name) + ".json"), maxFeed), key); });
     const auto zip = readText(fixture / p.file, maxZip);
+    if constexpr (build == 60)
+        test(authenticate(readText(fixture / "0.4.3.2.json", maxFeed), key).release.label == "0.4.3.2",
+             "strictly later signed point fix recognized");
     const auto transport = [&](const string &url, uint64_t n, const Work &, const Sink &write) {
         test(url == string(releaseSite) + "/download/v4.0/" + p.file && n == zip.size(), "pinned download");
         for (size_t i = 0; i < zip.size(); i += 1103)
@@ -275,6 +348,10 @@ int wmain(int argc, wchar_t **argv) {
                 return 0;
             }
             return 2;
+        }
+        if (argc == 4 && action == L"--inspect-pair") {
+            inspectPair(fs::absolute(argv[2]), fs::absolute(argv[3]));
+            return 0;
         }
         if (argc == 2 && action == L"--public") {
             const auto r = check(Work{}, get, publicKey());

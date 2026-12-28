@@ -32,7 +32,9 @@ def parts(text):
     need(re.fullmatch(r"(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){1,3}", text), "Bad version")
     numbers = [int(n) for n in text.split(".")]
     need(max(numbers) <= 65535, "Version component out of range")
-    need(len(numbers) != 4 or numbers[0] == 1, "Four fields are reserved for stable releases")
+    if len(numbers) == 4:
+        need(numbers[0] == 1 or (numbers[0] == 0 and numbers[1] >= 4 and numbers[3] > 0),
+             "Expected a stable release or a nonzero point fix in the preview series")
     return numbers + [0] * (4 - len(numbers))
 
 

@@ -58,6 +58,28 @@ import ShadowCore
     }
 
     private static func checkWindowChanges() {
+        let ui = "com.apple.screencaptureui"
+        precondition(!Surroundings.isSelector(owner: ui, level: 24, coversDisplay: true))
+        precondition(Surroundings.isSelector(owner: ui, level: 1498, coversDisplay: false))
+        precondition(Surroundings.isSelector(owner: nil, level: 1498, coversDisplay: true))
+        precondition(!Surroundings.isSelector(owner: "com.apple.SecurityAgent", level: 1498, coversDisplay: false))
+        precondition(!Surroundings.isSelector(owner: nil, level: 0, coversDisplay: true))
+        let picker = Surroundings { id, _, _ in
+            let shield = id == 30 || id == 31
+            return Surroundings.Reading(level: shield ? 1498 : 24, covers: shield, screenshot: shield)
+        }
+        picker.check(window: 30, pet: 9, now: 1)
+        pump { picker.screenshot }
+        picker.check(window: 31, pet: 9, now: 2)
+        precondition(picker.screenshot, "The crosshair must survive a display change")
+        pump { picker.level == 1498 }
+        picker.check(window: 32, pet: 9, now: 3)
+        pump { !picker.screenshot }
+        picker.check(window: 30, pet: 9, now: 4)
+        pump { picker.screenshot }
+        picker.forget()
+        precondition(!picker.screenshot)
+
         let read = DispatchSemaphore(value: 0)
         let resume = DispatchSemaphore(value: 0)
         let second = DispatchSemaphore(value: 0)

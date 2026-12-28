@@ -264,6 +264,7 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"glintdye") looks.finish.glintColor = dye;
             else if (what == L"favorite") looks.favorite = Greeting(int(x));
             else if (what == L"outfit") sheet = int(Pages::Sheet::Outfit);
+            else if (what == L"pieces") sheet = int(Pages::Sheet::Outfit), rack = Pages::Rack::Pieces;
             else if (what == L"sets" || what == L"christmas") {
                 sheet = int(Pages::Sheet::Outfit);
                 rack = Pages::Rack::Sets;

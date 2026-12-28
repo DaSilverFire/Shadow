@@ -84,8 +84,12 @@ std::optional<Numbers> numbers(string_view v) {
         const auto r = std::from_chars(part.data(), end, result[n]);
         if (r.ec != std::errc() || r.ptr != end || result[n] > 65535)
             return {};
-        if (dot == string_view::npos)
-            return n == 0 || (n == 3 && result[0] != 1) ? std::nullopt : std::optional{result};
+        if (dot == string_view::npos) {
+            // A nonzero fourth field is a point fix in the 0.4+ series.
+            // It must never turn a preview into a stable or legacy release.
+            const bool point = result[0] == 0 && result[1] >= 4 && result[3] > 0;
+            return n == 0 || (n == 3 && result[0] != 1 && !point) ? std::nullopt : std::optional{result};
+        }
         v.remove_prefix(dot + 1);
     }
     return {};

@@ -170,6 +170,7 @@ const wchar_t *Desktop::State::words() const {
     case Crosshair: return L"Game crosshair";
     case Game: return L"Away while you play";
     case Screen: return L"Display asleep";
+    case Snipping: return L"Keeping the screen clear for Snipping Tool";
     case Excluded: return L"Making way for this app";
     case OwnCursor: return L"Making way for its cursor";
     }
@@ -475,7 +476,7 @@ UINT Desktop::dpiAt(int i) const { return i >= 0 && i < int(displays.size()) ? U
 /// Whose turn is it with the pointer?
 void Desktop::consider(bool sure) {
     const double t = now();
-    if (!sure && t - considered < (scene.paused.empty() ? .5 : .15))
+    if (!sure && reason != Snipping && t - considered < (scene.paused.empty() ? .5 : .15))
         return;
     considered = t;
     const HWND previous = frontApp.window;
@@ -490,6 +491,10 @@ void Desktop::consider(bool sure) {
     toolsVisible = desktopTools(p.exe);
     const bool external = p.process != GetCurrentProcessId() && !p.exe.empty();
     const bool sleeping = isAway || displays.empty();
+    const bool snipping = prefs.enabled && !sleeping && hand->real() &&
+                          (RegionSelector::visible(senses->selector.load()) ||
+                           RegionSelector::visible(scene.selector) ||
+                           (external && RegionSelector::visible(p.window, &p)));
     const bool detected = external && prefs.enabled && !sleeping && !prefs.excluded.count(p.exe) && hand->plays(p);
     const bool full = external && !sleeping && prefs.enabled && hand->real() && p.fills(displays);
     const bool paused = full && scene.confirmedPause(p);
@@ -504,7 +509,7 @@ void Desktop::consider(bool sure) {
     stage->protect(displays, blocked);
     const auto proposed =
         Route::choose(prefs, sleeping, external ? p.exe : wstring{}, detected, manners.makingWay,
-                      external ? p.identity() : wstring{}, full, movieDisplay >= 0, paused);
+                      external ? p.identity() : wstring{}, full, movieDisplay >= 0, paused, snipping);
     enter(proposed, p);
     if (hand->real() && proposed.reason == Active && !proposed.follows())
         launches.foreground(external ? p.process : 0, t, starting);
@@ -519,6 +524,15 @@ void Desktop::enter(Route proposed, const Program &p) {
     if (next != Active || route.follows())
         pendingCostume = {};
     if (other) {
+        if (next == Snipping) {
+            // Restore every system role before touching any optional art.
+            // In particular the sizing cross must belong to Windows again.
+            pointer.giveBack();
+            dotted = isDotted = false;
+            manners.forget();
+            pending = -1;
+            retryAt = 0;
+        }
         arrowSensor.reset();
         stage->clearGrip();
         stage->clearDecor();
@@ -536,7 +550,7 @@ void Desktop::enter(Route proposed, const Program &p) {
                                             "away from a game",    "away from the display",
                                             "away from a program", "away from a cursor",
                                             "game crosshair",      "full screen",
-                                            "full-screen video"};
+                                            "full-screen video",   "snipping region"};
         note("%s, with %s in front", names[next], narrow(p.exe).c_str());
     }
     const bool making =
@@ -944,6 +958,8 @@ bool Desktop::isHome(POINT p) const {
     return homes.count(w) > 0;
 }
 double Desktop::tick() {
+    if (reason == Snipping)
+        return .06; // recover even if a non-activating overlay disappears without a focus change
     if (!cat || displays.empty())
         return .5;
     switch (outing) {

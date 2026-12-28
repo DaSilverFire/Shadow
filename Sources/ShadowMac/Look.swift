@@ -276,6 +276,7 @@ struct Choice<Item: Hashable, Face: View>: View {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduced
     private func step(_ by: Int) {
+        guard enabled else { return }
         keyed = true
         // A custom color or speed may fall between the presets.
         guard let i = items.firstIndex(of: chosen) else {

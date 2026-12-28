@@ -4,6 +4,18 @@
 
 [Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
 
+## Finding a pet in 0.4.3.1
+
+[![The family picker inside the Pets window](Preview/Families0431.png)](Preview/Families0431.png)
+
+[Menu panel](Preview/Panel0431.png) · [Select pets](Preview/Select0431.png) · [Breeds and coats](Preview/Looks0431.png) · [Outfit pieces](Preview/Pieces0431.png)
+
+Choose a portrait in **Pets** to switch families. An arrow on a family opens its library so you can choose which pets to get. In **Pet library**, choose **Select**, mark pets across families and searches, review **Selected**, then choose **Get selected**. Your current companion stays on the desktop. If a transfer stops, the pets already installed stay available.
+
+| Windows · Switch families | Windows · Mix pieces |
+| --- | --- |
+| [![Windows portrait grid](Preview/WindowsFamilies0431.png)](Preview/WindowsFamilies0431.png) | [![Windows outfit pieces](Preview/WindowsPieces0431.png)](Preview/WindowsPieces0431.png) |
+
 ## Room to roam in 0.4.3
 
 [![Shadow jumps and claps in the new Free Roam film](Preview/Room043.png)](Preview/FreeRoam043.mp4)
@@ -37,13 +49,13 @@ Open a screenshot for a closer look. Both apps use the same movement families an
 
 [![Shadow with the complete Clap Club set and just the bow, Flynn in Lead Singer and Noodle in Disco Dook](Preview/Sets042.png)](Creator/README.md)
 
-Open **Pets → Customize → Sets**. Pick **Full sets** to put on a whole look, or **Pieces** to browse 130 items from 54 sets across fourteen families. The arrows and set name let you look around while keeping your current outfit on. A checkmark means the pet is wearing that piece.
+Open **Pets → Customize → Sets** to put on a complete look or replay its reaction. To mix accessories, go to **Outfit → Pieces**. Choose from 130 items across 54 sets. A checkmark shows what the pet is wearing.
 
-Try [Pep](Creator/Mixes/Pep.shadowpet). Shadow has the Clap Club bow and Bongo Beat’s teal jacket. The **1/2** beside Happy Claps means one piece is still missing. Click **Red varsity** and he hops up to clap. Change the jacket again and his usual greeting returns. A regular sweater from **Outfit → Clothes** works too.
+Try [Pep](Creator/Mixes/Pep.shadowpet). Shadow wears Clap Club’s bow with Bongo Beat’s teal jacket. Choose **Red varsity** in **Outfit → Pieces** to complete Clap Club and watch Shadow clap. Choose a sweater from **Outfit → Clothes** to keep the bow and restore his usual greeting.
 
-Each special reaction needs its full set. Plain Free Roam acts still work in any outfit. **Done** saves the mix, **Cancel** leaves the original pet alone and **Remove** takes off just the pieces from the set you’re browsing.
+Tap an equipped piece again to take it off. **Done** saves the mix and **Cancel** leaves your pet as it was. Free Roam tricks stay available in any outfit.
 
-[Meet all eight mixes](Creator/README.md) · [Browse the set catalog](Creator/SetCatalog.json) · [Check file compatibility](../Docs/Build.md#sets-and-file-exchange-in-042)
+[Meet all eight mixes](Creator/README.md) · [Browse the set catalog](Creator/SetCatalog.json) · [Check file compatibility](../Docs/Build.md#sets-and-file-exchange-in-043)
 
 ## New pets and Free Roam acts
 
@@ -74,7 +86,7 @@ The day or night choice now stays with your room between launches. When Peekaboo
 
 [See the cats from six angles](Preview/CatTurns.png) · [See the dogs from six angles](Preview/DogTurns.png) · [Watch the new Play toys](Preview/Playroom.mp4)
 
-**Choose a coat** in **Pets** by choosing Cats or Dogs and pressing **+**. Pick a face under **New coats**, or choose **Classics** for the original styles. Only the designs you save join the row of original pets. The [cat creator](Preview/CatStudio40.png) and [dog creator](Preview/DogStudio40.png) show the two sizes of the window.
+**Choose a look.** Open **Pets**, pick a family, then choose **+**. **Looks** has one searchable gallery for breeds, coats and original bodies. Choose a portrait to preview it. A download arrow means the body needs to be installed first. Shadow shows its size before you choose **Get**.
 
 **Dress your pet.** Go to **Customize → Outfit → Presets** to try [Tea time, Air mail, Record shop, In bloom, Stargazer or Trail guide](Preview/Outfits40.png). Each outfit has a hat, clothing, glasses and a back accessory. Change a single piece on its own rack, recolour it or use **None** to clear that layer. Christmas sets are still available.
 
@@ -227,7 +239,7 @@ Each [custom pet](Preview/MyCat.png) has its own name, thumbnail and settings. T
 
 **Outfit** has five independent layers. The neckwear includes collars, bandanas, bows and scarves, with five fabric patterns. The racks hold 35 hats, 23 garments, 23 face accessories and 23 back accessories. Scroll or use the arrows and dots. Pick **None** to clear just that layer. The colour control appears below the choices. A collar can hold a bell, disc, heart or star.
 
-[Christmas](Preview/Christmas.png) is available all year in **Outfit → Sets**. Try Santa, Reindeer, Elf, Snowman, Gingerbread or Christmas tree on any pet. **Undo set** restores what the pet wore before the first set you tried in this editing session. **Take off** clears the outfit and keeps the pet's other features. Individual pieces are on their usual racks, including the reindeer's red nose under **Glasses**. A set is a shortcut to ordinary pieces, so you can keep the antlers and swap the sweater.
+[Christmas](Preview/Christmas.png) is available all year in **Outfit → Presets**. Try Santa, Reindeer, Elf, Snowman, Gingerbread or Christmas tree on any pet. **Undo set** restores what the pet wore before the first set you tried in this editing session. **Take off** clears the outfit and keeps the pet's other features. Individual pieces are on their usual racks, including the reindeer's red nose under **Glasses**. A set is a shortcut to ordinary pieces, so you can keep the antlers and swap the sweater.
 
 In **Motion**, choose Shared, Mellow, Curious or Playful under **Personality**. Tune animation rate, sensitivity, time to sit and time to sleep for one pet or use the common settings. By default the pet stays on its feet for about 15 seconds and sleeps around a minute after the last movement. The sleep timer includes standing, sitting and lying down. A previous custom delay longer than a second is preserved on upgrade.
 

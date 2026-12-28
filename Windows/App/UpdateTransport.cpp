@@ -69,8 +69,8 @@ bool PetRange::accepts(DWORD status, const wstring &range, std::optional<uint64_
 }
 
 namespace {
-constexpr char petURL[] = "https://github.com/DaSilverFire/Shadow/releases/download/v" SHADOW_VERSION
-                          "/Shadow-Pets-" SHADOW_VERSION ".shadowpack";
+constexpr char petURL[] = "https://github.com/DaSilverFire/Shadow/releases/download/v" SHADOW_PET_VERSION
+                          "/Shadow-Pets-" SHADOW_PET_VERSION ".shadowpack";
 void transfer(const string &origin, uint64_t limit, const Work &work, const Sink &write, const PetRange *pet) {
     if (pet) require(pet->valid() && origin == petURL && limit == pet->count);
     work.check();

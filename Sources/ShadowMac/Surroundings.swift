@@ -98,6 +98,19 @@ final class Surroundings {
     /// window up there, and he belongs on top of it like the arrow. If something is in front of
     /// him all the same, he can't be the pointer there either.
     private(set) var takesOver = false
+    // Screenshot can stay resident for several minutes after a capture. Only its
+    // interactive layer needs the pointer. Its idle backdrop and thumbnail do not.
+    private(set) var screenshot = false
+    static func captureTool(_ owner: String?) -> Bool {
+        owner == "com.apple.screencaptureui" || owner == "com.apple.screenshot.launcher"
+    }
+    static func isSelector(owner: String?, level: Int, coversDisplay: Bool) -> Bool {
+        // A selection started by screencapture can belong to a command-line
+        // process without a bundle identifier. A display-sized system shield
+        // above the screen saver also needs the pointer entirely to itself.
+        level > ordinary && (captureTool(owner)
+            || (coversDisplay && level >= Int(CGWindowLevelForKey(.screenSaverWindow))))
+    }
     /// A modal alert or small elevated panel can arrive without activating its owner.
     /// Even in beside-arrow mode the pet needs its ordinary cursor level over one.
     private(set) var overDialog = false
@@ -110,6 +123,7 @@ final class Surroundings {
         var dock = false
         var dialog = false
         var covers = false
+        var screenshot = false
         var frame: CGRect?
     }
     typealias Inspect = (Int, Int, [CGRect]) -> Reading
@@ -147,6 +161,7 @@ final class Surroundings {
         frame = nil
         belongsToDock = false
         takesOver = false
+        screenshot = false
         overDialog = false
         lookAgain()
     }
@@ -247,6 +262,7 @@ final class Surroundings {
         nextOrderCheck = now + 2
         asked = him
         number = found
+        if found <= 0 { screenshot = false }
         requested = found > 0
         requestedAt = requested ? now : -.infinity
         startCheck()
@@ -287,11 +303,12 @@ final class Surroundings {
                 self.requestedAt = -.infinity
                 let different = self.level != reading.level || self.belongsToDock != reading.dock
                     || self.takesOver != reading.covers || self.overDialog != reading.dialog
-                    || self.frame != reading.frame
+                    || self.frame != reading.frame || self.screenshot != reading.screenshot
                 self.level = reading.level
                 self.frame = reading.frame
                 self.belongsToDock = reading.dock
                 self.takesOver = reading.covers
+                self.screenshot = reading.screenshot
                 self.overDialog = reading.dialog
                 if reading.covers || reading.dialog {
                     self.nextOrderCheck = ProcessInfo.processInfo.systemUptime + (reading.covers ? 0.075 : 0.16)
@@ -323,9 +340,13 @@ final class Surroundings {
         }
         let owner = about[kCGWindowOwnerPID as String] as? pid_t ?? 0
         // The desktop picture can belong to the Dock as well. That is far below.
-        reading.dock =
-            level > 0 && owner > 0
-            && NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == "com.apple.dock"
+        let bundle = level > 0 && owner > 0 ? NSRunningApplication(processIdentifier: owner)?.bundleIdentifier : nil
+        reading.dock = bundle == "com.apple.dock"
+        if isSelector(owner: bundle, level: level, coversDisplay: reading.covers && !reading.dialog) {
+            reading.screenshot = true
+            reading.covers = true
+            reading.dialog = false
+        }
         return reading
     }
 }

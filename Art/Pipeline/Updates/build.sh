@@ -9,6 +9,10 @@ if [[ $# -ne 3 || ! "$1" =~ ^[0-9]+(\.[0-9]+){1,3}$ || ! "$2" =~ ^[1-9][0-9]*$ |
     exit 2
 fi
 version="$1"
+# A UI-only maintenance release uses the exact published pet catalog,
+# including its existing range URLs, hashes and offline pack name.
+collection_version="$version"
+if [[ "$version" == 0.4.3.1 ]]; then collection_version=0.4.3; fi
 build="$2"
 mkdir -p "$3"
 out=$(cd "$3" && pwd)
@@ -32,10 +36,10 @@ if [[ "${SHADOW_ALL_PETS:-0}" != 1 ]]; then
     library="$root/Art/Pipeline/Library/bundle.py"
     if [[ -z "${SHADOW_COLLECTION:-}" ]]; then
         SHADOW_COLLECTION="$work/collection"
-        python3 -B "$library" make Assets/Cats "$SHADOW_COLLECTION" "$version"
+        python3 -B "$library" make Assets/Cats "$SHADOW_COLLECTION" "$collection_version"
     fi
     export SHADOW_COLLECTION="$(cd "$SHADOW_COLLECTION" && pwd)"
-    python3 -B "$library" check Assets/Cats "$SHADOW_COLLECTION" "$version"
+    python3 -B "$library" check Assets/Cats "$SHADOW_COLLECTION" "$collection_version"
     python3 -B - "$src/script/build_and_run.sh" <<'BUILD_COPY'
 from pathlib import Path
 import sys
@@ -94,7 +98,7 @@ print("Installed app", size, "bytes")
 if size > 100_000_000:
     raise SystemExit("The starter app must be at most 100 MB")
 CHECK_SIZE
-    pack="Shadow-Pets-$version.shadowpack"
+    pack="Shadow-Pets-$collection_version.shadowpack"
     cp -X "$SHADOW_COLLECTION/$pack" "$out/$pack"
     cmp "$SHADOW_COLLECTION/$pack" "$out/$pack"
 fi

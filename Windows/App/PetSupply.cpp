@@ -7,7 +7,7 @@ namespace win {
 namespace {
 using namespace updates;
 constexpr char damagedPet[] = "This pet didn’t pass verification. Try again or choose a matching pack.";
-constexpr char wrongPack[] = "Choose the matching Shadow pets pack for version " SHADOW_VERSION ".";
+constexpr char wrongPack[] = "Choose the matching Shadow pets pack for version " SHADOW_PET_VERSION ".";
 constexpr char invalidIndex[] = "The built-in pet catalog is damaged.";
 constexpr char protectedPet[] = "This pet is in use or its folder is unavailable.";
 Path location() {
@@ -47,7 +47,7 @@ Handle openPack(const Path &p, uint64_t expected) {
 } // namespace
 
 wstring PetSupply::filename() {
-    return wide("Shadow-Pets-" SHADOW_VERSION ".shadowpack");
+    return wide("Shadow-Pets-" SHADOW_PET_VERSION ".shadowpack");
 }
 void PetSupply::loadIndex(Resource r) {
     using namespace updates;
@@ -55,7 +55,7 @@ void PetSupply::loadIndex(Resource r) {
     const auto doc = nlohmann::json::parse(r.data, r.data + r.size);
     total = doc.at("size").get<uint64_t>();
     const auto &rows = doc.at("pets");
-    require(doc.at("format") == 1 && doc.at("version") == SHADOW_VERSION &&
+    require(doc.at("format") == 1 && doc.at("version") == SHADOW_PET_VERSION &&
                 doc.at("filename") == narrow(filename()) && rows.is_array() && rows.size() <= 512 &&
                 total >= 8 && total <= 1500000000,
             invalidIndex);
@@ -292,43 +292,148 @@ SCModel *PetSupply::load(const wstring &name, int links, bool motionOnly) {
                                    : nullptr;
 }
 
+// A local pack has one sequential reader. At most two HTTPS ranges may be
+// outstanding. All file verification and atomic commits go through PetSupply.
+struct PetDownloads::Transfer {
+    updates::Work stop;
+    uint64_t expected = 0;
+    std::atomic<uint64_t> received{0};
+    std::atomic<size_t> completed{0}, active[2]{{0}, {SIZE_MAX}};
+
+    void run(const vector<wstring> &items, const updates::Path &path) {
+        auto &supply = PetSupply::shared();
+        const auto from = path.empty() ? supply.adjacent() : path;
+        std::atomic<size_t> next{0};
+        std::exception_ptr failure;
+        const auto fetch = [&](int lane) {
+            try {
+                while (!stop.cancel) {
+                    const size_t i = next++;
+                    if (i >= items.size())
+                        break;
+                    active[lane] = i;
+                    const auto &name = items[i];
+                    const auto size = supply.find(name)->length;
+                    uint64_t prior = 0;
+                    const auto report = [&](double amount) {
+                        const auto bytes = uint64_t(std::clamp(amount, 0., 1.) * size);
+                        if (bytes > prior) {
+                            received += bytes - prior;
+                            prior = bytes;
+                        }
+                    };
+                    if (!supply.ready(name))
+                        supply.acquire(name, from, stop, report);
+                    report(1);
+                    ++completed;
+                }
+            } catch (...) {
+                // Only the worker that stopped the queue can set the error.
+                // Join both workers before touching it or offering a retry.
+                if (!stop.cancel.exchange(true))
+                    failure = std::current_exception();
+            }
+            active[lane] = SIZE_MAX;
+        };
+        std::future<void> second;
+        if (from.empty() && items.size() > 1)
+            second = std::async(std::launch::async, fetch, 1);
+        fetch(0);
+        if (second.valid())
+            second.get();
+        if (failure)
+            std::rethrow_exception(failure);
+    }
+};
+
 void PetDownloads::choosePack(const updates::Path &path) {
     updates::require(!busy(), "Finish or cancel the current transfer first.");
     if (!path.empty())
         PetSupply::shared().validate(path);
     pack = path;
     issue.clear();
+    notice.clear();
+}
+void PetDownloads::selectMode(bool on) {
+    if (busy())
+        return;
+    editing = on;
+    issue.clear();
+    if (!on)
+        picks.clear();
+    notice.clear();
+}
+void PetDownloads::mark(const vector<wstring> &items, bool on) {
+    if (!editing || busy())
+        return;
+    const auto &library = PetSupply::shared();
+    for (const auto &name : items) {
+        const auto *entry = library.find(name);
+        if (on && entry && !entry->included && !library.ready(name))
+            picks.insert(name);
+        else
+            picks.erase(name);
+    }
+    notice.clear();
+}
+void PetDownloads::getSelected() {
+    if (editing && !busy())
+        start({picks.begin(), picks.end()}, false);
+}
+void PetDownloads::finishBatch() {
+    // A cancellation can cross the final atomic rename. The verified library,
+    // rather than the progress bar, decides what is still missing.
+    picks.clear();
+    for (const auto &name : names)
+        if (!PetSupply::shared().ready(name))
+            picks.insert(name);
+    editing = !picks.empty();
+    if (!editing) {
+        notice = std::to_wstring(names.size()) + (names.size() == 1 ? L" pet added" : L" pets added");
+    } else if (issue.empty()) {
+        const auto kept = names.size() - picks.size();
+        notice = kept ? L"Kept " + std::to_wstring(kept) + L" installed" : L"Download cancelled";
+    }
 }
 void PetDownloads::start(vector<wstring> requested, bool select) {
     if (busy())
         return;
     auto &library = PetSupply::shared();
-    std::erase_if(requested, [&](const auto &name) { return library.ready(name); });
+    std::set<wstring> seen;
+    std::erase_if(requested, [&](const auto &name) {
+        return !seen.insert(name).second || !library.find(name) || library.ready(name);
+    });
+    issue.clear();
+    notice.clear();
+    if (!select) {
+        picks.clear();
+        editing = false;
+    }
     if (requested.empty())
         return;
     names = std::move(requested);
+    batch = !select;
+    cancelling = false;
     selection = select ? names.front() : wstring{};
-    issue.clear();
-    work = std::make_shared<updates::Work>();
     try {
+        work = std::make_shared<Transfer>();
+        for (const auto &name : names)
+            work->expected += library.find(name)->length;
         job = std::async(std::launch::async, [items = names, path = pack, progress = work] {
-            auto &supply = PetSupply::shared();
-            const auto from = path.empty() ? supply.adjacent() : path;
-            for (size_t i = 0; i < items.size(); ++i) {
-                progress->check();
-                supply.acquire(items[i], from, *progress, [&](double amount) {
-                    progress->progress = int((double(i) + amount) * 10000);
-                });
-            }
+            progress->run(items, path);
         });
     } catch (const std::exception &) {
         issue = L"Couldn’t start the transfer. Try again.";
+        if (batch)
+            finishBatch();
         selection.clear();
     }
 }
 void PetDownloads::cancel() {
-    if (work)
-        work->cancel = true;
+    if (busy()) {
+        cancelling = true;
+        work->stop.cancel = true;
+    }
     stay();
 }
 wstring PetDownloads::poll() {
@@ -336,19 +441,35 @@ wstring PetDownloads::poll() {
         return {};
     try {
         job.get();
-        if (!work->cancel)
+        if (!batch) {
+            // A missing look can be installed from the editor while a
+            // previous, unsent library selection is still being kept.
+            for (const auto &name : names)
+                picks.erase(name);
+            if (picks.empty())
+                editing = false;
+        }
+        if (!batch && !cancelling)
             return std::exchange(selection, {});
     } catch (const std::exception &e) {
-        if (!work->cancel)
+        if (!cancelling)
             issue = wide(e.what());
     }
+    if (batch)
+        finishBatch();
     selection.clear();
     return {};
 }
 double PetDownloads::fraction() const {
-    return busy() ? std::clamp(work->progress.load() / (10000. * names.size()), 0., 1.) : 0.;
+    return busy() ? double(work->received.load()) / work->expected : 0.;
+}
+size_t PetDownloads::completed() const {
+    return busy() ? work->completed.load() : 0;
 }
 wstring PetDownloads::current() const {
-    return busy() ? names[std::min(names.size() - 1, size_t(work->progress / 10000))] : wstring{};
+    if (!busy())
+        return {};
+    const auto first = std::min(work->active[0].load(), work->active[1].load());
+    return names[std::min(names.size() - 1, first)];
 }
 } // namespace win

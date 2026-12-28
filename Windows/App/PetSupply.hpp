@@ -48,16 +48,30 @@ class PetSupply {
 // Owned by the window controller, shared with replacement pages after a
 // graphics reset. The worker only touches immutable inputs and atomics.
 class PetDownloads {
-    std::shared_ptr<updates::Work> work;
+    struct Transfer;
+    std::shared_ptr<Transfer> work;
     std::future<void> job;
     vector<wstring> names;
     wstring selection;
+    // Checked pets outlive the current search, tray panel and graphics device.
+    // Only the UI thread edits this set. Each worker owns a separate snapshot.
+    std::set<wstring> picks;
+    bool editing = false, batch = false, cancelling = false;
+    void finishBatch();
 
   public:
     updates::Path pack;
-    wstring issue;
+    wstring issue, notice;
     ~PetDownloads() { cancel(); }
     bool busy() const { return job.valid(); }
+    bool stopping() const { return busy() && cancelling; }
+    size_t count() const { return busy() ? names.size() : 0; }
+    size_t completed() const;
+    bool selecting() const { return editing; }
+    const auto &selected() const { return picks; }
+    void selectMode(bool);
+    void mark(const vector<wstring> &, bool on);
+    void getSelected();
     void choosePack(const updates::Path &);
     void start(vector<wstring> requested, bool select);
     void cancel();

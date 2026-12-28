@@ -68,8 +68,8 @@ void groveUI(Studio &studio) {
     expect(s.prefs.cat == L"Shadow" && !library.ready(L"Berry"),
            "batch honors filters without changing selection");
     press(id("back from library"));
-    s.selectedAct = SCSpeciesWolf;
     press(id("kinds"));
+    press(id("family tile", SCSpeciesWolf));
     expect(s.pages.browsing && live(id("library pet") ^ std::hash<wstring>{}(L"Timber")),
            "uninstalled family opens its filter");
     press(id("back from library"));

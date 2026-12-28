@@ -1,94 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
-
-/// Shared between the menu panel and the window. Closing a view doesn't
-/// start another transfer. Only the current pet is kept in memory.
-final class PetDownloads: ObservableObject {
-    typealias Entry = PetCatalog.Entry
-    let supply: PetSupply
-    @Published private(set) var installed: Set<String>
-    @Published private(set) var current: String?
-    @Published private(set) var fraction = 0.0
-    @Published var issue: String?
-    @Published var pack: URL?
-    private var job: Task<Void, Never>?
-    private var generation = UUID()
-    init(supply: PetSupply = .shared) {
-        self.supply = supply
-        installed = Set(supply.files().map(CatModel.name))
-    }
-    @MainActor func choosePack(_ url: URL) throws {
-        try supply.matchesPack(url)
-        pack = url
-        issue = nil
-    }
-    @MainActor func pickFile() {
-        let chooser = NSOpenPanel()
-        chooser.canChooseDirectories = false
-        chooser.allowsMultipleSelection = false
-        chooser.message =
-            "Choose Shadow’s optional pets for this version. Only pets you select will be installed."
-        chooser.prompt = "Use Pack"
-        if let type = UTType(filenameExtension: "shadowpack") { chooser.allowedContentTypes = [type] }
-        chooser.begin { [weak self] result in
-            guard result == .OK, let url = chooser.url else { return }
-            do { try self?.choosePack(url) } catch { self?.issue = error.localizedDescription }
-        }
-    }
-    @MainActor func remove(_ item: Entry, prefs: Preferences) {
-        guard !prefs.protects(item.name), current == nil else { return }
-        do {
-            try supply.remove(item)
-            installed.remove(item.name)
-            issue = nil
-            prefs.objectWillChange.send()
-        } catch { issue = error.localizedDescription }
-    }
-    @MainActor func install(_ requested: [Entry], prefs: Preferences, select: Bool) {
-        guard current == nil else { return }
-        let items = requested.filter { !installed.contains($0.name) && !$0.included }
-        guard let first = items.first else { return }
-        current = first.name
-        fraction = 0
-        issue = nil
-        let from = pack
-        let batch = UUID()
-        let supply = supply
-        generation = batch
-        job = Task { @MainActor [weak self, weak prefs] in
-            guard let self else { return }
-            defer {
-                current = nil
-                job = nil
-                generation = UUID()
-                installed = Set(supply.files().map(CatModel.name))
-                prefs?.objectWillChange.send()
-            }
-            do {
-                for (i, entry) in items.enumerated() {
-                    try Task.checkCancellation()
-                    current = entry.name
-                    fraction = Double(i) / Double(items.count)
-                    let update: @MainActor @Sendable (Double) -> Void = { [weak self] progress in
-                        guard let self, self.generation == batch, self.current == entry.name else { return }
-                        self.fraction = (Double(i) + progress) / Double(items.count)
-                    }
-                    try await supply.fetch(entry, local: from) { progress in
-                        DispatchQueue.main.async { update(progress) }
-                    }
-                    installed.insert(entry.name)
-                    fraction = Double(i + 1) / Double(items.count)
-                }
-                if let prefs, !Task.isCancelled && select && prefs.collectionOpen {
-                    prefs.useInstalled(first.name)
-                }
-            } catch {
-                if !Task.isCancelled { issue = error.localizedDescription }
-            }
-        }
-    }
-    func cancel() { job?.cancel() }
-}
 
 extension Preferences {
     @MainActor func browse(_ family: PetSpecies? = nil, pending: PetFile? = nil) {
@@ -151,9 +61,13 @@ struct PetCollection: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject var shelf: PetDownloads
     let compact: Bool
+    let showFamilies: () -> Void
     @Environment(\.look) private var look
     @State private var query = ""
     @State private var tab = Filter.all
+    @State private var chooseTab = SelectionTab.available
+    private var reviewing: Bool { selecting && chooseTab == .selected }
+    @FocusState private var searching: Bool
     @State private var toAdd: [Entry] = []
     @State private var remove: Entry?
     private enum Filter: String, CaseIterable {
@@ -163,6 +77,12 @@ struct PetCollection: View {
         case more = "Available"
         case mine = "Mine"
     }
+    private enum SelectionTab: String, CaseIterable {
+        case available = "Available"
+        case loved = "Favorites"
+        case selected = "Selected"
+    }
+    private var selecting: Bool { shelf.selection != nil }
     private var entries: [Entry] { shelf.supply.entries }
     private var canDownload: Bool { shelf.supply.catalog != nil }
     private var family: PetSpecies? { prefs.collectionFamily }
@@ -170,7 +90,7 @@ struct PetCollection: View {
         prefs.pendingPet?.template ?? prefs.restoreID.map { prefs.profile(for: $0).template ?? $0 }
     }
     private var designs: [String] {
-        guard tab == .mine else { return [] }
+        guard !selecting, tab == .mine else { return [] }
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return (family.map { prefs.designs(in: $0) } ?? prefs.customIDs).filter { id in
             let pet = prefs.profile(for: id)
@@ -183,14 +103,20 @@ struct PetCollection: View {
     private var filtered: [Entry] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return entries.filter { item in
+            if selecting && chooseTab == .selected {
+                return shelf.available(item) && shelf.selection?.contains(item.name) == true
+            }
             if let family, item.family != family { return false }
-            switch tab {
+            if selecting {
+                guard shelf.available(item) else { return false }
+                if chooseTab == .loved && !prefs.favoritePets.contains(item.name) { return false }
+            } else { switch tab {
             case .all: break
             case .mine: return false
             case .here: if !shelf.installed.contains(item.name) { return false }
             case .loved: if !prefs.favoritePets.contains(item.name) { return false }
             case .more: if shelf.installed.contains(item.name) { return false }
-            }
+            } }
             return needle.isEmpty
                 || [item.name, item.family.title, item.breed, prefs.name(for: item.name)].contains {
                     $0.localizedStandardContains(needle)
@@ -209,95 +135,147 @@ struct PetCollection: View {
         ByteCountFormatter.string(
             fromByteCount: items.reduce(0) { $0 + Int64($1.length) }, countStyle: .file)
     }
-    var body: some View {
-        let list = filtered
-        let personal = designs
-        let available = list.filter { !shelf.installed.contains($0.name) }
+    private func heading(_ list: [Entry], available: [Entry]) -> some View {
         let extras = entries.filter { !$0.included && shelf.installed.contains($0.name) }
-        VStack(alignment: .leading, spacing: compact ? 10 : 14) {
-            HStack(spacing: 10) {
-                Button {
-                    prefs.collectionOpen = false
-                } label: {
-                    Image(systemName: "chevron.backward")
-                }
-                .press(.disc(36, size: 15)).keyboardShortcut(.cancelAction).accessibilityLabel(
-                    "Back to Pets")
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Pet library").font(.round(compact ? 22 : 27, .heavy))
-                    Text(
-                        "\(shelf.installed.count) of \(entries.count) on this Mac"
-                            + (extras.isEmpty ? "" : "  ·  \(bytes(extras)) extra")
-                    )
-                    .font(.round(compact ? 11 : 13, .medium)).foregroundStyle(look.soft)
-                }
-                Spacer(minLength: 1)
-                Menu {
-                    if canDownload {
-                        Button("Use a local pack…") { shelf.pickFile() }
-                        if let pack = shelf.pack {
-                            Button("Stop using \(pack.lastPathComponent)") { shelf.pack = nil }
-                        }
-                        Divider()
-                        Button("Get \(available.count) pets · \(bytes(available))") { toAdd = available }
-                            .disabled(available.isEmpty || shelf.current != nil)
-                        Button("Show installed pets") { tab = .here }
-                    }
-                    Button("Import pet or animation…") {
-                        prefs.collectionOpen = false
-                        prefs.openEditor?()
-                        PetExchange.choose(prefs)
-                    }
-                    Button("Import geometry only…") {
-                        prefs.collectionOpen = false
-                        prefs.openEditor?()
-                        PetExchange.choose(prefs, bodyOnly: true)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle").font(.system(size: 21, weight: .medium))
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(
-                    "Pet library options")
+        let shown = !query.isEmpty || family != nil || chooseTab == .loved
+        let allMarked = !available.isEmpty && available.allSatisfy { shelf.selection?.contains($0.name) == true }
+        let availableText = "\(list.count) " + (list.count == 1 ? "pet" : "pets")
+        return HStack(spacing: compact ? 8 : 10) {
+            Button {
+                if selecting { shelf.endSelection() }
+                else { prefs.collectionOpen = false }
+            } label: {
+                Image(systemName: selecting ? "xmark" : "chevron.backward")
             }
+            .press(.disc(36, size: 15)).keyboardShortcut(.cancelAction)
+            .accessibilityLabel(selecting ? "Cancel selection" : "Back to Pets")
+            .accessibilityIdentifier("library.back")
+            .help(selecting ? "Cancel selection" : "Back to Pets")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(selecting ? "Select pets" : "Pet library").font(.round(compact ? 22 : 27, .heavy))
+                    .accessibilityAddTraits(.isHeader)
+                if selecting {
+                    Text(availableText + (reviewing ? " selected" : " available"))
+                        .font(.round(compact ? 12 : 13, .medium)).foregroundStyle(look.soft)
+                } else {
+                    Text("\(shelf.installed.count) of \(entries.count) on this Mac"
+                         + (extras.isEmpty || compact ? "" : "  ·  \(bytes(extras)) extra"))
+                        .font(.round(compact ? 11 : 13, .medium)).foregroundStyle(look.soft)
+                }
+            }.lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            if selecting {
+                let scope = shown && !reviewing ? "shown" : "all"
+                Button((allMarked ? "Clear " : "Select ") + scope) {
+                    shelf.toggleShown(available)
+                }
+                .press(Press(height: 34, side: compact ? 11 : 15, size: 14))
+                .disabled(available.isEmpty)
+                .accessibilityIdentifier("library.selectShown")
+                .help((allMarked ? "Uncheck" : "Check") + " the \(available.count) pets shown here")
+            } else if canDownload && shelf.installed.count < entries.count && shelf.current == nil {
+                Button {
+                    searching = false
+                    chooseTab = tab == .loved && !available.isEmpty ? .loved : .available
+                    shelf.beginSelection()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "checkmark.circle")
+                        Text("Select")
+                    }
+                }
+                .press(Press(height: 34, side: compact ? 11 : 15, size: 14))
+                .help("Choose several pets to install together")
+                .accessibilityLabel("Select multiple pets")
+                .accessibilityIdentifier("library.select")
+            }
+            options(available)
+        }
+    }
+
+    private func options(_ available: [Entry]) -> some View {
+        Menu {
+            if canDownload {
+                Button("Use a local pack…") { shelf.pickFile() }.disabled(shelf.current != nil)
+                if let pack = shelf.pack {
+                    Button("Stop using \(pack.lastPathComponent)") { shelf.pack = nil }
+                        .disabled(shelf.current != nil)
+                }
+                if !selecting {
+                    Divider()
+                    Button("Get \(available.count) pets · \(bytes(available))") { toAdd = available }
+                        .disabled(available.isEmpty || shelf.current != nil)
+                    Button("Show installed pets") { tab = .here }
+                }
+            }
+            if !selecting {
+                Button("Import pet or animation…") {
+                    prefs.collectionOpen = false
+                    prefs.openEditor?()
+                    PetExchange.choose(prefs)
+                }
+                Button("Import geometry only…") {
+                    prefs.collectionOpen = false
+                    prefs.openEditor?()
+                    PetExchange.choose(prefs, bodyOnly: true)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.system(size: 21, weight: .medium))
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Pet library options")
+    }
+
+    @ViewBuilder private var filters: some View {
+        if selecting {
+            PetSegments(title: "Selection", items: SelectionTab.allCases, selection: $chooseTab,
+                        label: { $0 == .selected ? "Selected (\(shelf.selection?.count ?? 0))" : $0.rawValue },
+                        height: compact ? 27 : 30)
+                .frame(maxWidth: 528)
+        }
+        if !reviewing {
             HStack(spacing: 9) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(look.soft)
                     TextField("Search pets", text: $query).textFieldStyle(.plain).font(.round(14, .medium))
+                        .focused($searching).accessibilityIdentifier("library.search")
                     if !query.isEmpty {
-                        Button {
-                            query = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Clear search")
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).accessibilityLabel("Clear search")
                     }
                 }.padding(.horizontal, 11).frame(maxWidth: .infinity).frame(height: 36)
                     .background(look.full, in: RoundedRectangle(cornerRadius: 12))
-                Menu {
-                    Picker("Family", selection: $prefs.collectionFamily) {
-                        Text("All families").tag(PetSpecies?.none)
-                        ForEach(PetSpecies.allCases, id: \.self) { f in Text(f.title).tag(Optional(f)) }
-                    }
-                } label: {
-                    Text(family?.title ?? "All families").font(.round(14, .bold))
-                }
-                .menuStyle(.borderlessButton).padding(.horizontal, 11)
-                .frame(width: compact ? 131 : 172, height: 36)
-                .background(look.pale, in: RoundedRectangle(cornerRadius: 12))
+                FamilyButton(family: family, supply: shelf.supply, filter: true) {
+                    searching = false
+                    showFamilies()
+                }.frame(width: compact ? 144 : 172)
             }
-            PetSegments(
-                title: "Show",
-                items: Filter.allCases.filter {
-                    (canDownload || $0 != .more) && (!prefs.customIDs.isEmpty || $0 != .mine)
-                },
-                selection: $tab, label: { $0.rawValue }, height: compact ? 27 : 30
-            )
+        }
+        if !selecting {
+            PetSegments(title: "Show", items: Filter.allCases.filter {
+                (canDownload || $0 != .more) && (!prefs.customIDs.isEmpty || $0 != .mine)
+            }, selection: $tab, label: { $0.rawValue }, height: compact ? 27 : 30)
             .frame(maxWidth: 528)
+        }
+    }
+
+    var body: some View {
+        let list = filtered
+        let personal = designs
+        let available = list.filter(shelf.available)
+        let selected = shelf.selectedPets
+        VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+            heading(list, available: available)
+            filters
             if let key = shelf.current {
                 HStack(spacing: 8) {
-                    Text("Getting \(key)").font(.round(13, .semibold))
+                    Text(shelf.total == 1 ? "Getting \(key)" : "Installed \(shelf.completed) of \(shelf.total)")
+                        .font(.round(13, .semibold)).monospacedDigit().lineLimit(1)
                     ProgressView(value: shelf.fraction).progressViewStyle(.linear).tint(look.ink)
-                    Button("Cancel") { shelf.cancel() }.buttonStyle(.plain).font(.round(13, .bold))
+                        .accessibilityLabel("Installing pets")
+                    Button("Cancel") { shelf.cancel() }.press(Press(height: 29, side: 11, size: 13))
+                        .accessibilityIdentifier("library.cancelTransfer")
                 }
             } else if let issue = shelf.issue {
                 HStack {
@@ -310,7 +288,23 @@ struct PetCollection: View {
                     }
                     .buttonStyle(.plain).accessibilityLabel("Dismiss")
                 }
-            } else if let wanted, let item = entries.first(where: { $0.name == wanted }) {
+            } else if let notice = shelf.notice {
+                HStack(spacing: 8) {
+                    Label(notice, systemImage: selecting ? "pause.circle" : "checkmark.circle.fill")
+                        .font(.round(14, .semibold))
+                    Spacer(minLength: 0)
+                    if !selecting {
+                        Button("Show on Mac") {
+                            tab = .here
+                            query = ""
+                            prefs.collectionFamily = nil
+                            shelf.notice = nil
+                        }.press(Press(height: 29, side: 10, size: 13))
+                    }
+                    Button { shelf.notice = nil } label: { Image(systemName: "xmark") }
+                        .press(.disc(26, size: 11)).accessibilityLabel("Dismiss")
+                }
+            } else if !selecting, let wanted, let item = entries.first(where: { $0.name == wanted }) {
                 HStack {
                     Text(
                         prefs.pendingPet != nil
@@ -329,7 +323,9 @@ struct PetCollection: View {
                 VStack(spacing: 13) {
                     Image(systemName: tab == .loved ? "heart" : "magnifyingglass").font(.system(size: 27))
                     Text(
-                        tab == .loved && prefs.favoritePets.isEmpty
+                        reviewing ? "No pets selected yet."
+                        : selecting ? "No available pets match."
+                        : tab == .loved && prefs.favoritePets.isEmpty
                             ? "Tap a heart to save a favorite."
                             : tab == .mine
                                 ? "No saved designs match this search."
@@ -337,10 +333,13 @@ struct PetCollection: View {
                                     ? "All pets are installed." : "No matching pets"
                     )
                     .font(.round(16, .semibold))
-                    Button("Show all pets") {
-                        query = ""
-                        tab = .all
-                        prefs.collectionFamily = nil
+                    Button(reviewing ? "Choose pets" : "Show all pets") {
+                        if !reviewing {
+                            query = ""
+                            tab = .all
+                            prefs.collectionFamily = nil
+                        }
+                        chooseTab = .available
                     }.press(.pale(36))
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -354,12 +353,29 @@ struct PetCollection: View {
                         spacing: compact ? 9 : 14
                     ) {
                         ForEach(personal, id: \.self) { id in design(id) }
-                        ForEach(list) { item in cell(item) }
+                        ForEach(list) { item in
+                            if let selected = shelf.selection {
+                                PickPetCard(pet: item, title: prefs.name(for: item.name),
+                                            selected: selected.contains(item.name),
+                                            supply: shelf.supply, compact: compact) {
+                                    shelf.toggle(item)
+                                }
+                            } else { cell(item) }
+                        }
                     }.padding(.vertical, 3).padding(.horizontal, 2)
                 }.scrollBounceBehavior(.basedOnSize)
-                    .id((family?.rawValue ?? "all") + tab.rawValue + query)
+                    .id((family?.rawValue ?? "all") + (selecting ? chooseTab.rawValue : tab.rawValue) + query)
+            }
+            if selecting {
+                PetSelectionBar(shelf: shelf, pets: selected, size: bytes(selected), compact: compact) {
+                    shelf.installSelected(prefs: prefs)
+                }
             }
         }
+        .onChange(of: selecting, initial: true) { _, active in
+            if active && !selected.isEmpty { chooseTab = .selected }
+        }
+        .onChange(of: chooseTab) { _, _ in searching = false }
         .padding(.horizontal, compact ? 16 : 30).padding(.top, compact ? 16 : 34).padding(.bottom, 14)
         .foregroundStyle(look.ink).background(look.page)
         .confirmationDialog(
@@ -494,6 +510,8 @@ struct PetCollection: View {
                         Text(chosen ? "Selected" : "Use")
                     } else if shelf.current == id {
                         Text("Getting…")
+                    } else if shelf.pending.contains(id) {
+                        Text("Queued")
                     } else {
                         Label("Get · " + pet.sizeText, systemImage: "arrow.down.circle")
                     }

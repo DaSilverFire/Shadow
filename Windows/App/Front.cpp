@@ -147,25 +147,23 @@ bool Front::wake() {
     }
     h.changed = program.changed;
     h.downloads = downloads;
-    h.browse = [this](int family) { openShelf = family; };
-    h.copy = [this] { copyPet = true; };
-    h.geometryOnly = [this] { if (window.handle) PostMessageW(window.handle, petDialog, 4, 0); };
-    h.resume = [this](PetDraft pending) { resumePet(std::move(pending)); };
-    h.pick = [this](bool clips) {
-        if (window.handle) PostMessageW(window.handle, petDialog, clips ? 3 : 2, 0);
+    const auto post = [this](UINT message, WPARAM action) {
+        const HWND owner = isWindowOpen() ? window.handle : panel.handle;
+        if (owner)
+            PostMessageW(owner, message, action, 0);
     };
+    h.copy = [this] { copyPet = true; };
+    h.geometryOnly = [post] { post(petDialog, 4); };
+    h.resume = [this](PetDraft pending) { resumePet(std::move(pending)); };
+    h.pick = [post](bool clips) { post(petDialog, clips ? 3 : 2); };
     h.quit = program.quit;
     h.status = [this] { return desktop.state().words(); };
     h.cursorAvailable = [this] { return desktop.state().cursorAvailable; };
     h.touch = [this] { return prefs.gestures ? desktop.gesture() : SCGesture{}; };
-    h.petFile = [this](bool save) {
-        if (window.handle)
-            PostMessageW(window.handle, petDialog, save, 0);
-    };
-    h.issue = [this](const wstring &message) {
+    h.petFile = [post](bool save) { post(petDialog, save); };
+    h.issue = [this, post](const wstring &message) {
         issue = message;
-        if (window.handle)
-            PostMessageW(window.handle, petIssue, 0, 0);
+        post(petIssue, 0);
     };
     h.audition = [this](const auto &rows) { return choose(rows, false); };
     h.programs = [this] { return choosePrograms(); };
@@ -183,7 +181,7 @@ void Front::sleep() {
     studio.reset();
 }
 void Front::drop(Pane &p) {
-    if (p.where == Where::Window)
+    if (setAccess->window == p.handle)
         setAccess->update(nullptr, 1, {});
     p.canvas.reset();
     p.size = {};
@@ -286,8 +284,7 @@ void Front::paint(Pane &p, bool hidden) {
     // It may have been closed meanwhile, or a menu was open and others have been shown since.
     if (!p.handle || !(hidden || IsWindowVisible(p.handle)) || !p.chain || number != pictures)
         return;
-    if (p.where == Where::Window)
-        setAccess->update(p.handle, p.k, ui.controls);
+    setAccess->update(p.handle, p.k, ui.controls);
     // Seen at the edge for a moment while the window is made larger.
     const Tone g = pages->ground(dark);
     const DXGI_RGBA behind{float(g.r), float(g.g), float(g.b), 1};
@@ -326,13 +323,10 @@ void Front::paint(Pane &p, bool hidden) {
         PostMessageW(p.handle, WM_CLOSE, 0, 0);
 }
 double Front::tick() {
-    if (!painting && !busy && (openShelf != -2 || copyPet)) {
-        const int family = std::exchange(openShelf, -2);
-        const bool copy = std::exchange(copyPet, false);
+    if (!painting && !busy && std::exchange(copyPet, false)) {
         if (open() && !pages->isCustomizing()) {
             page = Page::Cats;
-            if (copy) pages->customize(true, true);
-            else pages->browse(family);
+            pages->customize(true, true);
             window.due = 0;
         }
     }
@@ -469,6 +463,8 @@ void Front::shown(Pane &p, bool there) {
         return;
     if (pages)
         pages->leave();
+    if (setAccess->window == p.handle)
+        setAccess->update(nullptr, 1, {});
     if (p.where == Where::Window)
         drop(p); // the window itself goes next. The panel stays for the next time
     closedAt = now();
@@ -613,11 +609,11 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
     const bool isWindow = p.where == Where::Window;
     switch (m) {
     case WM_GETOBJECT:
-        if (isWindow && LONG(b) == LONG(OBJID_CLIENT) && !setAccess->items.empty())
+        if (setAccess->window == w && LONG(b) == LONG(OBJID_CLIENT) && !setAccess->items.empty())
             return setAccess->object(a);
         break;
     case SetAccess::request:
-        if (isWindow && pages && IsWindowVisible(w) && pages->ui.assist(Id(a), b != 0))
+        if (setAccess->window == w && pages && IsWindowVisible(w) && pages->ui.assist(Id(a), b != 0))
             p.due = 0;
         return 0;
     case WM_NCCALCSIZE:
@@ -728,7 +724,7 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
             POINT point{};
             if (pages && GetCursorPos(&point) && ScreenToClient(w, &point) && pages->onDivider({point.x / p.k, point.y / p.k}))
                 c = LoadCursorW(nullptr, IDC_SIZEWE);
-            else if (pages && pages->wantsDot() && !desktop.hasDot()) {
+            else if (pages && pages->wantsDot() && !desktop.hasDot() && desktop.state().reason != Desktop::Snipping) {
                 const UINT dpi = UINT(std::lround(p.k * 96));
                 if (!dot || dotFor != dpi || !(dotLike == prefs.dot)) {
                     if (dot)
@@ -793,16 +789,18 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         }
         return 0;
     case petDialog:
-        if (isWindow) {
+        if (isWindow || IsWindowVisible(w)) {
             if (a == 4) petFile(false, {}, true);
             else if (a >= 2) moreFiles(a == 3);
             else petFile(a != 0);
         }
         return 0;
     case petIssue:
-        if (isWindow && !issue.empty()) {
+        if ((isWindow || IsWindowVisible(w)) && !issue.empty()) {
             const auto message = std::exchange(issue, {});
+            const bool was = std::exchange(busy, true);
             MessageBoxW(w, message.c_str(), L"Shadow", MB_OK | MB_ICONINFORMATION);
+            busy = was;
         }
         return 0;
     case WM_DROPFILES: {
@@ -818,7 +816,7 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         if (isWindow && !path.empty() && small(std::filesystem::path(path).extension().wstring()) == L".shadowpack") {
             try {
                 downloads->choosePack(path);
-                if (!pages->isCustomizing()) pages->browse();
+                if (!pages->isCustomizing() && !pages->browsing) pages->browse();
             } catch (const std::exception &e) {
                 MessageBoxW(w, wide(e.what()).c_str(), L"Choose a pet pack", MB_OK | MB_ICONINFORMATION);
             }
@@ -831,6 +829,8 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
     }
     case WM_KEYDOWN:
         if (isWindow && (a == 'O' || a == 'S') && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) {
+            if (pages && pages->choosingFamily())
+                return 0;
             if (!(b & (1LL << 30)))
                 PostMessageW(w, petDialog, a == 'S', 0);
             return 0;

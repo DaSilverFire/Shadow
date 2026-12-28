@@ -1,5 +1,5 @@
-SHADOW FOR WINDOWS 0.4.3 (BUILD 59)
-===================================
+SHADOW FOR WINDOWS 0.4.3.1 (BUILD 60)
+=====================================
 
 START HIM
   Copy this folder to your PC and double-click Shadow.exe. There is nothing to install.
@@ -18,15 +18,27 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Version 0.4.3 follows 0.4.2. Only a verified release with a newer version
-  and higher build can install. Keep the entire folder together. The optional
-  pet pack can stay outside it.
+  Moving from 0.4.3 or earlier to 0.4.3.1? Older Windows copies skip this
+  four-part version, even with Update from file. Extract the official ZIP
+  into a separate folder, quit Shadow from the tray and open the new copy.
+  Your pets and settings carry over. Keep the old folder as a backup.
+  Starting with this build, the updater also understands four-part fixes.
+  It still requires a verified newer version and a higher build number.
 
 PET LIBRARY
   Six cats and six dogs come with Shadow. Choose Pets > Pet library to see
-  all 90 pets. Search by name, breed or family. Choose Get to bring home a
-  pet or filter the list and use the button at the bottom to get a group.
-  The library shows how much data you need before you confirm a group.
+  all 90 pets. Choose the family portrait to switch families. A down arrow
+  opens that family in the library without starting a download. Use the
+  arrow keys to move around the grid, Enter to choose or Esc to go back.
+
+  Search by name, breed or family. Choose Get to bring home one pet.
+  Choose Select to pick several. Check a card or choose Select shown.
+  Clear shown affects only these results. Change the search or family and
+  keep picking. Selected shows your whole list, including hidden choices.
+  Check the total size, then choose Get selected. Your active pet stays put.
+  If you cancel or a transfer fails, only unfinished pets stay selected.
+  Choose Get selected again to retry. To get a whole filtered group at
+  once, use the group button in the ordinary library.
 
   Shadow reads just the selected pets from GitHub or an offline pack. To use
   the pack, select Choose pack, drop the file on Shadow or put the matching
@@ -55,20 +67,21 @@ WHAT YOU SHOULD SEE
   back, and whole matching outfits. In Outfit > Presets, try Everyday or Christmas.
   Tea time, Air mail, Record shop, In bloom, Stargazer and Trail guide each add
   four pieces. Recolour or swap a piece, take it off or choose Undo set.
-  Choose + to create your own pet. Cats and dogs each have eight New coats and
-  eight Classics in Looks. You can still choose an original in any family.
-  Only Create adds a pet to the row.
+  Choose + or Make a copy to design a pet. Looks brings every breed, coat
+  and base in that family together. Search by breed, coat or pet name.
+  A down arrow means the body needs a download. Check its size before
+  choosing Get. Your current pet stays put while you edit the draft.
   Customize > Details changes eye highlights, tail paint and the greeting for a double-click.
   Choose Try it to watch a preview. Cats catch flies and arch their backs. Dogs catch things
   in the air and howl. Foxes dig in snow and rabbits do a binky hop. Surprise rotates all eight.
   Customize > Sets has 54 full sets with 130 individual pieces. Cats and dogs
   have eight sets each. Foxes, rabbits, red pandas and raccoons have five
   each. Otters and ferrets have three each. The six new families have two each.
-  Full sets dresses your pet in one click. In Pieces, use the arrows or the set
-  name to browse without changing clothes. Click any piece to put it on or take
-  it off. You can also use Tab, the arrow keys and Space. Wear all completes
-  the set you are browsing. Remove set clears only that set’s pieces in a mix.
-  Clear all brings back your ordinary wardrobe.
+  Choose any card in Sets to wear the complete outfit. For individual items,
+  choose Outfit > Pieces. Search by piece, slot or set name. Choose Worn
+  to show what your pet has on. Click a piece to put it on or take it off.
+  You can also use Tab, the arrow keys and Space. Only a complete set
+  unlocks its reaction. Clear all brings back your ordinary wardrobe.
   Try the Clap Club bow with Bongo Beat's teal jacket. Shadow will use his ordinary
   greeting. Switch to the red varsity jacket to complete Clap Club and unlock
   Happy Claps. My colors keeps your own coat and eyes. Replay shows the trick again.
@@ -77,6 +90,8 @@ WHAT YOU SHOULD SEE
   Ordinary garments replace the matching slot. Free Roam acts work in any outfit.
   Take off in Sets restores the previous outfit. Cancel leaves the saved pet as he was.
   Watch the ears on a turn and the tongue as a dog pants, barks or brings back the ball.
+  During a Snipping Tool region selection, Shadow steps aside and gives
+  Windows its pointer back. Your previous cursor mode resumes afterward.
   A cat finishes kneading in place while the dot follows you, then catches up. The balloon
   trick leaves a splash of his own colour before he springs back up.
   Tap the nose for a sneeze, a front paw for a high five or the tail for play. Holding the

@@ -128,7 +128,7 @@ extension PetFinish {
             }
             w.glasses = item.wardrobe.glasses
             w.eyeTint = item.wardrobe.eyeTint
-        case .sets: return
+        case .sets, .pieces: return
         }
         wardrobe = w
     }

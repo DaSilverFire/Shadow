@@ -104,6 +104,8 @@ final class CursorPicture {
 
     /// Costs nothing until the picture changes, and very little then. Whatever can't be
     /// told counts as ordinary, so that he never leaves without a reason.
+    var changed: Bool { seedNow.map { $0() != seed } ?? false }
+
     var kind: Kind {
         guard let seedNow else { return .ordinary }
         let now = seedNow()

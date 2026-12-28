@@ -69,7 +69,7 @@ class Reader final : public IAccessible {
     }
     HRESULT STDMETHODCALLTYPE get_accName(VARIANT v, BSTR *s) override {
         if (!valid(v)) return E_INVALIDARG;
-        return text(s, v.lVal ? item(v.lVal).name.c_str() : L"Shadow sets");
+        return text(s, v.lVal ? item(v.lVal).name.c_str() : L"Shadow");
     }
     HRESULT STDMETHODCALLTYPE get_accRole(VARIANT v, VARIANT *r) override {
         if (!valid(v)) return E_INVALIDARG;
@@ -78,6 +78,7 @@ class Reader final : public IAccessible {
         case Ui::Role::Tab: return number(r, ROLE_SYSTEM_PAGETAB);
         case Ui::Role::Check: return number(r, ROLE_SYSTEM_CHECKBUTTON);
         case Ui::Role::Option: return number(r, ROLE_SYSTEM_RADIOBUTTON);
+        case Ui::Role::Edit: return number(r, ROLE_SYSTEM_TEXT);
         default: return number(r, ROLE_SYSTEM_PUSHBUTTON);
         }
     }
@@ -111,6 +112,7 @@ class Reader final : public IAccessible {
         if (!valid(v)) return E_INVALIDARG;
         if (!v.lVal) return text(s);
         const auto &c = item(v.lVal);
+        if (c.role == Ui::Role::Edit) return text(s, L"Focus");
         return text(s, c.role == Ui::Role::Check ? (c.checked ? L"Uncheck" : L"Check") :
                        c.role == Ui::Role::Button ? L"Press" : L"Select");
     }

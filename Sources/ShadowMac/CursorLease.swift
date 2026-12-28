@@ -211,7 +211,9 @@ final class CursorLease {
 
     /// Give the arrow back. With `revoke` the pointer also goes back to whichever app
     /// it belongs to, together with that app's own wish to have it hidden or shown.
-    func release(revoke: Bool = false) {
+    /// Screenshot has already chosen a crosshair or camera. Do not replace
+    /// that shape with an arrow when withdrawing our own hide request.
+    func release(revoke: Bool = false, preserveShape: Bool = false) {
         guardian?.cancel()
         guardian = nil
         lifeline?.cancel()
@@ -220,7 +222,7 @@ final class CursorLease {
         if held {
             owned = false
             refusedSince = nil
-            if revoke { _ = setPointer?(connectionID, 0) }
+            if revoke && !preserveShape { _ = setPointer?(connectionID, 0) }
             if let forceShow {
                 _ = forceShow(connectionID)
             } else {
@@ -237,7 +239,7 @@ final class CursorLease {
             revokedAt = clock
             // This request is refused, and that is what makes the server look for
             // the app that should be in charge now.
-            if held { _ = setPointer?(connectionID, 0) }
+            if held && !preserveShape { _ = setPointer?(connectionID, 0) }
         }
     }
     deinit { release(revoke: true) }

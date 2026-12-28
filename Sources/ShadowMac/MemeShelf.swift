@@ -1,31 +1,21 @@
 import SwiftUI
 import ShadowCore
 
-/// Full sets and individual pieces are two views of the same draft. Browsing
-/// another set in Pieces never changes what the pet is wearing.
 struct SetShelf: View {
     let model: CatModel
     @Binding var finish: PetFinish
-    @Binding var browsing: PetMeme?
-    @Binding var mixing: Bool
-    let play: (PetMeme?, Double?) -> Void
+    let play: (PetMeme?) -> Void
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var images: [PetMeme: CGImage] = [:]
 
     private var selected: PetMeme? { finish.meme(for: model.family) }
     private var options: [PetMeme] { PetMeme.allCases.filter { $0.family == model.family } }
-    private var shown: PetMeme {
-        if let browsing, browsing.family == model.family { return browsing }
-        if let selected { return selected }
-        return SetPiece.allCases.compactMap { finish.piece($0) }.first ?? options[0]
-    }
     private var compact: Bool { options.count > 6 }
     private var choice: Binding<PetMeme?> {
         Binding(get: { selected }, set: { style in
-            if let style { browsing = style }
             finish.wearMeme(style)
-            play(style, nil)
+            play(style)
         })
     }
     private var ownColors: Binding<Bool> {
@@ -146,22 +136,6 @@ struct SetShelf: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            PetSegments(title: "Set mode", items: [false, true], selection: Binding(
-                get: { mixing }, set: { pieces in
-                    if pieces { browsing = selected ?? shown }
-                    mixing = pieces
-                }), label: { $0 ? "Pieces" : "Full sets" }, height: 26)
-            if mixing {
-                PieceShelf(model: model, finish: $finish, style: shown, options: options,
-                           browse: { browsing = $0 }, play: play)
-            } else {
-                sets
-            }
-        }
-    }
-
-    private var sets: some View {
         VStack(spacing: 7) {
             Choice(name:"Full sets",items:options.map(Optional.some),chosen:choice,gap:7,
                    columns:compact ? 4 : options.count > 4 ? 3 : 2,
@@ -176,7 +150,8 @@ struct SetShelf: View {
                                 .frame(maxWidth:.infinity,maxHeight:.infinity)
                         } else { Color.clear }
                         Text(item == .fetch ? "Only Throw" : item.title)
-                            .font(.round(compact ? 13.5 : 15,.heavy)).lineLimit(1).minimumScaleFactor(0.76)
+                            .font(.round(compact ? 13.5 : 15,.heavy)).lineLimit(1).allowsTightening(true)
+                            .minimumScaleFactor(0.64)
                         Text(item.action).font(.round(compact ? 12 : 12.5,.semibold)).foregroundStyle(look.ink.opacity(0.78))
                             .lineLimit(1).minimumScaleFactor(0.76)
                     }
@@ -204,14 +179,10 @@ struct SetShelf: View {
                     Button("Take off") { choice.wrappedValue = nil }
                         .press(Press(height:32,side:11,size:13.5))
                         .help("Restore your previous look and double-click reaction")
-                    Button("Replay") { play(selected, nil) }.press(.strong(32)).disabled(reduced)
+                    Button("Replay") { play(selected) }.press(.strong(32)).disabled(reduced)
                         .accessibilityLabel("Replay set reaction")
-                } else if !finish.pieceKeys.isEmpty {
-                    Button("Edit pieces") { mixing = true }.press(Press(height: 32, side: 12, size: 14))
-                    Spacer()
-                    Button("Take off") { choice.wrappedValue = nil }.press(Press(height: 32, side: 12, size: 14))
                 } else {
-                    Text("Pick a set to wear it and try its reaction.").font(.round(14,.semibold))
+                    Text("Choose a set to wear it and try its reaction.").font(.round(14,.semibold))
                         .lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength:0)
                 }
@@ -224,174 +195,5 @@ struct SetShelf: View {
                 await Task.yield()
             }
         }
-    }
-}
-
-private struct PieceShelf: View {
-    let model: CatModel
-    @Binding var finish: PetFinish
-    let style: PetMeme
-    let options: [PetMeme]
-    let browse: (PetMeme) -> Void
-    let play: (PetMeme?, Double?) -> Void
-    @Environment(\.look) private var look
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var pictures: [String: CGImage] = [:]
-
-    private var slots: [SetPiece] { style.pieces }
-    private var count: Int { finish.count(in: style) }
-    private var complete: Bool { finish.meme(for: model.family) == style }
-    private var otherActive: Bool { !complete && count == slots.count }
-    private func step(_ by: Int) {
-        guard let i = options.firstIndex(of: style) else { return }
-        browse(options[(i + by + options.count) % options.count])
-    }
-    private func toggle(_ slot: SetPiece) {
-        // Keep the same rack visible when the last piece comes off, even
-        // when the editor just reopened with an inferred selection.
-        browse(style)
-        var next = finish
-        next.equip(slot, from: finish.piece(slot) == style ? nil : style)
-        let active = next.meme(for: model.family)
-        finish = next
-        if active == style { play(active, nil) }
-        else { play(nil, slot.yaw) }
-    }
-    private func image(_ slot: SetPiece) -> CGImage? {
-        var plain = finish.withOutfit(PetFinish())
-        plain.wearMeme(nil)
-        plain.keepMemeCoat = true
-        plain.equip(slot, from: style)
-        let dressed = model.wearing(plain)
-        if slot == .head || slot == .detail || slot == .back { return SetShelf.item(dressed, slot: slot) }
-        return StudioPreview.image(dressed, clip: slot == .neck ? .sit : .idle, yaw: slot.yaw, pixels: 220)
-    }
-    private func pictureKey(_ slot: SetPiece) -> String {
-        model.name + "/" + (finish.lookKey ?? "") + "/" + style.rawValue + "/" + slot.rawValue
-    }
-    private var selector: some View {
-        HStack(spacing: 8) {
-            Button { step(-1) } label: { Image(systemName: "chevron.left") }
-                .press(.disc(30, size: 13)).accessibilityLabel("Previous set")
-            Menu {
-                ForEach(options, id: \.self) { item in
-                    Button { browse(item) } label: {
-                        let n = finish.count(in: item)
-                        let label = n == 0 ? item.title : "\(item.title)   \(n)/\(item.pieces.count)"
-                        if item == style { Label(label, systemImage: "checkmark") }
-                        else { Text(label) }
-                    }
-                }
-            } label: {
-                Text(style.title).font(.round(16, .heavy)).lineLimit(1).minimumScaleFactor(0.82)
-                    .frame(maxWidth: .infinity)
-            }
-            .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel("Browse sets").accessibilityValue(style.title)
-            .help("Choose a set to browse without changing your outfit")
-            Button { step(1) } label: { Image(systemName: "chevron.right") }
-                .press(.disc(30, size: 13)).accessibilityLabel("Next set")
-        }
-    }
-    private var progress: some View {
-        HStack(spacing: 7) {
-            Image(systemName: complete ? "checkmark.circle.fill" : otherActive ? "arrow.left.arrow.right" : "lock.fill")
-                .foregroundStyle(complete ? look.strong : look.soft).accessibilityHidden(true)
-            Text(style.action).font(.round(14, .bold)).lineLimit(1).minimumScaleFactor(0.78)
-                .accessibilityValue(complete ? "Ready" : otherActive ? "Complete, another set is active" : "Locked")
-            Text("\(count)/\(slots.count)").font(.round(13, .semibold)).monospacedDigit()
-                .foregroundStyle(look.soft)
-                .accessibilityLabel("\(count) of \(slots.count) pieces equipped")
-            Spacer(minLength: 1)
-            if count > 0 {
-                Button("Remove") {
-                    browse(style)
-                    var next = finish
-                    for part in slots where next.piece(part) == style { next.equip(part, from: nil) }
-                    finish = next
-                    play(nil, nil)
-                }.press(Press(height: 31, side: 10, size: 13))
-                .help("Remove only the pieces from " + style.title)
-                .accessibilityLabel("Remove " + style.title + " pieces")
-            }
-            if complete {
-                Button("Replay") { play(style, nil) }
-                    .press(Press(kind: .strong, height: 31, side: 13, size: 14))
-                    .accessibilityLabel("Replay set reaction").disabled(reduced)
-            } else {
-                Button(otherActive ? "Use set" : "Wear all") {
-                    var next = finish
-                    for part in slots { next.equip(part, from: style) }
-                    // Two fox sets can fill different slots. Explicitly
-                    // choosing one should make that set the active greeting.
-                    if next.meme(for: model.family) != style { next.wearMeme(style) }
-                    finish = next
-                    play(next.meme(for: model.family), nil)
-                }.press(Press(kind: .strong, height: 31, side: 11, size: 14))
-                .help(otherActive ? "Wear just " + style.title + " to activate " + style.action
-                      : "Put on the whole set to unlock " + style.action)
-            }
-        }
-    }
-    var body: some View {
-        VStack(spacing: 6) {
-            selector
-            HStack(spacing: 7) {
-                ForEach(slots, id: \.self) { part in
-                    let worn = finish.piece(part) == style
-                    let title = part.name(in: style) ?? part.category
-                    Button { toggle(part) } label: {
-                        VStack(spacing: 2) {
-                            if let picture = pictures[pictureKey(part)] {
-                                Image(decorative: picture, scale: 2).resizable().scaledToFit()
-                                    .padding(part == .clothes || part == .neck ? 0 : 10)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            } else { Color.clear }
-                            Text(title).font(.round(13, .bold)).lineLimit(1).minimumScaleFactor(0.79)
-                            Text(part.category).font(.round(12, .medium)).foregroundStyle(look.soft)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, 4).padding(.top, 5).padding(.bottom, 7)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PieceButton(worn: worn))
-                    .accessibilityLabel(title)
-                    .accessibilityValue(worn ? "Equipped" : "Not equipped")
-                    .accessibilityHint((worn ? "Remove " : "Wear ") + title)
-                    .accessibilityAddTraits(worn ? .isSelected : [])
-                    .help((worn ? "Remove " : "Wear ") + title)
-                }
-            }
-            progress.frame(height: 33)
-        }
-        .task(id: pictureKey(.head)) {
-            for slot in slots {
-                guard !Task.isCancelled else { return }
-                let key = pictureKey(slot)
-                if pictures[key] == nil { pictures[key] = autoreleasepool { image(slot) } }
-                await Task.yield()
-            }
-        }
-    }
-}
-
-private struct PieceButton: ButtonStyle {
-    let worn: Bool
-    @Environment(\.look) private var look
-    @State private var over = false
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
-        configuration.label
-            .foregroundStyle(look.ink)
-            .background(shape.fill(worn ? look.full : over ? look.paleLit : look.pale))
-            .overlay(shape.strokeBorder(worn ? look.strong : Color.clear, lineWidth: 2))
-            .overlay(alignment: .topTrailing) {
-                Image(systemName: worn ? "checkmark.circle.fill" : "plus.circle")
-                    .font(.system(size: 16, weight: .bold)).foregroundStyle(worn ? look.strong : look.soft)
-                    .padding(7).accessibilityHidden(true)
-            }
-            .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .onHover { over = $0 }
     }
 }

@@ -1,6 +1,7 @@
 // Offscreen input tests. Feed the app's own controls without a desktop window, SendInput,
 // screenshots, or access to anyone's profile. The regular bitmap tests are in Features.
 #include "Front.hpp"
+#include "Encode.hpp"
 #include <cstdarg>
 #include <set>
 #include <stdexcept>
@@ -41,6 +42,7 @@ class Scene {
     std::vector<uint8_t> bytes;
     House house() {
         House h;
+        h.downloads = downloads;
         h.customize = [&](bool fresh) {
             if (fresh)
                 ++createRequests;
@@ -63,16 +65,18 @@ class Scene {
 
   public:
     Prefs prefs;
+    std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
     int picks = 0, selectedAct = -1, createRequests = 0;
     vector<wstring> acts;
     wstring pickedId, pickedName;
     updates::View update;
     vector<updates::Action> actions;
     Pages pages;
-    Scene(Studio &s, bool dog, Where place = Where::Window, bool night = false, double k = 1, Page page = Page::Cats)
+    Scene(Studio &s, bool dog, Where place = Where::Window, bool night = false, double k = 1,
+          Page page = Page::Cats, Size window = {862, 541})
         : studio(s), where(place), dark(night), scale(k),
-          canvas(s.canvas({int(std::lround((place == Where::Window ? 862 : Pages::panelWide) * k)),
-                           int(std::lround((place == Where::Window ? 541 : Pages::height(page)) * k))})),
+          canvas(s.canvas({int(std::lround((place == Where::Window ? window.wide : Pages::panelWide) * k)),
+                           int(std::lround((place == Where::Window ? window.high : Pages::height(page)) * k))})),
           pages(s, prefs, house()) {
         if (!canvas)
             throw std::runtime_error("test canvas");
@@ -91,6 +95,11 @@ class Scene {
         return requested;
     }
     void skip(double dt) { t += dt; }
+    bool save(const wstring &path) const {
+        return encode(path, bytes.data(), canvas->size.wide, canvas->size.high);
+    }
+    const auto &pixels() const { return bytes; }
+    int width() const { return canvas->size.wide; }
     void settle() {
         for (int i = 0; i < 37; ++i)
             frame();
@@ -129,6 +138,24 @@ class Scene {
             if (control.key == key && control.enabled) return control.box.middle();
         throw std::runtime_error("missing clickable control " + std::to_string(key));
     }
+    void gridClick(Id key) {
+        // Ask the actual keyboard scroller to reveal the item, then click
+        // its on-screen rectangle. Never substitute a hand-coded position.
+        const bool reduced = std::exchange(pages.ui.reduced, true);
+        pages.ui.focusKey(key);
+        frame();
+        pages.ui.reduced = reduced;
+        click(center(key));
+    }
+    void sheet(const wstring &title) {
+        for (const auto &c : pages.ui.controls)
+            if (c.group == id("sheets") && c.name == title) {
+                const auto at = c.box.middle();
+                click(at);
+                return;
+            }
+        throw std::runtime_error("missing sheet " + narrow(title));
+    }
     void type(const wstring &text) {
         for (auto c : text) {
             Event e;
@@ -138,11 +165,12 @@ class Scene {
             frame();
         }
     }
-    void key(UINT k, bool shift = false) {
+    void key(UINT k, bool shift = false, bool control = false) {
         Event e;
         e.kind = Event::Key;
         e.key = k;
         e.shift = shift;
+        e.control = control;
         pages.ui.feed(e);
         frame();
         frame();
@@ -154,6 +182,8 @@ class Scene {
 #include "RiversideUi.hpp"
 #include "SetChecks.hpp"
 #include "GroveUi.hpp"
+#include "LibraryUi.hpp"
+#include "CreatorGridUi.hpp"
 
 // Replay the same preview requests with a synthetic display clock. No HWND,
 // real mouse events, monitor changes or game process are needed.
@@ -560,7 +590,7 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
     save();
     expect(s.prefs.profile().finish.ownMemeCoat && s.prefs.profile().finish.coat == 0x8c533e, "editing a covered colour reveals it");
     open(656);
-    s.click({513, 213}); // Neck
+    s.click(s.center(Ui::choiceKey(win::id("rack"), 2))); // Neck
     s.click({550, 261}); // Collar, the second of five neckwear buttons
     save();
     expect(!s.prefs.profile().finish.meme && s.prefs.profile().finish.wear == Wear::collar,
@@ -571,8 +601,7 @@ void createInCostume(Studio &studio, bool dog) {
     Scene s(studio, dog);
     s.pages.customize(true);
     s.frame();
-    s.click({723, 212}); // Classics
-    s.click({481, 270});
+    s.gridClick(win::id("coat", dog ? 9 : 1));
     s.click({732, 160});
     previewSeen = 0;
     s.click({482, 254});
@@ -606,14 +635,13 @@ void wildCreator(Studio &studio, SCSpecies species) {
     const int columns = templates.size() > 6 ? 4 : templates.size() > 4 ? 3 : 2;
     Scene s(studio, false, Where::Window, templates.size() > 6);
     s.frame();
-    s.selectedAct = int(species);
     s.click(s.center(win::id("kinds")));
+    s.click(s.center(win::id("family tile", species)));
     expect(s.prefs.family() == species && s.prefs.cat == speciesInfo(species).favorite, "picker opens on the default pet");
     s.settle();
     s.click(s.center(win::id("create")));
     expect(s.pages.isCustomizing(), "plus on the rail opens the creator");
-    s.click(s.center(Ui::choiceKey(win::id("base"), 0)));
-    s.key(VK_DOWN);
+    s.gridClick(Ui::choiceKey(win::id("base"), columns));
     s.click({732, 160});
     previewSeen = 0;
     s.click(s.center(Ui::choiceKey(win::id("full sets"), 0)));
@@ -627,11 +655,11 @@ void wildCreator(Studio &studio, SCSpecies species) {
     expect(saved.isMade() && saved.base == templates[columns]->name && saved.finish.lookKey.empty(), "unique wild breed retained");
     expect(s.prefs.family() == species && s.prefs.called() == (wstring(L"My ") + speciesInfo(species).noun) && saved.finish.meme == last && !saved.face.empty(),
            "wild name, costume and portrait saved");
-    s.selectedAct = int(SCSpeciesCat);
     s.click(s.center(win::id("kinds")));
+    s.click(s.center(win::id("family tile", SCSpeciesCat)));
     expect(s.prefs.cat == L"Shadow" && !s.prefs.profile().finish.meme, "switching back leaves the original cat intact");
-    s.selectedAct = int(species);
     s.click(s.center(win::id("kinds")));
+    s.click(s.center(win::id("family tile", species)));
     expect(s.prefs.cat == id && s.prefs.profile() == saved, "last custom wild pet remembered");
     s.settle();
     reactionSeen = 0;
@@ -651,16 +679,14 @@ void make(Studio &studio, bool dog) {
     const auto originalCount = s.prefs.everyone(dog ? SCSpeciesDog : SCSpeciesCat).size();
     s.click(s.center(id("create")));
     expect(s.pages.isCustomizing(), "the plus opens the creator");
-    s.click({723, 212}); // Classics
-    s.click({481, 270});
+    s.gridClick(win::id("coat", dog ? 9 : 1));
     s.click({555, 30});
     expect(!s.pages.isCustomizing() && s.prefs.cat == original && s.prefs.pets.empty(), "cancel a new pet");
     vector<wstring> made;
     for (int copy = 0; copy < 2; copy++) {
         s.pages.customize(true);
         s.frame();
-        s.click({723, 212}); // Classics
-        s.click({481, 270});
+        s.gridClick(win::id("coat", dog ? 9 : 1));
         s.key(VK_RIGHT);
         s.key(VK_LEFT);
         s.click({665, 30});
@@ -674,8 +700,8 @@ void make(Studio &studio, bool dog) {
     const auto before = s.prefs.profile();
     s.pages.customize();
     s.frame();
-    s.click({470, 160}); // Looks
-    s.click({576, 270});
+    s.sheet(L"Looks");
+    s.gridClick(win::id("coat", dog ? 10 : 2));
     s.key(VK_ESCAPE);
     expect(!s.pages.isCustomizing() && s.prefs.profile() == before && s.prefs.profile().face == before.face, "cancel preserves saved design and face");
     s.pages.customize();
@@ -692,6 +718,17 @@ int wmain(int argc, wchar_t **argv) {
     try {
         auto studio = Studio::open(argc > 1 && !std::wcscmp(argv[1], L"--warp"));
         expect(bool(studio), "graphics device");
+        if (argc > 1 && (!std::wcscmp(argv[1], L"--wardrobe") || !std::wcscmp(argv[1], L"--look-downloads"))) {
+            const bool starter = !std::wcscmp(argv[1], L"--look-downloads");
+            preloadTestLibrary = !starter;
+            creatorGrids(*studio, starter, argc > 2 ? argv[2] : L"");
+            return 0;
+        }
+        if (argc > 1 && !std::wcscmp(argv[1], L"--library")) {
+            preloadTestLibrary = false;
+            libraryUI(*studio, argc > 2 ? argv[2] : L"");
+            return 0;
+        }
         if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--grove")) {
             preloadTestLibrary = false;
             groveUI(*studio);

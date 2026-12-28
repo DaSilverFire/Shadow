@@ -14,12 +14,22 @@ import SwiftUI
         precondition(PetLook.catalog.allSatisfy { originals.contains($0.base) && !originals.contains($0.title) })
         precondition(PetLook.available(forDog:false,in:files).count == 16)
         precondition(PetLook.available(forDog:true,in:files).count == 16)
-        for canine in [false, true] {
-            let available = PetLook.available(forDog:canine, in:files)
-            for group in PetLook.Collection.allCases {
-                precondition(available.filter { $0.collection == group }.count == 8)
-            }
+        let entries = PetSupply.shared.entries
+        let gallery = PetSpecies.allCases.flatMap { LookOption.all(in: $0, entries: entries) }
+        precondition(gallery.count == entries.count + PetLook.catalog.count)
+        precondition(Set(gallery.map(\.id)).count == gallery.count)
+        precondition(Set(gallery.compactMap(\.coat)) == Set(PetLook.catalog))
+        precondition(Set(gallery.filter { $0.coat == nil }.map { $0.base.name }) == originals)
+        for family in PetSpecies.allCases {
+            let choices = LookOption.all(in: family, entries: entries)
+            precondition(choices.allSatisfy { $0.base.family == family && $0.matches($0.title) })
+            precondition(zip(choices, choices.dropFirst()).allSatisfy {
+                $0.title.localizedStandardCompare($1.title) != .orderedDescending
+            })
         }
+        let shiba = gallery.filter { $0.matches("shiba") }
+        precondition(shiba.count == 2 && Set(shiba.map(\.title)).count == 2)
+        precondition(gallery.contains { $0.matches("SHADOW") && $0.title == "Black cat" })
         precondition(Set(Greeting.surprises.map{$0.kind(0)}) == [3,4,5,6,10,11,12,13])
         for t in 0..<16 {
             precondition(Greeting.surprise.kind(t) == Greeting.surprises[t%8].kind(0))

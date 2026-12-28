@@ -482,6 +482,81 @@ static void gameOptions() {
     std::puts("Per-app choices, full screen, custom cursors, exclusions and restoration checked");
 }
 
+static void snipping() {
+    const int start = checked;
+    const auto match = [](const wchar_t *exe, bool full, LONG_PTR style, LONG_PTR exStyle,
+                          bool maximized = false, bool front = false, const wchar_t *package = L"") {
+        return RegionSelector::matches({nullptr, 1, {}, exe, package}, full, style, exStyle, maximized,
+                                       front);
+    };
+    for (const auto *exe : {L"screenclippinghost.exe", L"snippingtool.exe", L"screensketch.exe"}) {
+        for (auto extra : {0L, long(WS_EX_TRANSPARENT), long(WS_EX_TOPMOST),
+                           long(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)})
+            check(match(exe, true, WS_POPUP, extra), "full non-activating snip overlay");
+        check(!match(exe, false, WS_OVERLAPPEDWINDOW, 0), "ordinary background editor");
+    }
+    check(match(L"screenclippinghost.exe", false, 0, 0, false, true),
+          "foreground system region selector");
+    check(match(L"applicationframehost.exe", true, WS_POPUP, 0, false, true,
+                L"microsoft.screensketch_8wekyb3d8bbwe!app"),
+          "packaged screenshot overlay");
+    check(match(L"applicationframehost.exe", true, WS_POPUP, 0, false, false,
+                L"microsoftwindows.client.cbs_cw5n1h2txyewy!screenclipping"),
+          "hosted clipping surface");
+    for (const auto *exe :
+         {L"brave.exe", L"explorer.exe", L"applicationframehost.exe", L"snippingtool.exe.old", L""})
+        check(!match(exe, true, WS_POPUP, WS_EX_TOPMOST, false, true),
+              "unrelated full window is not a snip");
+    for (const auto *exe : {L"snippingtool.exe", L"screensketch.exe"}) {
+        check(!match(exe, false, WS_OVERLAPPEDWINDOW, 0, false, true), "editor with a document");
+        check(!match(exe, true, WS_OVERLAPPEDWINDOW, WS_EX_TOPMOST, true, true), "maximized editor");
+    }
+    check(!RegionSelector::visible(nullptr), "closed overlay cannot retain the pointer");
+    const SCDisplay left{-1920, 0, 1920, 1080}, right{0, -240, 2560, 1440};
+    for (const auto &screen : {left, right})
+        check(ScreenMap::covers({-1920, -240, 2560, 1200}, screen), "region tool across both monitors");
+    for (int mode : {0, 1, 2}) {
+        Prefs prefs;
+        prefs.mode(mode);
+        const auto app = Program::fileId(L"C:\\Viewer\\viewer.exe");
+        prefs.follow(app, L"Viewer");
+        for (auto follower : {GameMode::Dot, GameMode::Beside}) {
+            prefs.followed.at(app).cursor = follower;
+            for (bool cross : {false, true}) {
+                prefs.sight.enabled = cross;
+                for (bool video : {false, true})
+                    for (bool game : {false, true})
+                        for (bool full : {false, true}) {
+                            const auto route = [&](bool selecting) {
+                                return Desktop::Route::choose(prefs, false, L"viewer.exe", game, true,
+                                                              app, full, video, false, selecting);
+                            };
+                            const auto normal = route(false), capture = route(true);
+                            check(capture.reason == Desktop::Snipping && !capture.follows() &&
+                                      !capture.inGame && !capture.pointerMode(prefs),
+                                  "snipping takes precedence over dots, game sights and video");
+                            check(route(false) == normal &&
+                                      route(false).pointerMode(prefs) == normal.pointerMode(prefs),
+                                  "after selection the previous policy applies unchanged");
+                        }
+            }
+        }
+        check(Desktop::Route::choose(prefs, false, {}, false, false, {}, false, false, false, true)
+                      .reason == Desktop::Snipping,
+              "non-activating snip even with no foreground app");
+        check(Desktop::Route::choose(prefs, false, {}, false, false).pointerMode(prefs) == mode,
+              "normal pointer mode returns after snipping");
+        check(Desktop::Route::choose(prefs, true, {}, false, false, {}, false, false, false, true)
+                      .reason == Desktop::Screen,
+              "a locked display stays asleep");
+        prefs.enabled = false;
+        check(Desktop::Route::choose(prefs, false, {}, false, false, {}, false, false, false, true)
+                      .reason == Desktop::Disabled,
+              "snipping never unpauses a pet");
+    }
+    std::printf("PASS %d synthetic Snipping Tool recognition and pointer policy checks\n",
+                checked - start);
+}
 static void movies() {
     constexpr auto playing = Playback::Playing, paused = Playback::Paused, unknown = Playback::Unknown;
     for (const auto *app : {L"msedge.exe", L"chrome.exe", L"vlc.exe", L"firefox.exe", L"mpv.exe",
@@ -1567,6 +1642,7 @@ int wmain(int argc, wchar_t **argv) {
         }
         tapChecks();
         gameOptions();
+        snipping();
         movies();
         if (argc > 1 && !std::wcscmp(argv[1], L"--routes")) {
             std::printf("PASS %d routing checks\n", checked);

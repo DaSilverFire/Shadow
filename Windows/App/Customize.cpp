@@ -7,6 +7,7 @@
 #include "PoseEditor.hpp"
 #include "PetFiles.hpp"
 #include "Pointer.hpp"
+#include "CreatorGrid.hpp"
 
 namespace win {
 namespace {
@@ -49,8 +50,18 @@ struct Pages::Draft {
     CatRef dressed;
     Sheet sheet = Sheet::Colours;
     Rack rack = Rack::Sets;
-    int coatPage = -1, setPage = -1; // Auto-select the saved look or outfit until the first choice.
-    int setMode = -1, browsing = 0;
+    int setPage = -1, browsing = 0;
+    CreatorGrid looks, accessories;
+    const CatFile *wanted = nullptr;
+    const PetDesign *wantedCoat = nullptr;
+    bool fetching = false;
+    void applyLook(const CatFile &file, const PetDesign *design) {
+        base = file.name;
+        profile.finish.selectLook(design);
+        yaw = -.34;
+        paws = false;
+        reaction = 0;
+    }
     std::optional<Finish> before; // what he wore before a whole set was put on him
     double yaw = facing, yawFrom = 0, xFrom = 0, phase = Framing::first(SCIdle), last = 0;
     bool turning = false, paused = false, paws = false, leaving = false;
@@ -83,7 +94,7 @@ struct Pages::Draft {
             pictures.assign(many, nullptr);
             on = f, body = c.body, side = s;
         }
-    } samples[6], winter, motions;
+    } samples[int(Rack::Pieces) + 1], winter, motions;
     // Cache a cropped still of each performance for the current pet and outfit.
     struct {
         vector<Art> pictures;
@@ -99,6 +110,7 @@ double facingFor(Pages::Rack r) {
     case Pages::Rack::Clothes: return -.82;
     case Pages::Rack::Glasses: return -.10;
     case Pages::Rack::Back: return -2.10;
+    case Pages::Rack::Pieces: return -.38;
     default: return -.38;
     }
 }
@@ -111,6 +123,7 @@ template <class F> void slot(Pages::Rack r, Finish &f, const F &use) {
     case Pages::Rack::Glasses: return use(f.glasses, f.glassDye, racks::glasses, L"Frame", L"frames");
     case Pages::Rack::Back: return use(f.back, f.backDye, racks::backs, L"Back", L"back accessories");
     case Pages::Rack::Sets:
+    case Pages::Rack::Pieces:
     case Pages::Rack::Neck: return;
     }
 }
@@ -118,6 +131,8 @@ template <class F> void slot(Pages::Rack r, Finish &f, const F &use) {
 Pages::Pages(Studio &s, Prefs &p, House h) : ui(s), studio(s), prefs(p), house(std::move(h)) {}
 Pages::~Pages() = default;
 void Pages::putAside() {
+    if (draft && draft->fetching)
+        house.downloads->cancel();
     draft.reset();
     mixing.row = -1;
 }
@@ -144,6 +159,8 @@ void Pages::customize(bool fresh, bool copy) {
         d.profile.nickname = prefs.newName(), d.sheet = Sheet::Looks;
     else
         d.profile = prefs.profile();
+    if (!d.profile.finish.meme && d.profile.finish.hasSet())
+        d.rack = Rack::Pieces;
     try {
         if (d.profile.fit)
             d.mesh = current && current->modelId == d.who && current->imported ? current->imported->source : exchange::stored(d.who, prefs.modelDirectory);
@@ -302,6 +319,18 @@ void Pages::importClips(const wstring &path) {
 }
 void Pages::tailor() {
     Draft &d = *draft;
+    auto &queue = *house.downloads;
+    if (queue.busy()) {
+        const auto installed = queue.poll();
+        if (d.fetching && !queue.busy()) {
+            d.fetching = false;
+            if (d.wanted && installed == d.wanted->name && d.wanted->available())
+                d.applyLook(*d.wanted, d.wantedCoat);
+            if (queue.issue.empty())
+                d.wanted = nullptr;
+        }
+        ui.again(.05);
+    }
     if (d.poses) {
         const auto outcome = d.poses->draw(ui, studio, house, all, top);
         if (outcome == PoseEditor::Editing) return;
@@ -345,7 +374,7 @@ void Pages::tailor() {
     const bool made_ = !d.fresh && prefs.profile(d.who).isMade();
     const double w = std::min(all.w - 48, 1060.), h = std::min(all.h - 88, 558.), form = std::min(498., std::max(392., w * .52));
     const double left = (all.w - w) / 2, top_ = 60 + (all.h - 60 - 22 - h) / 2;
-    ui.enabled = mixing.row < 0 && !d.leaving && !d.guide;
+    ui.enabled = mixing.row < 0 && !d.leaving && !d.guide && !d.wanted;
     // Its own row at the top. The three buttons of the window are to the right of it.
     const double y = 11;
     const wstring title = d.duplicate ? L"New copy" : d.fresh ? (d.mesh ? L"Import a pet" : L"Create " + speciesInfo(d.dressed->family).withArticle()) : L"Customize";
@@ -359,6 +388,7 @@ void Pages::tailor() {
         const Box b{x, y, wide, 38};
         top.push_back(b);
         x -= 8;
+        ui.describe(id(name), b, text);
         return ui.press(id(name), b, s, text, Icon::None, help_);
     };
     save |= button("done tailoring", Press::strong(38), d.fresh ? L"Create" : L"Done", L"");
@@ -376,7 +406,9 @@ void Pages::tailor() {
             d.profile.nickname = was.nickname;
         }
         d.before.reset();
-        d.coatPage = d.setPage = d.setMode = -1;
+        d.setPage = -1;
+        d.looks = {};
+        d.accessories = {};
         d.browsing = 0;
         if (!d.mesh && (d.fresh || made_))
             d.profile.nickname = d.fresh ? prefs.newName() : prefs.called(d.who);
@@ -467,9 +499,17 @@ void Pages::tailor() {
         tab(Sheet::Personality, L"Motion");
         const auto selected = std::find(sheets.begin(), sheets.end(), d.sheet);
         const int next = ui.segments(id("sheets"), tabs, titles, selected == sheets.end() ? 0 : int(selected - sheets.begin()));
+        const double tabWidth = (tabs.w - 6) / titles.size();
+        for (int i = 0; i < int(titles.size()); ++i)
+            ui.describe(Ui::choiceKey(id("sheets"), i), {tabs.x + 4 + i * tabWidth, tabs.y + 4, tabWidth - 2, tabs.h - 8},
+                        titles[i], Ui::Role::Tab, next == i, id("sheets"));
         if (next >= 0)
             d.sheet = sheets[size_t(next)];
         if (d.sheet != was) {
+            if (d.sheet == Sheet::Looks)
+                d.looks.reveal = true;
+            if (d.sheet == Sheet::Outfit)
+                d.accessories.reveal = true;
             d.reaction = 0;
             d.paws = false;
             d.yaw = d.sheet == Sheet::Personality ? -1.16 : d.sheet == Sheet::Outfit ? facingFor(d.rack) : -.38;
@@ -488,6 +528,10 @@ void Pages::tailor() {
     }
     ui.look = outer;
     preview({left, top_, w - form - 22, h});
+    if (d.wanted) {
+        confirmLook();
+        return;
+    }
     if (const int row = mixing.row; row >= 0) {
         if (blend()) {
             const uint32_t dye = dyeOf(mixing.tone);
@@ -540,8 +584,6 @@ void Pages::tailor() {
         save = true;
     auto &f = d.profile.finish;
     if (f.hasSet() && f != before) {
-        if (was == Sheet::Outfit && !f.meme)
-            d.setMode = 1, d.browsing = 0;
         if (was == Sheet::Colours && (f.coat != before.coat || f.eyes != before.eyes || f.otherEye != before.otherEye))
             f.ownMemeCoat = true;
     }
@@ -801,254 +843,148 @@ void Pages::sets(const Box &area) {
             choices.push_back(&style);
     if (choices.empty())
         return;
-    if (d.setMode < 0)
-        d.setMode = !f.meme && f.hasSet() ? 1 : 0;
-    const Box tabs{area.x, area.y, area.w, 34};
-    const int previousMode = d.setMode;
-    d.setMode = ui.segments(id("set mode"), tabs, {L"Full sets", L"Pieces"}, d.setMode);
-    if (previousMode != d.setMode && d.setMode && f.setAction())
-        d.browsing = f.setAction();
-    const double tab = (tabs.w - 10) / 2;
-    for (int i : {0, 1})
-        ui.describe(Ui::choiceKey(id("set mode"), i), {tabs.x + 4 + i * (tab + 2), tabs.y + 4, tab, tabs.h - 8},
-                    i ? L"Pieces" : L"Full sets", Ui::Role::Tab, d.setMode == i, id("set mode"));
-    const Box content{area.x, area.y + 42, area.w, area.h - 42 - 41};
-    if (d.setMode)
-        setPieces(content, choices);
-    else
-        wholeSets(content, choices);
-
-    const double y = area.bottom() - 33;
-    const auto *active = costume(f.setAction(), d.dressed->family);
-    const auto *shown = d.setMode ? costume(d.browsing, d.dressed->family) : nullptr;
-    const bool ready = active && (!shown || active == shown);
-    const auto items = f.wearing();
-    const auto n = std::count_if(items.begin(), items.end(), [](int v) { return v != 0; });
-    const auto worn = shown ? std::count(items.begin(), items.end(), shown->kind) : 0;
-    const bool mixed = shown && worn && worn < n;
-    if (!d.setMode && !n) {
-        ui.words(L"Choose a set to try its reaction.", {area.x, y, area.w, 32}, {14, 600}, ui.look.ink(.82), Side::Middle);
+    wholeSets({area.x, area.y, area.w, area.h - 41}, choices);
+    const Box row{area.x, area.bottom() - 33, area.w, 32};
+    if (!f.hasSet()) {
+        ui.words(L"Choose a set to try its reaction.", row, {14, 600}, ui.look.soft(), Side::Middle);
         return;
     }
-    Press light = Press::pale(32), strong = Press::strong(32);
-    if (d.setMode) {
-        light.side = 11;
-        strong.side = 13;
-        light.size = strong.size = 14;
-    }
-    double right = area.right();
-    const auto button = [&](Id key, const Press &press, const wchar_t *title, const wstring &hint) {
-        const double width = ui.widthOf(press, title);
-        const Box box{right - width, y, width, 32};
-        right -= width + 7;
-        ui.describe(key, box, hint);
-        return ui.press(key, box, press, title, Icon::None, hint);
-    };
-    if (ready) {
+    const auto *active = costume(f.setAction(), d.dressed->family);
+    const Box replay{row.right() - 96, row.y, 96, 32};
+    const Box remove{(active ? replay.x - 7 : row.right()) - 100, row.y, 100, 32};
+    if (active) {
         const bool enabled = ui.enabled;
         ui.enabled = enabled && !ui.reduced;
-        if (button(id("replay costume"), strong, L"Replay", wstring(L"Replay ") + active->action))
+        ui.describe(id("replay costume"), replay, wstring(L"Replay ") + active->action);
+        if (ui.press(id("replay costume"), replay, Press::strong(32), L"Replay"))
             previewMeme(active);
         ui.enabled = enabled;
-    } else if (shown) {
-        const auto required = selection(sc_set_all(shown->kind));
-        const bool matched = worn == std::count(required.begin(), required.end(), shown->kind);
-        if (button(id("wear all"), strong, matched ? L"Use set" : L"Wear all", wstring(L"Complete ") + shown->title)) {
-            for (int slot = SCSetHead; slot <= SCSetNeck; ++slot)
-                if (sc_set_piece_name(shown->kind, slot))
-                    f.equip(slot, shown);
-            // Two fox sets can coexist. An explicit choice wins over the
-            // usual preference for the one on the head.
-            if (f.setAction() != shown->kind)
-                f.wearMeme(shown);
-            previewMeme(shown);
-        }
+        ui.toggle(id("my colors"), {row.x, row.y + 16}, L"My colors", {13.5, 700}, f.ownMemeCoat);
+        ui.describe(id("my colors"), {row.x, row.y, 107, 32}, L"My colors", Ui::Role::Check, f.ownMemeCoat);
+    } else {
+        ui.words(L"Mixed outfit · regular greeting", {row.x, row.y, row.w - 105, 32}, {13, 650}, ui.look.soft());
     }
-    if (mixed && button(id("remove set pieces"), light, L"Remove set", wstring(L"Remove just the ") + shown->title + L" pieces")) {
-        for (int slot = SCSetHead; slot <= SCSetNeck; ++slot)
-            if (items[slot] == shown->kind)
-                f.equip(slot, nullptr);
-        previewMeme(nullptr);
-    }
-    if (n && button(id("remove costume"), light, mixed ? L"Clear all" : L"Take off", L"Remove all set pieces and restore the regular outfit")) {
+    ui.describe(id("remove costume"), remove, L"Take off set and restore the regular outfit");
+    if (ui.press(id("remove costume"), remove, Press::pale(32), L"Take off")) {
         f.wearMeme(nullptr);
         previewMeme(nullptr);
     }
-    const double left = right - area.x;
-    if (ready && left >= 107) {
-        ui.toggle(id("my colors"), {area.x, y + 16}, L"My colors", {13.5, 700}, f.ownMemeCoat);
-        ui.describe(id("my colors"), {area.x, y, 107, 32}, L"My colors", Ui::Role::Check, f.ownMemeCoat);
-    } else if (left >= 65) {
-        const auto *hint = !n ? L"Pick a piece to wear it." : !shown ? L"Mixing pieces · ordinary greeting" :
-                           mixed ? L"Mix & match" : ready ? L"Complete" : L"Match all pieces";
-        ui.words(hint, {area.x, y, left, 32}, ui.fitted(hint, {13.5, 600}, left - 2, .76), ui.look.ink(.82));
-    }
 }
 
-// Browsing only changes the cards below the switcher. It never
-// applies a whole set or replaces the selection on the turntable.
-void Pages::setPieces(const Box &b, const vector<const Costume *> &choices) {
+void Pages::setPieces(const Box &area) {
     auto &d = *draft;
     auto &f = d.profile.finish;
     const auto items = f.wearing();
-    const auto count = [&](int kind) {
-        return int(std::count(items.begin(), items.end(), kind));
+    struct Piece {
+        const Costume *style;
+        int slot;
     };
-    const auto total = [](int kind) {
-        const auto all = selection(sc_set_all(kind));
-        return int(std::count(all.begin(), all.end(), kind));
-    };
-    const auto find = [&](int kind) {
-        auto it = std::find_if(choices.begin(), choices.end(), [&](const Costume *c) { return c->kind == kind; });
-        return int(it - choices.begin());
-    };
-    const int n = int(choices.size());
-    int index = find(d.browsing);
-    if (index == n) {
-        index = find(f.setAction());
-        for (int piece : items)
-            if (index == n && piece)
-                index = find(piece);
-        if (index == n)
-            index = 0;
-        d.browsing = choices[index]->kind;
+    vector<Piece> pieces;
+    vector<CreatorGrid::Entry> entries;
+    for (const auto &style : costumes) {
+        if (style.family != d.dressed->family)
+            continue;
+        const auto required = selection(sc_set_all(style.kind));
+        const auto progress = std::to_wstring(std::count(items.begin(), items.end(), style.kind)) +
+                              L"/" +
+                              std::to_wstring(std::count(required.begin(), required.end(), style.kind));
+        for (int slot = SCSetHead; slot <= SCSetNeck; ++slot) {
+            const char *name = sc_set_piece_name(style.kind, slot);
+            if (!name)
+                continue;
+            const wstring search =
+                wstring(pieceSlots[slot].title) + L" " + style.title + L" " + style.action;
+            pieces.push_back({&style, slot});
+            entries.push_back({id("set piece", style.kind * 8 + slot), wide(name),
+                               wstring(style.title) + L" · " + progress, search,
+                               items[slot] == style.kind});
+        }
     }
-    const auto *style = choices[index];
-    const int kind = style->kind, have = count(kind), needed = total(kind);
-    if (!needed)
+    if (entries.empty())
         return;
-    const auto progress = std::to_wstring(have) + L" of " + std::to_wstring(needed);
-    const wstring status = wstring(style->action) + (f.setAction() == kind ? L"  ·  Ready" : L"");
-    const Box line{b.x, b.y, b.w, 49};
-    const auto previous = id("previous set"), next = id("next set"), picker = id("browse sets");
-    const Press step = Press::disc(34);
-    const Box back = Box::around({line.x + 17, line.middle().y}, 34, 34);
-    const Box forward = Box::around({line.right() - 17, line.middle().y}, 34, 34);
-    const Box title{line.x + 40, line.y, line.w - 80, line.h};
-    ui.describe(previous, back, L"Previous set");
-    ui.describe(picker, title, wstring(style->title) + L", " + progress + L" pieces, " + status);
-    ui.describe(next, forward, L"Next set");
-    int to = index;
-    if (ui.press(previous, back, step, L"", Icon::Previous, L"Previous set"))
-        to = (index + n - 1) % n;
-    const bool open = ui.press(picker, title, Press::bare(49, 15, false), [&](const Box &q, Colour ink) {
-        const Type t = ui.fitted(style->title, {16, 800}, q.w - 83, .75);
-        const double width = ui.wide(style->title, t);
-        const double x = q.middle().x - (width + 74) / 2;
-        ui.words(style->title, {x, q.y + 1, width, 23}, t, ink);
-        ui.icon(Icon::Down, {x + width + 10, q.y + 13}, 11, ink);
-        const Box badge{x + width + 22, q.y + 3, 52, 20};
-        ui.fill(badge, have == needed ? ui.look.strong() : ui.look.full(), 10);
-        ui.words(progress, badge, {12, 800}, have == needed ? ui.look.onStrong() : ink, Side::Middle);
-        ui.words(status, {q.x, q.y + 23, q.w, 22}, ui.fitted(status, {13, 650}, q.w - 10, .8), ui.look.ink(.78), Side::Middle);
-    });
-    ui.help(picker, title, L"Browse sets without changing your outfit. Use the left and right arrows.");
-    if (ui.press(next, forward, step, L"", Icon::Next, L"Next set"))
-        to = (index + 1) % n;
-    if (ui.selected(previous) || ui.selected(picker) || ui.selected(next)) {
-        if (ui.take(VK_LEFT)) to = (index + n - 1) % n;
-        if (ui.take(VK_RIGHT)) to = (index + 1) % n;
-    }
-    if (open) {
-        vector<wstring> menu;
-        for (const auto *entry : choices)
-            menu.push_back(wstring(entry->title) + L"   " + std::to_wstring(count(entry->kind)) + L"/" + std::to_wstring(total(entry->kind)));
-        const int choice = house.audition(menu);
-        if (choice >= 0 && choice < n)
-            to = choice;
-    }
-    if (to != index) {
-        d.browsing = choices[to]->kind;
-        ui.again();
-    }
-
-    vector<int> slots;
-    for (int i = SCSetHead; i <= SCSetNeck; ++i)
-        if (sc_set_piece_name(kind, i))
-            slots.push_back(i);
-    const double gap = 8, wide = (b.w - (needed - 1) * gap) / needed;
-    const double high = b.h - line.h - 5;
-    // Render real geometry for the loose accessories. Clothes and neckwear
-    // stay on the animal so the shape of the garment remains recognizable.
+    // Cache by body and plain outfit, independent of search and checked
+    // state. Only render thumbnails that have actually entered the viewport.
     const Finish clean = f.in({});
-    Finish cacheKey = clean;
-    cacheKey.wearMeme(style);
     auto &cache = d.pieces;
-    if (cache.body != d.dressed->body || cache.on != cacheKey || cache.pictures.size() != slots.size()) {
-        cache.pictures.assign(slots.size(), {});
-        cache.on = cacheKey;
+    if (cache.body != d.dressed->body || cache.on != clean || cache.pictures.size() != entries.size()) {
+        cache.pictures.assign(entries.size(), {});
+        cache.on = clean;
         cache.body = d.dressed->body;
-        ui.lift();
-        constexpr int pixels = 480;
-        auto page = studio.canvas({pixels, pixels});
-        vector<uint8_t> data(pixels * pixels * 4);
-        for (size_t i = 0; page && i < slots.size(); ++i) {
-            const int slot = slots[i];
+    }
+    const Box grid{area.x, area.y, area.w, area.h - 36};
+    const int change = d.accessories.draw(ui, grid, true, entries, [&](int i, Spot at, double size) {
+        auto &picture = cache.pictures[i];
+        const auto [style, slot] = pieces[i];
+        if (!picture) {
+            ui.lift();
+            constexpr int pixels = 384;
+            vector<uint8_t> data(pixels * pixels * 4);
             Finish one = clean;
             one.equip(slot, style);
             one.ownMemeCoat = true;
             const auto actor = dressed(d.dressed, one);
             if (slot <= SCSetBack) {
+                auto page = studio.canvas({pixels, pixels});
                 for (double zoom : {1.5, 1.05, .70}) {
-                    if (studio.piece(*actor, slot, *page, zoom) &&
+                    if (page && studio.piece(*actor, slot, *page, zoom) &&
                         studio.read(*page, page->size, data.data(), pixels * 4)) {
-                        cache.pictures[i] = croppedCard(ui, data, pixels, true);
-                        if (cache.pictures[i])
+                        picture = croppedCard(ui, data, pixels, true);
+                        if (picture)
                             break;
                     }
                 }
             }
-            if (!cache.pictures[i]) {
+            if (!picture) {
                 const auto body = sample(*actor, slot == SCSetNeck ? SCSit : SCIdle, pieceSlots[slot].yaw, pixels);
                 if (body && studio.read(*body, body->size, data.data(), pixels * 4))
-                    cache.pictures[i] = croppedCard(ui, data, pixels, false);
+                    picture = croppedCard(ui, data, pixels, false);
             }
+            ui.lower();
         }
-        ui.lower();
-    }
-    int change = -1;
-    for (int i = 0; i < needed; ++i) {
-        const int slot = slots[i];
-        const auto &part = pieceSlots[slot];
-        const auto label = win::wide(sc_set_piece_name(kind, slot));
-        const bool on = items[slot] == kind;
-        const Box card{b.x + i * (wide + gap), line.bottom() + 5, wide, high};
-        const auto key = id("set piece", kind * 8 + slot);
-        ui.describe(key, card, label + L", " + part.title, Ui::Role::Check, on);
-        if (ui.hit(key, card))
-            change = slot;
-        if (ui.selected(key)) {
-            int adjacent = ui.take(VK_LEFT) ? i - 1 : ui.take(VK_RIGHT) ? i + 1 : i;
-            if (adjacent != i && adjacent >= 0 && adjacent < needed)
-                ui.focusKey(id("set piece", kind * 8 + slots[adjacent]));
-        }
-        const double glow = ui.lit(key, ui.over(card));
-        ui.fill(card, on ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), glow), 15);
-        if (on) ui.edge(card.in(1), ui.look.strong(), 2, 14);
-        if (const auto &picture = cache.pictures[i]) {
-            const double space = high - 41;
-            const double inset = slot <= SCSetBack ? 12 : 4;
-            const double scale = std::min({(wide - 24) / picture.w, (space - inset * 2) / picture.h, 2.});
-            ui.place(picture, {card.middle().x, card.y + space * .5 + 3}, scale);
-        }
-        const Spot check{card.right() - 15, card.y + 15};
-        if (on) {
-            ui.disc(check, 8.5, ui.look.strong());
-            ui.icon(Icon::Check, check, 10, ui.look.onStrong());
-        } else
-            ui.ring(check, 7, ui.look.ink(.48), 1.5);
-        ui.words(label, {card.x, card.bottom() - 40, wide, 20}, ui.fitted(label, {14, 800}, wide - 10, .72), ui.look.ink(), Side::Middle);
-        const auto category = wstring(part.title) + (on ? L"  ·  On" : L"");
-        ui.words(category, {card.x, card.bottom() - 22, wide, 16}, {12, 650}, ui.look.ink(.76), Side::Middle);
-        if (ui.focus(key))
-            ui.focusRing(card, 15, 1);
-        ui.help(key, card, wstring(on ? L"Take off " : L"Wear ") + label + L" · " + part.title);
-    }
+        if (picture)
+            ui.place(picture, at,
+                     std::min((size + (grid.h < 237 ? 2 : 18)) / picture.w, size / picture.h));
+    });
     if (change >= 0) {
-        f.equip(change, items[change] == kind ? nullptr : style);
-        previewMeme(f.setAction() == kind ? style : nullptr);
+        const auto [style, slot] = pieces[change];
+        d.browsing = style->kind;
+        f.equip(slot, items[slot] == style->kind ? nullptr : style);
+        previewMeme(f.setAction() == style->kind ? style : nullptr);
         if (!d.reaction)
-            d.yaw = pieceSlots[change].yaw;
+            d.yaw = pieceSlots[slot].yaw;
+    }
+    const auto wearing = f.wearing();
+    const auto n = std::count_if(wearing.begin(), wearing.end(), [](int v) { return v != 0; });
+    const Box row{area.x, area.bottom() - 30, area.w, 30};
+    if (!n) {
+        ui.words(L"Match a complete set to unlock its reaction.", row, {13, 600}, ui.look.soft(),
+                 Side::Middle);
+        return;
+    }
+    if (std::find(wearing.begin(), wearing.end(), d.browsing) == wearing.end() || !d.browsing)
+        d.browsing = *std::find_if(wearing.begin(), wearing.end(), [](int v) { return v != 0; });
+    const auto *shown = costume(d.browsing, d.dressed->family);
+    const auto *active = costume(f.setAction(), d.dressed->family);
+    const bool mixed = shown && std::count(wearing.begin(), wearing.end(), d.browsing) < n;
+    const Box clear{row.right() - 78, row.y, 78, 30}, remove{clear.x - 103, row.y, 97, 30};
+    const double width = (mixed ? remove.x : clear.x) - row.x - 5;
+    const wstring label = active ? active->action : mixed ? L"Mixed outfit" : L"Match all pieces";
+    ui.words(label, {row.x, row.y, width, 30}, ui.fitted(label, {13, 700}, width, .8), ui.look.soft());
+    if (mixed) {
+        const wstring action = wstring(L"Remove only ") + shown->title + L" pieces";
+        ui.describe(id("remove set pieces"), remove, action);
+        if (ui.press(id("remove set pieces"), remove, Press::pill(6, 13), L"Remove set", Icon::None,
+                     action)) {
+            for (int slot = SCSetHead; slot <= SCSetNeck; ++slot)
+                if (wearing[slot] == shown->kind)
+                    f.equip(slot, nullptr);
+            previewMeme(nullptr);
+        }
+    }
+    ui.describe(id("clear pieces"), clear, L"Remove all set pieces");
+    if (ui.press(id("clear pieces"), clear, Press::pill(6, 13), L"Clear all")) {
+        f.wearMeme(nullptr);
+        previewMeme(nullptr);
     }
 }
 
@@ -1398,61 +1334,10 @@ void Pages::looks(const Box &b) {
     Draft &d = *draft;
     auto &f = d.profile.finish;
     const bool dog = d.dressed->dog;
-    const auto files = CatFile::kind(d.dressed->family);
-    if (files.empty())
-        return;
-    const auto choose = [&](const wstring &base, const PetDesign *look) {
-        d.base = base;
-        f.selectLook(look);
-        d.yaw = -.34;
-        d.paws = false;
-        d.reaction = 0;
-        ui.again();
-    };
-    if (woodland(d.dressed->family)) {
-        // Each of these breeds has its own body. Choose it directly, without
-        // borrowing a cat or dog coat from the designs atlas.
-        vector<Box> cards;
-        vector<wstring> labels;
-        const int columns = files.size() > 6 ? 4 : files.size() > 4 ? 3 : 2;
-        const double gap = 8, width = (b.w - gap * (columns - 1)) / columns;
-        const int rows = (int(files.size()) + columns - 1) / columns;
-        const double high = (b.h - (rows - 1) * gap) / rows;
-        const double side = std::min({88., high - 34, width - 28});
-        int current = -1;
-        for (int i = 0; i < int(files.size()); ++i) {
-            const auto &file = *files[size_t(i)];
-            cards.push_back({b.x + i % columns * (width + gap), b.y + i / columns * (high + gap), width, high});
-            labels.emplace_back(*file.breed ? file.breed : file.name);
-            if (file.name == d.base)
-                current = i;
-        }
-        const int next = ui.choice(id("base"), cards, current, [&](int i, const Box &at, bool on, double lit, bool focused) {
-            const auto &file = *files[size_t(i)];
-            ui.describe(Ui::choiceKey(id("base"), i), at, labels[i], Ui::Role::Option, on, id("base"));
-            const Spot m{at.middle().x, at.middle().y - 12};
-            ui.fill(at, on ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), lit), 18);
-            ui.disc(m, side / 2, with({file.eye[0], file.eye[1], file.eye[2]}));
-            if (const auto &art = portrait(L"/" + file.name, file.face))
-                ui.place(art, m, (side - 6) / art.w);
-            const auto &label = labels[size_t(i)];
-            ui.words(label, {at.x, m.y + side / 2 + 3, at.w, 20}, ui.fitted(label, {15, 800}, width - 14, .72), ui.look.ink(), Side::Middle);
-            if (on) {
-                ui.edge(at.in(1), ui.look.strong(), 2, 17);
-                Spot check{at.right() - 17, at.y + 17};
-                ui.disc(check, 8.5, ui.look.strong());
-                ui.icon(Icon::Check, check, 10, ui.look.onStrong());
-            }
-            if (focused)
-                ui.focusRing(at, 18, 1.5);
-        }, labels, columns);
-        if (next != current && next >= 0)
-            choose(files[size_t(next)]->name, nullptr);
-        return;
-    }
+    const auto family = d.dressed->family;
     // The shared Looks.png contains four tightly packed columns. A reduced build may lack
     // the atlas, in which case each design still has its name and its base pet's portrait.
-    if (!std::exchange(d.readFaces, true)) {
+    if (!woodland(family) && !std::exchange(d.readFaces, true)) {
         if (const auto atlas = Resource::find(L"LOOKS", L"FACE")) {
             int w = 0, h = 0;
             auto px = decode(atlas, w, h);
@@ -1478,100 +1363,119 @@ void Pages::looks(const Box &b) {
                 }
         }
     }
-    // Keep catalogue indices stable. Filter after slicing the four-column atlas.
+    // The order of the atlas is independent of display order. Keep a base
+    // and a coat with the same name distinct, with the rig visible underneath.
+    struct LookItem {
+        const CatFile *file;
+        const PetDesign *coat;
+        CreatorGrid::Entry card;
+    };
+    vector<LookItem> choices;
     const auto *selected = f.design(d.base);
-    vector<const PetDesign *> available[2];
-    vector<const CatFile *> bases[2];
-    for (const auto &look : PetDesign::all())
-        if (bool(look.info.dog) == dog)
-            for (const auto *file : files)
-                if (file->name == look.base) {
-                    available[look.classic()].push_back(&look);
-                    bases[look.classic()].push_back(file);
-                    break;
-                }
-    const bool both = !available[0].empty() && !available[1].empty();
-    int page = d.coatPage < 0 ? (selected && selected->classic() ? 1 : 0) : d.coatPage;
-    if (!both)
-        page = available[0].empty() ? 1 : 0;
-    const int columns = 4;
-    const double gap = b.h < 290 ? 5 : 8, width = (b.w - 3 * gap) / columns;
-    const double header = both ? 34 + gap : 0;
-    if (both)
-        d.coatPage = ui.segments(id("coat collection"), {b.x, b.y, b.w, 34}, {L"New coats", L"Classics"}, page);
-    // Leave the original templates visible on both coat pages, including all 19 dogs.
-    const int n = int(files.size()), across = n > 11 ? (n + 1) / 2 : n;
-    const bool stacked = n > across;
-    const double space = stacked ? 6 : std::min(8., (b.w - n * 23) / std::max(1, n - 1));
-    const double side = std::min(stacked ? 30. : 38., (b.w + space) / across - space);
-    const double block = stacked ? 2 * side + space : 38;
-    const auto &entries = available[page];
-    if (!entries.empty()) {
-        const int rows = (int(entries.size()) + columns - 1) / columns;
-        const double high = (b.h - header - (block + 28) - rows * gap) / rows;
-        const double diameter = std::max(1., std::min({84., high - 23, width - 10.}));
-        vector<Box> boxes;
-        vector<wstring> labels;
-        int current = -1;
-        for (int i = 0; i < int(entries.size()); i++) {
-            boxes.push_back({b.x + (i % columns) * (width + gap), b.y + header + (i / columns) * (high + gap), width, high});
-            labels.push_back(entries[size_t(i)]->title);
-            if (entries[size_t(i)] == selected)
-                current = i;
+    int index = 0;
+    for (const auto &file : CatFile::all()) {
+        if (file.family != family)
+            continue;
+        const bool missing = !file.available();
+        const wstring title = *file.breed              ? file.breed
+                              : file.name == L"Shadow" ? L"Black cat"
+                                                       : file.name;
+        choices.push_back({&file,
+                           nullptr,
+                           {Ui::choiceKey(id("base"), index++), title, file.name, L"base " + file.name,
+                            !selected && d.base == file.name, missing}});
+        for (const auto &look : PetDesign::all()) {
+            if (look.base != file.name)
+                continue;
+            const wstring coat = look.key == L"shiba" ? L"Shiba coat" : look.title;
+            choices.push_back({&file,
+                               &look,
+                               {id("coat", look.index), coat, file.name + L" coat",
+                                title + L" " + look.title, selected == &look, missing}});
         }
-        const int next = ui.choice(id("design", page), boxes, current, [&](int i, const Box &at, bool on, double lit, bool focused) {
-            const auto &look = *entries[size_t(i)];
-            const auto &file = *bases[page][size_t(i)];
-            const Spot center{at.middle().x, at.middle().y - 10};
-            ui.disc(center, diameter / 2, with(toneOf(look.info.accent)));
-            const auto face = d.designs.find(look.key);
-            const auto &art = face != d.designs.end() && face->second ? face->second : portrait(L"/" + file.name, file.face);
-            if (art)
-                ui.place(art, center, diameter * .9 / art.w);
-            ui.ring(center, diameter / 2, ui.look.ink(on ? 1. : .09 + .6 * lit), on ? 2.5 : 1.5);
-            if (on) {
-                const Spot check{center.x + diameter * .35, center.y + diameter * .35};
-                ui.disc(check, 10.5, ui.look.card());
-                ui.disc(check, 9, ui.look.strong());
-                ui.icon(Icon::Check, check, 11, ui.look.onStrong());
-            }
-            if (focused)
-                ui.focusRing(Box::around(center, diameter, diameter), diameter / 2, 1.5);
-            ui.words(look.title, {at.x, center.y + diameter / 2 + 2, at.w, 18},
-                     ui.fitted(look.title, {13.5, on ? 900 : 700}, at.w - 1, .73), ui.look.ink(), Side::Middle);
-        }, labels, columns);
-        if (next != current && next >= 0)
-            choose(entries[size_t(next)]->base, entries[size_t(next)]);
     }
-    const double y = b.bottom() - block - 1;
-    ui.words(dog ? L"Original dogs" : L"Original cats", {b.x, y - 27, b.w, 20}, {14, 700}, ui.look.ink());
-    vector<Box> boxes;
-    vector<wstring> names;
-    int chosen = -1;
-    for (int i = 0; i < n; i++) {
-        const int row = i / across, inRow = std::min(across, n - row * across);
-        const double start = b.x + (b.w - inRow * side - (inRow - 1) * space) / 2;
-        boxes.push_back({start + (i % across) * (side + space), y + (stacked ? row * (side + space) : (block - side) / 2), side, side});
-        names.push_back(L"Base · " + files[size_t(i)]->name);
-        if (!selected && files[size_t(i)]->name == d.base)
-            chosen = i;
+    std::stable_sort(choices.begin(), choices.end(), [](const auto &a, const auto &b) {
+        const int result = _wcsicmp(a.card.title.c_str(), b.card.title.c_str());
+        return result != 0 ? result < 0 : !a.coat && b.coat;
+    });
+    vector<CreatorGrid::Entry> entries;
+    for (const auto &choice : choices)
+        entries.push_back(choice.card);
+    const int change = d.looks.draw(ui, b, false, entries, [&](int i, Spot center, double side) {
+        const auto &[file, coat, card] = choices[i];
+        const auto tint =
+            coat ? toneOf(coat->info.accent) : Tone{file->eye[0], file->eye[1], file->eye[2]};
+        ui.disc(center, side / 2, with(tint));
+        const auto art = coat ? d.designs.find(coat->key) : d.designs.end();
+        if (art != d.designs.end() && art->second)
+            ui.place(art->second, center, side * .9 / art->second.w);
+        else if (const auto &image = portrait(L"/" + file->name, file->face))
+            ui.place(image, center + Spot{0, side * .08}, side * .84 / image.w);
+    });
+    if (change < 0)
+        return;
+    const auto &choice = choices[change];
+    if (choice.file->available()) {
+        d.applyLook(*choice.file, choice.coat);
+    } else if (!house.downloads->busy()) {
+        d.wanted = choice.file;
+        d.wantedCoat = choice.coat;
+        house.downloads->issue.clear();
+        ui.forget();
+        ui.focusKey(id("get look"), !ui.in.released);
+    } else {
+        house.issue(L"Finish or cancel the library transfer before getting another look.");
     }
-    const int next = ui.choice(id("base"), boxes, chosen, [&](int i, const Box &at, bool on, double lit, bool focused) {
-        const auto &file = *files[size_t(i)];
-        ui.describe(Ui::choiceKey(id("base"), i), at, names[i], Ui::Role::Option, on, id("base"));
-        const Spot m = at.middle();
-        ui.disc(m, side / 2, with({file.eye[0], file.eye[1], file.eye[2]}));
-        if (const auto &art = portrait(L"/" + file.name, file.face))
-            ui.place(art, m, (side - 4) / art.w);
-        if (on)
-            ui.ring(m, side / 2, ui.look.ink(), 2.5);
-        else if (lit > 0)
-            ui.ring(m, side / 2, ui.look.ink(.55 * lit), 1.5);
-        if (focused)
-            ui.focusRing(at, side / 2, .5);
-    }, names, stacked ? across : 0);
-    if (next != chosen && next >= 0)
-        choose(files[size_t(next)]->name, nullptr);
+    ui.again();
+}
+
+void Pages::confirmLook() {
+    auto &d = *draft;
+    auto &queue = *house.downloads;
+    const auto *entry = PetSupply::shared().find(d.wanted->name);
+    if (!entry) {
+        d.wanted = nullptr;
+        return;
+    }
+    const auto original = ui.look;
+    ui.isolate();
+    ui.enabled = true;
+    bool open = true;
+    const wstring title = d.fetching ? L"Getting " + entry->name : L"Get " + entry->name + L"?";
+    const auto panel = ui.card(title, all, 432, 202, open, false);
+    const wstring size = number(std::ceil(entry->length / 100000.) / 10.) + L" MB";
+    const auto message = !queue.issue.empty() ? queue.issue
+                         : d.fetching ? L"Adding this look to your library…"
+                                      : L"Add this pet to your library to try the look. Your changes "
+                                        L"stay in the editor until you save.";
+    ui.paragraph(message, {panel.x, panel.y, panel.w, 58}, {14.5, 600}, ui.look.soft());
+    const Box get{panel.right() - 146, panel.bottom() - 36, 146, 36};
+    const Box cancel{get.x - 109, get.y, 101, get.h};
+    const auto label = L"Get " + size;
+    ui.describe(id("cancel look"), cancel, L"Cancel");
+    if (ui.press(id("cancel look"), cancel, Press::pale(36), L"Cancel"))
+        open = false;
+    if (d.fetching) {
+        ui.fill({get.x, get.middle().y - 3, get.w, 6}, ui.look.groove(), 3);
+        ui.fill({get.x, get.middle().y - 3, get.w * queue.fraction(), 6}, ui.look.strong(), 3);
+    } else {
+        ui.describe(id("get look"), get, L"Get " + entry->name + L", " + size);
+        if (ui.press(id("get look"), get, Press::strong(36), label) && open) {
+            queue.start({entry->name}, true);
+            d.fetching = queue.busy();
+            ui.again();
+        }
+    }
+    if (!open) {
+        if (d.fetching)
+            queue.cancel();
+        d.wanted = nullptr;
+        d.fetching = false;
+        ui.forget();
+        ui.again();
+    }
+    ui.look = original;
+    ui.level = 0;
 }
 
 void Pages::features(const Box &b) {
@@ -1600,33 +1504,54 @@ void Pages::features(const Box &b) {
 void Pages::outfit(const Box &b) {
     Draft &d = *draft;
     const Rack was = d.rack;
-    // Six of them are a tight fit, so not all are as wide.
-    static const vector<wstring> names_{L"Presets", L"Neck", L"Hats", L"Clothes", L"Glasses", L"Back"};
-    const double tight = 47, broad = 59, other = (b.w - 8 - 5 - broad - 2 * tight) / 3;
+    const bool pieces = d.dressed->costumesAllowed();
+    if (!pieces && d.rack == Rack::Pieces) {
+        d.rack = Rack::Sets;
+        ui.again();
+        return;
+    }
+    static const vector<wstring> names_{L"Presets", L"Neck", L"Hats",  L"Clothes",
+                                        L"Glasses", L"Back", L"Pieces"};
+    vector<Rack> racks{Rack::Sets, Rack::Neck, Rack::Hats, Rack::Clothes, Rack::Glasses, Rack::Back};
+    if (pieces)
+        racks.insert(racks.begin() + 1, Rack::Pieces);
+    const int count = int(racks.size());
+    const double relative[] = {57, 45, 42, 57, 57, 44, 53};
+    const double room = b.w - 8 - (count - 1);
+    const double factor = room / (pieces ? 355. : 302.);
     vector<Box> boxes;
     double x = b.x + 4;
-    for (int i = 0; i < 6; i++) {
-        const double wide = i == int(Rack::Sets) ? broad : i == int(Rack::Neck) || i == int(Rack::Back) ? tight : other;
-        boxes.push_back({x, b.y + 4, wide, 29});
-        x += wide + 1;
+    for (int i = 0; i < count; ++i) {
+        const double width = relative[int(racks[i])] * factor;
+        boxes.push_back({x, b.y + 4, width, 29});
+        x += width + 1;
     }
     ui.fill({b.x, b.y, b.w, 37}, ui.look.pale(), 18.5);
-    d.rack = Rack(ui.choice(id("rack"), boxes, int(was), [&](int i, const Box &at, bool on, double lit, bool focused) {
+    const int prior = int(std::find(racks.begin(), racks.end(), was) - racks.begin());
+    const int next = ui.choice(id("rack"), boxes, prior, [&](int i, const Box &at, bool on, double lit, bool focused) {
         Colour ground = on ? ui.look.strong() : ui.look.paleLit();
         ground.a *= float(on ? 1 : lit);
         ui.fill(at, ground, at.h / 2);
-        ui.words(names_[size_t(i)], at, ui.fitted(names_[size_t(i)], {13, 700}, at.w - 8, .83), on ? ui.look.onStrong() : ui.look.ink(), Side::Middle);
+        const auto &name = names_[int(racks[i])];
+        ui.describe(Ui::choiceKey(id("rack"), i), at, name, Ui::Role::Tab, on, id("rack"));
+        ui.words(name, at, ui.fitted(name, {13, 700}, at.w - 6, .80), on ? ui.look.onStrong() : ui.look.ink(), Side::Middle);
         if (focused)
             ui.focusRing(at, at.h / 2, 1);
-    }));
+    });
+    if (next >= 0 && next < count)
+        d.rack = racks[next];
     if (d.rack != was) {
         d.yaw = facingFor(d.rack);
         d.samples[int(d.rack)].seen = false;
+        d.accessories.reveal = true;
         ui.again();
         return;
     }
     const Box rest{b.x, b.y + 47, b.w, b.h - 47};
-    was == Rack::Sets ? outfits(rest) : was == Rack::Neck ? neckwear(rest) : shelf(rest);
+    if (was == Rack::Pieces)
+        setPieces(rest);
+    else
+        was == Rack::Sets ? outfits(rest) : was == Rack::Neck ? neckwear(rest) : shelf(rest);
 }
 void Pages::neckwear(const Box &b) {
     Draft &d = *draft;

@@ -10,19 +10,21 @@ Choose **Settings → Updates** in either window, or right-click the notificatio
 
 Build the portable folder with `script/windows.sh`. Set the version and build in [Version.h](../Version.h). The app, updater, test client and executable resources use it. Update the matching values in `Windows/Shadow.manifest` and the heading of `Windows/Readme.txt`. Increase both the Windows version and the build number for a public update. A private replacement build of the same version uses a separate folder and requires manual extraction. The release tag may be different from the Windows version when the Mac and Windows builds ship together.
 
-**Release order.** Keep the final 3.8.x update available to older clients. This update recognizes the new preview series starting at 0.4.0 and the four-field stable series starting at 1.0.0.0. Each series uses numeric comparison, so 0.4.10 follows 0.4.9. The fourth field of the fixed Windows file version remains the independent Windows build counter. For a stable display label, define SHADOW_FOURTH in Version.h. The ProductVersion text carries the full label. The trusted record must still contain a strictly increasing build number.
+**Release order.** Keep the final 3.8.x update available to older clients. The preview series starts at 0.4.0 and the four-field stable series starts at 1.0.0.0. Build 60 understands a positive fourth component on previews as well. Each series uses numeric comparison, so 0.4.3 precedes 0.4.3.1 and 0.4.3.10 follows 0.4.3.2. Define `SHADOW_FOURTH` in Version.h to include this component. ProductVersion text carries the full label. The fourth field of the fixed file version remains the independent Windows build counter. Every signed update must increase both the release order and the build.
+
+**Moving from 59 to 60.** Windows 0.4.3 build 59 and earlier skip the 0.4.3.1 tag and filename. Those readers also reject a signed file for that label or a higher build bearing the same version. Distribute the portable ZIP for separate extraction. Keep the previous folder, quit Shadow from the tray and start the new copy. The current profile carries over. Keep the 0.4.3 release available for its pinned pet archive.
 
 To create just the ZIP for a private handoff, choose a fresh output directory.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-043-build59 0.4.3 59 --package-only
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-0431-build60 0.4.3.1 60 --package-only
 ```
 
 For a distribution release, use the release Mac and the [Sparkle tools](../../Art/Pipeline/Updates/README.md) for this project. Verify the tested folder first. This example assumes that the release owner has authorized signing the update record, and that the short, plain-text notes are ready.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-043-build59 0.4.3 59 \
-  --tag v0.4.3 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-0431-build60 0.4.3.1 60 \
+  --tag v0.4.3.1 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
 ```
 
 The signing tool uses the existing project account in Keychain. The public key must match [Shadow.pub](../../Art/Pipeline/Updates/Shadow.pub) and the Windows verifier. The tool signs a Windows-specific message, verifies its signature and writes the release record. It never reads a private key into Python or uploads anything.

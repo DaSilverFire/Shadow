@@ -46,6 +46,8 @@ PLIST
     "$app/Contents/MacOS/check" "$@"
 }
 run_fixture Library043 "$root/Cats" "$pack" "$area"
+run_fixture FamilyBatch "$root/Cats" "$pack" "$area"
+run_fixture FamilyInterface "$pack" "$results/Interface"
 run_fixture Editor043 "$area/Fixtures" "$results"
 run_fixture Cursors043 "$results/Cursors.png"
 run_fixture VolumeChecks "$PWD/Assets"

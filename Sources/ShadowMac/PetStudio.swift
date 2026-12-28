@@ -38,11 +38,11 @@ struct PetStudio: View {
         case sets = "Sets", motion = "Personality"
     }
     enum Rack: String, CaseIterable {
-        case sets = "Presets", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
+        case sets = "Presets", pieces = "Pieces", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
 
         var yaw: Double {
             switch self {
-            case .sets: return -0.62
+            case .sets, .pieces: return -0.62
             case .neck, .hats: return -0.38
             case .clothes: return -0.82
             case .glasses: return -0.10
@@ -62,8 +62,6 @@ struct PetStudio: View {
     @State private var paws = false
     @State private var rack: Rack = .sets
     @State private var beforeSet: PetFinish?
-    @State private var browsingSet: PetMeme?
-    @State private var mixing = false
     @State private var reaction: Int32 = 0
     @State private var take = 0
     @State private var confirmingRemoval = false
@@ -73,13 +71,6 @@ struct PetStudio: View {
     @State private var editingPoses = false
     private let creating: Bool
     private let customID: String?
-    private static var templates: [URL] { CatModel.files() }
-    private var templates: [URL] {
-        Self.templates.filter { CatModel.family(named: CatModel.name($0)) == model.family }
-    }
-    private var faces: [URL:NSImage?] {
-        Dictionary(uniqueKeysWithValues:templates.map { ($0, CatModel.face($0)) })
-    }
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.stillCat) private var still
@@ -99,7 +90,7 @@ struct PetStudio: View {
         _page = State(initialValue: current.fit != nil ? .model : prefs.incoming != nil ? .motion : prefs.creating ? .looks : .colors)
         _draft = State(initialValue: current)
         _dressed = State(initialValue: chosen.wearing(current.finish))
-        _mixing = State(initialValue: current.finish.setPieces != nil)
+        if chosen.allowsCostumes && !current.finish.pieceKeys.isEmpty { _rack = State(initialValue: .pieces) }
     }
     private var name: String {
         let n = draft.clean(for: "").nickname
@@ -108,7 +99,7 @@ struct PetStudio: View {
     private var color: SIMD3<Double> { draft.theme(Look.eye(of: model.url)) }
     private var theme: Look { Look(eye: color, dark: look.dark) }
     private var clip: Clip {
-        if page == .outfit { return rack == .sets || rack == .clothes || rack == .back ? .idle : .sit }
+        if page == .outfit { return rack == .sets || rack == .pieces || rack == .clothes || rack == .back ? .idle : .sit }
         if page == .motion || page == .model || choosingMovement { return audition }
         if page == .looks { return .sit }
         return paws ? (model.isDog ? .both : .duck) : .idle
@@ -217,6 +208,10 @@ struct PetStudio: View {
         .onChange(of: page) { _, _ in
             paws = false
             reaction = 0
+            if page == .outfit {
+                if !dressed.allowsCostumes && rack == .pieces { rack = .sets }
+                if dressed.allowsCostumes && !draft.finish.pieceKeys.isEmpty { rack = .pieces }
+            }
             turning = page == .motion ? -1.16 : page == .outfit ? rack.yaw : -0.38
         }
         .onChange(of: rack) { _, new in turning = new.yaw }
@@ -354,17 +349,14 @@ struct PetStudio: View {
                                    audition:audition, play: { audition = $0; paused = reduced; reaction = 0 })
                     }
                 case .looks:
-                    LookShelf(files: templates, faces: faces, model: model, selected: draft.finish.look,
-                              choose: useTemplate)
+                    LookShelf(shelf: prefs.downloads, prefs: prefs, model: model,
+                              selected: draft.finish.look, choose: useTemplate)
                 case .features: features
                 case .colors: colors
                 case .details: details(compact: height < 458)
                 case .outfit: outfit
                 case .sets:
-                    SetShelf(model: dressed, finish: $draft.finish, browsing: $browsingSet, mixing: $mixing) { set, angle in
-                        previewMeme(set)
-                        if let angle { turning = angle }
-                    }
+                    SetShelf(model: dressed, finish: $draft.finish, play: previewMeme)
                 case .motion: personality
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -547,14 +539,15 @@ struct PetStudio: View {
     }
 
     private var outfit: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Choice(name: "Outfit category", items: Rack.allCases, chosen: $rack, gap: 1, words: \.rawValue) {
+        let racks = Rack.allCases.filter { $0 != .pieces || dressed.allowsCostumes }
+        return VStack(alignment: .leading, spacing: 10) {
+            Choice(name: "Outfit category", items: racks, chosen: $rack, gap: 1, words: \.rawValue) {
                 item, selected, lit, focus in
                 let colors = theme.onCard
                 Text(item.rawValue)
-                    .font(.round(13, .bold)).minimumScaleFactor(0.83).lineLimit(1)
-                    .padding(.horizontal, 4).frame(maxWidth: .infinity).frame(height: 29)
-                    .frame(width: item == .sets ? 58 : item == .neck || item == .back ? 44 : nil)
+                    .font(.round(13, .bold)).minimumScaleFactor(0.80).lineLimit(1)
+                    .padding(.horizontal, 2).frame(maxWidth: .infinity).frame(height: 29)
+                    .frame(width: item == .neck || item == .back || item == .hats ? 40 : nil)
                     .foregroundStyle(selected ? colors.onStrong : colors.ink)
                     .background(Capsule().fill(selected ? colors.strong : lit ? colors.paleLit : .clear))
                     .overlay(FocusRing(on: focus, gap: 1))
@@ -562,6 +555,11 @@ struct PetStudio: View {
             .padding(4).background(Capsule().fill(theme.onCard.pale))
             if rack == .sets {
                 OutfitShelf(model: model, finish: $draft.finish, previous: $beforeSet)
+            } else if rack == .pieces && dressed.allowsCostumes {
+                PieceShelf(model: dressed, finish: $draft.finish) { set, angle in
+                    previewMeme(set)
+                    if let angle { turning = angle }
+                }
             } else if rack == .neck {
                 NeckwearShelf(draft: rackDraft, dressed: dressed)
             } else {
@@ -581,7 +579,6 @@ struct PetStudio: View {
         }, set: { item in
             if dressed.allowsCostumes { draft.finish.replace(editedRack, with: item.finish) }
             else { draft.finish = item.finish }
-            if draft.finish.setPieces != nil { mixing = true }
         })
     }
 

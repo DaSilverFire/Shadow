@@ -94,6 +94,7 @@ final class MenuPanel: NSPanel, NSWindowDelegate {
         guard let bar = button.window, let screen = bar.screen ?? NSScreen.main else { return }
         area = screen.visibleFrame
         hangsFrom = NSPoint(x: bar.frame.midX, y: min(bar.frame.minY, screen.visibleFrame.maxY) - 6)
+        activity.panelHeight = Self.frame(high: AppPages.height(.cats), below: hangsFrom, in: area).height
         place(animated: false)
         activity.visible = true
         alphaValue = 0

@@ -5,7 +5,7 @@
 void setChecks(Studio &studio) {
     const int start = checks;
     const auto key = [](int kind, int slot) { return id("set piece", kind * 8 + slot); };
-    const auto mode = [](int value) { return Ui::choiceKey(id("set mode"), value); };
+    const auto pieces = Ui::choiceKey(id("rack"), 1);
     const auto choice = [](int value) { return Ui::choiceKey(id("full sets"), value); };
     for (int layout = 0; layout < 4; ++layout) {
         const double scales[] = {1, 1.25, 1.5, 2};
@@ -59,23 +59,34 @@ void setChecks(Studio &studio) {
             return std::any_of(ui.controls.begin(), ui.controls.end(), [](auto &c) { return c.key == id("replay costume") && c.enabled; });
         };
         const Id bow = key(SCFlourishCheer, SCSetHead), red = key(SCFlourishCheer, SCSetClothes);
-        status(mode(0), L"Full sets", ROLE_SYSTEM_PAGETAB, true);
+        expect(!ui.assist(Ui::choiceKey(id("set mode"), 1), true) && !ui.assist(bow, true),
+               "Sets has neither a Pieces toggle nor loose items");
         previewSeen = 0;
         activate(choice(6));
-        expect(wearing().meme == SCFlourishCheer && previewSeen == SCFlourishCheer && canReplay(), "one click equips and previews");
-        activate(mode(1));
-        status(mode(1), L"Pieces", ROLE_SYSTEM_PAGETAB, true);
+        expect(wearing().meme == SCFlourishCheer && previewSeen == SCFlourishCheer && canReplay(),
+               "one click equips and previews");
+        s.sheet(L"Outfit");
+        activate(pieces);
+        status(pieces, L"Pieces", ROLE_SYSTEM_PAGETAB, true);
+        expect(!ui.assist(choice(6), true), "Pieces never invokes a complete set card");
+        const auto search = [&](const wstring &text) {
+            s.click(position(id("creator search", 1)).box.middle(), 2);
+            s.type(text);
+            s.frame();
+        };
+        search(L"clap");
         status(bow, L"Ribbon bow", ROLE_SYSTEM_CHECKBUTTON, true);
         status(red, L"Red varsity", ROLE_SYSTEM_CHECKBUTTON, true);
-        expect(position(id("browse sets")).name.find(L"2 of 2") != wstring::npos, "all parts counted");
+        expect(position(bow).name.find(L"2/2") != wstring::npos, "all parts counted");
         s.click(position(red).box.middle());
         status(red, L"Red varsity", ROLE_SYSTEM_CHECKBUTTON, false);
-        expect(!wearing().setAction() && !canReplay() && !ui.assist(id("replay costume"), true), "partial set stops replay");
+        expect(!wearing().setAction() && !canReplay() && !ui.assist(id("replay costume"), true),
+               "partial set stops replay");
         expect(wearing().appearance(SCSpeciesCat).clothes == Clothes::knit, "underlying knit revealed");
         const Finish justBow = wearing();
-        s.click(position(id("previous set")).box.middle());
-        s.key(VK_LEFT);
-        expect(wearing() == justBow && position(id("browse sets")).name.find(L"Bongo Beat") != wstring::npos, "browse without equipping");
+        search(L"bongo");
+        expect(wearing() == justBow && position(key(SCFlourishBongo, SCSetHead)).name.find(L"Bongo Beat") != wstring::npos,
+               "search by source set does not equip it");
         const Id teal = key(SCFlourishBongo, SCSetClothes);
         expect(ui.assist(key(SCFlourishBongo, SCSetHead), false), "focus headphones");
         s.key(VK_RIGHT);
@@ -88,16 +99,18 @@ void setChecks(Studio &studio) {
         expect(shown.clothes == Clothes::varsity && shown.clothDye == 0x1a9994 && shown.hat == Hat::none &&
                mixed.hat == Hat::crown && mixed.clothDye == 0x2e7061, "visible pieces preserve original wardrobe");
         status(teal, L"Teal varsity", ROLE_SYSTEM_CHECKBUTTON, true);
-        s.selectedAct = 6;
-        activate(id("browse sets"));
-        expect(s.acts.size() == 8 && wearing() == mixed && position(id("browse sets")).name.find(L"1 of 2") != wstring::npos, "browse menu progress");
+        search(L"varsity");
+        expect(wearing() == mixed && position(red).name.find(L"1/2") != wstring::npos,
+               "search across sets keeps the progress count");
         previewSeen = 0;
         activate(red);
-        expect(canReplay() && wearing().setAction() == SCFlourishCheer && previewSeen == SCFlourishCheer, "matching jacket restores claps");
+        expect(wearing().setAction() == SCFlourishCheer && previewSeen == SCFlourishCheer,
+               "matching jacket restores claps");
+        s.sheet(L"Sets");
+        expect(canReplay(), "a set completed through Outfit can replay");
+        s.sheet(L"Outfit");
         activate(red);
         expect(!canReplay() && !wearing().setAction(), "remove stops claps");
-        s.selectedAct = 4;
-        activate(id("browse sets"));
         activate(teal);
         expect(wearing() == mixed && s.prefs.profile() == original, "draft only");
         s.click({665, 30});
@@ -109,13 +122,17 @@ void setChecks(Studio &studio) {
         expect(reactionSeen == SCFlourishHop, "ordinary greeting while incomplete");
         s.pages.customize();
         s.frame();
-        s.click({720, 160});
-        status(mode(1), L"Pieces", ROLE_SYSTEM_PAGETAB, true);
-        expect(position(id("browse sets")).name.find(L"Clap Club") != wstring::npos, "open on the saved head piece");
+        s.sheet(L"Outfit");
+        status(pieces, L"Pieces", ROLE_SYSTEM_PAGETAB, true);
+        expect(position(id("remove set pieces")).name.find(L"Clap Club") != wstring::npos,
+               "open on the saved head piece");
         activate(id("remove set pieces"));
-        expect(!wearing().pieces[SCSetHead] && wearing().pieces[SCSetClothes] == SCFlourishBongo, "remove only this set");
-        activate(id("wear all"));
-        expect(wearing().setAction() == SCFlourishCheer && canReplay(), "Wear all fills the missing slots");
+        expect(!wearing().pieces[SCSetHead] && wearing().pieces[SCSetClothes] == SCFlourishBongo,
+               "remove only this set");
+        s.sheet(L"Sets");
+        activate(choice(6));
+        expect(wearing().setAction() == SCFlourishCheer && canReplay(),
+               "full set restores every matching piece");
         activate(id("remove costume"));
         expect(wearing() == original.finish && !canReplay(), "take off reveals original wardrobe");
         s.key(VK_ESCAPE);
@@ -144,13 +161,11 @@ void setChecks(Studio &studio) {
             s.frame();
         };
         expect(s.pages.portable().profile.finish.setAction() == SCFlourishLeaves, "head determines the fox greeting");
-        s.selectedAct = 2;
-        invoke(id("browse sets"));
-        expect(s.pages.portable().profile.finish == fox.finish, "browse the second complete set without wearing it");
+        expect(s.pages.portable().profile.finish == fox.finish, "browse full sets without changing either complete set");
         previewSeen = 0;
-        invoke(id("wear all"));
+        invoke(choice(2));
         expect(s.pages.portable().profile.finish.setAction() == SCFlourishPhone && previewSeen == SCFlourishPhone,
-               "Use set can prefer the fox camera bag");
+               "the full Phone Thief card can prefer the fox camera bag");
         s.pages.ui.reduced = true;
         s.frame();
         expect(!s.pages.ui.assist(id("replay costume"), true), "reduced motion disables accessible replay");

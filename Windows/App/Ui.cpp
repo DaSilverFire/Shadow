@@ -199,12 +199,17 @@ void Ui::lower() {
     for (const auto &c : clips)
         pen->PushAxisAlignedClip(rect(c), D2D1_ANTIALIAS_MODE_ALIASED);
 }
-void Ui::forget() {
+void Ui::isolate() {
     controls.clear();
+    stops.clear();
+    tipNow = 0;
+    writing = wordsBelow = false;
+}
+void Ui::forget() {
+    isolate();
     invoked = 0;
-    active = focused = tipFor = huesOf = 0;
+    active = focused = tipFor = huesOf = editor = 0;
     highSurrogate = 0;
-    writing = false;
     keyed = false;
     in.held = 0;
     lights.clear();
@@ -630,8 +635,8 @@ bool Ui::assist(Id key, bool invoke) {
         }
     return false;
 }
-bool Ui::hit(Id one, const Box &b) {
-    if (enabled)
+bool Ui::hit(Id one, const Box &b, bool tabStop) {
+    if (enabled && tabStop)
         stops.push_back(one);
     if (enabled && invoked == one) {
         invoked = 0;
@@ -931,7 +936,20 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
     const Box room = b.in(14, 0);
     const bool there = over(b) && (!active || active == one);
     wordsBelow |= there;
-    from = std::min(from, text.size()), to = std::min(to, text.size());
+    // The name and the catalog query can share one page. A shorter,
+    // inactive field must not move the caret or scroll the other field.
+    const bool had = focused == one && enabled;
+    if (had || (there && (in.pressed & SCPrimary))) {
+        if (editor != one || !writingBefore) {
+            editor = one;
+            highSurrogate = 0;
+            pushed = 0;
+            from = 0;
+            to = text.size();
+        }
+        from = std::min(from, text.size());
+        to = std::min(to, text.size());
+    }
     const auto spot = [&](size_t i) -> double { // of the letter, from the beginning of the line
         const auto &line = set(text, t);
         if (!line.layout || text.empty())
@@ -952,7 +970,6 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
         const auto ends = letters::stops(text);
         return behind ? *std::lower_bound(ends.begin(), ends.end(), hit) : *std::prev(std::upper_bound(ends.begin(), ends.end(), hit));
     };
-    const bool had = focused == one && enabled;
     if (there && (in.pressed & SCPrimary)) {
         active = focused = one;
         keyed = false;
@@ -971,8 +988,6 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
     } else if (in.pressed && had && !there)
         focused = 0; // somewhere else now
     const bool on = focused == one && enabled;
-    if (on && !had && !in.pressed)
-        from = 0, to = text.size(); // by the Tab key: all of it
     const auto replace = [&](const wstring &with) {
         const size_t a = std::min(from, to), z = std::max(from, to);
         const auto was = text;
@@ -1032,9 +1047,7 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
     if (on)
         edge(b, look.ink(keyed ? 1 : .45), keyed ? 2.5 : 1.5, b.h / 2);
     const double x = on ? spot(to) : 0;
-    if (!on)
-        pushed = 0;
-    else
+    if (on)
         pushed = std::clamp(pushed, std::max(0., x - room.w + 2), std::max(0., x));
     clip({room.x - 2, b.y, room.w + 4, b.h});
     if (on && from != to) {
@@ -1044,8 +1057,9 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
     if (text.empty())
         words(empty, {room.x, b.y, room.w, b.h}, t, look.ink(.62));
     else
-        words(text, {room.x - pushed, b.y, room.w, b.h}, t, look.ink());
-    caretAt = {room.x + x - pushed, b.middle().y - .6 * t.size};
+        words(text, {room.x - (on ? pushed : 0), b.y, room.w, b.h}, t, look.ink());
+    if (on)
+        caretAt = {room.x + x - pushed, b.middle().y - .6 * t.size};
     if (on && from == to) {
         const double since = std::fmod(now - wroteAt, 1.06);
         if (since < .53)

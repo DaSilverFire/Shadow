@@ -19,33 +19,29 @@ void collectionChecks(Studio &studio) {
         const auto count = s.prefs.everyone(family).size();
         s.pages.customize(true);
         s.frame();
-        for (int page = 0; page <= 1; ++page) {
-            if (page)
-                s.click({723, 212});
-            for (int n = 0; n < 8; ++n) {
-                const auto &design = PetDesign::all().at((page ? 0 : 16) + int(dog) * 8 + n);
-                s.click({481. + n % 4 * 97, 270. + n / 4 * 94});
-                const auto draft = s.pages.portable().profile;
-                expect(design.classic() == bool(page) && draft.finish.lookKey == design.key &&
-                           draft.base == design.base && bool(design.info.dog) == dog,
-                       "tile, coat key, default rig and relative position agree");
-                expect(s.prefs.everyone(family).size() == count, "browsing never creates a pet");
-            }
+        for (const auto &design : PetDesign::all()) {
+            if (bool(design.info.dog) != dog)
+                continue;
+            s.gridClick(id("coat", design.index));
+            const auto draft = s.pages.portable().profile;
+            expect(draft.finish.lookKey == design.key && draft.base == design.base,
+                   "every coat in one grid retains its key and rig");
+            expect(s.prefs.everyone(family).size() == count, "browsing never creates a pet");
         }
-        s.click({525, 212});
-        s.click({481, 270});
+        s.gridClick(id("coat", 17 + 8 * int(dog)));
         s.key(VK_RIGHT);
+        s.key(VK_LEFT);
+        s.key(VK_SPACE);
         const auto look = s.pages.portable().profile.finish.lookKey;
-        expect(look == PetDesign::all()[17 + 8 * int(dog)].key, "keyboard stays in the new collection");
+        expect(look == PetDesign::all()[16 + 8 * int(dog)].key, "keyboard selects a focused coat");
         s.click({665, 30});
         expect(s.prefs.profile().finish.lookKey == look && s.prefs.everyone(family).size() == count + 1,
                "create a single new coat");
         s.pages.customize();
         s.frame();
-        s.click({470, 160});
-        s.click({481, 270});
-        expect(s.pages.portable().profile.finish.lookKey == PetDesign::all()[16 + 8 * int(dog)].key,
-               "reopen on the saved collection");
+        s.sheet(L"Looks");
+        expect(s.pages.portable().profile.finish.lookKey == look, "reopen on the saved coat");
+        s.gridClick(id("coat", dog ? 10 : 2));
         s.key(VK_ESCAPE);
         expect(s.prefs.profile().finish.lookKey == look, "cancel preserves the new coat");
         s.pages.customize();
@@ -74,7 +70,7 @@ void collectionChecks(Studio &studio) {
         expect(s.pages.portable().profile.finish == original, "undo returns to the pre-set outfit");
         s.key(VK_ESCAPE);
     }
-    std::puts("32 coat tiles and both outfit pages, keyboard selection, cancel, save, reopen and undo passed");
+    std::puts("32 coat tiles in the unified grid and both outfit preset pages, keyboard selection, cancel, save, reopen and undo passed");
     for (auto family : families) {
         const bool panel = int(family) % 2;
         Scene s(studio, false, panel ? Where::Panel : Where::Window, panel, panel ? 2 : 1.25, Page::Settings);

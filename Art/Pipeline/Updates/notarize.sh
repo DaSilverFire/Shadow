@@ -13,14 +13,16 @@ application="$dist/Shadow.app"
 cats="$application/Contents/Resources/Cats"
 version=$(plutil -extract CFBundleShortVersionString raw -o - "$application/Contents/Info.plist")
 [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
+collection_version="$version"
+if [[ "$version" == 0.4.3.1 ]]; then collection_version=0.4.3; fi
 codesign --verify --deep --strict "$application"
 codesign -dvv "$application" 2>&1 | grep -F 'Authority=Developer ID Application:' >/dev/null
 temp=$(mktemp -d "${SHADOW_BUILD_AREA:-$(getconf DARWIN_USER_TEMP_DIR)}/ShadowDistribution.XXXXXXXX")
 trap 'rm -rf "$temp"' EXIT
 mkdir -p "$temp/Art/Pipeline" "$temp/script" "$temp/collection"
 ditto --noextattr --norsrc "$cats" "$temp/collection/Cats"
-ln -s "$dist/Shadow-Pets-$version.shadowpack" "$temp/collection/Shadow-Pets-$version.shadowpack"
-python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats "$temp/collection" "$version"
+ln -s "$dist/Shadow-Pets-$collection_version.shadowpack" "$temp/collection/Shadow-Pets-$collection_version.shadowpack"
+python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats "$temp/collection" "$collection_version"
 export SHADOW_VERIFIED_CATS="$temp/collection/Cats"
 
 # The original installer script checks the complete model bank. This copy

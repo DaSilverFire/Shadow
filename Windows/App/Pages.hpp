@@ -18,7 +18,6 @@ struct House {
     std::function<updates::View()> updateView = [] { return updates::View{}; };
     std::function<void(updates::Action)> update = [](updates::Action) {};
     std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
-    std::function<void(int)> browse = [](int) {};
     std::function<void(PetDraft)> resume = [](PetDraft) {};
     std::function<void(bool)> pick = [](bool) {}; // true for animations, false for a pet pack
     std::function<void()> copy = [] {};
@@ -63,7 +62,8 @@ class Pages {
     /// Nobody can see them any more.
     void leave();
     /// Nothing to press there, in the top row of a window.
-    bool isFree(Spot p) const { return std::none_of(top.begin(), top.end(), [&](const Box &b) { return b.in(-2).has(p); }) && !help && !programs && !effectsOpen; }
+    bool choosingFamily() const { return familyAnchor.has_value(); }
+    bool isFree(Spot p) const { return std::none_of(top.begin(), top.end(), [&](const Box &b) { return b.in(-2).has(p); }) && !help && !programs && !effectsOpen && !choosingFamily(); }
     /// In his room he is the pointer, and has its dot with him.
     bool wantsDot() const { return page == Page::Play && room && room->isIn() && pointerMode() != 0; }
 
@@ -97,7 +97,7 @@ class Pages {
     }
     /// For tests: which sheet, and a draft to begin with.
     enum class Sheet { Features, Colours, Details, Outfit, Memes, Personality, Looks, Model };
-    enum class Rack { Sets, Neck, Hats, Clothes, Glasses, Back };
+    enum class Rack { Sets, Neck, Hats, Clothes, Glasses, Back, Pieces };
     void sketch(Sheet, const Profile &, Rack = Rack::Neck, bool fresh = false);
     /// What the room has to tell just now, or nothing.
     const wstring &telling() const { return said; }
@@ -111,11 +111,16 @@ class Pages {
     void frame();
     void cats();
     void kinds(const Box &);
+    std::optional<Box> familyAnchor;
+    void familyButton(const Box &);
+    void familyPortrait(int family, Spot center, double size);
+    void familyPicker();
     void collection();
+    void libraryFooter(const Box &, const vector<wstring> &optional, size_t shown, bool modal);
     void activate(const wstring &name);
     void closeLibrary();
     void confirmLibrary();
-    int libraryFamily = -1;
+    int libraryFamily = -1, selectionTab = 0;
     wstring query, removing;
     vector<wstring> requested;
     PetDraft pendingPet;
@@ -148,6 +153,7 @@ class Pages {
     void tailor();
     void preview(const Box &);
     void looks(const Box &);
+    void confirmLook();
     void movement(const Box &);
     void fitModel(const Box &);
     bool applyFit(const Profile &);
@@ -156,7 +162,7 @@ class Pages {
     void details(const Box &);
     void sets(const Box &);
     void wholeSets(const Box &, const vector<const Costume *> &);
-    void setPieces(const Box &, const vector<const Costume *> &);
+    void setPieces(const Box &);
     void previewMeme(const Costume *);
     void outfit(const Box &);
     void neckwear(const Box &);

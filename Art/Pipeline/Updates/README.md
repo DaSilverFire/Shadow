@@ -15,19 +15,19 @@ export SHADOW_SIGN="$(security find-identity -v -p codesigning | sed -n 's/.*"\(
 test -n "$SHADOW_SIGN" || exit 1
 python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats /path/to/collection 0.4.3
 export SHADOW_COLLECTION=/path/to/collection
-Art/Pipeline/Updates/build.sh 0.4.3 60 /path/to/fresh-build
+Art/Pipeline/Updates/build.sh 0.4.3.1 61 /path/to/fresh-build
 Art/Pipeline/Updates/notarize.sh /path/to/fresh-build /path/to/fresh-release
 ```
 
-Use the intended public version and a new, increasing CFBundleVersion for each release. The example builds the universal 0.4.3 installer. The starter collection contains twelve full bodies, all movement families, the catalog and the optional pet previews. The builder measures uncompressed application files and rejects a starter app over 100 MB.
+Use the intended public version and a new, increasing CFBundleVersion for each release. The example builds the universal 0.4.3.1 installer. The starter collection contains twelve full bodies, all movement families, the catalog and the optional pet previews. The builder measures uncompressed application files and rejects a starter app over 100 MB.
 
-The same collection supplies both desktop builds. `bundle.py check` validates the catalog, the embedded movement tracks and each indexed byte range. `notarize.sh` submits the signed Mac code and checks the installer. Keep the optional `Shadow-Pets-0.4.3.shadowpack` as a separate download next to the feeds. The app uses the versioned filename in the trusted local catalog. Verify byte ranges and hashes against the published asset.
+The same collection supplies both desktop builds. Shadow 0.4.3.1 reuses the 0.4.3 collection and its existing download URLs. Keep the collection filename and its version at 0.4.3. `bundle.py check` validates the catalog, the embedded movement tracks and each indexed byte range. `notarize.sh` submits the signed Mac code and checks the installer. Keep the optional `Shadow-Pets-0.4.3.shadowpack` as a separate download next to the feeds. The app uses the versioned filename in the trusted local catalog. Verify byte ranges and hashes against the published asset.
 
 [build.sh](build.sh) makes a temporary Swift package to keep development builds independent. It downloads the [Sparkle 2.11.1 distribution](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1), checks the archive digest and assembles the two architectures. Set `SHADOW_SPARKLE_ARCHIVE` to a cached copy for an offline dependency build. [embed.sh](embed.sh) signs the nested services and copies the bundled license. A build without SHADOW_SIGN is for local testing. Regular builds of the base Swift package include manual release discovery. Use this distribution recipe for in-app installation.
 
 ## Publish a Mac update
 
-1. Check the final notarized app, mount and verify the DMG, and confirm the version and build inside the image. Keep the original image bytes. Copy the image to `Shadow-0.4.3-macOS-universal.dmg` in a fresh release folder.
+1. Check the final notarized app, mount and verify the DMG, and confirm the version and build inside the image. Keep the original image bytes. Copy the image to `Shadow-0.4.3.1-macOS-universal.dmg` in a fresh release folder.
 2. The per-project public verification key is [Shadow.pub](Shadow.pub). The signing key stays in the owner's login Keychain under the dedicated Sparkle account `local.shadowcat.companion.Sparkle`. The owner may need to approve Keychain access on the signing Mac. Losing this key can require a new manual install. Never put a private key in the workspace, the app, a release or git.
 3. Create the signed release feed using the exact image and short plain-text notes. The command verifies both signatures and performs no upload.
 
@@ -35,10 +35,10 @@ The same collection supplies both desktop builds. `bundle.py check` validates th
 mkdir /path/to/fresh-tools
 Art/Pipeline/Updates/fetch.sh /path/to/fresh-tools
 python3 -B Art/Pipeline/Updates/feed.py /path/to/fresh-tools/bin \
-  /path/to/release/Shadow-0.4.3-macOS-universal.dmg 60 /path/to/notes.txt
+  /path/to/release/Shadow-0.4.3.1-macOS-universal.dmg 61 /path/to/notes.txt
 ```
 
-4. For an authorized release, attach the DMG and the generated `Shadow-macOS.xml` together to the public `v0.4.3` GitHub release. The tag must match the Mac marketing version in the image name. A different Windows version can accompany it. Preserve the feed bytes after signing. Verify both public downloads. Keep the private development history separate.
+4. For an authorized release, attach the DMG and the generated `Shadow-macOS.xml` together to the public `v0.4.3.1` GitHub release. The tag must match the Mac marketing version in the image name. A different Windows version can accompany it. Preserve the feed bytes after signing. Verify both public downloads. Keep the private development history separate.
 
 A version without a signed feed can be seen in the compatibility check, but cannot be installed automatically. Versions from before the updater need one manual install.
 

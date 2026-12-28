@@ -68,7 +68,6 @@ class Front {
     std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
     void moreFiles(bool clips);
     void resumePet(PetDraft);
-    int openShelf = -2;
     bool copyPet = false;
     wstring issue;
     void finishImport();

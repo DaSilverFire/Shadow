@@ -84,7 +84,7 @@ void Front::petFile(bool save, wstring path, bool geometryOnly) {
             exchange::write(path, draft.profile, draft.mesh, true);
         } else if (!path.empty() && !geometryOnly && !_wcsicmp(std::filesystem::path(path).extension().c_str(), L".shadowpack")) {
             downloads->choosePack(path);
-            pages->browse();
+            if (!pages->browsing) pages->browse();
         } else if (!path.empty()) {
             importing = std::async(std::launch::async, [path, geometryOnly, selected = prefs] {
                 struct Apartment {
@@ -103,20 +103,21 @@ void Front::petFile(bool save, wstring path, bool geometryOnly) {
 }
 
 void Front::moreFiles(bool clips) {
-    if (busy || !pages || !isWindowOpen() || (clips && !pages->isCustomizing())) return;
+    auto &pane = isWindowOpen() ? window : panel;
+    if (busy || !pages || !pane.handle || !IsWindowVisible(pane.handle) || (clips && !pages->isCustomizing())) return;
     busy = true;
     try {
-        const auto path = choosePet(window.handle, false, {}, clips ? Pick::Clips : Pick::Pack);
+        const auto path = choosePet(pane.handle, false, {}, clips ? Pick::Clips : Pick::Pack);
         if (!path.empty() && pages) {
             if (clips) pages->importClips(path);
             else downloads->choosePack(path);
         }
     } catch (const std::exception &e) {
-        MessageBoxW(window.handle, wide(e.what()).c_str(), clips ? L"Import animations" : L"Choose a pet pack",
+        MessageBoxW(pane.handle, wide(e.what()).c_str(), clips ? L"Import animations" : L"Choose a pet pack",
                     MB_OK | MB_ICONINFORMATION);
     }
     busy = false;
-    window.due = 0;
+    pane.due = 0;
 }
 void Front::resumePet(PetDraft draft) {
     if (!pages || importing.valid()) return;

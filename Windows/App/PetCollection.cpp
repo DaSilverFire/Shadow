@@ -2,12 +2,25 @@
 
 namespace win {
 namespace {
-wstring volumeOf(const vector<wstring> &names) {
+wstring volumeOf(const auto &names) {
     uint64_t bytes = 0;
     for (const auto &name : names)
         if (const auto *item = PetSupply::shared().find(name))
             bytes += item->length;
     return number(std::ceil(bytes / 100000.) / 10.) + L" MB";
+}
+wstring volumeOf(const wstring &name) {
+    return volumeOf(std::array{name});
+}
+bool button(Ui &ui, Id key, Box b, const wstring &title, bool strong = false, Icon icon = Icon::None,
+            const wstring &helpText = {}) {
+    const auto font = ui.fitted(title, {14, 700}, b.w - (icon == Icon::None ? 14 : 34), .8);
+    const auto style = Press{strong ? Press::Strong : Press::Pale, b.h, 10, font.size, 700};
+    ui.describe(key, b, helpText.empty() ? title : helpText);
+    return ui.press(key, b, style, title, icon, helpText);
+}
+Id checkKey(const wstring &pet) {
+    return id("check pet") ^ std::hash<wstring>{}(pet);
 }
 wstring lowerCase(wstring text) {
     if (!text.empty())
@@ -15,12 +28,6 @@ wstring lowerCase(wstring text) {
     const auto start = text.find_first_not_of(L" \t");
     return start == wstring::npos ? wstring{}
                                   : text.substr(start, text.find_last_not_of(L" \t") + 1 - start);
-}
-vector<wstring> familyTitles() {
-    vector<wstring> names;
-    for (auto f : families)
-        names.emplace_back(speciesInfo(f).title);
-    return names;
 }
 void heart(Ui &ui, Spot m, bool filled, Colour color) {
     // An open stroke begins and ends at the bottom, avoiding a miter
@@ -53,35 +60,11 @@ void Pages::kinds(const Box &b) {
     const double h = (b.h - 5) / 2, left = (b.w - 7) * .47;
     const Box picker{b.x, b.y, left, h}, shelf{picker.right() + 7, b.y, b.w - left - 7, h};
     const auto control = Press::pill(9, 14);
-    const auto open = [&](int family) {
-        if (where == Where::Panel)
-            house.browse(family);
-        else
-            browse(family);
-        ui.again();
-    };
-    const wstring family = speciesInfo(prefs.family()).title;
-    if (ui.press(id("kinds"), picker, control, family, Icon::Down, L"Choose a family")) {
-        auto names = familyTitles();
-        for (auto f : families)
-            if (CatFile::kind(f).empty())
-                names[f] += L"   ·   Get pets";
-        const int index = house.audition(names);
-        if (index >= 0 && size_t(index) < std::size(families)) {
-            if (CatFile::kind(families[index]).empty())
-                open(index);
-            else {
-                prefs.chooseKind(families[index]);
-                known = false;
-                changed();
-            }
-        }
-    }
-    ui.describe(id("kinds"), picker, L"Family, " + family);
+    familyButton(picker);
     const wstring label = downloads.busy() ? L"Getting " + downloads.current() : L"Pet library";
     if (ui.press(id("pet library"), shelf, control, label, Icon::Grid,
                  L"Browse every pet, favorites and saved designs"))
-        open(-1);
+        browse();
     ui.describe(id("pet library"), shelf, label);
     const Box copy = picker.moved(0, h + 5), other = shelf.moved(0, h + 5);
     if (ui.press(id("copy pet"), copy, control, L"Make a copy", Icon::None,
@@ -108,7 +91,7 @@ void Pages::kinds(const Box &b) {
     ui.describe(id("quick favorite"), other, text);
     if (tapped) {
         if (!missing.empty())
-            open(int(prefs.file(missing)->family));
+            browse(int(prefs.file(missing)->family));
         else {
             if (loved)
                 prefs.favoritePets.erase(name);
@@ -122,12 +105,14 @@ void Pages::kinds(const Box &b) {
 void Pages::browse(int family, PetDraft pending) {
     if (draft)
         return;
+    familyAnchor.reset();
     turn(Page::Cats);
     libraryFamily = family >= 0 && size_t(family) < std::size(families) ? family : -1;
     if (!pending.profile.base.empty() || !browsing)
         pendingPet = std::move(pending);
     house.downloads->stay();
     libraryTab = 0;
+    selectionTab = family >= 0 || house.downloads->selected().empty() ? 0 : 2;
     query.clear();
     requested.clear();
     removing.clear();
@@ -139,6 +124,7 @@ void Pages::closeLibrary() {
     if (!browsing)
         return;
     house.downloads->stay();
+    familyAnchor.reset();
     browsing = known = false;
     pendingPet = {};
     requested.clear();
@@ -172,16 +158,15 @@ void Pages::collection() {
     auto &supply = PetSupply::shared();
     const bool modal = !removing.empty() || !requested.empty();
     ui.enabled = !modal;
-    const double wide = std::min(all.w - 48, 1160.), x = (all.w - wide) * .5, end = x + wide;
+    const bool compact = all.w < 680;
+    const double wide = std::min(all.w - (compact ? 28 : 48), 1160.);
+    const double x = (all.w - wide) * .5, end = x + wide;
     const auto text = ui.look.ink();
-    const auto button = [&](Id key, Box b, const wstring &title, bool strong = false,
-                            Icon icon = Icon::None, const wstring &helpText = {}) {
-        const auto style = Press{strong ? Press::Strong : Press::Pale, b.h, 10, 14, 700};
-        ui.describe(key, b, helpText.empty() ? title : helpText);
-        return ui.press(key, b, style, title, icon, helpText);
-    };
-    if (button(id("back from library"), {x, 64, 84, 34}, L"Back", false, Icon::Previous) ||
-        (!modal && ui.take(VK_ESCAPE))) {
+    const bool escape = !modal && ui.take(VK_ESCAPE);
+    const bool wasSelecting = downloads.selecting();
+    const bool back = button(ui, id("back from library"), {x, 64, compact ? 75. : 84., 34}, L"Back",
+                             false, Icon::Previous);
+    if (back || (escape && !wasSelecting && !downloads.busy())) {
         closeLibrary();
         cats();
         return;
@@ -189,37 +174,92 @@ void Pages::collection() {
     const auto &index = supply.entries();
     const auto installedCount =
         std::count_if(index.begin(), index.end(), [&](const auto &e) { return supply.ready(e.name); });
-    ui.words(L"Pet library", {x + 98, 55, 208, 30}, {22, 800}, text);
-    ui.words(std::to_wstring(installedCount) + L" of " + std::to_wstring(index.size()) + L" on this PC",
-             {x + 99, 84, 184, 17}, {12, 600}, ui.look.soft());
-    const double searchWidth = std::clamp(wide - 484, 190., 326.);
-    const Box search{end - searchWidth - 148, 64, searchWidth, 34};
-    if (ui.field(id("find pet"), search, query, L"Name, family or breed", {14, 600}, 32).changed)
-        resettingLibrary = true;
-    const wstring family =
-        libraryFamily < 0 ? L"All families" : speciesInfo(SCSpecies(libraryFamily)).title;
-    if (button(id("library family"), {end - 140, 64, 140, 34}, family, false, Icon::Down)) {
-        auto names = familyTitles();
-        names.insert(names.begin(), L"All families");
-        const int next = house.audition(names);
-        if (next >= 0 && size_t(next) < names.size())
-            libraryFamily = next - 1, resettingLibrary = true;
+    const double heading = x + (compact ? 86 : 98);
+    ui.words(wasSelecting ? L"Select pets" : L"Pet library", {heading, 55, 154, 30},
+             {compact ? 20. : 22., 800}, text);
+    const wstring status = downloads.notice.empty() ? std::to_wstring(installedCount) + L" of " +
+                                                          std::to_wstring(index.size()) + L" on this PC"
+                                                    : downloads.notice;
+    ui.words(status, {heading + 1, 84, 146, 17}, {12, 600}, ui.look.soft());
+
+    const Box select{end - 91, 64, 91, 34};
+    const double familyEnd = compact ? end : select.x - 8;
+    const Box family{familyEnd - 147, compact ? 107. : 64., 147, 34};
+    const double searchWidth = compact ? wide - 155 : std::min(326., wide - 502);
+    const bool review = wasSelecting && selectionTab == 2;
+    if (review) {
+        const double start = family.x - searchWidth - 8;
+        const wstring line = L"All choices across searches and families";
+        ui.words(line, {start, family.y, family.right() - start, 34},
+                 ui.fitted(line, {14, 600}, family.right() - start, .8), ui.look.soft(), Side::Middle);
+    } else {
+        const Box search{family.x - searchWidth - 8, family.y, searchWidth - (query.empty() ? 0 : 40),
+                         34};
+        if (ui.field(id("find pet"), search, query, compact ? L"Search pets" : L"Name, family or breed",
+                     {14, 600}, 32)
+                .changed)
+            resettingLibrary = true;
+        ui.describe(id("find pet"), search, query.empty() ? L"Search pets" : L"Search pets, " + query,
+                    Ui::Role::Edit);
+        if (!query.empty() && button(ui, id("clear search"), {family.x - 42, family.y, 34, 34}, L"",
+                                     false, Icon::Cross, L"Clear search")) {
+            query.clear();
+            resettingLibrary = true;
+            ui.focusKey(id("find pet"));
+        }
+        familyButton(family);
     }
-    const int tab =
-        ui.segments(id("library tabs"), {x, 110, wide, 36},
-                    {L"All", L"On this PC", L"Favorites", L"Available", L"Mine"}, libraryTab);
-    if (tab != libraryTab)
-        libraryTab = tab, resettingLibrary = true;
-    const bool mine = libraryTab == 4;
+    ui.enabled = !modal && !downloads.busy() && !importing &&
+                 (wasSelecting || size_t(installedCount) < index.size());
+    const bool toggle = button(ui, id("select pets"), select, wasSelecting ? L"Cancel" : L"Select",
+                               false, wasSelecting ? Icon::None : Icon::Check,
+                               wasSelecting ? L"Cancel selection" : L"Select multiple pets");
+    if (escape && downloads.busy())
+        downloads.cancel();
+    else if ((toggle || escape) && ui.enabled) {
+        downloads.selectMode(!wasSelecting);
+        selectionTab = libraryTab == 2 ? 1 : 0;
+        resettingLibrary = true;
+        ui.focusKey(id("select pets"), !ui.in.released);
+    }
+    ui.enabled = !modal;
+    const bool selecting = downloads.selecting();
+    const Box tabs{x, compact ? 149. : 110., wide, 36};
+    const vector<wstring> titles =
+        selecting ? vector<wstring>{L"Available", L"Favorites",
+                                    L"Selected (" + std::to_wstring(downloads.selected().size()) + L")"}
+                  : vector<wstring>{L"All", compact ? L"On PC" : L"On this PC", L"Favorites",
+                                    L"Available", L"Mine"};
+    auto &pageTab = selecting ? selectionTab : libraryTab;
+    const int tab = ui.segments(id("library tabs"), tabs, titles, pageTab);
+    const double segment = (tabs.w - 6) / titles.size();
+    for (int i = 0; i < int(titles.size()); ++i)
+        ui.describe(Ui::choiceKey(id("library tabs"), i),
+                    {x + 4 + segment * i, tabs.y + 4, segment - 2, 28}, titles[i], Ui::Role::Tab,
+                    i == tab, id("library tabs"));
+    if (tab != pageTab)
+        pageTab = tab, resettingLibrary = true;
+    const bool mine = !selecting && libraryTab == 4;
     const auto needle = lowerCase(query);
     vector<wstring> shown, optional;
     auto filter = [&](const wstring &pet) {
         const auto *f = prefs.file(pet);
-        if (!f || (libraryFamily >= 0 && f->family != libraryFamily))
+        if (!f)
             return;
         const bool ready = f->available();
-        if ((libraryTab == 1 && !ready) || (libraryTab == 2 && !prefs.favoritePets.contains(pet)) ||
-            (libraryTab == 3 && ready))
+        if (selecting && selectionTab == 2) {
+            if (!ready && downloads.selected().contains(pet)) {
+                shown.push_back(pet);
+                optional.push_back(pet);
+            }
+            return;
+        }
+        if (libraryFamily >= 0 && f->family != libraryFamily)
+            return;
+        if (selecting ? ready || (selectionTab == 1 && !prefs.favoritePets.contains(pet))
+                      : (libraryTab == 1 && !ready) ||
+                            (libraryTab == 2 && !prefs.favoritePets.contains(pet)) ||
+                            (libraryTab == 3 && ready))
             return;
         const auto moves = prefs.profile(pet).movement.value_or(f->family);
         if (!needle.empty() && lowerCase(prefs.called(pet) + L" " + f->name + L" " + f->breed + L" " +
@@ -242,7 +282,7 @@ void Pages::collection() {
     const auto wanted = !recipe.base.empty()      ? recipe.base
                         : prefs.restoreID.empty() ? wstring{}
                                                   : prefs.base(prefs.restoreID);
-    if (!mine) {
+    if (!mine && !selecting) {
         // Snapshot membership once. A batch can finish as this was drawn.
         const std::set<wstring> missing(optional.begin(), optional.end());
         const auto rank = [&](const wstring &name) {
@@ -254,25 +294,26 @@ void Pages::collection() {
         std::stable_sort(shown.begin(), shown.end(),
                          [&](const auto &a, const auto &b) { return rank(a) < rank(b); });
     }
-    double y = 156;
-    if (!wanted.empty()) {
+    double y = tabs.bottom() + 10;
+    if (!wanted.empty() && !selecting) {
         const wstring who = !recipe.base.empty() ? recipe.nickname : prefs.called(prefs.restoreID);
         const wstring verb = recipe.base.empty() ? L"Restore " : L"Continue importing ";
         const bool installed = supply.ready(wanted);
         const auto title = who.empty() ? wanted : who;
         wstring message = verb + title;
         if (!installed)
-            message += title == wanted ? L"  ·  " + volumeOf({wanted}) : L"  ·  Needs " + wanted;
+            message += title == wanted ? L"  ·  " + volumeOf(wanted) : L"  ·  Needs " + wanted;
         ui.fill({x, y, wide, 44}, ui.look.pale(), 15);
-        ui.words(message, {x + 14, y, wide - 220, 44}, ui.fitted(message, {15, 700}, wide - 220, .7),
-                 text);
-        ui.enabled = !modal && !downloads.busy() && !importing;
-        if (button(id("restore pet"), {end - 198, y + 6, 146, 32},
+        const double room = wide - (compact ? 184 : 220);
+        ui.words(message, {x + 12, y, room, 44}, ui.fitted(message, {15, 700}, room, .7), text);
+        ui.enabled = !modal && !downloads.busy() && !importing && !selecting;
+        if (button(ui, id("restore pet"),
+                   {end - (compact ? 164 : 198), y + 6, compact ? 114. : 146., 32},
                    (installed ? L"Use " : L"Get ") + wanted, true)) {
             activate(wanted);
             return;
         }
-        if (button(id("dismiss restore"), {end - 42, y + 6, 32, 32}, L"", false, Icon::Cross,
+        if (button(ui, id("dismiss restore"), {end - 42, y + 6, 32, 32}, L"", false, Icon::Cross,
                    L"Dismiss this request")) {
             if (!recipe.base.empty())
                 pendingPet = {};
@@ -285,16 +326,49 @@ void Pages::collection() {
         y += 54;
     }
     const double gutter = 10;
-    const int columns = std::clamp(int((wide + gutter) / 164), 4, 7);
+    const int columns = std::clamp(int((wide + gutter) / 164), 2, 7);
     const int rows = (int(shown.size()) + columns - 1) / columns;
     const double w = (wide + gutter) / columns - gutter;
-    // A 500-point window still fits two complete rows of buttons without a banner.
-    const double h = std::clamp((all.h - y - 76) * .5, 134., 190.);
-    const Box view{x - 3, y, wide + 6, all.h - y - 66};
+    const Box footer{x, all.h - (compact ? 90 : 52), wide, compact ? 76. : 34.};
+    const Box view{x - 3, y, wide + 6, std::max(1., footer.y - y - 12)};
+    const double h = std::clamp((view.h - gutter) * .5, 134., 190.);
     const double length = rows * (h + gutter) - gutter;
     const auto list = id("library list");
     if (std::exchange(resettingLibrary, false))
-        ui.reveal(list, 0, 0, view.h);
+        ui.jump(list, 0);
+    int tabStop = 0;
+    if (selecting && !modal && !downloads.busy()) {
+        // An arrow explores the grid, Space checks the focused pet. Keep the
+        // entire keyboard target visible, even across a virtualized row.
+        const int n = int(shown.size());
+        for (int i = 0; i < n; ++i) {
+            if (!ui.selected(checkKey(shown[i])))
+                continue;
+            if ((ui.in.wheel && ui.over(view)) || ui.in.key == VK_PRIOR || ui.in.key == VK_NEXT) {
+                ui.focusKey(0, false);
+                break;
+            }
+            const bool home = ui.take(VK_HOME), endKey = ui.take(VK_END);
+            const int step = home                ? 1
+                             : endKey            ? -1
+                             : ui.take(VK_LEFT)  ? -1
+                             : ui.take(VK_RIGHT) ? 1
+                             : ui.take(VK_UP)    ? -columns
+                             : ui.take(VK_DOWN)  ? columns
+                                                 : 0;
+            int next = home ? 0 : endKey ? n - 1 : i + step;
+            if (next < 0 || next >= n)
+                next = i;
+            tabStop = next;
+            if (step || ui.in.key == VK_SPACE || ui.in.key == VK_RETURN)
+                ui.focusKey(checkKey(shown[next]));
+            if (ui.focus(checkKey(shown[next]))) {
+                const double start = next / columns * (h + gutter);
+                ui.reveal(list, start, start + h, view.h);
+            }
+            break;
+        }
+    }
     const double scroll = ui.scroll(list, view, std::max(0., length));
     if (!modal) {
         if (ui.take(VK_PRIOR))
@@ -303,18 +377,22 @@ void Pages::collection() {
             ui.reveal(list, scroll + view.h, scroll + 2 * view.h, view.h);
     }
     if (shown.empty()) {
-        const auto empty = !needle.empty() || libraryFamily >= 0 ? L"No matching pets"
+        const auto empty = selecting && selectionTab == 2          ? L"No pets selected yet"
+                           : selecting                             ? L"No available pets match"
+                           : !needle.empty() || libraryFamily >= 0 ? L"No matching pets"
                            : mine            ? L"Make a copy or import a pet to start your collection."
                            : libraryTab == 2 ? L"Choose a heart to save a favorite."
                            : libraryTab == 3 ? L"All pets are installed."
                                              : L"No matching pets";
-        ui.words(empty, view, {18, 600}, ui.look.soft(), Side::Middle);
+        ui.words(empty, view, ui.fitted(empty, {18, 600}, view.w - 8, .62), ui.look.soft(),
+                 Side::Middle);
     }
     wstring use, customizeID;
     ui.clip(view);
     for (int i = 0; i < int(shown.size()); ++i) {
         const Box b{x + (i % columns) * (w + gutter), y + (i / columns) * (h + gutter) - scroll, w, h};
-        if (b.bottom() <= y || b.y >= view.bottom())
+        const bool visible = b.bottom() > y && b.y < view.bottom();
+        if (!visible && !selecting)
             continue;
         const auto &pet = shown[i];
         const auto *file = prefs.file(pet);
@@ -323,8 +401,32 @@ void Pages::collection() {
         const bool ready = file->available(), active = prefs.cat == pet,
                    liked = prefs.favoritePets.contains(name);
         const Id code = std::hash<wstring>{}(pet);
-        ui.fill(b, ui.look.pale(), 19);
-        if (active)
+        const auto key = checkKey(pet);
+        if (selecting) {
+            ui.enabled = !modal && !ready && !downloads.busy() && !importing;
+            if (ui.hit(key, b, i == tabStop)) {
+                downloads.mark({name}, !downloads.selected().contains(name));
+                if (selectionTab == 2 && !downloads.selected().contains(name)) {
+                    if (shown.size() == 1)
+                        ui.focusKey(id("library tabs"));
+                    else
+                        ui.focusKey(checkKey(shown[i + 1 < int(shown.size()) ? i + 1 : i - 1]),
+                                    !ui.in.released);
+                }
+                ui.again();
+            }
+            if (visible)
+                ui.describe(key, b.shared(view),
+                            prefs.called(pet) + L", " + file->breed + L", " + volumeOf(name),
+                            Ui::Role::Check, !ready && downloads.selected().contains(name));
+            ui.enabled = !modal;
+            if (!visible)
+                continue;
+        }
+        const bool checked = selecting && !ready && downloads.selected().contains(name);
+        const double glow = selecting && !ready && !downloads.busy() ? ui.lit(key, ui.over(b)) : 0;
+        ui.fill(b, checked ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), glow), 19);
+        if (checked || (active && !selecting))
             ui.edge(b, ui.look.strong(), 2, 19);
         const double side = h - 90;
         const Spot center{b.middle().x, b.y + 9 + side / 2};
@@ -332,7 +434,14 @@ void Pages::collection() {
         ui.disc(center, side / 2, with(Look::readable({color[0], color[1], color[2]})));
         if (const auto &art = face(pet))
             ui.place(art, {center.x, center.y + side * .08}, side * .84 / art.w);
-        if (!mine) {
+        if (selecting && !ready) {
+            const Spot center{b.x + 20, b.y + 20};
+            ui.disc(center, 10, checked ? ui.look.strong() : ui.look.pale());
+            if (checked)
+                ui.icon(Icon::Check, center, 13, ui.look.onStrong());
+            else
+                ui.ring(center, 10, ui.look.ink(.72), 1.8);
+        } else if (!selecting && !mine) {
             const Box heartBox{b.x + 5, b.y + 5, 32, 32};
             const auto key = id("heart") ^ code;
             ui.describe(key, heartBox, (liked ? L"Unfavorite " : L"Favorite ") + name);
@@ -365,28 +474,47 @@ void Pages::collection() {
             if (edits && ready)
                 detail += L" · " + std::to_wstring(edits) + L" edited";
         } else if (!ready && e)
-            detail += L" · " + volumeOf({name});
+            detail += L" · " + volumeOf(name);
         else if (libraryTab == 1 && !reason.empty())
             detail += L" · " + reason;
         ui.words(title, {b.x + 6, b.bottom() - 81, b.w - 12, 22},
                  ui.fitted(title, {17, 800}, b.w - 14, .65), text, Side::Middle);
         ui.words(detail, {b.x + 5, b.bottom() - 60, b.w - 10, 18},
                  ui.fitted(detail, {12.5, 600}, b.w - 12, .7), ui.look.soft(), Side::Middle);
+        if (selecting) {
+            const Box label{b.x + 10, b.bottom() - 38, b.w - 20, 30};
+            const bool getting = downloads.current() == name;
+            if (!ready)
+                ui.fill(label, checked ? ui.look.strong() : ui.look.pale(), 15);
+            ui.words(ready     ? L"On this PC"
+                     : getting ? L"Getting…"
+                     : checked ? L"Selected"
+                               : L"Select",
+                     label, {14, 700},
+                     ready     ? ui.look.soft()
+                     : checked ? ui.look.onStrong()
+                               : text,
+                     Side::Middle);
+            if (ui.focus(key))
+                ui.focusRing(b.in(4), 15, 0);
+            continue;
+        }
         const bool extra = ready && (mine || reason.empty());
         const Box choose{b.x + 10, b.bottom() - 38, b.w - 20 - (extra ? 36 : 0), 30};
-        ui.enabled = !modal && !importing && (ready || !downloads.busy());
+        ui.enabled = !modal && !importing && !downloads.busy();
         const wstring action = ready ? (active ? L"Selected" : L"Use")
                                : downloads.busy() && downloads.current() == name ? L"Getting…"
                                : mine                                            ? L"Restore"
                                                                                  : L"Get";
-        if (button(id("library pet") ^ code, choose, action, !ready || active, Icon::None,
+        if (button(ui, id("library pet") ^ code, choose, action, !ready || active, Icon::None,
                    action + L" " + title) &&
             !active)
             use = pet;
         if (extra) {
             ui.enabled = !modal && !downloads.busy() && !importing;
-            if (button(id("library extra") ^ code, {choose.right() + 6, choose.y, 30, 30}, L"", false,
-                       mine ? Icon::Sliders : Icon::Bin, (mine ? L"Customize " : L"Remove ") + title)) {
+            if (button(ui, id("library extra") ^ code, {choose.right() + 6, choose.y, 30, 30}, L"",
+                       false, mine ? Icon::Sliders : Icon::Bin,
+                       (mine ? L"Customize " : L"Remove ") + title)) {
                 if (mine)
                     customizeID = pet;
                 else
@@ -417,51 +545,149 @@ void Pages::collection() {
         ui.fill({view.right() + 5, y + scroll * (view.h - thumb) / (length - view.h), 4, thumb},
                 ui.look.ink(.46), 2);
     }
-    const double bottom = all.h - 52;
+    libraryFooter(footer, optional, shown.size(), modal);
+    if (!removing.empty() || !requested.empty())
+        confirmLibrary();
+}
+
+void Pages::libraryFooter(const Box &area, const vector<wstring> &optional, size_t shown, bool modal) {
+    auto &downloads = *house.downloads;
+    const bool compact = area.h > 40;
+    const double x = area.x, end = area.right(), y = area.bottom() - 34;
+    const auto status = [&](const Box &box, const wstring &line) {
+        ui.words(line, box, ui.fitted(line, {14, 650}, box.w, .7), ui.look.ink(), Side::Middle);
+    };
+    ui.enabled = !modal;
     if (downloads.busy()) {
-        const auto percent = int(downloads.fraction() * 100);
-        const auto currentName =
-            L"Getting " + downloads.current() + L"  ·  " + std::to_wstring(percent) + L"%";
-        ui.words(currentName, {x, bottom - 5, wide - 120, 26}, {15, 700}, text);
-        ui.fill({x, bottom + 23, wide - 126, 6}, ui.look.groove(), 3);
-        ui.fill({x, bottom + 23, (wide - 126) * downloads.fraction(), 6}, ui.look.strong(), 3);
-        if (button(id("cancel pets"), {end - 104, bottom, 104, 34}, L"Cancel"))
+        const auto fraction = downloads.fraction();
+        const auto total = downloads.count();
+        const auto done = downloads.completed();
+        const wstring count =
+            total > 1 ? L"  ·  " + std::to_wstring(done) + L" of " + std::to_wstring(total) + L" added"
+                      : L"";
+        const wstring current =
+            (downloads.stopping() ? L"Stopping…" : L"Getting " + downloads.current()) + count +
+            L"  ·  " + std::to_wstring(int(fraction * 100)) + L"%";
+        const double width = area.w - (compact ? 0 : 122);
+        ui.words(current, {x, area.y - 3, width, 24}, ui.fitted(current, {15, 700}, width, .74),
+                 ui.look.ink());
+        ui.fill({x, area.y + 25, width, 6}, ui.look.groove(), 3);
+        ui.fill({x, area.y + 25, width * fraction, 6}, ui.look.strong(), 3);
+        ui.enabled = !modal && !downloads.stopping();
+        if (button(ui, id("cancel pets"), {end - 104, y, 104, 34}, L"Cancel"))
             downloads.cancel();
+        ui.enabled = !modal;
         ui.again(.05);
-    } else {
-        const auto count = std::to_wstring(shown.size()) + (shown.size() == 1 ? L" pet" : L" pets");
-        const bool chosen = !downloads.pack.empty();
-        if (button(id("offline pack"), {x, bottom, 141, 34}, chosen ? L"Clear pack" : L"Choose pack",
-                   false, Icon::None,
-                   chosen ? downloads.pack.filename().wstring()
-                          : L"Choose Shadow’s offline .shadowpack file")) {
-            if (chosen)
-                downloads.choosePack({});
-            else
-                house.pick(false);
+        return;
+    }
+
+    const bool chosen = !downloads.pack.empty(), selecting = downloads.selecting();
+    const Box pack{x, y, compact ? 116. : 126., 34};
+    if (button(ui, id("offline pack"), pack, chosen ? L"Clear pack" : L"Choose pack", false, Icon::None,
+               chosen ? downloads.pack.filename().wstring()
+                      : L"Choose Shadow’s offline .shadowpack file")) {
+        if (chosen)
+            downloads.choosePack({});
+        else
+            house.pick(false);
+    }
+    const auto error = [&](const Box &box) {
+        if (button(ui, id("library error"), box, L"Failed", false, Icon::Question, downloads.issue))
+            house.issue(downloads.issue);
+    };
+    if (selecting) {
+        const auto &picks = downloads.selected();
+        const bool allShown =
+            !optional.empty() && std::all_of(optional.begin(), optional.end(),
+                                             [&](const auto &pet) { return picks.contains(pet); });
+        const Box toggle{pack.right() + 8, y, compact ? 125. : 132., 34};
+        const Box clear{toggle.right() + 8, y, compact ? end - toggle.right() - 8 : 92., 34};
+        const Box get{end - 148, area.y, 148, 34};
+        ui.enabled = !modal && !importing && !optional.empty();
+        if (selectionTab == 2) {
+            ui.enabled = !modal && !importing;
+            if (button(ui, id("add more"), toggle, L"Add more", false, Icon::Plus)) {
+                selectionTab = 0;
+                resettingLibrary = true;
+                ui.focusKey(id("library tabs"), !ui.in.released);
+            }
+        } else if (button(ui, id("select shown"), toggle, allShown ? L"Clear shown" : L"Select shown",
+                          false, Icon::None,
+                          allShown ? L"Clear only available pets in these results"
+                                   : L"Select all available pets in these results") ||
+                   (ui.enabled && ui.take('A', true))) {
+            downloads.mark(optional, !allShown);
+            ui.again();
         }
-        if (button(id("library import"), {x + 149, bottom, 105, 34}, L"Import", false, Icon::Down)) {
+        ui.enabled = !modal && !importing;
+        if (!downloads.issue.empty())
+            error(clear);
+        else {
+            ui.enabled &= !picks.empty();
+            if (button(ui, id("clear picks"), clear, L"Clear all")) {
+                downloads.mark({picks.begin(), picks.end()}, false);
+                ui.again();
+            }
+        }
+        const double from = compact ? x : clear.right() + 6;
+        const wstring count = std::to_wstring(picks.size()) + L" selected";
+        const wstring size = volumeOf(picks);
+        const wstring line = count + L"  ·  " + size;
+        const double room = get.x - from - 6;
+        if (picks.empty())
+            status({from, area.y, room, 34}, L"Choose one or more pets");
+        else {
+            const double label = ui.wide(count, {14, 750});
+            const int faces =
+                std::min({int(picks.size()), 5, std::max(0, int((room - label - 21) / 21))});
+            double left = from + (room - label - (faces ? faces * 21 + 17 : 0)) * .5;
+            int drawn = 0;
+            for (const auto &pet : picks) {
+                if (drawn++ == faces)
+                    break;
+                const Spot center{left + 14, area.y + 17};
+                ui.disc(center, 16, ui.look.page());
+                ui.disc(center, 14.5, ui.look.card());
+                if (const auto &art = face(pet))
+                    ui.place(art, center + Spot{0, 2}, 24. / art.w);
+                left += 21;
+            }
+            if (faces)
+                left += 17;
+            ui.words(count, {left, area.y, label, 18}, {14, 750}, ui.look.ink());
+            ui.words(size, {left, area.y + 18, label, 16}, {12, 650}, ui.look.soft());
+        }
+        ui.enabled = !modal && !importing && !picks.empty();
+        if (button(ui, id("get selected"), get, L"Get selected", true, Icon::None,
+                   L"Get selected, " + line + L". Keep the current pet.")) {
+            downloads.getSelected();
+            ui.again();
+        }
+    } else {
+        const Box import{pack.right() + 8, y, 100, 34};
+        if (button(ui, id("library import"), import, L"Import", false, Icon::Down)) {
             const int choice = house.audition({L"Import pet or animation…", L"Import geometry only…"});
             if (choice == 0)
                 house.petFile(false);
             if (choice == 1)
                 house.geometryOnly();
         }
-        const auto message =
-            downloads.issue.empty() ? count + (chosen ? L"  ·  Offline pack" : L"") : downloads.issue;
-        const double available = wide - (optional.empty() ? 264 : 488);
-        const Box status{x + 264, bottom, available, 34};
+        const Box get{end - 196, area.y, 196, 34};
+        const double from = compact ? x : import.right() + 8;
+        const Box message{from, area.y, (optional.empty() ? end : get.x - 8) - from, 34};
         if (downloads.issue.empty())
-            ui.words(message, status, ui.fitted(message, {14, 600}, available, .78), text);
-        else if (button(id("library error"), status, L"Transfer failed", false, Icon::Question, message))
-            house.issue(message);
+            status(message, std::to_wstring(shown) + (shown == 1 ? L" pet" : L" pets") +
+                                (chosen && !compact ? L"  ·  Offline pack" : L""));
+        else
+            error(message);
         if (!optional.empty() &&
-            button(id("add shown"), {end - 210, bottom, 210, 34},
-                   L"Get " + std::to_wstring(optional.size()) + L"  ·  " + volumeOf(optional)))
+            button(ui, id("add shown"), get,
+                   L"Get " + std::to_wstring(optional.size()) +
+                       (optional.size() == 1 ? L" pet" : L" pets") + L"  ·  " + volumeOf(optional),
+                   false, Icon::None, L"Get all available pets shown by these filters"))
             requested = optional;
     }
-    if (!removing.empty() || !requested.empty())
-        confirmLibrary();
+    ui.enabled = !modal;
 }
 
 void Pages::confirmLibrary() {
@@ -476,10 +702,13 @@ void Pages::confirmLibrary() {
                : L"Only the pets shown by your filters will be added. You can remove them later.";
     bool open = true;
     ui.enabled = true;
-    auto card = ui.card(title, all, 440, 196, open, false);
+    ui.isolate();
+    auto card = ui.card(title, all, std::min(440., all.w - 24), 196, open, false);
     ui.paragraph(message, {card.x, card.y, card.w, 52}, {15, 500}, ui.look.soft());
     const Box go{card.right() - 154, card.bottom() - 38, 154, 38}, cancel{go.x - 120, go.y, 112, 38};
     const auto action = remove ? L"Remove" : L"Get " + volumeOf(requested);
+    ui.describe(id("cancel library"), cancel, L"Cancel");
+    ui.describe(id("confirm library"), go, action);
     if (ui.press(id("cancel library"), cancel, Press::pale(38), L"Cancel"))
         open = false;
     if (ui.press(id("confirm library"), go, Press::strong(38), action) && open && !downloads.busy()) {

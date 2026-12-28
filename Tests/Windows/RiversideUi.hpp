@@ -8,13 +8,15 @@ void riversideUI(Studio &studio) {
         s.frame();
         for (int i = 0; i < SCSpeciesCount; ++i) {
             const auto family = SCSpecies(i);
-            s.selectedAct = i;
             s.click(s.center(id("kinds")));
-            expect(s.acts.size() == SCSpeciesCount && s.prefs.family() == family && s.prefs.cat == speciesInfo(family).favorite,
+            s.click(s.center(id("family tile", i)));
+            expect(s.acts.empty() && s.prefs.family() == family && s.prefs.cat == speciesInfo(family).favorite,
                    "all fourteen family choices have distinct targets");
         }
-        s.selectedAct = int(SCSpeciesDog);
         s.pages.ui.focusKey(id("kinds"));
+        s.key(VK_RETURN);
+        s.key(VK_HOME);
+        s.key(VK_RIGHT);
         s.key(VK_RETURN);
         expect(s.prefs.family() == SCSpeciesDog, "keyboard returns to dogs");
         const auto dogs = s.prefs.everyone(SCSpeciesDog);
@@ -40,11 +42,14 @@ void riversideUI(Studio &studio) {
         s.frame();
         const auto dogs = s.prefs.everyone(SCSpeciesDog);
         for (int i = 0; i < 19; ++i) {
-            s.click(s.center(Ui::choiceKey(id("base"), i)));
+            s.gridClick(Ui::choiceKey(id("base"), i));
             expect(s.pages.portable().profile.base == dogs[size_t(i)], "every original dog in Creator");
         }
         s.key(VK_UP);
-        expect(s.pages.portable().profile.base == dogs[8], "Creator navigates two rows of dogs");
+        expect(s.pages.portable().profile.base == dogs.back(), "exploring looks does not change a draft");
+        s.key(VK_DOWN);
+        s.key(VK_RETURN);
+        expect(s.pages.portable().profile.base == dogs.back(), "select the focused breed");
         s.click({537, 104}, 2);
         const wstring who = L"abcdefghijklmnopq", cat = L"\U0001f408\u200d\u2b1b";
         s.type(who + cat + L"!");

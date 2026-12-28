@@ -134,6 +134,7 @@ final class Desktop: NSObject {
     private var lastMoved = 0.0
     private var lastTick = 0.0
     private var cursorMode = false
+    private(set) var selectingScreenshot = false
     private var retryCursorAt = 0.0
     private var pendingAction: Clip?
     private var pendingPop = false
@@ -225,6 +226,7 @@ final class Desktop: NSObject {
         sc_nap_after(engine, preferences.activeNap)
         surroundings.changed = { [weak self] in
             guard let self, self.reason == .active else { return }
+            if self.surroundings.screenshot { self.yieldForScreenshot() }
             self.expedite()
         }
         survey.changed = { [weak self] owner in
@@ -336,6 +338,11 @@ final class Desktop: NSObject {
     }
     @objc private func launchActivity(_ note: Notification) {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        if Surroundings.captureTool(app.bundleIdentifier) {
+            surroundings.lookAgain()
+            expedite()
+            return
+        }
         if app.bundleIdentifier == "com.apple.exposelauncher" {
             if note.name != NSWorkspace.didTerminateApplicationNotification { expectOverview() }
             return
@@ -546,7 +553,7 @@ final class Desktop: NSObject {
                 cursorMode = false
                 retryCursorAt = 0
                 if !preferences.cursorAvailable { preferences.cursorAvailable = true }
-            } else if !cursorMode {
+            } else if !cursorMode && !selectingScreenshot {
                 // Ask ahead of the next refresh, which is when he takes over.
                 _ = cursor.prepare()
             }
@@ -810,6 +817,7 @@ final class Desktop: NSObject {
         sc_loading(engine,0)
     }
     private func handOver() {
+        selectingScreenshot = false
         transition = WorkspaceTransition()
         forgetArrows()
         clearLoading()
@@ -1149,6 +1157,24 @@ final class Desktop: NSObject {
         panels.removeAll()
     }
 
+    /// A screenshot often starts without changing the frontmost application.
+    /// Release *before* evaluating home, Dock and app-specific pointer rules.
+    private func yieldForScreenshot() {
+        guard !selectingScreenshot else { return }
+        selectingScreenshot = true
+        cursor.release(revoke: true, preserveShape: true)
+        cursorMode = false
+        currentMode = 0
+        surroundings.watch.forget()
+        transition = WorkspaceTransition()
+        clearLoading()
+        edges.stop(engine)
+        typingSpace.clear()
+        textMouse = TextMouse()
+        forgetArrows()
+        hideCat()
+    }
+
     private func tick() {
         switch outing {
         case .none: break
@@ -1166,6 +1192,21 @@ final class Desktop: NSObject {
         if survey.plan.movies.blocked.contains(index) {
             refresh()
             return
+        }
+        if selectingScreenshot {
+            let now = ProcessInfo.processInfo.systemUptime
+            surroundings.look(at: mouse, now: now, closely: true, him: panels[index]?.windowNumber ?? 0)
+            mouseSample = MouseSample()
+            lastPoint = mouse
+            lastTick = now
+            if surroundings.screenshot {
+                pulse.next(after: 0.05, moving: false)
+                return
+            }
+            selectingScreenshot = false
+            retryCursorAt = now
+            suppressed = false
+            sc_reset(engine)
         }
         // In a window of ours he is at home. There he is on the page, large or in his room,
         // and all that is left of him out here is the dot.
@@ -1196,7 +1237,7 @@ final class Desktop: NSObject {
         // screenshot session still needs prompt checks of its real window.
         let panelNumber = panels[index]?.windowNumber ?? 0
         if !transitioning || lofty {
-            surroundings.look(at: mouse, now: now, closely: false, him: panelNumber)
+            surroundings.look(at: mouse, now: now, closely: cursorMode && picture.changed, him: panelNumber)
         } else if surroundings.overDialog || surroundings.takesOver {
             surroundings.check(window: surroundings.number, pet: panelNumber, now: now)
         }
@@ -1326,6 +1367,7 @@ final class Desktop: NSObject {
         // the picture can stay up by itself.
         var delay = frame.nextTick
         if seen.playing { delay = 0.5 }
+        if cursorMode { delay = min(delay, 0.12) }
         if loads.needsFrames || chase.active { delay = min(delay,1.0/60) }
         if pendingMeme != nil { delay = min(delay, 1.0/30) }
         if stature != goal || menuDepth > 0 { delay = 0 }

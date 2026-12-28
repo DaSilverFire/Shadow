@@ -3,6 +3,42 @@
 #include <dwmapi.h>
 
 namespace win {
+bool RegionSelector::matches(const Program &p, bool full, LONG_PTR style, LONG_PTR extended,
+                             bool maximized, bool foreground) {
+    if (p.exe == L"screenclippinghost.exe" ||
+        (p.appId.starts_with(L"microsoftwindows.client.cbs_") &&
+         (p.appId.ends_with(L"!screenclipping") || p.appId.ends_with(L"!screenclippinghost"))))
+        return foreground || full;
+    if (p.exe != L"snippingtool.exe" && p.exe != L"screensketch.exe" &&
+        !p.appId.starts_with(L"microsoft.screensketch_"))
+        return false;
+    // A maximized or pinned editor still has a normal caption and resize frame.
+    if (!full || (maximized && (style & WS_CAPTION)))
+        return false;
+    return !(style & WS_CAPTION) ||
+           (!(style & WS_THICKFRAME) && (extended & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)));
+}
+bool RegionSelector::visible(HWND window, const Program *front) {
+    if (!window || !IsWindowVisible(window) || IsIconic(window))
+        return false;
+    RECT box{};
+    MONITORINFO monitor{sizeof(MONITORINFO)};
+    if (!GetWindowRect(window, &box) || IsRectEmpty(&box) ||
+        !GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONULL), &monitor))
+        return false;
+    const RECT &m = monitor.rcMonitor;
+    const bool full = ScreenMap::covers(
+        box, {double(m.left), double(m.top), double(m.right - m.left), double(m.bottom - m.top)});
+    if (!full && !front)
+        return false;
+    DWORD cloaked = 0;
+    if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked)
+        return false;
+    const auto &program = front ? *front : Program::from(window);
+    return matches(program, full, GetWindowLongPtrW(window, GWL_STYLE),
+                   GetWindowLongPtrW(window, GWL_EXSTYLE), IsZoomed(window), front != nullptr);
+}
+
 bool ScreenMap::browser(const wstring &exe) {
     static const std::set<wstring> names{L"chrome.exe",
                                          L"msedge.exe",
@@ -151,19 +187,18 @@ ScreenMap VideoGuard::apply(const vector<Reading> &input, double time, double sa
 }
 
 namespace {
-vector<VideoGuard::Reading> survey(const vector<Display> &monitors) {
+vector<VideoGuard::Reading> survey(const vector<Display> &monitors, HWND &selector) {
     struct Pass {
         const vector<Display> &monitors;
+        HWND &selector;
         HWND shell = GetShellWindow();
         std::set<int> seen;
         vector<VideoGuard::Reading> rows;
-    } pass{monitors};
+    } pass{monitors, selector};
     EnumWindows(
         [](HWND h, LPARAM raw) -> BOOL {
             auto &p = *reinterpret_cast<Pass *>(raw);
             if (h == p.shell || h == GetDesktopWindow() || IsIconic(h) || !IsWindowVisible(h))
-                return TRUE;
-            if (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT)
                 return TRUE;
             DWORD process = 0;
             GetWindowThreadProcessId(h, &process);
@@ -172,6 +207,7 @@ vector<VideoGuard::Reading> survey(const vector<Display> &monitors) {
             RECT box{};
             if (!GetWindowRect(h, &box))
                 return TRUE;
+            const auto extended = GetWindowLongPtrW(h, GWL_EXSTYLE);
             for (int i = 0; i < int(p.monitors.size()); ++i) {
                 const auto &d = p.monitors[i].limits;
                 if (p.seen.contains(i) || !ScreenMap::covers(box, d))
@@ -180,12 +216,19 @@ vector<VideoGuard::Reading> survey(const vector<Display> &monitors) {
                 if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) &&
                     cloaked)
                     return TRUE;
+                const auto app = Program::from(h);
+                if (RegionSelector::matches(app, true, GetWindowLongPtrW(h, GWL_STYLE), extended,
+                                            IsZoomed(h), false)) {
+                    p.selector = h;
+                    return TRUE;
+                }
+                if (extended & WS_EX_TRANSPARENT)
+                    return TRUE;
                 RECT visible{};
                 if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &visible,
                                                     sizeof visible)) &&
                     !ScreenMap::covers(visible, d))
                     continue;
-                const auto app = Program::from(h);
                 if (!app.fills(p.monitors))
                     continue;
                 if ((GetWindowLongPtrW(h, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) &&
@@ -282,7 +325,8 @@ DWORD WINAPI ScreenSurvey::run(void *raw) {
         DWORD wait = INFINITE;
         if (!displays.empty()) {
             const double sampled = now();
-            auto visible = survey(displays);
+            HWND selector = nullptr;
+            auto visible = survey(displays, selector);
             const bool movies = std::any_of(visible.begin(), visible.end(), [](const auto &row) {
                 return ScreenMap::player(row.surface.exe);
             });
@@ -315,6 +359,7 @@ DWORD WINAPI ScreenSurvey::run(void *raw) {
             }
             const auto t = now();
             auto next = guard.apply(visible, t, sampled);
+            next.selector = selector;
             wait = guard.deadline() ? 145 : (movies ? 330 : 625);
             std::lock_guard hold(s.lock);
             if (version != s.generation)

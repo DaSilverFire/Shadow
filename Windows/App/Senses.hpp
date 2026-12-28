@@ -46,6 +46,7 @@ class Senses {
     HANDLE stir = nullptr;
     std::atomic<uint32_t> reports{0}, keys{0}, clicks{0}; // how often. Never which, or where
     std::atomic<uint32_t> front{0};                       // goes up when another program comes to the front
+    std::atomic<HWND> selector{nullptr};
     std::atomic<double> pressedAt{-10};
 
   private:

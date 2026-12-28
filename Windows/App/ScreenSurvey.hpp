@@ -2,6 +2,13 @@
 #include "World.hpp"
 
 namespace win {
+// Windows can put a non-activating region selector above the current app.
+// Recognize only the clipping surfaces, never a normal Snipping Tool editor.
+struct RegionSelector {
+    static bool matches(const Program &, bool coversDisplay, LONG_PTR style, LONG_PTR extended,
+                        bool maximized, bool foreground);
+    static bool visible(HWND, const Program *front = nullptr);
+};
 // Only visible frames, application IDs and Windows playback state participate.
 // No window titles, screen contents or media metadata.
 enum class Playback { Unknown, Playing, Paused };
@@ -15,6 +22,7 @@ struct FullWindow {
 struct ScreenMap {
     vector<FullWindow> full;
     std::set<int> blocked, paused, browserVideo;
+    HWND selector = nullptr;
     bool operator==(const ScreenMap &) const = default;
     struct Protection {
         std::set<int> blocked;
