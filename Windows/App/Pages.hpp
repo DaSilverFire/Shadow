@@ -73,6 +73,7 @@ class Pages {
     bool pickingInstalled = false;
     bool pickingFollow() const { return aiming && sightPage < 0 && gamesTab == 2; }
     int spareDemo = -1;
+    Item previewToy() const { return sparePreview ? Item(sparePreview->plan.frame().item) : SCRoamNone; }
     int previewAct() const { return sparePreview ? sparePreview->plan.frame().meme : 0; }
     void textTab() { editing = true; cursorSheet = 1; }
     void arrowsTab() { editing = true; cursorSheet = 2; }
@@ -129,7 +130,9 @@ class Pages {
     void features(const Box &);
     void colours(const Box &);
     void details(const Box &);
-    void memes(const Box &);
+    void sets(const Box &);
+    void wholeSets(const Box &, const vector<const Costume *> &);
+    void setPieces(const Box &, const vector<const Costume *> &);
     void previewMeme(const Costume *);
     void outfit(const Box &);
     void neckwear(const Box &);

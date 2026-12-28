@@ -18,7 +18,7 @@ struct SizeGuide {
         return (ink ? weights : sizes)[nearest(value)];
     }
 };
-inline constexpr SizeGuide petSize{{38, 60, 84, 108, 132}}, dotSize{{7, 9, 12, 15, 18}},
+inline constexpr SizeGuide petSize{{38, 60, 84, 108, 132}}, dotSize{{7, 9, 12, 15, 18}}, arrowSize{{20, 22, 24, 26, 28}},
     insideSize{{55, 65, 75, 80, 90}}, sightSize{{14, 20, 28, 40, 54}}, beamSize{{14, 17, 20, 26, 32}},
     penWeight{{1, 1.5, 2, 2.5, 3}, true};
 } // namespace win

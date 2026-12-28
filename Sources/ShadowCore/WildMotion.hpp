@@ -2,6 +2,7 @@
 // The species share a skeleton, floor units and cursor targets. Vary
 // the performance here, before contact solving and the inertial hand-off.
 #include "ForestMotion.hpp"
+#include "RiverMotion.hpp"
 #include <cstring>
 
 namespace shadow {
@@ -678,23 +679,46 @@ inline void cushion(Pose &p, const SCModel &m, int clip, double t) {
     const double side = eased(36, 82, angle);
     const double over = eased(101, 149, angle);
     const double longEar = m.earDrop;
+    const bool fringe = !std::strcmp(m.name,"Pretzel");
+    const bool broad = !std::strcmp(m.name,"Kodiak");
+    if (broad) {
+        double seat = 0;
+        switch (clip) {
+        case SCGroom: case SCKnead: case SCTailChase: case SCSit: case SCLoading:
+        case SCType: case SCGroove: case SCEat: case SCYum: seat=1.; break;
+        case SCLower: seat=eased(.13,.79,t); break;
+        case SCRise: seat=1-eased(.2,.84,t); break;
+        case SCLie: seat=1-eased(.16,.75,t); break;
+        default: break;
+        }
+        for (auto &q:p.tail) {
+            const double depth = .324 - p.offset.z - p.hip.z - p.tailRoot.z - q.z;
+            if (depth>0) q.z+=seat*depth*eased(0,.08,depth);
+        }
+    }
     switch (clip) {
     case SCSpin:
         body = .057 * over + .041 * longEar * arc(t, .831, .866, .906);
         head = (.078 + .021 * longEar) * side;
+        if (fringe) head += .051*side+.042*arc(t,.41,.519,.64);
+        if (broad) body += .045*side;
         fold = over;
         break;
     case SCBelly:
         head = .103 * eased(14, 71, angle) + .048 * longEar * hold(angle, 11, 36, 61, 92);
+        if (fringe || broad) head += .086*eased(3,32,angle);
         fold = over;
         break;
     case SCRoll:
     case SCCurl:
     case SCUncurl:
         head = longEar * (.079 * eased(22, 57, angle) + .027 * over);
+        if (fringe || broad) head += (fringe ? .112 : .073)*eased(5,34,angle);
         break;
     case SCTrip:
         head = (.034 + .058 * longEar) * hold(t, .378, .444, .794, .881);
+        if (fringe || broad) head+=.116*hold(t,.378,.449,.766,.881);
+        if (!std::strcmp(m.name,"Flynn")) head+=.017*hold(t,.387,.446,.631,.821);
         break;
     case SCHuddle:
         p.tailRoot.z += .038 * longEar * hold(t, .297, .34, .42, .524);
@@ -708,7 +732,7 @@ inline void cushion(Pose &p, const SCModel &m, int clip, double t) {
         break;
     case SCCoin:
     case SCTimber:
-        body = .057 * side;
+        body = (broad ? .105 : .057) * side;
         head = .027 * side;
         break;
     default:
@@ -815,6 +839,14 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
         return;
     const bool fox = m.species == SCSpeciesFox;
     const double t = std::clamp(phase, 0., 1.);
+    if (river::active(m)) {
+        river::play(p,m,clip,t);
+        if (clip != SCPurr && clip != SCMeow) {
+            tuck(p,false,clip,t,m.earDrop);
+            ears(p,false,m.earDrop,clip,t);
+        }
+        return;
+    }
     if (forest::active(m)) {
         forest::play(p, m, clip, t);
         tuck(p, false, clip, t, m.earDrop);
@@ -881,6 +913,7 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
 }
 
 inline const char *wildTitle(const SCModel &m, int clip) {
+    if (river::active(m)) return river::title(m,clip);
     if (forest::active(m))
         return forest::title(m, clip);
     if (m.species == SCSpeciesFox) {

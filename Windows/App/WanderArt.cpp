@@ -238,6 +238,18 @@ static Studio::Paper relief(const Cat &cat, const Wander::Frame &f, Spot p, doub
         r.features[2] = .075f;
         r.features[3] = 1.36f;
         break;
+    case SCSpeciesOtter:
+        r.features[0] = .088f;
+        r.features[1] = .089f;
+        r.features[2] = .045f;
+        r.features[3] = 1.08f;
+        break;
+    case SCSpeciesFerret:
+        r.features[0] = .12f;
+        r.features[1] = .10f;
+        r.features[2] = .065f;
+        r.features[3] = .92f;
+        break;
     case SCSpeciesRedPanda:
     case SCSpeciesRaccoon:
         r.features[0] = .155f;

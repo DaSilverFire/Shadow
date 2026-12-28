@@ -82,39 +82,35 @@ void roundTrip(Studio &studio, bool warp, const char *stage, const Cat &a, const
 // Share the editor and recipe camera. Only faint contact shadows may reach
 // the three-pixel border. Exercise the cached view with glasses on and off.
 void margins(Studio &studio, const fs::path &out) {
-    if (CatFile::all().size() != 44)
+    if (CatFile::all().size() != 56)
         return;
     constexpr int width = 312;
     constexpr struct Shot { int clip; double phase, yaw; } shots[] = {
-        {SCIdle, .08, -.67}, {SCIdle, .10, 1.57}, {SCIdle, .31, 2.67}, {SCWalk, .21, -1.14}, {SCRun, .52, 1.20}};
+        {SCIdle, .08, -.67}, {SCIdle, .10, 1.57}, {SCIdle, .31, 2.67}, {SCWalk, .21, -1.14},
+        {SCRun, .52, 1.20}, {SCWalk, .038, 1.178097}};
     constexpr int across = width * int(std::size(shots));
     auto page = studio.canvas({width, width});
     test(bool(page), "camera target");
-    vector<uint8_t> pixels(width * width * 4), sheet(across * width * 16 * 4);
+    vector<uint8_t> pixels(width * width * 4), sheet;
     int count = 0;
-    for (int pass = 0; pass < 2; ++pass) {
+    for (int pass = 0; pass < 3; ++pass) {
+        // The microphone sits beyond the tip of the muzzle on the longer
+        // dogs. In particular, keep Flynn visible on the last walking shot.
+        const bool singing = pass == 2;
+        const int rows = singing ? 17 : 16;
+        sheet.resize(across * width * rows * 4);
         int row = 0;
-        for (const auto &d : PetDesign::all()) {
-            if (!d.info.dog)
-                continue;
-            const auto base = CatFile::named(d.base)->open();
-            Finish f;
-            f.selectLook(&d);
-            const auto set = freshSets[(d.index - 1) % std::size(freshSets)].outfit();
-            if (pass)
-                f = f.in(set);
+        const auto inspect = [&](const CatRef &base, const wstring &name, const Finish &f, const Finish &other) {
             const auto pet = dressed(base, f);
             for (int j = 0; j < int(std::size(shots)); ++j) {
                 const auto &shot = shots[j];
                 Framing frame;
-                auto other = f;
-                other.glasses = pass ? Eyewear::none : set.glasses;
                 frame.look(*dressed(base, other), shot.clip, shot.yaw);
                 frame.look(*pet, shot.clip, shot.yaw);
                 Framing clean;
                 clean.look(*pet, shot.clip, shot.yaw);
                 test(frame.scale == clean.scale && frame.middle.x == clean.middle.x && frame.middle.y == clean.middle.y,
-                     "the camera notices both putting on and taking off glasses");
+                     "the camera notices a change of glasses or microphone");
                 SCPortrait p{};
                 sc_model_portrait(pet->motion(), shot.clip, shot.phase, shot.yaw, width * frame.scale, &p);
                 studio.clear(*page);
@@ -134,21 +130,42 @@ void margins(Studio &studio, const fs::path &out) {
                                 pixels.data() + y * width * 4, width * 4);
                 }
                 if (edge)
-                    std::fprintf(stderr, "%s yaw %.2f outfit %d, %d clipped pixels\n", narrow(d.key).c_str(), shot.yaw, pass, edge);
+                    std::fprintf(stderr, "%s yaw %.2f outfit %d, %d clipped pixels\n", narrow(name).c_str(), shot.yaw, pass, edge);
                 test(!edge && painted > 1500, "clear muzzle, ear and accessory edges");
                 ++count;
             }
             ++row;
+        };
+        if (singing) {
+            Finish solo, previous;
+            solo.wearMeme(costume(SCFlourishSolo));
+            previous.wearMeme(costume(SCFlourishBonk));
+            for (const auto *file : CatFile::kind(SCSpeciesDog))
+                inspect(file->open(), file->name, solo, previous);
+        } else {
+            for (const auto &d : PetDesign::all()) {
+                if (!d.info.dog)
+                    continue;
+                Finish f;
+                f.selectLook(&d);
+                const auto set = freshSets[(d.index - 1) % std::size(freshSets)].outfit();
+                if (pass)
+                    f = f.in(set);
+                auto other = f;
+                other.glasses = pass ? Eyewear::none : set.glasses;
+                inspect(CatFile::named(d.base)->open(), d.key, f, other);
+            }
         }
-        test(row == 16, "all original and new dog designs");
-        const auto file = pass ? L"DogOutfits.png" : L"DogTurns.png";
-        test(encode((out / file).wstring(), sheet.data(), across, 16 * width), "save profile checks");
+        test(row == rows, "all original dogs and catalogue coats");
+        const auto file = singing ? L"LeadSingers.png" : pass ? L"DogOutfits.png" : L"DogTurns.png";
+        test(encode((out / file).wstring(), sheet.data(), across, rows * width), "save profile checks");
     }
-    std::printf("PASS %d poses with clear edges across all dog designs and their outfits\n", count);
+    std::printf("PASS %d poses with clear edges across dog designs, glasses and microphones\n", count);
 }
 
 void movement(Studio &studio, const fs::path &out) {
-    constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter};
+    constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter, SCVoiceWhistle, SCVoiceDook};
+    static_assert(std::size(call) == SCSpeciesCount);
     constexpr auto width = std::size(families) * side;
     vector<uint8_t> sheet(width * width * 4);
     int pairs = 0;
@@ -191,9 +208,11 @@ void movement(Studio &studio, const fs::path &out) {
             ++pairs;
         }
     }
-    test(pairs == 36 && encode((out / "Movement.png").wstring(), sheet.data(), width, width), "save all 36 combinations");
-    std::puts("All 36 movement combinations, body and tail, voice and recipe checks passed");
+    test(pairs == 64 && encode((out / "Movement.png").wstring(), sheet.data(), width, width), "save all 64 combinations");
+    std::puts("All 64 movement combinations, body and tail, voice and recipe checks passed");
 }
+#include "SetFiles.hpp"
+
 void wardrobe(const fs::path &out) {
     int i = 0;
     for (const auto &look : costumes) {
@@ -221,7 +240,7 @@ void wardrobe(const fs::path &out) {
         exchange::write(path, p, {});
         test(exchange::read(path, SCSpeciesCat).profile == p, "wardrobe or greeting lost on export");
     }
-    std::puts("All 28 costume recipes, clothing, colors, saved motion and greetings passed");
+    std::puts("All 34 costume recipes, clothing, colors, saved motion and greetings passed");
     int designs = 0;
     for (const auto &design : PetDesign::all()) {
         Profile p;
@@ -294,7 +313,7 @@ void editor(Studio &studio, const fs::path &source, const fs::path &out) {
     };
     incoming("Fig.shadowpet");
     click(767, 106);
-    click(754, 409);
+    click(570, 409);
     test(view.portable().profile.movement == SCSpeciesRaccoon, "alternate movement chosen without changing the template");
     click(395, 29);
     test(exports == 1 && !writes, "export leaves the draft and desktop unchanged");
@@ -313,7 +332,7 @@ void editor(Studio &studio, const fs::path &source, const fs::path &out) {
     click(765, 332);
     click(290, 489);
     click(773, 108);
-    click(749, 416);
+    click(570, 416);
     test(view.portable().profile.movement == SCSpeciesRaccoon && !writes, "model can audition another family");
     click(665, 30);
     const auto first = prefs.cat;
@@ -348,6 +367,14 @@ void models(Studio &studio, const fs::path &source, const fs::path &out, bool wa
          fig.profile.motion == curious, "Fig short recipe");
     auto a = exchange::read((source / "Acorn.glb").wstring(), SCSpeciesRedPanda);
     const auto b = exchange::read((source / "Acorn.shadowpet").wstring(), SCSpeciesDog);
+    for (const auto *name : {L"Frankie", L"Pretzel", L"Schnitzel"}) {
+        auto profile = a.profile;
+        profile.base = name;
+        const auto imported = customized(CatFile::named(name)->open(), profile, a.mesh);
+        test(imported && imported->imported && !imported->dachshund() &&
+             imported->waitStyle(SCWaitChase, false) == SCWaitChase && imported->waitStyle(SCWaitSpinner, false) == SCWaitSpinner,
+             "an imported body keeps its own shape during both waits");
+    }
     test(a.mesh && b.mesh && a.mesh->named && b.mesh->named && a.profile.fit == b.profile.fit &&
          b.pet->movement() == SCSpeciesRedPanda, "Acorn named guide");
     test(a.mesh->vertices.size() == b.mesh->vertices.size() && a.mesh->triangles == b.mesh->triangles, "geometry count or order");
@@ -428,6 +455,7 @@ int wmain(int argc, wchar_t **argv) {
             test(bool(studio), "graphics");
             const fs::path source = argv[argc - 2], out = fs::path(argv[argc - 1]) / "Exchange";
             test(fs::create_directory(out), "use a new output directory");
+            setFiles(*studio, out);
             margins(*studio, out);
             editor(*studio, source, out);
             models(*studio, source, out, warp);

@@ -1,6 +1,7 @@
 // The program: one copy of it, his head in the notification area, and what belongs to the whole
 // session. A second copy only waits for this one to end. See Pointer.hpp.
 #include "Front.hpp"
+#include "FollowMenu.hpp"
 #include "PetFiles.hpp"
 #include <shellapi.h>
 #include <wtsapi32.h>
@@ -228,7 +229,10 @@ class App {
         const UINT dpi = GetDpiForSystem();
         const int side = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
         trayFamily = prefs.family();
-        const HICON fresh = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW((light ? 3 : 2) + 2 * int(trayFamily)), IMAGE_ICON, side, side, 0));
+        const auto icon = [&](int id) { return static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(id), IMAGE_ICON, side, side, 0)); };
+        HICON fresh = icon((light ? 3 : 2) + 2 * int(trayFamily));
+        if (!fresh)
+            fresh = icon(1);
         tray.cbSize = sizeof tray;
         tray.hWnd = window;
         tray.uID = 1;
@@ -242,7 +246,12 @@ class App {
         head = fresh;
     }
     void words(wchar_t *to, size_t room) const {
-        const wstring s = prefs.called() + L" · " + wstring(desktop ? desktop->state().words() : L"");
+        wstring s = prefs.called() + L" · " + wstring(desktop ? desktop->state().words() : L"");
+        if (s.size() >= room) {
+            const auto ends = letters::stops(s);
+            s.resize(*std::prev(std::lower_bound(ends.begin(), ends.end(), room - 1)));
+            s += L"…";
+        }
         lstrcpynW(to, s.c_str(), int(room));
     }
     void label() {
@@ -381,7 +390,7 @@ class App {
         row(m, Customize, L"Customize…");
         row(m, ImportPet, L"Import pet…");
         row(m, ExportPet, L"Export pet…");
-        if (const auto *outfit = costume(prefs.profile().finish.meme, prefs.family()); outfit && !prefs.profile().movement && !prefs.profile().fit)
+        if (const auto *outfit = costume(prefs.profile().finish.setAction(), prefs.family()); outfit && !prefs.profile().movement && !prefs.profile().fit)
             row(m, PlayCostume, wstring(L"Play ") + outfit->action, false,
                 state.reason == Desktop::Active && !state.reduced);
         sizeMenu(SizeFrom, petSize, prefs.size, L"Pet size");
@@ -404,6 +413,11 @@ class App {
         row(games, GameFrom + 3, L"Free Roam settings…");
         row(games, GameFrom + 4, L"Follow apps…");
         row(games, GameFrom + 5, L"Game list…");
+        line(games);
+        row(games, GameFrom + 6, L"Follow an open app…");
+        row(games, GameFrom + 7, L"Choose an app to follow…");
+        FollowMenu followers;
+        followers.append(games, prefs.followed);
         sub(games, L"Games & Apps");
         row(m, Edges, L"Play at screen edges", prefs.edges.enabled);
         line(m);
@@ -417,7 +431,13 @@ class App {
         DestroyMenu(m);
         for (const HBITMAP one : faces)
             DeleteObject(one);
-        if (chosen)
+        if (chosen >= FollowMenu::first) {
+            if (followers.apply(chosen, prefs.followed))
+                changed();
+        } else if (chosen == GameFrom + 6 || chosen == GameFrom + 7) {
+            if (front->followFromTray(window, chosen == GameFrom + 7))
+                changed();
+        } else if (chosen)
             command(chosen);
     }
     void command(UINT c) {
@@ -450,7 +470,7 @@ class App {
             case Customize: front->customize(); return;
             case ImportPet: front->petFile(false); return;
             case ExportPet: front->petFile(true); return;
-            case PlayCostume: desktop->playCostume(prefs.cat, prefs.profile().finish.meme); return;
+            case PlayCostume: desktop->playCostume(prefs.cat, prefs.profile().finish.setAction()); return;
             case SoundOn: prefs.sound = !prefs.sound; break;
             case Edges: prefs.edges.enabled = !prefs.edges.enabled; break;
             case Updates: front->showUpdates(true); return;

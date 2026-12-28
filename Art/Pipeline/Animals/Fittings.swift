@@ -12,7 +12,8 @@ import ShadowCore
         .gnarp:"Shadow", .keyboard:"Mango", .banana:"Poppy", .toast:"Miso",
         .geeble:"Fifi", .wow:"Yuzu", .fetch:"Dash", .snoop:"Frankie",
         .buffet:"Jun", .fierce:"Saffron", .sushi:"Cedar", .lantern:"Jun",
-        .bin:"Bandit", .heist:"Nutmeg", .suds:"Ash", .sleuth:"Bandit"
+        .bin:"Bandit", .heist:"Nutmeg", .suds:"Ash", .sleuth:"Bandit",
+        .cheer:"Shadow", .solo:"Onyx", .diver:"Brook", .spa:"Skipper", .disco:"Noodle", .twist:"Churro"
     ]
     static let witness: [PetMeme:Double] = [
         .bongo:0.418, .huh:0.517, .fine:0.475, .bonk:0.322, .sing:0.53, .dive:0.474,
@@ -20,7 +21,8 @@ import ShadowCore
         .gnarp:0.37, .keyboard:0.352, .banana:0.412, .toast:0.512, .geeble:0.49, .wow:0.455,
         .fetch:0.465, .snoop:0.54,
         .buffet:0.462, .fierce:0.482, .sushi:0.416, .lantern:0.537,
-        .bin:0.573, .heist:0.532, .suds:0.485, .sleuth:0.585
+        .bin:0.573, .heist:0.532, .suds:0.485, .sleuth:0.585,
+        .cheer:0.34, .solo:0.42, .diver:0.37, .spa:0.64, .disco:0.44, .twist:0.51
     ]
 
     static func sheet(_ side:Int,_ cells:Int) -> CGContext {
@@ -54,6 +56,7 @@ import ShadowCore
         let args=CommandLine.arguments, folder=URL(fileURLWithPath:args[1])
         let full=args.contains("all")
         let catalog=CatModel.files()
+        precondition(Set(actors.keys)==Set(PetMeme.allCases) && Set(witness.keys)==Set(actors.keys))
         let styles=PetMeme.allCases.filter{args.count < 3 || full || args.dropFirst(2).contains($0.rawValue)}
         for item in styles {
             let frame=witness[item]!

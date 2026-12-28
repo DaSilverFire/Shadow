@@ -1,0 +1,419 @@
+[
+  {
+    "action": "Alien chirp",
+    "kind": 14,
+    "set": "gnarp",
+    "slots": {
+      "clothes": "Violet pajamas",
+      "detail": "Comet jewel",
+      "head": "Alien antennae"
+    },
+    "species": "cat",
+    "template": "Shadow",
+    "title": "Gnarp Gnarp"
+  },
+  {
+    "action": "Piano solo",
+    "kind": 15,
+    "set": "keyboard",
+    "slots": {
+      "clothes": "Lagoon knit",
+      "head": "Blue headphones"
+    },
+    "species": "cat",
+    "template": "Shadow",
+    "title": "Keyboard Cat"
+  },
+  {
+    "action": "Big tears",
+    "kind": 16,
+    "set": "banana",
+    "slots": {
+      "clothes": "Yellow raincoat",
+      "head": "Banana peel"
+    },
+    "species": "cat",
+    "template": "Shadow",
+    "title": "Banana Cat"
+  },
+  {
+    "action": "Toaster pop",
+    "kind": 17,
+    "set": "toast",
+    "slots": {
+      "head": "Butter toast"
+    },
+    "species": "cat",
+    "template": "Shadow",
+    "title": "Bread Cat"
+  },
+  {
+    "action": "Space paddle",
+    "kind": 18,
+    "set": "geeble",
+    "slots": {
+      "back": "Flying saucer",
+      "head": "Orbit antennae",
+      "neck": "Star collar"
+    },
+    "species": "dog",
+    "template": "Biscuit",
+    "title": "Geeble"
+  },
+  {
+    "action": "Much wow",
+    "kind": 19,
+    "set": "wow",
+    "slots": {
+      "head": "Wow badge",
+      "neck": "Dotted bandana"
+    },
+    "species": "dog",
+    "template": "Biscuit",
+    "title": "Doge"
+  },
+  {
+    "action": "Keep away",
+    "kind": 20,
+    "set": "fetch",
+    "slots": {
+      "clothes": "Blue varsity",
+      "head": "Sport headband"
+    },
+    "species": "dog",
+    "template": "Biscuit",
+    "title": "No Take, Only Throw"
+  },
+  {
+    "action": "Let me do it",
+    "kind": 21,
+    "set": "snoop",
+    "slots": {
+      "back": "Snack tin",
+      "head": "Snack cap",
+      "neck": "Red bandana"
+    },
+    "species": "dog",
+    "template": "Biscuit",
+    "title": "Long Nose"
+  },
+  {
+    "action": "Drum solo",
+    "kind": 22,
+    "set": "bongo",
+    "slots": {
+      "clothes": "Teal varsity",
+      "head": "Teal headphones"
+    },
+    "species": "cat",
+    "template": "Shadow",
+    "title": "Bongo Beat"
+  },
+  {
+    "action": "Double take",
+    "kind": 23,
+    "set": "huh",
+    "slots": {
+      "head": "Question mark",
+      "neck": "Violet bow"
+    },
+    "species": "cat",
+    "template": "Shadow",
+    "title": "Huh?"
+  },
+  {
+    "action": "Tea break",
+    "kind": 24,
+    "set": "fine",
+    "slots": {
+      "clothes": "Jade argyle",
+      "head": "Tea leaves"
+    },
+    "species": "dog",
+    "template": "Biscuit",
+    "title": "This Is Fine"
+  },
+  {
+    "action": "Squeaky bop",
+    "kind": 25,
+    "set": "bonk",
+    "slots": {
+      "head": "Buzzer",
+      "neck": "Chevron bandana"
+    },
+    "species": "dog",
+    "template": "Biscuit",
+    "title": "Bonk"
+  },
+  {
+    "action": "Mic check",
+    "kind": 26,
+    "set": "sing",
+    "slots": {
+      "clothes": "Plum tuxedo",
+      "head": "Studio headphones",
+      "neck": "Pink bow"
+    },
+    "species": "fox",
+    "template": "Ember",
+    "title": "Fox Says"
+  },
+  {
+    "action": "Face first",
+    "kind": 27,
+    "set": "dive",
+    "slots": {
+      "clothes": "Snow sweater",
+      "head": "Ski cap",
+      "neck": "Ice scarf"
+    },
+    "species": "fox",
+    "template": "Ember",
+    "title": "Snow Dive"
+  },
+  {
+    "action": "Sneaky selfie",
+    "kind": 28,
+    "set": "phone",
+    "slots": {
+      "back": "Camera bag",
+      "clothes": "Explorer coat"
+    },
+    "species": "fox",
+    "template": "Ember",
+    "title": "Phone Thief"
+  },
+  {
+    "action": "Hide and seek",
+    "kind": 29,
+    "set": "leaves",
+    "slots": {
+      "head": "Maple leaf",
+      "neck": "Plaid scarf"
+    },
+    "species": "fox",
+    "template": "Ember",
+    "title": "Leaf Mode"
+  },
+  {
+    "action": "Butter flip",
+    "kind": 30,
+    "set": "pancake",
+    "slots": {
+      "clothes": "Red gingham",
+      "head": "Pancake stack"
+    },
+    "species": "rabbit",
+    "template": "Clover",
+    "title": "Pancake Bun"
+  },
+  {
+    "action": "Three bites",
+    "kind": 31,
+    "set": "tax",
+    "slots": {
+      "clothes": "Denim overalls",
+      "head": "Carrot pin"
+    },
+    "species": "rabbit",
+    "template": "Clover",
+    "title": "Carrot Tax"
+  },
+  {
+    "action": "Ta-da!",
+    "kind": 32,
+    "set": "magic",
+    "slots": {
+      "clothes": "Black tuxedo",
+      "head": "Star bow",
+      "neck": "Crimson bow"
+    },
+    "species": "rabbit",
+    "template": "Clover",
+    "title": "Hat Trick"
+  },
+  {
+    "action": "Mochi bounce",
+    "kind": 33,
+    "set": "moon",
+    "slots": {
+      "clothes": "Moon pajamas",
+      "head": "Crescent pin"
+    },
+    "species": "rabbit",
+    "template": "Clover",
+    "title": "Moon Bunny"
+  },
+  {
+    "action": "Snap and chew",
+    "kind": 34,
+    "set": "buffet",
+    "slots": {
+      "clothes": "Pine overalls",
+      "head": "Bamboo sprig"
+    },
+    "species": "red panda",
+    "template": "Jun",
+    "title": "Bamboo Buffet"
+  },
+  {
+    "action": "Bee surprise",
+    "kind": 35,
+    "set": "fierce",
+    "slots": {
+      "clothes": "Bee sweater",
+      "head": "Sunflower"
+    },
+    "species": "red panda",
+    "template": "Jun",
+    "title": "Very Fierce"
+  },
+  {
+    "action": "Sushi balance",
+    "kind": 36,
+    "set": "sushi",
+    "slots": {
+      "clothes": "Blue gingham",
+      "head": "Sushi tray"
+    },
+    "species": "red panda",
+    "template": "Jun",
+    "title": "On a Roll"
+  },
+  {
+    "action": "Firefly dance",
+    "kind": 37,
+    "set": "lantern",
+    "slots": {
+      "clothes": "Night pajamas",
+      "head": "Peach blossom"
+    },
+    "species": "red panda",
+    "template": "Jun",
+    "title": "Lantern Walk"
+  },
+  {
+    "action": "Peekaboo",
+    "kind": 38,
+    "set": "bin",
+    "slots": {
+      "clothes": "Blue raincoat",
+      "head": "Bin lid"
+    },
+    "species": "raccoon",
+    "template": "Bandit",
+    "title": "Trash Panda"
+  },
+  {
+    "action": "Cookie catch",
+    "kind": 39,
+    "set": "heist",
+    "slots": {
+      "clothes": "Midnight knit",
+      "head": "Pom-pom hat"
+    },
+    "species": "raccoon",
+    "template": "Bandit",
+    "title": "Snack Bandit"
+  },
+  {
+    "action": "Bubble bath",
+    "kind": 40,
+    "set": "suds",
+    "slots": {
+      "clothes": "Blue sailor",
+      "head": "Rubber duck"
+    },
+    "species": "raccoon",
+    "template": "Bandit",
+    "title": "Wash Day"
+  },
+  {
+    "action": "Clue hunt",
+    "kind": 41,
+    "set": "sleuth",
+    "slots": {
+      "clothes": "Trail jacket",
+      "head": "Detective cap"
+    },
+    "species": "raccoon",
+    "template": "Bandit",
+    "title": "Night Shift"
+  },
+  {
+    "action": "Happy Claps",
+    "kind": 42,
+    "set": "cheer",
+    "slots": {
+      "clothes": "Red varsity",
+      "head": "Ribbon bow"
+    },
+    "species": "cat",
+    "template": "Shadow",
+    "title": "Clap Club"
+  },
+  {
+    "action": "Power Howl",
+    "kind": 43,
+    "set": "solo",
+    "slots": {
+      "clothes": "Equalizer jacket",
+      "detail": "Boom mic",
+      "head": "Violet headphones"
+    },
+    "species": "dog",
+    "template": "Biscuit",
+    "title": "Lead Singer"
+  },
+  {
+    "action": "Pebble Toss",
+    "kind": 44,
+    "set": "diver",
+    "slots": {
+      "clothes": "Teal sailor",
+      "detail": "Snorkel",
+      "head": "Dive goggles"
+    },
+    "species": "otter",
+    "template": "Brook",
+    "title": "Pearl Diver"
+  },
+  {
+    "action": "Spa Day",
+    "kind": 45,
+    "set": "spa",
+    "slots": {
+      "clothes": "Mint sweater",
+      "detail": "Tangerine",
+      "head": "Spa towel"
+    },
+    "species": "otter",
+    "template": "Brook",
+    "title": "Spa Otter"
+  },
+  {
+    "action": "War Dance",
+    "kind": 46,
+    "set": "disco",
+    "slots": {
+      "clothes": "Comet jacket",
+      "detail": "Disco ball",
+      "head": "Pink headphones"
+    },
+    "species": "ferret",
+    "template": "Noodle",
+    "title": "Disco Dook"
+  },
+  {
+    "action": "Pretzel Mode",
+    "kind": 47,
+    "set": "twist",
+    "slots": {
+      "head": "Pretzel knot",
+      "neck": "Plaid bandana"
+    },
+    "species": "ferret",
+    "template": "Noodle",
+    "title": "Pretzel Twist"
+  }
+]

@@ -6,7 +6,7 @@ import ShadowCore
 enum PetSpecies: String, CaseIterable, Codable {
     case cat, dog, fox, rabbit
     case redPanda = "red panda"
-    case raccoon
+    case raccoon, otter, ferret
 
     init(_ code: SCSpecies) {
         switch code {
@@ -15,10 +15,13 @@ enum PetSpecies: String, CaseIterable, Codable {
         case SCSpeciesRabbit: self = .rabbit
         case SCSpeciesRedPanda: self = .redPanda
         case SCSpeciesRaccoon: self = .raccoon
+        case SCSpeciesOtter: self = .otter
+        case SCSpeciesFerret: self = .ferret
         default: self = .cat
         }
     }
 
+    var withArticle: String { (self == .otter ? "an " : "a ") + rawValue }
     var title: String {
         switch self {
         case .cat: return "Cats"
@@ -27,6 +30,8 @@ enum PetSpecies: String, CaseIterable, Codable {
         case .rabbit: return "Rabbits"
         case .redPanda: return "Red pandas"
         case .raccoon: return "Raccoons"
+        case .otter: return "Otters"
+        case .ferret: return "Ferrets"
         }
     }
     var symbol: String {
@@ -37,6 +42,8 @@ enum PetSpecies: String, CaseIterable, Codable {
         case .rabbit: return "hare"
         case .redPanda: return "leaf"
         case .raccoon: return "moon.stars"
+        case .otter: return "water.waves"
+        case .ferret: return "wind"
         }
     }
     var lastKey: String { "last" + rawValue.capitalized }
@@ -48,6 +55,8 @@ enum PetSpecies: String, CaseIterable, Codable {
         case .rabbit: return "Clover"
         case .redPanda: return "Jun"
         case .raccoon: return "Bandit"
+        case .otter: return "Brook"
+        case .ferret: return "Noodle"
         }
     }
     var affection: String {
@@ -58,6 +67,8 @@ enum PetSpecies: String, CaseIterable, Codable {
         case .rabbit: return "Nudging your hand"
         case .redPanda: return "Giving you a hug"
         case .raccoon: return "Washing little paws"
+        case .otter: return "Cuddling little paws"
+        case .ferret: return "Rubbing your hand"
         }
     }
     var sounds: String {
@@ -68,6 +79,8 @@ enum PetSpecies: String, CaseIterable, Codable {
         case .rabbit: return "Tiny sniffs, thumps and rustling paws"
         case .redPanda: return "Whistles, soft trills and rustling paws"
         case .raccoon: return "Chitters, paw pats and soft footsteps"
+        case .otter: return "Whistles, quiet peeps and soft footsteps"
+        case .ferret: return "Playful dooks, snuffles and rustling paws"
         }
     }
     var treat: String {
@@ -78,6 +91,8 @@ enum PetSpecies: String, CaseIterable, Codable {
         case .rabbit: return "Carrot"
         case .redPanda: return "Bamboo shoot"
         case .raccoon: return "Apple"
+        case .otter: return "Fish"
+        case .ferret: return "Biscuit"
         }
     }
     var greeting: String {
@@ -88,20 +103,27 @@ enum PetSpecies: String, CaseIterable, Codable {
         case .rabbit: return "forehead nudge"
         case .redPanda: return "branch hug"
         case .raccoon: return "paw wash"
+        case .otter: return "paw cuddle"
+        case .ferret: return "forehead rub"
         }
     }
     /// A shared muzzle mesh, independent of the species' behavior.
-    var canine: Bool { self == .dog || self == .fox || self == .redPanda || self == .raccoon }
+    var canine: Bool { self != .cat && self != .rabbit }
     var woodland: Bool { self != .cat && self != .dog }
 }
 
 extension CatModel {
     var family: PetSpecies { PetSpecies(sc_model_species(handle)) }
+    var dachshund: Bool {
+        imported == nil && sc_wait_style(handle, Int32(SCWaitChase.rawValue), 0) == SCWaitLongDog.rawValue
+    }
     static func family(named id: String) -> PetSpecies {
         // The packed header keeps one rig bit for older readers. Use the
         // catalog to build the picker without inflating every mesh.
         if redPandas[id] != nil { return .redPanda }
         if raccoons[id] != nil { return .raccoon }
+        if otters[id] != nil { return .otter }
+        if ferrets[id] != nil { return .ferret }
         if foxes[id] != nil { return .fox }
         if rabbits[id] != nil { return .rabbit }
         return isDog(named: id) ? .dog : .cat
@@ -119,6 +141,12 @@ extension CatModel {
     ]
     static let raccoons = [
         "Bandit": "Gray raccoon", "Nutmeg": "Cinnamon raccoon", "Ash": "Charcoal raccoon"
+    ]
+    static let otters = [
+        "Brook": "River otter", "Kelp": "Small-clawed otter", "Skipper": "Sea otter"
+    ]
+    static let ferrets = [
+        "Noodle": "Sable ferret", "Pearl": "Dark-eyed white ferret", "Churro": "Cinnamon ferret"
     ]
     var longEars: Bool {
         family == .rabbit && name != "Maple" && name != "Pip" || name == "Dune" || name == "Radar"

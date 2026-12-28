@@ -8,21 +8,21 @@ Choose **Settings → Updates** in either window, or right-click the notificatio
 
 ## Make a release
 
-Build the portable folder with `script/windows.sh`. Set the version and build in [Version.h](../Version.h). The app, updater, test client and executable resources use it. Update the matching values in `Windows/Shadow.manifest` and the heading of `Windows/Readme.txt`. Increase both the Windows version and the build number. The release tag may be different from the Windows version when the Mac and Windows builds ship together.
+Build the portable folder with `script/windows.sh`. Set the version and build in [Version.h](../Version.h). The app, updater, test client and executable resources use it. Update the matching values in `Windows/Shadow.manifest` and the heading of `Windows/Readme.txt`. Increase both the Windows version and the build number for a public update. A private replacement build of the same version uses a separate folder and requires manual extraction. The release tag may be different from the Windows version when the Mac and Windows builds ship together.
 
 **Release order.** Keep the final 3.8.x update available to older clients. This update recognizes the new preview series starting at 0.4.0 and the four-field stable series starting at 1.0.0.0. Each series uses numeric comparison, so 0.4.10 follows 0.4.9. The fourth field of the fixed Windows file version remains the independent Windows build counter. For a stable display label, define SHADOW_FOURTH in Version.h. The ProductVersion text carries the full label. The trusted record must still contain a strictly increasing build number.
 
 To create just the ZIP for a private handoff, choose a fresh output directory.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-040 0.4.0 43 --package-only
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-042-build56 0.4.2 56 --package-only
 ```
 
 For a distribution release, use the release Mac and the [Sparkle tools](../../Art/Pipeline/Updates/README.md) for this project. Verify the tested folder first. This example assumes that the release owner has authorized signing the update record, and that the short, plain-text notes are ready.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-040 0.4.0 43 \
-  --tag v0.4.0 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-042-build56 0.4.2 56 \
+  --tag v0.4.2 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
 ```
 
 The signing tool uses the existing project account in Keychain. The public key must match [Shadow.pub](../../Art/Pipeline/Updates/Shadow.pub) and the Windows verifier. The tool signs a Windows-specific message, verifies its signature and writes the release record. It never reads a private key into Python or uploads anything.

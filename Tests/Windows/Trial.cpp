@@ -691,11 +691,14 @@ class HisMenu {
 };
 /// Everybody there is, as they stand in his menu.
 constexpr const wchar_t *cats[] = {L"Shadow", L"Atlas", L"Chai", L"Domino", L"Dumpling", L"Latte", L"Mango", L"Miso", L"Mochi", L"Pebble", L"Poppy"};
-constexpr const wchar_t *dogs[] = {L"Bean", L"Biscuit", L"Bruno", L"Dash", L"Fifi", L"Frankie", L"Koda", L"Pepper", L"Ranger", L"Sunny", L"Yuzu"};
+constexpr const wchar_t *dogs[] = {L"Bean", L"Biscuit", L"Bruno", L"Dash", L"Fifi", L"Flynn", L"Frankie", L"Koda", L"Kodiak",
+                                   L"Onyx", L"Pepper", L"Pretzel", L"Ranger", L"Schnitzel", L"Skye", L"Sunny", L"Yuzu"};
 constexpr const wchar_t *foxes[] = {L"Birch", L"Cinder", L"Dune", L"Ember", L"Frost", L"Radar", L"Rowan", L"Sage"};
 constexpr const wchar_t *rabbits[] = {L"Button", L"Cloud", L"Clover", L"Freckles", L"Maple", L"Pip", L"Thistle", L"Truffle"};
 constexpr const wchar_t *pandas[] = {L"Cedar", L"Jun", L"Saffron"};
 constexpr const wchar_t *raccoons[] = {L"Ash", L"Bandit", L"Nutmeg"};
+constexpr const wchar_t *otters[] = {L"Brook", L"Kelp", L"Skipper"};
+constexpr const wchar_t *ferrets[] = {L"Churro", L"Noodle", L"Pearl"};
 static wstring chosen() {
     wchar_t s[64] = L"Shadow";
     DWORD size = sizeof s;
@@ -715,13 +718,13 @@ static bool choose(const wstring &who, bool pictures = false) {
         return menu.press(VK_ESCAPE, 2), false;
     rest(.2);
     int row = -1, down = 0;
-    const wchar_t *titles[] = {L"Cats", L"Dogs", L"Foxes", L"Rabbits", L"Red pandas", L"Raccoons"};
+    const wchar_t *titles[] = {L"Cats", L"Dogs", L"Foxes", L"Rabbits", L"Red pandas", L"Raccoons", L"Otters", L"Ferrets"};
     const auto find = [&](int family, const auto &names) {
         for (size_t i = 0; i < std::size(names); ++i)
             if (names[i] == who)
                 row = family, down = int(i);
     };
-    find(0, cats); find(1, dogs); find(2, foxes); find(3, rabbits); find(4, pandas); find(5, raccoons);
+    find(0, cats); find(1, dogs); find(2, foxes); find(3, rabbits); find(4, pandas); find(5, raccoons); find(6, otters); find(7, ferrets);
     HWND groups = nullptr;
     for (HWND x : menu.parts())
         if (x != main)
@@ -1085,7 +1088,7 @@ static void puppy() {
     begin();
     HWND w = opened();
     tab(w, '1');
-    press(w, 230, 375);
+    press(w, 182, 375);
     if (!expect(until(2, [] { return chosen() == L"Biscuit"; }), "Dogs opens on Biscuit"))
         throw Stopped{"no dog to test"};
     press(w, 446, 476);
@@ -1110,7 +1113,7 @@ static void puppy() {
     expect(numberOf(who, L"Glint") == 3 && numberOf(who, L"TailInk") == 2 && numberOf(who, L"DoubleClick") == 3,
            "heart highlights, tail rings and a head tilt persist");
     press(w, 96, 375);
-    press(w, 230, 375);
+    press(w, 182, 375);
     expect(chosen() == who, "the last custom dog comes back");
     rest(1.5);
     notes();
@@ -1138,7 +1141,7 @@ static void newFamilies() {
     for (bool fox : {true, false}) {
         const auto w = opened();
         tab(w, '1');
-        const double tabX = fox ? 360 : 96, tabY = fox ? 375 : 408;
+        const double tabX = fox ? 278 : 374, tabY = 375;
         const auto original = fox ? L"Ember" : L"Clover";
         const auto breed = fox ? L"Frost" : L"Maple";
         press(w, tabX, tabY);
@@ -1195,7 +1198,7 @@ static void costume() {
     press(w, 252, 297);
     press(w, 720, 160);
     notes();
-    press(w, 626, 252); // Keyboard Cat, middle of the three-column row
+    press(w, 577, 252); // Keyboard Cat, second card of four
     expect(notes().find("costume preview 15") != std::string::npos, "Keyboard Cat previews its piano solo");
     press(w, 468, 475); // My colors
     press(w, 776, 475); // Replay

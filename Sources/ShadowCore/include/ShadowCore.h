@@ -81,7 +81,8 @@ enum { SCRingCount = 3 };
 enum SCVoiceCue {
     SCVoicePurr = SCPurr, SCVoiceMeow = SCMeow, SCVoiceBark = 256, SCVoicePant,
     SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump,
-    SCVoiceTwitter, SCVoiceTrill, SCVoiceChitter, SCVoicePatter
+    SCVoiceTwitter, SCVoiceTrill, SCVoiceChitter, SCVoicePatter,
+    SCVoiceWhistle, SCVoicePeep, SCVoiceDook, SCVoiceRustle
 };
 
 typedef struct {
@@ -246,7 +247,7 @@ void sc_retarget(SCCompanion *, int mode, double size);
 void sc_request(SCCompanion *, int32_t clip);
 // Live activity is level-triggered. End it as soon as the last load finishes.
 // A chase uses the same seated pose but supplies its own orbiting miniatures.
-enum SCWaitStyle { SCWaitOff, SCWaitSpinner, SCWaitChase };
+enum SCWaitStyle { SCWaitOff, SCWaitSpinner, SCWaitChase, SCWaitLongDog };
 void sc_loading(SCCompanion *, int32_t style);
 // Rehearse the balloon trick on his next free step, without a real window close.
 // This is a layer on the current stride, so it needs no extra clip in the cat file.
@@ -286,12 +287,16 @@ enum SCFlourish {
     SCFlourishSong, SCFlourishDive, SCFlourishPhone, SCFlourishLeaves,
     SCFlourishStack, SCFlourishCarrot, SCFlourishMagic, SCFlourishMoon,
     SCFlourishBamboo, SCFlourishBee, SCFlourishSushi, SCFlourishLantern,
-    SCFlourishBin, SCFlourishCookie, SCFlourishSplash, SCFlourishSleuth
+    SCFlourishBin, SCFlourishCookie, SCFlourishSplash, SCFlourishSleuth,
+    SCFlourishCheer, SCFlourishSolo, SCFlourishDiver, SCFlourishSpa,
+    SCFlourishDisco, SCFlourishTwist, SCFlourishCount
 };
 double sc_flourish_seconds(int32_t kind);
 void sc_flourish(SCCompanion *, int32_t kind, double side);
 int32_t sc_flourish_active(const SCCompanion *);
-// Progress for optional sound accents. Values 1–6 and 10–41 are SCFlourish.
+// Progress for optional sound accents. Values 1–6 and 10–47 are SCFlourish.
+// Free Roam reports the equivalent wearable cue and its performance phase
+// only when the act has a sound track. It never equips the wearable.
 enum { SCBrakeFinish = 7, SCSlideFinish, SCBounceFinish };
 int32_t sc_motion_progress(const SCCompanion *, double *phase);
 // Start a short trip beyond an outer screen edge. The regular follow
@@ -334,7 +339,7 @@ SCPoint sc_tile_origin(SCPoint anchor, double tile);
 // a rabbit uses the round face, each with its own sounds and acting.
 enum SCSpecies {
     SCSpeciesCat, SCSpeciesDog, SCSpeciesFox, SCSpeciesRabbit,
-    SCSpeciesRedPanda, SCSpeciesRaccoon
+    SCSpeciesRedPanda, SCSpeciesRaccoon, SCSpeciesOtter, SCSpeciesFerret, SCSpeciesCount
 };
 // A model file holds one cat: his shape, bones, paint and movements. The engine
 // poses him from it on every step, and an adapter draws the result with nothing
@@ -371,6 +376,9 @@ SCModel *sc_model_open(const char *utf8path);
 // with a full brush without changing any shared template.
 SCModel *sc_model_actor(const char *utf8path, int32_t tailJoints);
 enum SCSpecies sc_model_species(const SCModel *);
+// Choose by body, independent of the selected animation family or nickname.
+// A null body preserves the generic behavior for an imported mesh.
+int32_t sc_wait_style(const SCModel *body, int32_t requested, int32_t reduced);
 // Legacy bit for the canine rig. Foxes use it for the muzzle and eye geometry.
 int sc_model_is_dog(const SCModel *);
 int32_t sc_tail_joints(const SCModel *);
@@ -500,6 +508,24 @@ typedef struct {
 } SCMemeMesh;
 int32_t sc_meme_species(int32_t kind); // SCSpecies, or -1 for a non-costume gesture
 SCMemeKit *sc_meme_make(const SCModel *, int32_t kind, const SCVertex *fitted, int32_t count, SCMemeMesh *);
+// Independent set pieces. Each nonzero value is an SCFlourish ID belonging
+// to this pet. Ordinary garments and dyes use the adapter's wardrobe.
+typedef struct {
+    int32_t head, detail, back, clothes, neck;
+} SCSetParts;
+enum SCSetSlot {
+    SCSetHead, SCSetDetail, SCSetBack, SCSetClothes, SCSetNeck
+};
+// Display label, or null if this set has no piece in the requested slot.
+const char *sc_set_piece_name(int32_t kind, int32_t slot);
+// A full set unlocks its reaction. No stored flag can unlock an incomplete
+// outfit. Optional coat colors are independent of the five physical slots.
+SCSetParts sc_set_all(int32_t kind);
+int sc_set_valid(SCSetParts, int32_t species);
+int32_t sc_set_complete(SCSetParts);
+// Build a single skinned accessory buffer. Only the action owns moving prop
+// joints. A selection of only ordinary clothes or neckwear needs no kit.
+SCMemeKit *sc_set_make(const SCModel *, SCSetParts, const SCVertex *fitted, int32_t count, SCMemeMesh *);
 void sc_meme_free(SCMemeKit *);
 // Apply after any muzzle pass. Result is the extra length of the sniffing
 // dog's nose in rest space. All other styles return zero.

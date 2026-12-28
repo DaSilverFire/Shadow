@@ -109,7 +109,8 @@ struct Resonance {
 /// yap. Breath alone makes the huffs of a play bow.
 Voice::Sound Voice::puppy(bool bark, const wstring &name, double speed) {
     static const std::map<wstring, double> voices{{L"Bruno", .72}, {L"Frankie", 1.11}, {L"Koda", .86}, {L"Pepper", 1.06}, {L"Sunny", .91},
-                                                  {L"Ranger", .81}, {L"Dash", .955}, {L"Bean", .901}, {L"Yuzu", 1.071}, {L"Fifi", 1.16}};
+                                                  {L"Ranger", .81}, {L"Dash", .955}, {L"Bean", .901}, {L"Yuzu", 1.071}, {L"Fifi", 1.16},
+                                                  {L"Pretzel", 1.11}, {L"Schnitzel", 1.04}, {L"Flynn", 1.04}, {L"Onyx", .86}, {L"Skye", 1.02}, {L"Kodiak", .77}};
     const auto known = voices.find(name);
     const double voice = known == voices.end() ? 1 : known->second;
     // It follows his mouth. How high it is doesn't change with how fast he moves.
@@ -169,8 +170,10 @@ Voice::Sound Voice::puppy(bool bark, const wstring &name, double speed) {
 // Match WildVoice.swift. Gestures control the spacing of the notes, while
 // the animal's own pitch stays the same at different movement speeds.
 Voice::Sound Voice::wild(int cue, const wstring &name, double speed) {
-    const bool call = cue == SCVoiceYip || cue == SCVoiceSniff || cue == SCVoiceTwitter || cue == SCVoiceChitter;
-    const double duration = call ? 1.10 : (cue == SCVoiceTrill || cue == SCVoicePatter) ? 2.60 : 2.18;
+    const bool call = cue == SCVoiceYip || cue == SCVoiceSniff || cue == SCVoiceTwitter || cue == SCVoiceChitter ||
+                      cue == SCVoiceWhistle || cue == SCVoiceDook;
+    const bool longPet = cue == SCVoiceTrill || cue == SCVoicePatter || cue == SCVoicePeep || cue == SCVoiceRustle;
+    const double duration = call ? 1.10 : longPet ? 2.60 : 2.18;
     const double tempo = std::clamp(speed, .5, 2.);
     const int length = int(rate * duration / tempo);
     vector<double> signal(size_t(length), 0.);
@@ -178,10 +181,10 @@ Voice::Sound Voice::wild(int cue, const wstring &name, double speed) {
     const auto in = [&](std::initializer_list<const wchar_t *> names) {
         return std::find(names.begin(), names.end(), name) != names.end();
     };
-    const double pitch = in({L"Dune", L"Button", L"Pip", L"Radar"}) ? 1.115 :
+    const double pitch = in({L"Dune", L"Button", L"Pip", L"Radar", L"Pearl", L"Kelp"}) ? 1.115 :
                          in({L"Frost", L"Cloud", L"Cedar", L"Nutmeg", L"Freckles", L"Birch"}) ? 1.06 :
                          in({L"Cinder", L"Maple", L"Saffron", L"Ash", L"Thistle", L"Rowan"}) ? .884 :
-                         in({L"Truffle", L"Sage"}) ? .957 : 1;
+                         in({L"Truffle", L"Sage"}) ? .957 : in({L"Churro", L"Skipper"}) ? .917 : 1;
     const auto note = [&](double at, double duration, double hz, double gain) {
         const int first = int(at * rate / tempo);
         const int count = std::min(length - first, int(duration * rate / std::max(.83, tempo)));
@@ -210,6 +213,19 @@ Voice::Sound Voice::wild(int cue, const wstring &name, double speed) {
                 const double flute = std::sin(phase) + .21 * std::sin(2 * phase + .5) + .048 * std::sin(3 * phase);
                 const double breath = trill ? .42 + .22 * ripple : .66 + .048 * ripple;
                 value = (flute * breath + .27 * snuff) * std::pow(warm, 1.25) * (1.2 - .66 * u);
+            } else if (cue == SCVoiceWhistle || cue == SCVoicePeep) {
+                const double glide = .83 + .31 * warm + .016 * std::sin(92 * t) + .017 * smooth;
+                phase += 2 * pi / rate * hz * pitch * glide;
+                const double lip = std::sin(phase) + .16 * std::sin(2 * phase + .3) + .059 * std::sin(3 * phase);
+                value = (lip + .37 * snuff) * std::pow(warm, cue == SCVoicePeep ? 1.8 : .91);
+            } else if (cue == SCVoiceDook) {
+                const double chirr = 1.04 + .14 * std::sin(23 * t) - .36 * u + .014 * low;
+                phase += 2 * pi / rate * hz * pitch * chirr;
+                const double chord = std::sin(phase) + .68 * std::sin(2 * phase + .49) + .21 * std::sin(3 * phase);
+                value = (chord + .62 * low) * std::min(1., t * 239) * std::pow(1 - u, 1.43);
+            } else if (cue == SCVoiceRustle) {
+                const double shuffle = .55 + .25 * std::sin(93 * t) + .2 * std::sin(27 * t);
+                value = (snuff + 2.7 * smooth + .057 * std::sin(2 * pi * hz * t)) * warm * shuffle;
             } else if (cue == SCVoiceChitter) {
                 const double flutter = std::sin(pi * 67 * t);
                 phase += 2 * pi / rate * hz * pitch * (1.32 - .65 * u + .08 * flutter + .061 * low);
@@ -233,6 +249,23 @@ Voice::Sound Voice::wild(int cue, const wstring &name, double speed) {
     };
     double level;
     switch (cue) {
+    case SCVoiceWhistle:
+        note(.154, .362, 833, 1); note(.547, .269, 1045, .76);
+        level = 1590;
+        break;
+    case SCVoicePeep:
+        note(.626, .248, 654, .74); note(1.41, .296, 572, .86);
+        level = 1220;
+        break;
+    case SCVoiceDook:
+        note(.143, .147, 415, 1); note(.343, .161, 474, .9);
+        note(.611, .163, 418, .88); note(.799, .114, 359, .69);
+        level = 1720;
+        break;
+    case SCVoiceRustle:
+        note(.394, .661, 172, .87); note(1.283, .643, 183, 1);
+        level = 1460;
+        break;
     case SCVoiceTwitter:
         note(.197, .208, 1044, .79); note(.486, .293, 874, 1);
         level = 1630;
@@ -360,8 +393,8 @@ void Voice::say(int cue, double volume) {
     if (!pet)
         return;
     // One that comes late may still be from the pet before, and a cat doesn't bark.
-    constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter};
-    constexpr int gentle[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump, SCVoiceTrill, SCVoicePatter};
+    constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter, SCVoiceWhistle, SCVoiceDook};
+    constexpr int gentle[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump, SCVoiceTrill, SCVoicePatter, SCVoicePeep, SCVoiceRustle};
     static_assert(std::size(call) == std::size(families) && std::size(gentle) == std::size(families));
     const bool calls = cue == call[pet->movement()];
     if (!calls && cue != gentle[pet->movement()])

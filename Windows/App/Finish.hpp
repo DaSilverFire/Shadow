@@ -52,26 +52,84 @@ struct Finish {
     TailInk tip = Unpainted;
     Dye glintColor, tipColor;
 
-    // Optional profiles. The complete regular outfit remains in storage.
+    // Whole v1 outfits keep their original appearance and key. Editing any
+    // piece expands the selection, leaving the regular wardrobe underneath.
     int meme = 0;
+    SetSelection pieces{};
     bool ownMemeCoat = false, regularReaction = false;
+    bool hasSet() const { return meme || pieces != SetSelection{}; }
+    SetSelection wearing() const { return meme ? selection(sc_set_all(meme)) : pieces; }
+    bool validSet(SCSpecies family) const {
+        return meme ? pieces == SetSelection{} && costume(meme, family) : sc_set_valid(parts(pieces), family);
+    }
+    int setAction() const { return meme || pieces == SetSelection{} ? meme : sc_set_complete(parts(pieces)); }
+    const Costume *silhouette() const {
+        const auto set = wearing();
+        for (int slot : {SCSetHead, SCSetDetail, SCSetBack})
+            if (set[slot])
+                return costume(set[slot]);
+        return nullptr;
+    }
     void wearMeme(const Costume *style) {
         meme = style ? style->kind : 0;
+        pieces = {};
         if (!style)
             ownMemeCoat = regularReaction = false;
     }
+    bool equip(int slot, const Costume *style) {
+        if (slot < SCSetHead || slot > SCSetNeck || (style && !sc_set_piece_name(style->kind, slot)))
+            return false;
+        auto next = wearing();
+        if (style && !sc_set_valid(parts(next), style->family))
+            return false;
+        next[slot] = style ? style->kind : 0;
+        if (next == SetSelection{})
+            wearMeme(nullptr);
+        else
+            meme = 0, pieces = next;
+        return true;
+    }
     Finish appearance(SCSpecies family) const {
         Finish f = *this;
-        const auto *style = costume(meme, family);
-        if (!style) {
+        if (!hasSet() || !validSet(family)) {
             f.wearMeme(nullptr);
             return f;
         }
+        if (!meme) {
+            if (pieces[SCSetHead] || pieces[SCSetDetail])
+                f.hat = Hat::none;
+            if (pieces[SCSetHead] == SCFlourishToast)
+                f.glasses = Eyewear::none;
+            if (pieces[SCSetBack])
+                f.back = Back::none;
+            if (const auto *jacket = costume(pieces[SCSetClothes])) {
+                const auto layer = Finish{}.paint(*jacket);
+                f.clothes = layer.clothes;
+                f.clothDye = layer.clothDye;
+            }
+            if (const auto *neck = costume(pieces[SCSetNeck])) {
+                const auto layer = Finish{}.paint(*neck);
+                f.wear = layer.wear;
+                f.charm = layer.charm;
+                f.pattern = layer.pattern;
+                f.fabric = layer.fabric;
+            }
+            if (const auto *complete = costume(setAction()))
+                f.palette(*complete);
+            return f;
+        }
+        return paint(*costume(meme));
+    }
+
+  private:
+    Finish paint(const Costume &style) const {
+        Finish f = *this;
+        const int kind = style.kind;
         f.hat = Hat::none;
         f.glasses = Eyewear::none;
-        if (meme == SCFlourishGeeble || meme == SCFlourishSnoop || meme == SCFlourishBanana)
+        if (kind == SCFlourishGeeble || kind == SCFlourishSnoop || kind == SCFlourishBanana)
             f.back = Back::none;
-        switch (meme) {
+        switch (kind) {
         case SCFlourishGnarp:
             f.clothes = Clothes::stars; f.clothDye = 0x6347cc; f.wear = Wear::none; break;
         case SCFlourishGeeble:
@@ -126,29 +184,45 @@ struct Finish {
             f.clothes = Clothes::sailor; f.clothDye = 0x3e93cb; f.wear = Wear::none; break;
         case SCFlourishSleuth:
             f.clothes = Clothes::explorer; f.clothDye = 0x9a643e; f.wear = Wear::none; break;
+        case SCFlourishCheer:
+            f.clothes = Clothes::varsity; f.clothDye = 0xc41e48; f.wear = Wear::none; break;
+        case SCFlourishSolo:
+            f.clothes = Clothes::spectrum; f.clothDye = 0x302257; f.wear = Wear::none; break;
+        case SCFlourishDiver:
+            f.clothes = Clothes::sailor; f.clothDye = 0x1a7594; f.wear = Wear::none; break;
+        case SCFlourishSpa:
+            f.clothes = Clothes::knit; f.clothDye = 0x85e1cc; f.wear = Wear::none; break;
+        case SCFlourishDisco:
+            f.clothes = Clothes::comet; f.clothDye = 0x483898; f.wear = Wear::none; break;
+        case SCFlourishTwist:
+            f.clothes = Clothes::none; f.wear = Wear::bandana; f.pattern = Pattern::plaid; f.fabric = 0xd33938; break;
         case SCFlourishMoon:
             f.clothes = Clothes::stars; f.clothDye = 0x4f5ca6; f.wear = Wear::none; break;
         }
-        if (!ownMemeCoat) {
-            f.coat = style->coat ? Dye(style->coat) : std::nullopt;
-            if (style->high()) {
-                f.eyes = f.otherEye = family == SCSpeciesDog ? 0xffc544u : 0x7deeffu;
-                f.glint = Star;
-                f.glintColor = 0xfffbd8;
-            }
-        }
+        f.palette(style);
         return f;
     }
+    void palette(const Costume &style) {
+        if (!ownMemeCoat) {
+            coat = style.coat ? Dye(style.coat) : std::nullopt;
+            if (style.high()) {
+                eyes = otherEye = style.family == SCSpeciesDog ? 0xffc544u : 0x7deeffu;
+                glint = Star;
+                glintColor = 0xfffbd8;
+            }
+        }
+    }
 
+  public:
     bool operator==(const Finish &) const = default;
     /// Nothing of all this can be seen.
     bool plain() const {
-        return !meme && lookKey.empty() && !coat && !eyes && !otherEye && !beans && wear == Wear::none && hat == Hat::none && clothes == Clothes::none && glasses == Eyewear::none &&
+        return !hasSet() && lookKey.empty() && !coat && !eyes && !otherEye && !beans && wear == Wear::none && hat == Hat::none && clothes == Clothes::none && glasses == Eyewear::none &&
                back == Back::none && ears == OwnEars && tail == OwnTail && face == OwnFace && marks == OwnMarks &&
                glint == Natural && tip == Unpainted;
     }
     /// He reaches higher than others.
-    bool tall() const { return meme || hat != Hat::none || ears == Tall; }
+    bool tall() const { return meme || pieces[SCSetHead] || pieces[SCSetDetail] || hat != Hat::none || ears == Tall; }
     /// The colours of what he has on, which come along with it as long as nobody has chosen others.
     uint32_t hatColour() const { return hatDye.value_or(racks::hats[size_t(hat)].dye); }
     uint32_t clothColour() const { return clothDye.value_or(racks::clothes[size_t(clothes)].dye); }
@@ -159,6 +233,10 @@ struct Finish {
     /// The same one in these clothes. His colours, ears and markings stay as they are.
     Finish in(const Finish &outfit) const {
         Finish f = *this;
+        f.meme = outfit.meme;
+        f.pieces = outfit.pieces;
+        f.ownMemeCoat = outfit.ownMemeCoat;
+        f.regularReaction = outfit.regularReaction;
         f.wear = outfit.wear, f.pattern = outfit.pattern, f.charm = outfit.charm, f.fabric = outfit.fabric;
         f.hat = outfit.hat, f.clothes = outfit.clothes, f.glasses = outfit.glasses, f.back = outfit.back;
         f.hatDye = outfit.hatDye, f.clothDye = outfit.clothDye, f.glassDye = outfit.glassDye, f.backDye = outfit.backDye;

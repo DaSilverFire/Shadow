@@ -4,20 +4,49 @@ import ShadowCore
 
 /// One local fixture per run, independent of the installed companion.
 @MainActor enum FamilyChecks {
+    private static func menuIcons() {
+        for scale in [1, 2, 3] {
+            let w = 20 * scale, h = 18 * scale
+            var seen = Set<Data>()
+            for family in PetSpecies.allCases {
+                let image = MenuBar.icon(for: family)
+                precondition(image.isTemplate && image.size == NSSize(width: 20, height: 18))
+                precondition(image === MenuBar.icon(for: family))
+                let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                c.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+                image.draw(in: CGRect(origin: .zero, size: image.size))
+                NSGraphicsContext.restoreGraphicsState()
+                let pixels = c.data!.assumingMemoryBound(to: UInt8.self)
+                let alpha = Data((0..<(w*h)).map { pixels[$0*4+3] })
+                let solid = alpha.filter { $0 > 128 }.count
+                precondition((w*h/5 ... w*h*4/5).contains(solid))
+                precondition(seen.insert(alpha).inserted)
+            }
+        }
+        print("Eight distinct menu bar templates at 1x, 2x and 3x")
+    }
+
     static func check(_ files:[URL]) {
+        menuIcons()
+        SetChecks.check(files)
         let name = "local.shadow.tests.families." + UUID().uuidString
         let store = UserDefaults(suiteName:name)!
         defer { store.removePersistentDomain(forName: name) }
         let prefs = Preferences(store:store)
-        let sizes:[PetSpecies:Int] = [.cat:6,.dog:6,.fox:4,.rabbit:4,.redPanda:4,.raccoon:4]
+        let sizes:[PetSpecies:Int] = [.cat:7,.dog:7,.fox:4,.rabbit:4,.redPanda:4,.raccoon:4,.otter:2,.ferret:2]
         var designs:[PetSpecies:String] = [:]
         let base = Dictionary(uniqueKeysWithValues: files.map { (CatModel.name($0),$0) })
-        precondition(PetMeme.allCases.count == 28)
-        precondition(Set(PetMeme.allCases.map(\.kind)) == Set(Int32(14)...41))
-        precondition(Set(PetMeme.allCases.map(\.action)).count == 28)
+        precondition(PetMeme.allCases.count == 34)
+        precondition(Set(PetMeme.allCases.map(\.kind)) == Set(Int32(14)...47))
+        precondition(Set(PetMeme.allCases.map(\.action)).count == 34)
         for family in PetSpecies.allCases {
             prefs.choose(family)
             precondition(prefs.base == family.favorite)
+            precondition(prefs.makeTitle == (family == .otter ? "Create an otter" : "Create a " + family.rawValue))
             let actor = CatModel(url: base[family.favorite]!)!
             let home = PetMeme.allCases.filter { $0.family == family }
             precondition(home.count == sizes[family] && actor.family == family)
@@ -64,7 +93,7 @@ import ShadowCore
             precondition(saved.profile.finish.keepMemeCoat == true)
             precondition(saved.profile.finish.useRegularReaction == true && saved.profile.welcome == .wave)
             precondition(saved.thumbnail(for:saved.cat) != nil)
-            precondition(Set(PetSpecies.allCases.filter{!saved.designs(in:$0).isEmpty}).count == 6)
+            precondition(Set(PetSpecies.allCases.filter{!saved.designs(in:$0).isEmpty}).count == 8)
         }
         for (family,id) in designs {
             saved.choose(family)
@@ -72,6 +101,6 @@ import ShadowCore
             precondition(saved.cat==family.favorite && saved.designs(in: family).isEmpty)
         }
         precondition(Preferences(store:store).customIDs.isEmpty)
-        print("Verified six independent profiles, 28 reaction IDs, family isolation, three-stage treats and removal")
+        print("Verified eight independent profiles, 34 reaction IDs, family isolation, three-stage treats and removal")
     }
 }

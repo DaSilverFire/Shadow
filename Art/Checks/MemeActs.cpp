@@ -192,17 +192,40 @@ void check(const SCModel &m) {
         assert(same(p, base));
     };
     const double invalid = std::numeric_limits<double>::quiet_NaN();
-    for (int k : {-1, 0, 6, 8, 13, 42, 1000}) {
+    for (int k : {-1, 0, 6, 8, 13, int(SCFlourishCount), 1000}) {
         assert(memeSeconds(k) == 0 && memeLifted(k, .37, 1) == 0);
         unchanged(k, .37, 1);
     }
-    for (int kind = SCFlourishGnarp; kind <= SCFlourishSleuth; ++kind) {
+    for (int kind = SCFlourishGnarp; kind < SCFlourishCount; ++kind) {
         unchanged(kind, invalid, 1);
         unchanged(kind, .4, invalid);
         const bool valid = sc_meme_species(kind) == int(m.species);
         interrupt(m, kind, valid);
         if (!valid) {
             unchanged(kind, .43, 1);
+            continue;
+        }
+        if (const auto act=encore(kind)) {
+            // The new acts deliberately touch the palms or leave the
+            // ground. Verify that the wearable path uses exactly the
+            // performance validated by RoamActs and RoamEncore.
+            assert(memeSeconds(kind)==sc_roam_meme_seconds(act));
+            for (double side : {-1.,1.}) {
+                int marks=0;
+                for (int j=0; j<=240; ++j) {
+                    const double t=j/240., clock=.058+.602*t;
+                    Pose a=m.at(SCIdle,clock), b=a;
+                    roamAct(a,m,act,t,side);
+                    memeAct(b,m,kind,t,side);
+                    assert(same(a,b));
+                    SCPortrait p{};
+                    sc_model_flourish(&m,kind,t,side,clock,0,108,&p);
+                    assert(p.boneCount==48);
+                    marks+=p.markCount;
+                    if (j>0 && j<240) assert(p.reaction==kind);
+                }
+                assert(marks>0);
+            }
             continue;
         }
         for (int hz : {30, 60, 120})

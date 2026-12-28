@@ -833,6 +833,7 @@ final class Desktop: NSObject {
     }
     private func vanish() {
         explorer.stop()
+        preferences.reportRoaming(nil)
         spare.reset(engine)
         suppressed = false
         stature = 1
@@ -884,6 +885,7 @@ final class Desktop: NSObject {
     }
     private func set(out next: Retreat, now: Double) {
         explorer.leave(engine)
+        preferences.reportRoaming(nil)
         spare.reset(engine)
         if next.seat != nil && preferences.roaming.enabled && preferences.edges.enabled
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -933,6 +935,7 @@ final class Desktop: NSObject {
         }
         retreat = nil
         if preferences.watching { preferences.watching = false }
+        preferences.reportRoaming(nil)
         sc_send(engine, SCErrand())
         sc_lure(engine, SCLure())
         if was == .gone {
@@ -1017,6 +1020,7 @@ final class Desktop: NSObject {
                 let before = explorer.current?.ledge
                 let scene = explorer.advance(elapsed, tempo: speed, attention: aim,
                     settings: settings, tricks: preferences.tricks, visitor: near ? point : nil)
+                preferences.reportRoaming(scene.status)
                 if scene.ledge != 0, before != scene.ledge { survey.lookAgain() }
                 let frame = sc_roam_pose(engine, scene, preferences.options, now, &portrait)
                 sounds.react(to: frame, from: engine, allowed: preferences.sound, volume: 0.26)
@@ -1025,6 +1029,7 @@ final class Desktop: NSObject {
                 pulse.next(after: scene.resting ? (scene.asleep ? 1.0/15 : 1.0/30) : 0, moving: false)
                 return
             }
+            preferences.reportRoaming(sprint ? "Racing up the spare screen" : nil)
             if !sprint {
                 sc_lure(engine, near ? SCLure(kind: Int32(SCLurePrey.rawValue), at: point, high: 0) : SCLure())
                 sc_send(engine, errand(eye: aim))
@@ -1247,15 +1252,17 @@ final class Desktop: NSObject {
         let allowLoading = home == nil && !covered && !route.inGame && route.follower == nil &&
             !surroundings.overDialog && menuDepth == 0 && !self.edges.animated && !typingSpace.parkedForWriting
         var input = SCInput()
+        var wait = Int32(SCWaitOff.rawValue)
         var frame = mouseSample.take(
             now: now, pointer: point, screen: edges, scale: 1,
             hardwareButtons: UInt32(NSEvent.pressedMouseButtons & 7)
         ) {
             input = $0
-            let wait = loads.step(now:now,cursor:allowLoading && picture.isBusy,allowed:allowLoading,
+            let requested = loads.step(now:now,cursor:allowLoading && picture.isBusy,allowed:allowLoading,
                                   interrupt:$0.pressed != 0 || $0.held != 0 || $0.scroll != 0 || gesture.live != 0,
                                   reduce:reduce)
-            sc_loading(engine,wait)
+            wait = sc_wait_style(model.imported == nil ? model.handle : nil, requested, reduce ? 1 : 0)
+            sc_loading(engine, wait)
             if canStepOut, let seat = typingSpace.step(
                 $0, count: activity.typed, root: portrait.anchor, size: options.size,
                 screen: displays[index].open, ceiling: ceiling, textCursor: picture.isText)
@@ -1278,9 +1285,9 @@ final class Desktop: NSObject {
         }
         if pendingMeme != nil, sc_flourish_active(engine) != 0 { pendingMeme = nil }
         self.edges.finish(engine,&frame,now:now,size:options.size)
-        if !allowLoading || reduce { chase = LoadingChase() }
+        if !allowLoading || reduce || wait == SCWaitLongDog.rawValue { chase = LoadingChase() }
         else {
-            let orbit = loads.style == SCWaitChase && (chase.active || LoadingChase.canStart(frame.clip))
+            let orbit = wait == SCWaitChase.rawValue && (chase.active || LoadingChase.canStart(frame.clip))
             chase.advance(elapsed,running:orbit,speed:options.speed,
                           interrupt:input.pressed != 0 || input.held != 0 || input.scroll != 0 || gesture.live != 0)
         }

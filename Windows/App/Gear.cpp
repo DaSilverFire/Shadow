@@ -42,8 +42,12 @@ struct Gear : Trim {
                 if (v.bones[0] == 5 && abs(p[0]) < 0.098f && abs(p[1] + 0.71f) < 0.118f)
                     crown = max(crown, p[2]);
             }
-            if (crown > 1.6f)
-                millinery(f.hat, crown, who == L"Frankie");
+            if (crown > 1.6f) {
+                // The wardrobe exporter translates these template checks into
+                // Windows headwear geometry. A nickname never changes the fit.
+                const auto lowCrown = who == L"Frankie" || who == L"Pretzel" || who == L"Schnitzel";
+                millinery(f.hat, crown, lowCrown);
+            }
         }
         if (f.clothes == Clothes::rain) {
             // A folded hood, anchored just behind the neck.

@@ -96,6 +96,7 @@ def place_inlays(design):
         root=np.asarray(ob.matrix_world)
         xyz=(np.column_stack((points,np.ones(len(points))))@root.T)[:,:3]-CENTRE
         x,_,z=xyz.T.copy()
+        if design.base=="Frankie":z=(z+.019)/.927
         if design.species=="rabbit": xyz[:,0]=.963*(x-np.sign(x)*.262)+np.sign(x)*.323
         xyz[:,1]+=surface_y(xyz[:,0],z,new)-surface_y(x,z,old)
         back=np.column_stack((xyz+CENTRE,np.ones(len(points))))@np.linalg.inv(root).T
@@ -105,7 +106,8 @@ def place_inlays(design):
 
 
 def artwork(name, textures, readback):
-    if name in ("Button","Bean","Ranger","Cinder","Pip","Freckles","Truffle","Bandit","Nutmeg","Ash","Rowan","Sage","Radar","Saffron"):
+    if name in ("Button","Bean","Ranger","Cinder","Pip","Freckles","Truffle","Bandit","Nutmeg","Ash","Rowan","Sage","Radar","Saffron",
+                "Brook","Kelp","Noodle","Pretzel","Schnitzel","Onyx","Kodiak"):
         # A light crescent stays readable over a dark eye mask, including
         # when the face turns away from the key light.
         lid=bpy.data.materials["Lid"]
@@ -189,10 +191,13 @@ def one(source, live, tracks, dest, name, readback):
     folder=tracks/name
     design=BOOK[name]
     base,_,dog,_,_,takes=bake.read_model(folder)
-    roaming = [label for code, _, label in takes if int(code) >= 201]
-    assert len(roaming) in (0, 4 if design.species == "dog" else 2)
+    roaming = [label for code, _, label in takes if 201 <= int(code) < 300]
+    assert len(roaming) in (0, 6 if design.species == "dog" else 2 if design.species in ("ferret","otter") else 3)
     assert len(set(roaming)) == len(roaming) and all(x.startswith("Free Roam | ") for x in roaming)
-    assert base==name and len(takes)-len(roaming)==(75 if design.species=="dog" else 73)
+    count=76 if design.species=="dog" else 71 if design.species in ("otter","ferret") else 73
+    spins = [label for code, _, label in takes if int(code) == 301]
+    assert len(spins) == int(design.base == "Frankie")
+    assert base==name and len(takes)-len(roaming)-len(spins)==count
     target=dest/(name+".blend")
     if target.exists() and not readback: raise FileExistsError(target)
     if readback:

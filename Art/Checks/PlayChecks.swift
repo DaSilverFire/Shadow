@@ -33,12 +33,14 @@ import ShadowCore
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
         let prefs = Preferences(store: store)
-        precondition(prefs.playScene == .sunroom && prefs.independentPlay)
+        precondition(prefs.playScene == .sunroom && prefs.independentPlay && !prefs.playInverted)
         prefs.independentPlay = false
         for room in PlayScene.allCases {
             prefs.playScene = room
+            prefs.playInverted.toggle()
             let loaded = Preferences(store: store)
             precondition(loaded.playScene == room && !loaded.independentPlay && room.next != room)
+            precondition(loaded.playInverted == prefs.playInverted)
         }
         for (i, family) in PetSpecies.allCases.enumerated() {
             let url = files.first { CatModel.family(named: CatModel.name($0)) == family }!
@@ -50,7 +52,7 @@ import ShadowCore
             rehearse(pet, size)
         }
         print(
-            "Play • 6 families, all toys, direct hits, misses, assists, wins, replay, resize, solo play and reset"
+            "Play • \(PetSpecies.allCases.count) families, all toys, direct hits, misses, assists, wins, replay, resize, solo play and reset"
         )
     }
 

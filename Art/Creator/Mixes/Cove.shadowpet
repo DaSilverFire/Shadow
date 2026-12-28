@@ -1,0 +1,18 @@
+{
+  "finish": {
+    "charm": 0,
+    "fabric": 15222864,
+    "pattern": 1,
+    "setPieces": {
+      "clothes": "diver",
+      "detail": "diver",
+      "head": "spa"
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "otter",
+  "name": "Cove",
+  "template": "Brook",
+  "version": 1
+}

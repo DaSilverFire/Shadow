@@ -3,7 +3,7 @@
 #include <dwmapi.h>
 
 namespace win {
-bool ScreenMap::player(const wstring &exe) {
+bool ScreenMap::browser(const wstring &exe) {
     static const std::set<wstring> names{L"chrome.exe",
                                          L"msedge.exe",
                                          L"firefox.exe",
@@ -16,8 +16,11 @@ bool ScreenMap::player(const wstring &exe) {
                                          L"waterfox.exe",
                                          L"chromium.exe",
                                          L"duckduckgo.exe",
-                                         L"floorp.exe",
-                                         L"vlc.exe",
+                                         L"floorp.exe"};
+    return names.contains(exe);
+}
+bool ScreenMap::dedicatedPlayer(const wstring &exe) {
+    static const std::set<wstring> names{L"vlc.exe",
                                          L"mpv.exe",
                                          L"mpvnet.exe",
                                          L"mpc-hc.exe",
@@ -45,17 +48,42 @@ bool ScreenMap::player(const wstring &exe) {
                                          L"quicktimeplayer.exe"};
     return names.contains(exe);
 }
+bool ScreenMap::player(const wstring &exe) {
+    return browser(exe) || dedicatedPlayer(exe);
+}
 bool ScreenMap::covers(RECT r, const SCDisplay &b) {
     return b.width > 0 && b.height > 0 && r.left <= b.left + 2 && r.top <= b.top + 2 &&
            r.right >= b.left + b.width - 2 && r.bottom >= b.top + b.height - 2;
 }
-int ScreenMap::movie(DWORD owner, int pointer) const {
-    if (blocked.contains(pointer))
-        return pointer;
-    for (const auto &row : full)
-        if (owner && row.owner == owner && blocked.contains(row.screen))
-            return row.screen;
-    return -1;
+ScreenMap::Protection ScreenMap::protection(const Program &p, int display, bool fullscreen) const {
+    Protection result{blocked};
+    // Browsers reuse processes across independent windows. A movie elsewhere
+    // protects its own monitor without sending this window's pet away.
+    for (const auto &row : full) {
+        const bool same = row.owner == p.process && row.window == uintptr_t(p.window);
+        if (browserVideo.contains(row.screen) && browser(row.exe)) {
+            // A resize or window switch can beat the next worker sample.
+            if ((same && (!fullscreen || display != row.screen)) ||
+                (!same && display == row.screen && browser(p.exe)))
+                result.blocked.erase(row.screen);
+        }
+        if (same && fullscreen && row.screen == display && result.blocked.contains(display))
+            result.foreground = display;
+    }
+    if (fullscreen && display >= 0 && dedicatedPlayer(p.exe) && !confirmedPause(p)) {
+        result.blocked.insert(display);
+        result.foreground = display;
+    }
+    return result;
+}
+void ScreenMap::expire() {
+    // An expired browser play cannot keep a tab blocked. An expired pause
+    // in a dedicated player cannot expose a movie that may have resumed.
+    for (int index : browserVideo)
+        blocked.erase(index);
+    browserVideo.clear();
+    blocked.insert(paused.begin(), paused.end());
+    paused.clear();
 }
 bool ScreenMap::confirmedPause(const Program &p) const {
     return std::any_of(full.begin(), full.end(), [&](const FullWindow &f) {
@@ -88,6 +116,15 @@ ScreenMap VideoGuard::apply(const vector<Reading> &input, double time, double sa
             return b.screen != surface.screen &&
                    (b.owner == surface.owner || (r.session && other.session == r.session));
         });
+        if (ScreenMap::browser(surface.exe)) {
+            // A full-size browser is also an ordinary workspace. Require a
+            // fresh, unambiguous playing video before sending the pet away.
+            if (!late && sole && r.session && r.state == Playback::Playing) {
+                result.browserVideo.insert(surface.screen);
+                result.blocked.insert(surface.screen);
+            }
+            continue;
+        }
         Seen state{surface, r.session};
         auto prior = last.find(surface.screen);
         if (prior != last.end() && prior->second.surface == surface &&
@@ -108,7 +145,7 @@ ScreenMap VideoGuard::apply(const vector<Reading> &input, double time, double sa
             result.blocked.insert(surface.screen);
         next[surface.screen] = state;
     }
-    expires = result.paused.empty() ? 0 : sampled + lifetime;
+    expires = result.paused.empty() && result.browserVideo.empty() ? 0 : sampled + lifetime;
     last = std::move(next);
     return result;
 }
@@ -203,6 +240,7 @@ void ScreenSurvey::watch(const vector<Display> &displays, bool enabled) {
     ++state->generation;
     state->displays = enabled ? displays : vector<Display>{};
     state->map = {};
+    state->deadline = 0;
     state->changed = true;
     refresh();
 }
@@ -211,16 +249,14 @@ void ScreenSurvey::refresh() {
         SetEvent(state->request);
 }
 bool ScreenSurvey::take(ScreenMap &out) {
-    if (!state->changed && out.paused.empty())
+    if (!state->changed && (!deadline || now() < deadline))
         return false;
     std::lock_guard hold(state->lock);
     state->changed = false;
-    deadline = state->map.paused.empty() ? 0 : state->deadline;
+    deadline = state->deadline;
     if (deadline > 0 && now() >= deadline) {
-        deadline = 0;
-        // Stale signals are never permission to display over a movie.
-        state->map.blocked.insert(state->map.paused.begin(), state->map.paused.end());
-        state->map.paused.clear();
+        deadline = state->deadline = 0;
+        state->map.expire();
     }
     if (out == state->map)
         return false;
@@ -251,8 +287,8 @@ DWORD WINAPI ScreenSurvey::run(void *raw) {
                 return ScreenMap::player(row.surface.exe);
             });
             if (movies) {
-                // The WinRT broker may be slow or unavailable. Publish new
-                // surfaces as protected before waiting for any media query.
+                // Dedicated players can be protected immediately. Browsers
+                // need the playback result before we move the pet.
                 {
                     std::lock_guard hold(s.lock);
                     if (version != s.generation)
@@ -260,12 +296,13 @@ DWORD WINAPI ScreenSurvey::run(void *raw) {
                     bool changed = false;
                     for (const auto &r : visible) {
                         const auto &f = r.surface;
-                        if (!ScreenMap::player(f.exe))
+                        if (!ScreenMap::dedicatedPlayer(f.exe))
                             continue;
                         if (std::find(s.map.full.begin(), s.map.full.end(), f) == s.map.full.end()) {
                             s.map.full.push_back(f);
                             s.map.blocked.insert(f.screen);
                             s.map.paused.erase(f.screen);
+                            s.map.browserVideo.erase(f.screen);
                             changed = true;
                         }
                     }
@@ -278,7 +315,7 @@ DWORD WINAPI ScreenSurvey::run(void *raw) {
             }
             const auto t = now();
             auto next = guard.apply(visible, t, sampled);
-            wait = next.paused.empty() ? (movies ? 330 : 625) : 145;
+            wait = guard.deadline() ? 145 : (movies ? 330 : 625);
             std::lock_guard hold(s.lock);
             if (version != s.generation)
                 continue;

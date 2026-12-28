@@ -126,7 +126,7 @@ struct NowPlaying::Reader {
             identities.clear();
             return;
         }
-        std::map<wstring, Ref<media::Session>> sources;
+        std::map<wstring, vector<Ref<media::Session>>> sources;
         for (UINT32 i = 0; i < n; ++i) {
             Ref<media::Session> session;
             media::String app;
@@ -136,9 +136,7 @@ struct NowPlaying::Reader {
             const auto key = app.lower();
             if (key.empty())
                 continue;
-            auto [it, only] = sources.emplace(key, session);
-            if (!only)
-                it->second = nullptr; // two tabs or players, no certain match
+            sources[key].push_back(std::move(session));
         }
         std::map<wstring, Ref<IUnknown>> current;
         for (auto &row : rows) {
@@ -147,26 +145,45 @@ struct NowPlaying::Reader {
                 continue;
             const auto id = windowId(s);
             auto it = sources.find(id.empty() ? s.exe : id);
-            if (it == sources.end() || !it->second)
+            const bool browser = ScreenMap::browser(s.exe);
+            // Some unpackaged browsers report their product ID (Chrome,
+            // MSEdge) when the top-level window has no explicit app ID.
+            if (browser && id.empty() && it == sources.end())
+                it = sources.find(s.exe.substr(0, s.exe.size() - 4));
+            if (it == sources.end() || (!browser && it->second.size() != 1))
                 continue;
-            Ref<media::Info> info;
-            if (FAILED(it->second->info(info.put())) || !info)
+            // Multiple paused tabs must neither trigger a retreat nor mask
+            // one confirmed movie. A dedicated player's pause still needs
+            // one unique source. No page or media descriptions are read.
+            Ref<media::Session> match;
+            Playback state = Playback::Unknown;
+            for (const auto &session : it->second) {
+                Ref<media::Info> info;
+                Ref<media::Type> type;
+                int kind = 0, status = 0;
+                if (FAILED(session->info(info.put())) || !info || FAILED(info->type(type.put())) || !type ||
+                    FAILED(type->value(&kind)) || kind != 2 || FAILED(info->status(&status)))
+                    continue;
+                if (status == 4) {
+                    if (match) { // Two active videos cannot identify this window.
+                        match = nullptr;
+                        break;
+                    }
+                    match = session;
+                    state = Playback::Playing;
+                } else if (status == 5 && it->second.size() == 1) {
+                    match = session;
+                    state = Playback::Paused;
+                }
+            }
+            if (!match)
                 continue;
-            // An explicitly identified audio-only session (e.g. a music tab)
-            // cannot establish a paused movie on the same monitor.
-            Ref<media::Type> type;
-            int kind = 0;
-            if (FAILED(info->type(type.put())) || !type || FAILED(type->value(&kind)) || kind != 2)
-                continue;
-            int status = 0;
-            if (FAILED(info->status(&status)) || (status != 4 && status != 5))
-                continue;
-            auto identity = it->second.as<IUnknown>();
+            auto identity = match.as<IUnknown>();
             if (!identity)
                 continue;
             current[it->first] = identity;
             row.session = reinterpret_cast<uintptr_t>(identity.get());
-            row.state = status == 4 ? Playback::Playing : Playback::Paused;
+            row.state = state;
         }
         identities = std::move(current);
     }

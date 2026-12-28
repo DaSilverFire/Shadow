@@ -47,11 +47,35 @@ struct PetProfile: Equatable, Codable {
     }
 
     static let nameLimit = 18
+    static let nameByteLimit = 512
+    // Joiners connect letters and emoji inside one visible character.
+    // Foundation includes them in controlCharacters along with line breaks.
+    private static let joiners = CharacterSet(charactersIn: "\u{200C}\u{200D}")
+    private static let breaks = CharacterSet.controlCharacters.union(.newlines).subtracting(joiners)
+    private static let ends = CharacterSet.whitespacesAndNewlines.union(joiners)
+
+    static func limited(_ value: String, bytes: Int = nameByteLimit) -> String {
+        let prefix = value.prefix(nameLimit)
+        if prefix.utf8.count <= bytes { return String(prefix) }
+        var result = "", remaining = bytes
+        for character in prefix {
+            remaining -= character.utf8.count
+            if remaining < 0 { break }
+            result.append(character)
+        }
+        return result
+    }
+
+    static func cleanName(_ value: String) -> String {
+        let name = value.components(separatedBy: breaks).joined(separator: " ")
+            .trimmingCharacters(in: ends)
+        return limited(name).trimmingCharacters(in: ends)
+    }
+
     func clean(for id: String) -> Self {
         var profile = self
-        let name = nickname.components(separatedBy: .controlCharacters).joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        profile.nickname = name == id ? "" : String(name.prefix(Self.nameLimit))
+        let name = Self.cleanName(nickname)
+        profile.nickname = name == id ? "" : name
         profile.motion = motion?.safe
         if let fit, !fit.valid { profile.fit = ModelFit() }
         return profile
@@ -63,6 +87,124 @@ struct PetProfile: Equatable, Codable {
     }
 }
 
+/// The 0.4.0 reader decodes the whole profile dictionary at once. An
+/// unfamiliar movement would make even a favorite saved years ago vanish.
+/// Keep existing templates editable there, with their own gait as a fallback.
+/// The public .shadowpet format still carries the full choice in one file.
+struct PetProfileArchive: Codable {
+    static let classicKey = "petProfiles.v1"
+    static let extraKey = "petProfiles.riverside.v1"
+    private static let outfitsKey = "petProfiles.outfits.v1"
+    private var additions: [String: PetProfile] = [:]
+    private var moves: [String: PetSpecies] = [:]
+
+    // Older apps rewrite both profile dictionaries when editing just one
+    // pet. Their encoders discard setPieces, including on untouched pets.
+    // Keep that layer in a key they leave alone. Only reapply it to the
+    // same pet with exactly the same underlying wardrobe.
+    private struct MixedOutfit: Equatable, Codable {
+        let template: String?
+        let created: Date?
+        let finish: PetFinish
+
+        init?(_ profile: PetProfile) {
+            guard profile.finish.setPieces != nil, profile.fit == nil else { return nil }
+            template = profile.template
+            created = profile.created
+            finish = profile.finish
+        }
+
+        func restored(on profile: PetProfile, id: String) -> PetFinish? {
+            guard profile.template == template, profile.created == created, profile.fit == nil,
+                  finish.setPieces != nil, profile.finish.setPieces == nil,
+                  finish.validSet(for: CatModel.family(named: template ?? id)) else { return nil }
+            var underlying = finish
+            underlying.setPieces = nil
+            return underlying == profile.finish ? finish : nil
+        }
+    }
+
+    private static func saveOutfits(_ outfits: [String: MixedOutfit], to store: UserDefaults) -> Bool {
+        if outfits.isEmpty {
+            store.removeObject(forKey: outfitsKey)
+        } else {
+            guard let bytes = try? JSONEncoder().encode(outfits) else { return false }
+            store.set(bytes, forKey: outfitsKey)
+        }
+        return true
+    }
+
+    private static func newBody(_ name: String) -> Bool {
+        CatModel.otters[name] != nil || CatModel.ferrets[name] != nil || CatModel.riversideDogs[name] != nil
+    }
+    private static func newMove(_ family: PetSpecies?) -> Bool {
+        family == .otter || family == .ferret
+    }
+
+    static func save(_ profiles: [String: PetProfile], to store: UserDefaults) -> Bool {
+        var classic = [String: PetProfile]()
+        var extra = Self()
+        for (id, var profile) in profiles {
+            if newBody(profile.template ?? id) {
+                extra.additions[id] = profile
+            } else {
+                if newMove(profile.movement) {
+                    extra.moves[id] = profile.movement
+                    profile.movement = nil
+                }
+                classic[id] = profile
+            }
+        }
+        let encoder = JSONEncoder()
+        guard let prior = try? encoder.encode(classic), let more = try? encoder.encode(extra),
+              saveOutfits(profiles.compactMapValues(MixedOutfit.init), to: store) else { return false }
+        if extra.moves.isEmpty && extra.additions.isEmpty {
+            store.removeObject(forKey: extraKey)
+        } else {
+            store.set(more, forKey: extraKey)
+        }
+        store.set(prior, forKey: classicKey)
+        return true
+    }
+
+    static func load(from store: UserDefaults) -> [String: PetProfile] {
+        let decoder = JSONDecoder()
+        var profiles = store.data(forKey: classicKey).flatMap {
+            try? decoder.decode([String: PetProfile].self, from: $0)
+        } ?? [:]
+        let earlyPreview = profiles.contains { newBody($0.value.template ?? $0.key) || newMove($0.value.movement) }
+        if let data = store.data(forKey: extraKey) {
+            guard let extra = try? decoder.decode(Self.self, from: data) else { return profiles }
+            profiles.merge(extra.additions) { visible, _ in visible }
+            // If the older app removed a pet, leave it removed. A new,
+            // explicit movement choice in that app also takes precedence.
+            for (id, family) in extra.moves where profiles[id]?.movement == nil {
+                profiles[id]?.movement = family
+            }
+        }
+        let stored = store.data(forKey: outfitsKey).flatMap {
+            try? decoder.decode([String: MixedOutfit].self, from: $0)
+        } ?? [:]
+        var recovered = false
+        for (id, outfit) in stored {
+            guard let profile = profiles[id], let finish = outfit.restored(on: profile, id: id) else { continue }
+            profiles[id]?.finish = finish
+            recovered = true
+        }
+        // A preview may have saved the new cases to the original key. Make
+        // those libraries safe for rollback even without a subsequent edit.
+        if earlyPreview || recovered {
+            _ = save(profiles, to: store)
+        } else {
+            // Cover inline mixes from build 55 on first open. Forget a
+            // deleted pet or an outfit explicitly changed in the older app.
+            let current = profiles.compactMapValues(MixedOutfit.init)
+            if current != stored { _ = saveOutfits(current, to: store) }
+        }
+        return profiles
+    }
+}
+
 extension CatModel {
     /// The same pose and framing as the packaged menu icons. Render once on Save.
     func faceData() -> Data? {
@@ -71,8 +213,8 @@ extension CatModel {
     }
     func faceImage() -> CGImage? {
         let side = 144
-        let tall = longEars || meme != nil || finish.wardrobe.hat != .none || finish.wardrobe.ears == .tall
-        let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * (imported != nil ? 0.99 : meme != nil ? 1.21 : tall ? 1.34 : 1.62))
+        let tall = longEars || setSilhouette != nil || finish.wardrobe.hat != .none || finish.wardrobe.ears == .tall
+        let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * (imported != nil ? 0.99 : setSilhouette != nil ? 1.21 : tall ? 1.34 : 1.62))
         let root = imported == nil
             ? CGPoint(x: Double(side) * 0.5 - p.head.x, y: Double(side) * (tall ? 0.64 : faceCenter) - p.head.y)
             : CGPoint(x: Double(side) * 0.54, y: Double(side) * 0.83)

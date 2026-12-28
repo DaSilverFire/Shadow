@@ -1,0 +1,17 @@
+{
+  "finish": {
+    "charm": 0,
+    "fabric": 15222864,
+    "pattern": 1,
+    "setPieces": {
+      "clothes": "disco",
+      "head": "twist"
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "ferret",
+  "name": "Twirl",
+  "template": "Noodle",
+  "version": 1
+}

@@ -1,6 +1,6 @@
-# Dogs, foxes, rabbits, red pandas and raccoons
+# Dogs, foxes, rabbits, red pandas, raccoons, otters and ferrets
 
-[Open the 27 editable models](../../Blender/Animals) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4) · [Loading chase](../../Preview/Loading.mp4)
+[Open the 39 editable models](../../Blender/Animals) · [New portraits](../../Preview/NewPets041.png) · [Riverside film](../../Preview/Riverside.mp4) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4)
 
 Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Editor on **Shadow • puppet**. Search for **Bright Eyes** to select a performance. The first 59 takes correspond to the desktop movement slots. The remaining actions include greetings and the costume poses. The Text Editor contains a list of takes with their frame ranges. Keep automatic script execution off.
 
@@ -11,8 +11,25 @@ Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Edi
 | Rabbits | [Clover](../../Blender/Animals/Clover.blend) | 73 | Hop, Forehead nudge, Binky hop |
 | Red pandas | [Jun](../../Blender/Animals/Jun.blend) | 73 | Waddle, Branch hug, Brush blanket |
 | Raccoons | [Bandit](../../Blender/Animals/Bandit.blend) | 73 | Soft steps, Paw wash, Scurry |
+| Otters | [Brook](../../Blender/Animals/Brook.blend) | 73 | Paddle steps, Paw cuddle, Pebble Toss |
+| Ferrets | [Noodle](../../Blender/Animals/Noodle.blend) | 73 | Slinky bound, Forehead rub, War Dance |
+| New dogs | [Skye](../../Blender/Animals/Skye.blend) | 82 | Power Howl, Turbo Shake |
+| Long and wire coats | [Schnitzel](../../Blender/Animals/Schnitzel.blend) | 83 | Loading, Stretch and spin |
 
 The rigs keep all 48 bone names, the original bind matrices and the paw contacts. Dogs, foxes, red pandas and raccoons have a hinged lower jaw. **Jaw** Y scale opens the mouth. Its **Articulation** property mixes pant, call and lick. Rabbits have nine fitted **Sniff and nibble** shapes and a short tail. The Mac renderer adds fine face shading. For editable props and cloth, open a standalone costume scene.
+
+## Riverside cast
+
+[riverside.py](riverside.py) sculpts the otters’ broad cheeks, short ears and tapered tails, the ferrets’ flexible backs, masks and low tails, and the six new dogs. [RiverMotion.hpp](../../../Sources/ShadowCore/RiverMotion.hpp) controls their distinct movement and rest poses. The family of a visible template and the chosen movement can differ. Keep the loading choice tied to the visible dachshund body.
+
+| Pet | Design |
+| --- | --- |
+| Brook, Kelp, Skipper | River, small-clawed and sea otters |
+| Noodle, Pearl, Churro | Sable, dark-eyed white and cinnamon ferrets |
+| Pretzel, Schnitzel | Long-haired and wire-haired dachshunds |
+| Flynn, Onyx, Skye, Kodiak | Whippet, Doberman, Australian shepherd and Newfoundland |
+
+The [Blender guide](../Looks/README.md) covers the camera, props, reaction tracks, loading spin and new film. [Fittings.swift](Fittings.swift) checks all 34 looks across the original and creator bodies.
 
 ## Woodland cast
 
@@ -25,13 +42,13 @@ The visual references for Rowan and Radar were the [National Park Service red fo
 Run these from the project root. Use a fresh destination for each command. The native tools require a Mac with Xcode and Metal. Use Python 3 with NumPy for the model step. The release used NumPy 2.3.5. Set `PYTHON` to the desired interpreter and `BLENDER` to the executable when needed.
 
 ```sh
-# Sculpt three pets with matching menu portraits. Omit the names for all 27.
+# Sculpt three pets with matching menu portraits. Omit the names for all 39.
 Art/Pipeline/Looks/export.sh models staging/designs Jun Bandit Thistle
 
-# Export a mix of original, creator and new Blender files. Omit names for all 60.
+# Export a mix of original, creator and new Blender files. Omit names for all 88.
 Art/Pipeline/Looks/export.sh scenes staging/review Shadow shiba Yuzu Ember Button Jun Bandit
 
-# Draw the prop and coat checks for all 316 compatible pairings.
+# Draw the prop and coat checks for all 520 compatible pairings.
 Art/Pipeline/Looks/export.sh fittings staging/fittings
 
 # Make the pictures. With FFmpeg on PATH this also makes the short movies.

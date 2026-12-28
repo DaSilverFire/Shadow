@@ -216,7 +216,7 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
             nosePress = Petting::NosePress{click->at, click->time};
         } else if (primary && !ui.reduced && (click->count >= 2 || part)) {
             petting = {};
-            const auto *style = costume(cat->finish.meme, cat->family);
+            const auto *style = costume(cat->finish.setAction(), cat->family);
             const bool special = style && !cat->finish.regularReaction;
             const int kind = click->count < 2 ? (part->tail ? SCFlourishPlay : SCFlourishWave)
                 : special ? style->kind : reaction(c.prefs.profile().favorite, turn);

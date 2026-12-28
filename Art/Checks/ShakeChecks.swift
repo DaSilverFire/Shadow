@@ -11,7 +11,7 @@ import ShadowCore
 
     static func check(_ files: [URL]) {
         var trials = 0
-        for name in ["Shadow", "Koda", "Clover", "Ember", "Jun", "Bandit"] {
+        for name in PetSpecies.allCases.map(\.favorite) + ["Koda", "Frankie", "Pretzel", "Schnitzel"] {
             let model = CatModel(url: files.first { CatModel.name($0) == name }!)!
             for batch in [1, 3, 5, 7, 9, 12, 15, 18, 21, 22, Int(SCTrailCount)] {
                 for phase in [0.0, 0.42, 1.1] {
@@ -23,7 +23,7 @@ import ShadowCore
             }
         }
         print(
-            "Matched \(trials) gentle and rapid gestures across six families and eleven report batch sizes")
+            "Matched \(trials) gentle and rapid gestures across all families and eleven report batch sizes")
     }
 
     private static func replay(_ model: CatModel, batch: Int, phase: Double, fast: Bool) {

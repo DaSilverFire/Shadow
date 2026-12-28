@@ -75,7 +75,9 @@ import ShadowCore
             }
         }
         // Red pandas and raccoons share a rounded ear and full tail.
-        precondition(signatures.count == 7)
+        // Add the otter's small ears and the ferret's slender brush. The
+        // two long-ear options remain separate from the ordinary outlines.
+        precondition(signatures.count == 9)
         let all = SCDisplay(left: f.anchor.x - 280, top: f.anchor.y - 250, width: 600, height: 560)
         paint(.dog, [all])
         precondition(pixels(back).alpha.allSatisfy { $0 == 0 })
@@ -108,7 +110,7 @@ import ShadowCore
             precondition(page.isHidden && page.contents == nil)
         }
         print(
-            "Wallpaper checks passed for six families, long ears, both edges, partial and full occlusion, and cancelled rendering"
+            "Wallpaper checks passed for all families, long ears, both edges, partial and full occlusion, and cancelled rendering"
         )
     }
 }

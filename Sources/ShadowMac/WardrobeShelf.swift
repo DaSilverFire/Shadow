@@ -46,7 +46,20 @@ struct WardrobeShelf: View {
         case .neck, .sets: break
         }
     }
-    private var chosen: Int { names.firstIndex(of: piece.name) ?? 0 }
+    private var special: String? {
+        guard model.allowsCostumes else { return nil }
+        let slots: [SetPiece]
+        switch rack {
+        case .hats: slots = [.head, .detail]
+        case .back: slots = [.back]
+        default: return nil
+        }
+        for slot in slots {
+            if let style = finish.piece(slot) { return slot.name(in: style) }
+        }
+        return nil
+    }
+    private var chosen: Int { special != nil ? -1 : names.firstIndex(of: piece.name) ?? 0 }
     private var description: String {
         let number = names.count - 1
         switch rack {
@@ -93,7 +106,14 @@ struct WardrobeShelf: View {
                     }
                 }
             }
-            if chosen != 0 {
+            if let special {
+                HStack {
+                    Image(systemName: "checkmark.circle.fill")
+                    Text(special).font(.round(14, .bold)).lineLimit(1)
+                    Spacer()
+                    Text("From Sets").font(.round(13, .medium)).foregroundStyle(look.soft)
+                }.padding(.horizontal, 6).frame(height: 36)
+            } else if chosen != 0 {
                 DyeRow(name: piece.label, family: .clothing, tint: piece.tint, picked: {}, original: piece.color)
                     .frame(height: 36)
             } else {
@@ -214,7 +234,7 @@ private extension CatModel {
     func packImage(yaw: Double) -> CGImage? {
         let side = 164
         let p = portrait(.idle, phase: 0.052, yaw: yaw, size: 188)
-        let height = name == "Frankie" ? 1.26 : 1.41
+        let height = dachshund ? 1.26 : 1.41
         let root = CGPoint(x: 82 + sin(yaw)*0.18*p.span,
                            y: 82 + (height*cos(p.elevation) + 0.18*cos(yaw)*sin(p.elevation))*p.span)
         guard let studio = CatRenderer.shared, let canvas = studio.canvas(wide: side, high: side),
@@ -239,11 +259,14 @@ struct OutfitShelf: View {
     }
     private var outfits: [OutfitSet] { page == .fresh ? OutfitSet.fresh : OutfitSet.winter }
     private var selected: String? {
-        outfits.first { finish.withOutfit($0.clothes) == finish }?.id
+        guard finish.pieceKeys.isEmpty else { return nil }
+        return outfits.first { finish.withOutfit($0.clothes) == finish }?.id
     }
     private func change(_ item: PetFinish) {
         if previous == nil { previous = finish }
-        finish = finish.withOutfit(item)
+        var changed = finish.withOutfit(item)
+        changed.wearMeme(nil)
+        finish = changed
     }
 
     var body: some View {
@@ -287,13 +310,18 @@ struct OutfitShelf: View {
                 Spacer(minLength: 2)
                 if let restore = previous {
                     Button("Undo set") {
-                        finish = finish.withOutfit(restore)
+                        var changed = finish.withOutfit(restore)
+                        changed.memeKey = restore.memeKey
+                        changed.setPieces = restore.setPieces
+                        changed.keepMemeCoat = restore.keepMemeCoat
+                        changed.useRegularReaction = restore.useRegularReaction
+                        finish = changed
                         previous = nil
                     }.press(Press(height: 32, side: 12, size: 14))
                 }
                 Button("Take off") { change(PetFinish()) }.press(Press(height: 32, side: 12, size: 14))
                     .help("Remove all clothing and accessories")
-                    .disabled(finish.withOutfit(PetFinish()) == finish)
+                    .disabled(finish.pieceKeys.isEmpty && finish.withOutfit(PetFinish()) == finish)
             }.frame(height: 36)
         }
         .task(id: model.name + page.rawValue) {

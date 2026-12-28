@@ -58,11 +58,24 @@ Finish finishFrom(const Json &j) {
     f.glintColor = dye(j, "glintColor");
     if (has(j, "lookKey"))
         f.lookKey = wide(word(j.at("lookKey")).c_str());
-    if (has(j, "memeKey")) {
+    // The action is never read from the file. Accept exactly one representation
+    // and require a real, named piece in every supplied slot.
+    if (j.contains("setPieces")) {
+        const auto &items = j.at("setPieces");
+        require(!j.contains("memeKey") && items.is_object() && !items.empty() && items.size() <= std::size(pieceSlots), profile);
+        for (auto it = items.begin(); it != items.end(); ++it) {
+            const auto slot = std::find_if(std::begin(pieceSlots), std::end(pieceSlots),
+                                           [&](const PieceSlot &s) { return it.key() == s.key; });
+            const auto *style = costume(wide(word(it.value(), 32).c_str()));
+            require(slot != std::end(pieceSlots) && style && f.equip(int(slot - pieceSlots), style), profile);
+        }
+    } else if (has(j, "memeKey")) {
         const auto key = wide(word(j.at("memeKey")).c_str());
         const auto *m = costume(key);
         require(m != nullptr, profile);
         f.wearMeme(m);
+    }
+    if (f.hasSet()) {
         f.ownMemeCoat = j.value("keepMemeCoat", false);
         f.regularReaction = j.value("useRegularReaction", false);
     }
@@ -102,8 +115,16 @@ Json appearance(const Finish &f) {
     if (f.tip) j["paintedTail"] = tip[f.tip];
     if (f.glint) j["eyeLight"] = glints[f.glint];
     if (!f.lookKey.empty()) j["lookKey"] = narrow(f.lookKey);
-    if (const auto *m = costume(f.meme)) {
+    if (const auto *m = costume(f.meme))
         j["memeKey"] = narrow(m->key);
+    else if (f.hasSet()) {
+        Json items = Json::object();
+        for (size_t i = 0; i < f.pieces.size(); ++i)
+            if (const auto *style = costume(f.pieces[i]))
+                items[pieceSlots[i].key] = narrow(style->key);
+        j["setPieces"] = std::move(items);
+    }
+    if (f.hasSet()) {
         if (f.ownMemeCoat) j["keepMemeCoat"] = true;
         if (f.regularReaction) j["useRegularReaction"] = true;
     }
@@ -207,7 +228,7 @@ SCSpecies species(const string &name) {
     for (auto f : families)
         if (name == narrow(speciesInfo(f).noun))
             return f;
-    throw std::runtime_error("Choose cat, dog, fox, rabbit, red panda or raccoon.");
+    throw std::runtime_error("Choose cat, dog, fox, rabbit, red panda, raccoon, otter or ferret.");
 }
 
 PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> overrideMovement) {
@@ -221,7 +242,12 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
             const auto j = parse(data);
             require(j.at("format") == "shadow.pet", format);
             require(integer(j.at("version")) == 1, "This pet uses a different format version.");
-            p.nickname = wide(word(j.at("name")).c_str());
+            const auto &name = j.at("name");
+            require(name.is_string(), profile);
+            auto label = name.get<string>();
+            require(label.size() <= letters::byteLimit, profile);
+            std::replace(label.begin(), label.end(), '\0', ' ');
+            p.nickname = wide(label.c_str());
             p.base = wide(word(j.at("template")).c_str());
             if (has(j, "movement")) p.movement = species(word(j.at("movement")));
             p.page = dye(j, "accent");
@@ -255,7 +281,7 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
         const auto *file = CatFile::named(p.base);
         require(file && file->name == p.base &&
                 (p.finish.lookKey.empty() || p.finish.design(p.base)) &&
-                (!p.finish.meme || costume(p.finish.meme, file->family)), profile);
+                p.finish.validSet(file->family), profile);
         p = p.clean({});
         if (p.nickname.empty())
             p.nickname = p.base;
@@ -271,10 +297,12 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
 void write(const wstring &path, const Profile &p, const MeshRef &mesh, bool replace) {
     require(extension(path) == L".shadowpet", format);
     const auto *f = CatFile::named(p.base);
-    require(f && f->name == p.base && bool(p.fit) == bool(mesh), profile);
+    require(f && f->name == p.base && bool(p.fit) == bool(mesh) && p.finish.validSet(f->family) &&
+                (!mesh || p.finish == Finish{}), profile);
     const auto movement = p.movement.value_or(f->family);
     require(size_t(movement) < std::size(families), profile);
-    Json j = {{"format", "shadow.pet"}, {"version", 1}, {"name", narrow(p.nickname.empty() ? p.base : p.nickname)},
+    const auto name = letters::clean(p.nickname);
+    Json j = {{"format", "shadow.pet"}, {"version", 1}, {"name", narrow(name.empty() ? p.base : name)},
               {"template", narrow(p.base)}, {"movement", narrow(speciesInfo(movement).noun)}};
     if (p.finish != Finish{})
         j["finish"] = appearance(p.finish);
@@ -309,8 +337,26 @@ string guide() {
         }
         text += "\n";
     }
-    return text + "\nNames can have up to 18 characters. Colors take six RGB digits.\n"
-                  "Start from an exported pet for clothing. For models use a self-contained GLB 2.0 or colored OBJ "
+    text += "\nNames can have up to 18 characters. Colors take six RGB digits.\n"
+                  R"(For a custom pace, include all four values, for example "motion":{"speed":1.05,"sensitivity":1.2,"delay":15,"napAfter":60}.)"
+                  " Delay and napAfter count seconds since the last pointer movement.\n"
+                  "In Customize > Sets, choose Pieces to mix accessories. Only a complete set unlocks its reaction. "
+                  "Use one lowercase key per slot for your template family. Omit empty slots. "
+                  "Changing movement families suspends the pieces. Free Roam acts are independent.\n"
+                  R"({"format":"shadow.pet","version":1,"name":"Pep","template":"Shadow","movement":"cat","finish":{"wear":0,"pattern":0,"charm":0,"fabric":15222864,"setPieces":{"head":"cheer","clothes":"bongo"}}})" "\n"
+                  "For Happy Claps, change the clothes key from bongo to cheer.\n";
+    for (const auto &style : costumes) {
+        text += "- " + narrow(speciesInfo(style.family).noun) + " / " + narrow(style.key) + " — " + narrow(style.title) + " — ";
+        bool first = true;
+        for (int i = SCSetHead; i <= SCSetNeck; ++i)
+            if (const auto *piece = sc_set_piece_name(style.kind, i)) {
+                if (!first) text += ", ";
+                text += string(pieceSlots[i].key) + " (" + piece + ")";
+                first = false;
+            }
+        text += "\n";
+    }
+    return text + "\nStart from an exported pet for clothing. For models use a self-contained GLB 2.0 or colored OBJ "
                   "in a standing pose facing +Z with +Y up. Use up to 160,000 vertices, 240,000 triangles and 24 MB.\n"
                   "Run Shadow.exe --check-pet FILE --out NEW_FOLDER to create Preview.png and Pet.shadowpet. "
                   "Review each pose before importing. In Pets choose Import, preview the draft and press Create.\n";

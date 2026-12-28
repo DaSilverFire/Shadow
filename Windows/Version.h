@@ -3,8 +3,8 @@
 // The app, its Windows version resources and the updater all use this file.
 #define SHADOW_MAJOR 0
 #define SHADOW_MINOR 4
-#define SHADOW_PATCH 0
-#define SHADOW_BUILD 43
+#define SHADOW_PATCH 2
+#define SHADOW_BUILD 56
 #define SHADOW_STR_IMPL(x) #x
 #define SHADOW_STR(x) SHADOW_STR_IMPL(x)
 #define SHADOW_NUMBER SHADOW_MAJOR,SHADOW_MINOR,SHADOW_PATCH,SHADOW_BUILD

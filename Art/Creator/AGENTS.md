@@ -6,9 +6,19 @@ Produce an original, family-friendly desktop mascot. Make an inert local file. D
 
 1. Run the local Shadow executable with `--pet-guide` to list available templates. Use a name from its output with exact capitalization.
 2. Write a UTF-8 JSON file with extension `.shadowpet`. [Fig](Fig.shadowpet) is a working example. Use format `shadow.pet` and integer version `1`. Leave out properties that are not needed.
-3. Set `name` to at most 18 characters. Set `movement` to `cat`, `dog`, `fox`, `rabbit`, `red panda` or `raccoon`. This controls live movement and reactions independently of the visible template. Optional `coat`, `eyes` and `beans` use six hexadecimal RGB digits. Optional `accent` is an integer in 0…16777215. For detailed clothes, start with an app-exported recipe and keep the existing `finish` object.
+3. Use up to 18 visible characters and 512 UTF-8 bytes for `name`. Shadow 0.4.2 accepts `cat`, `dog`, `fox`, `rabbit`, `red panda`, `raccoon`, `otter` or `ferret` for `movement`. Check the destination app’s `--pet-guide` for supported families. Movement controls the gait and reactions independently of the visible template. The dachshund wait belongs to Frankie, Pretzel and Schnitzel, including renamed copies of them. Optional `coat`, `eyes` and `beans` use six hexadecimal RGB digits. Optional `accent` is an integer in 0…16777215. For detailed clothes, start with an app-exported recipe and keep the existing `finish` object. The six [Riverside samples](Riverside) pair each full set with a compatible template and movement.
 4. The optional `motion` object requires `speed` from 0.5 to 2, `sensitivity` from 0.45 to 2.25, `delay` from 1 to 60, and `napAfter` from 10 to 300, at least five seconds after the first interval rounded up to a multiple of five. Both times start at the last pointer movement. The optional `greeting` may be `Wave`, `Hop`, `Nuzzle`, `Play`, `Sneeze`, `Catch`, `Kiss`, `Show`, `Run` or `Surprise`.
 5. Check with `"/Applications/Shadow.app/Contents/MacOS/Shadow" --check-pet Fig.shadowpet --out Review`. Use the actual install location if different. Check the exit code and read the JSON. Review all views in `Review/Preview.png`. Fix defects and repeat into a new directory. Deliver `Review/Pet.shadowpet` and the preview with the editable source. Never report a validation pass without running it.
+
+## Mix set pieces in 0.4.2
+
+Start from [Pep](Mixes/Pep.shadowpet) or another [mixed design](Mixes). Match entries in [SetCatalog.json](SetCatalog.json) by `species` and `set`. The catalog's `template` is one example of a compatible body. Use only a built-in body or one of its coat variants. Match the template's family. Choosing a different movement family suspends the outfit.
+
+In `finish.setPieces` give each occupied slot its source set key. The available slots are `head`, `detail`, `back`, `clothes` and `neck`. Omit unoccupied slots and omit the field entirely when empty. Every key must appear in that set's `slots`. Keep the original regular wardrobe underneath. A v1 file with `finish.memeKey` already describes a whole set. Expand the listed pieces and remove that field before editing individual slots.
+
+Pep uses `{"head":"cheer","clothes":"bongo"}`. Swap `bongo` for `cheer` to enable Happy Claps. Colors are optional. Never write a reaction ID, effect, or prop into the file. The engine checks for every matching piece. When two fox sets fit at once the one with the headpiece takes priority. Ordinary Free Roam acts work separately.
+
+Run `--check-pet` on the result and then on the exported file. Compare the decoded slot maps and check all eight poses. Confirm that taking off a required item restores the regular greeting.
 
 ## New geometry
 

@@ -479,32 +479,29 @@ void Desktop::consider(bool sure) {
     if (!sure && t - considered < (scene.paused.empty() ? .5 : .15))
         return;
     considered = t;
+    const HWND previous = frontApp.window;
     frontApp = hand->front();
     const auto &p = frontApp;
-    manners.enter(p.path.empty() ? p.exe : p.path);
+    const bool browser = ScreenMap::browser(p.exe);
+    manners.enter(p, browser && hand->real() && pointerConfined());
+    // Browser windows can share the same process and program path. Do not
+    // carry an invisible player cursor into a newly active browser window.
+    if (browser && (previous != p.window || reason == Video))
+        manners.forget();
     toolsVisible = desktopTools(p.exe);
     const bool external = p.process != GetCurrentProcessId() && !p.exe.empty();
     const bool sleeping = isAway || displays.empty();
     const bool detected = external && prefs.enabled && !sleeping && !prefs.excluded.count(p.exe) && hand->plays(p);
     const bool full = external && !sleeping && prefs.enabled && hand->real() && p.fills(displays);
     const bool paused = full && scene.confirmedPause(p);
-    blocked = scene.blocked;
-    // Protect a player as soon as it fills the foreground monitor, even
-    // before the asynchronous survey has had time to publish its first row.
-    if (full && ScreenMap::player(p.exe) && !paused) {
-        const int i = displayOf(p.window, displays);
-        if (i >= 0)
-            blocked.insert(i);
-    }
+    const int foreground = (full || !scene.blocked.empty()) ? displayOf(p.window, displays) : -1;
+    auto video = scene.protection(p, foreground, full);
     POINT mouse{};
-    pointerScreen = !blocked.empty() && hand->pointer(mouse)
+    pointerScreen = !video.blocked.empty() && hand->pointer(mouse)
                         ? Display::at(displays, {double(mouse.x), double(mouse.y)})
                         : -1;
-    movieDisplay = scene.movie(p.process, pointerScreen);
-    if (blocked.contains(pointerScreen))
-        movieDisplay = pointerScreen;
-    else if (movieDisplay < 0 && full && ScreenMap::player(p.exe) && !paused)
-        movieDisplay = displayOf(p.window, displays);
+    movieDisplay = video.movie(pointerScreen);
+    blocked = std::move(video.blocked);
     stage->protect(displays, blocked);
     const auto proposed =
         Route::choose(prefs, sleeping, external ? p.exe : wstring{}, detected, manners.makingWay,
@@ -1094,20 +1091,18 @@ double Desktop::tick() {
     const bool free = !home_ && !riding && !route.inGame && !route.follows() && goal == 1 && !menus.isOpen() && !reading;
     const bool interrupt = in.pressed || in.held || in.scroll != 0 || touch.live;
     const bool boot = launches.waiting(t, starting);
-    const auto wait = loads.step(t, free && (boot || hand->busy()), free && !edges.traveling(), interrupt, reduced);
+    const auto request = loads.step(t, free && (boot || hand->busy()), free && !edges.traveling(), interrupt, reduced);
+    // The body stretches even if it borrows another family's gait. A custom mesh keeps its own shape.
+    const auto wait = cat->waitStyle(request, reduced);
     sc_loading(engine, wait);
     const bool allowed = free && !reduced && !touch.live && wait == SCWaitOff && !stage->chase.active();
     const auto was = edges.step();
-    const int gesture = pendingCostume.ready(prefs.cat, cat->finish.meme, in, allowed && !edges.traveling(), t - lastMoved);
+    const int gesture = pendingCostume.ready(prefs.cat, cat->finish.setAction(), in, allowed && !edges.traveling(), t - lastMoved);
     if (gesture)
         sc_flourish(engine, gesture, -1);
     edges.prepare(engine, in, o, limits[size_t(index)], limits, prefs.edges, allowed && !pendingCostume.kind);
     SCOutput f = sc_step(engine, o, in);
-    const bool orbit = wait == SCWaitChase && (stage->chase.active() || LoadingChase::canStart(f.clip));
-    if (reduced || !free)
-        stage->chase = {};
-    else
-        stage->chase.advance(elapsed, orbit, prefs.motion().speed, interrupt);
+    stage->chase.followWait(elapsed, wait, f.clip, prefs.motion().speed, free, reduced, interrupt);
     if (gesture && sc_flourish_active(engine) == gesture) {
         note("costume reaction %d", gesture);
         pendingCostume = {};

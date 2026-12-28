@@ -1,4 +1,32 @@
-# Shadow Studio 0.4.0
+# Shadow Studio 0.4.2
+
+## Record the set reactions
+
+The [wardrobe](../../Preview/Sets042.png) has 34 full sets. To record a reaction, the exporter builds the set from its individual pieces, checks which gesture the pet earned, then uses the editor’s camera, pose solver and sound cues. Each recording starts with a quarter second at rest and ends with the return to idle. The desktop app draws these pets live. The H.264 recordings are for the offline gallery.
+
+With Xcode and FFmpeg installed, run either command in the project root. Use a fresh destination each time.
+
+```sh
+Art/Pipeline/Looks/export.sh sets staging/replays042
+Art/Pipeline/Looks/export.sh sets staging/favorites042 cheer solo diver disco
+```
+
+The optional keys match [SetCatalog.json](../../Creator/SetCatalog.json). Each movie is 1280 × 640 at 60 frames per second with mono sound. The [eight mixes](../../Creator/Mixes) stay on their ordinary greeting until the missing pieces are worn.
+
+## Happy Claps and the long dogs
+
+[Play the film](../../Preview/Riverside.mp4) · [Meet the new cast](../../Preview/NewPets041.png) · [Try a costume](../../Creator/Riverside)
+
+Open [Shadow’s new actions](../../Blender/Performances041/Shadow.blend) or [Frankie’s spin](../../Blender/Performances041/Frankie.blend). The old masters remain in their original locations. **Free Roam | Happy Claps** is the unadorned performance. [Clap Club](../../Blender/Costumes/Clap%20Club.blend) includes the star bow and jacket. The jacket’s coverage mask keeps the painted fabric separate from the original black fur. **Loading | Stretch and spin** is also in [Pretzel](../../Blender/Animals/Pretzel.blend) and [Schnitzel](../../Blender/Animals/Schnitzel.blend).
+
+The six wearable reactions share the same body motion and accent timing as the corresponding Free Roam acts. The [performance tests](../../Checks/RoamEncore.cpp) measure the paw separation around each clap, the lift and landing, the two pebble flights and the continuity of every act. The [loading tests](../../Checks/LongDog.cpp) exercise starts, stops and interrupted turns at five refresh rates.
+
+Use the following commands with fresh output folders. The first captures the live Mac renderer and Foley cues with FFmpeg. The second builds the 14 updated actors and six standalone outfit scenes.
+
+```sh
+Art/Pipeline/Looks/export.sh riverside staging/film041
+Art/Pipeline/Looks/export.sh scenes staging/actors041 Shadow Frankie Pretzel Schnitzel Flynn Onyx Skye Kodiak Brook Kelp Skipper Noodle Pearl Churro
+```
 
 ## Creator coats and Free Roam
 
@@ -11,7 +39,7 @@ Art/Pipeline/Looks/export.sh scenes staging/coats shell smoke mau flame rblue po
 Art/Pipeline/Looks/export.sh tracks staging/roam Ember Clover Jun Bandit
 ```
 
-The [shared pose sampler](../../../Sources/ShadowCore/RoamActs.hpp) also supplies two takes for each woodland family. Track numbers 201–216 refer to the 16 Free Roam performances. [Gallery.swift](Gallery.swift) builds the 4 × 8 coat atlas, the outfit fittings, the twelve wind-up mouse poses and the film. All six [outfits](../../Preview/Outfits40.png) use editable parts from the same wardrobe as the app.
+The [shared pose sampler](../../../Sources/ShadowCore/RoamActs.hpp) supplies the family performances. Tracks 201–228 contain the 28 Free Roam acts, with track 301 reserved for the dachshund spin. [Gallery.swift](Gallery.swift) builds the 4 × 8 coat atlas, the outfit fittings, the twelve wind-up mouse poses and the earlier films. [Riverside.swift](Riverside.swift) captures the new acts. All six [outfits](../../Preview/Outfits40.png) use editable parts from the same wardrobe as the app.
 
 [Fourteen new woodland pets](../../Preview/Woodland.png) · [Family models and markings](../Animals/README.md) · [Mac tour](../../Preview/Shadow.mp4) · [Import a model](../../Creator/README.md)
 
@@ -21,7 +49,7 @@ The [shared pose sampler](../../../Sources/ShadowCore/RoamActs.hpp) also supplie
 
 ## Edit a performance
 
-Open a pet from [Blender](../../Blender) or build a scene with the commands below. The exporter can rebuild all 44 pets, the [16 classic looks](../../Preview/CreatorLooks.png) and the 16 new coats as independent scenes. Each uses a painted `Coat` layer and the same 48-bone rig. The 59 original Actions remain available. In the Action Editor, search for **Bright Eyes** for the 21 extra takes sampled from the current live engine. These include two edge gestures, eight greetings, five enhanced movements and six costume performances. Set the timeline to the range of your chosen take. Both endpoints are included at 60 fps.
+Open a pet from [Blender](../../Blender) or build a scene with the commands below. The exporter can rebuild all 56 pets, the [16 classic looks](../../Preview/CreatorLooks.png) and 16 more coats as independent scenes on the same 48-bone rig. The 59 original Actions remain available. In the Action Editor, search for **Bright Eyes** to find the extra takes sampled from the current live engine. The selection depends on the family. Set the timeline to the range of your chosen take. Both endpoints are included at 60 fps.
 
 | Cats | Dogs | Cat frames | Dog frames |
 | --- | --- | ---: | ---: |
@@ -76,7 +104,7 @@ Art/Pipeline/Looks/export.sh scenes staging/all
 Art/Pipeline/Looks/export.sh gallery staging/illustrations
 ```
 
-Set `BLENDER` to the executable if Blender lives outside Applications. The first command makes three pet files plus the Gnarp Gnarp and Doge shots. The full export writes 76 puppets to **Blender** and 28 shots to **Costumes**. It reopens the results. Inspect the views under **Proof** and the four angles of each shot under **CostumeProof**. Review embedded paths in any new files before sharing them.
+Set `BLENDER` to the executable if Blender lives outside Applications. The first command makes three pet files plus the Clap Club, Gnarp Gnarp and Doge shots. The full export writes 88 puppets to **Blender** and 34 shots to **Costumes**. It reopens the results. Inspect the views under **Proof** and the four angles of each shot under **CostumeProof**. Review embedded paths in any new files before sharing them.
 
 The gallery uses the actual Mac renderer for the creator atlas, thumbnails and film frames. With FFmpeg it also writes the reels at 60 fps, including audio on the purr and meme reels. Review the atlas before replacing `Looks.png` in [Assets/Cats](../../../Assets/Cats).
 
@@ -88,4 +116,4 @@ For only the intermediate data, run `Art/Pipeline/Looks/export.sh tracks staging
 2. [Flourishes.hpp](../../../Sources/ShadowCore/Flourishes.hpp), [MemeActs.hpp](../../../Sources/ShadowCore/MemeActs.hpp), [Purr.hpp](../../../Sources/ShadowCore/Purr.hpp) and [Ears.hpp](../../../Sources/ShadowCore/Ears.hpp) define the performances. [Companion.cpp](../../../Sources/ShadowCore/Companion.cpp) manages interruption and blending.
 3. [bake.py](bake.py) checks vertex order, maps the exported matrices into continuous local quaternion keys and compares 43 anatomical joints at nine times per new Action. [canine.py](canine.py) fits the mouth, checks all 24 keys and verifies their response after reloading. [proof.py](proof.py) renders three headings for each cat and six views for each dog.
 4. [costumes.py](costumes.py) builds detachable meshes, resolves their motion relative to the parent bone, then checks their world transforms on every saved frame. [textiles.py](textiles.py) paints the clothes using the unposed coordinates. Keep the palette in sync with [PetMeme.swift](../../../Sources/ShadowMac/PetMeme.swift).
-5. Changes made directly in a Blender copy stay in that file. To ship a change, update the corresponding source recipe and rerun the [checks](../../README.md#checks). The app loads only its local runtime assets.
+5. Changes made directly in a Blender copy stay in that file. To ship a change, update the corresponding source recipe and rerun the [checks](../../README.md#checks-and-handoff). The app loads only its local runtime assets.

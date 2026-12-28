@@ -2,6 +2,7 @@
 // screenshots, or access to anyone's profile. The regular bitmap tests are in Features.
 #include "Front.hpp"
 #include <cstdarg>
+#include <set>
 #include <stdexcept>
 
 namespace win {
@@ -39,7 +40,11 @@ class Scene {
     std::vector<uint8_t> bytes;
     House house() {
         House h;
-        h.customize = [&](bool fresh) { pages.customize(fresh); };
+        h.customize = [&](bool fresh) {
+            if (fresh)
+                ++createRequests;
+            pages.customize(fresh);
+        };
         h.updateView = [&] { return update; };
         h.programs = [&] {
             ++picks;
@@ -55,7 +60,7 @@ class Scene {
 
   public:
     Prefs prefs;
-    int picks = 0, selectedAct = -1;
+    int picks = 0, selectedAct = -1, createRequests = 0;
     vector<wstring> acts;
     wstring pickedId, pickedName;
     updates::View update;
@@ -116,10 +121,20 @@ class Scene {
         }
         frame();
     }
-    void key(UINT k) {
+    void type(const wstring &text) {
+        for (auto c : text) {
+            Event e;
+            e.kind = Event::Letter;
+            e.key = c;
+            pages.ui.feed(e);
+            frame();
+        }
+    }
+    void key(UINT k, bool shift = false) {
         Event e;
         e.kind = Event::Key;
         e.key = k;
+        e.shift = shift;
         pages.ui.feed(e);
         frame();
         frame();
@@ -128,6 +143,8 @@ class Scene {
 
 #include "PlayChecks.hpp"
 #include "CollectionChecks.hpp"
+#include "RiversideUi.hpp"
+#include "SetChecks.hpp"
 
 // Replay the same preview requests with a synthetic display clock. No HWND,
 // real mouse events, monitor changes or game process are needed.
@@ -358,7 +375,7 @@ void spareControls(Studio &studio) {
         expect(s.pages.previewAct() == 2, "second request cycles without restarting the deck");
         s.selectedAct = 3;
         s.context(cycle);
-        expect(s.acts.size() == 4 && s.acts.front().starts_with(L"Crab Jump") && s.pages.previewAct() == 4,
+        expect(s.acts.size() == 6 && s.acts.front().starts_with(L"Crab Jump") && s.pages.previewAct() == 4,
                "right-click selects only cat performances");
         s.selectedAct = 2;
         s.click({panel ? 352. : 499., cycle.y});
@@ -466,15 +483,16 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
         expect(reactionSeen == kind, "window double-click follows Details");
     };
     open(720);
-    s.click({530, 254});
+    s.click({482, 254});
     s.key(VK_ESCAPE);
     expect(s.prefs.profile() == original && !s.pages.isCustomizing(), "Escape discards a costume");
     vector<const Costume *> choices;
     for (const auto &choice : costumes)
         if (choice.family == family)
             choices.push_back(&choice);
-    const int columns = woodland(family) ? 2 : 3;
-    expect(choices.size() == size_t(2 * columns), "complete costume grid for this family");
+    const int columns = woodland(family) ? 2 : 4;
+    const int count = family == SCSpeciesOtter || family == SCSpeciesFerret ? 2 : woodland(family) ? 4 : 7;
+    expect(int(choices.size()) == count, "complete costume grid for this family");
     for (int i = 0; i < int(choices.size()); ++i) {
         const auto &style = *choices[size_t(i)];
         const auto before = s.prefs.profile();
@@ -522,7 +540,7 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
     s.pages.ui.reduced = true;
     open(720);
     previewSeen = 0;
-    s.click({530, 254});
+    s.click({482, 254});
     s.click({776, 476});
     expect(!previewSeen, "reduced motion suppresses costume previews");
     save();
@@ -549,12 +567,12 @@ void createInCostume(Studio &studio, bool dog) {
     s.click({481, 270});
     s.click({732, 160});
     previewSeen = 0;
-    s.click({530, 254});
+    s.click({482, 254});
     expect(previewSeen == (dog ? SCFlourishGeeble : SCFlourishGnarp), "pointer selects the first costume");
     s.key(VK_RIGHT);
     expect(previewSeen == (dog ? SCFlourishWow : SCFlourishKeys), "arrow after click selects the next costume");
     s.key(VK_DOWN);
-    expect(previewSeen == (dog ? SCFlourishSip : SCFlourishBongo), "down moves a row");
+    expect(previewSeen == (dog ? SCFlourishBonk : SCFlourishHuh), "down moves a row");
     s.key(VK_UP);
     expect(previewSeen == (dog ? SCFlourishWow : SCFlourishKeys), "up moves back a row");
     s.click({665, 30});
@@ -572,12 +590,13 @@ void createInCostume(Studio &studio, bool dog) {
 }
 
 void wildCreator(Studio &studio, SCSpecies species) {
-    const Spot selector{95. + 125. * (int(species) % 3), species < SCSpeciesRabbit ? 375. : 408.};
+    const Spot selector{86. + 96. * (int(species) % 4), species < SCSpeciesRedPanda ? 375. : 408.};
     const auto templates = CatFile::kind(species);
     const bool longRow = templates.size() == 8;
     const int first = species == SCSpeciesFox ? SCFlourishSong : species == SCSpeciesRabbit ? SCFlourishStack :
-                      species == SCSpeciesRedPanda ? SCFlourishBamboo : SCFlourishBin;
-    const int last = first + 3;
+                      species == SCSpeciesRedPanda ? SCFlourishBamboo : species == SCSpeciesRaccoon ? SCFlourishBin :
+                      species == SCSpeciesOtter ? SCFlourishDiver : SCFlourishDisco;
+    const int last = first + (species == SCSpeciesOtter || species == SCSpeciesFerret ? 1 : 3);
     Scene s(studio, false, Where::Window, longRow);
     s.frame();
     s.click(selector);
@@ -595,7 +614,7 @@ void wildCreator(Studio &studio, SCSpecies species) {
     expect(previewSeen == first, "first wild card");
     s.key(VK_RIGHT);
     s.key(VK_DOWN);
-    expect(previewSeen == last, "keyboard reaches the last card of the two-column grid");
+    expect(previewSeen == last, "keyboard reaches the last available card of the two-column grid");
     s.click({665, 30});
     const auto id = s.prefs.cat;
     const auto saved = s.prefs.profile();
@@ -666,6 +685,14 @@ int wmain(int argc, wchar_t **argv) {
     try {
         auto studio = Studio::open(argc > 1 && !std::wcscmp(argv[1], L"--warp"));
         expect(bool(studio), "graphics device");
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--sets")) {
+            setChecks(*studio);
+            return 0;
+        }
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--riverside")) {
+            riversideUI(*studio);
+            return 0;
+        }
         if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--collections")) {
             collectionChecks(*studio);
             return 0;
@@ -708,7 +735,8 @@ int wmain(int argc, wchar_t **argv) {
         playChecks(*studio);
         gameChooser(*studio);
         collectionChecks(*studio);
-        expect(CatFile::all().size() == 44 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
+        riversideUI(*studio);
+        expect(CatFile::all().size() == 56 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
         const auto atlas = Resource::find(L"LOOKS", L"FACE");
         int width = 0, height = 0;
         expect(atlas && !decode(atlas, width, height).empty() && width == 576 && height == 1152, "all 32 thumbnails embedded");
@@ -724,7 +752,7 @@ int wmain(int argc, wchar_t **argv) {
             for (Where w : {Where::Window, Where::Panel})
                 greetingsOn(*studio, dog, w);
         }
-        for (auto family : {SCSpeciesFox, SCSpeciesRabbit, SCSpeciesRedPanda, SCSpeciesRaccoon}) {
+        for (auto family : {SCSpeciesFox, SCSpeciesRabbit, SCSpeciesRedPanda, SCSpeciesRaccoon, SCSpeciesOtter, SCSpeciesFerret}) {
             std::printf("Testing %s\n", narrow(speciesInfo(family).title).c_str());
             std::fflush(stdout);
             wildCreator(*studio, family);

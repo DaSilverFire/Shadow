@@ -14,6 +14,10 @@
 11 ICON "Art/Panda-dark.ico"
 12 ICON "Art/Raccoon-light.ico"
 13 ICON "Art/Raccoon-dark.ico"
+14 ICON "Art/Otter-light.ico"
+15 ICON "Art/Otter-dark.ico"
+16 ICON "Art/Ferret-light.ico"
+17 ICON "Art/Ferret-dark.ico"
 1 24 "Shadow.manifest"
 
 SIGNS PNG "Art/Signs.png"

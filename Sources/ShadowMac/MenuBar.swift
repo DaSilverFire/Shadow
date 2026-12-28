@@ -42,9 +42,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     func remove() { NSStatusBar.system.removeStatusItem(item) }
     func update() {
-        item.button?.image = prefs.family != .cat
-            ? NSImage(systemSymbolName: prefs.family.symbol + ".fill", accessibilityDescription: nil) ?? Self.symbol()
-            : Self.symbol()
+        item.button?.image = Self.icon(for: prefs.family)
         item.button?.toolTip = prefs.displayName + " · " + prefs.status
         item.button?.setAccessibilityLabel("Shadow")
         item.button?.appearsDisabled = prefs.suspension != .active && !prefs.watching
@@ -189,14 +187,14 @@ final class MenuBar: NSObject, NSMenuDelegate {
         if cats.count > 1 {
             let who = NSMenuItem()
             who.title = "Pet · " + prefs.displayName
-            who.image = NSImage(systemSymbolName: prefs.family.symbol, accessibilityDescription: nil)
+            who.image = Self.icon(for: prefs.family)
             let choices = NSMenu()
             for family in PetSpecies.allCases {
                 let group = cats.filter { CatModel.family(named: CatModel.name($0)) == family }
                 guard !group.isEmpty else { continue }
                 let section = NSMenuItem()
                 section.title = family.title
-                section.image = NSImage(systemSymbolName: family.symbol, accessibilityDescription: nil)
+                section.image = Self.icon(for: family)
                 section.state = prefs.family == family ? .on : .off
                 let rows = NSMenu()
                 section.submenu = rows

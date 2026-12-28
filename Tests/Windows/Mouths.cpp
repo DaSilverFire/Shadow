@@ -6,7 +6,7 @@
 
 using namespace win;
 namespace {
-constexpr int side = 160, cells = side * side, columns = 8, rows = 60;
+constexpr int side = 160, cells = side * side, columns = 8;
 using Frame = vector<uint8_t>;
 std::string label;
 void require(bool ok, const char *why) {
@@ -320,8 +320,19 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     require(bool(studio), "Direct3D 11");
     auto page = studio->canvas({side, side});
     require(bool(page), "mouth canvas");
-    Frame sheet(path ? size_t(columns * rows * cells * 4) : 0);
-    int row = 0, views = 0, rear = 0, variations = 0, pants = 0, profiles = 0, winks = 0;
+    // Each base model and Creator coat needs a row. Count rigs from the
+    // catalog separately from the renders so missing views still fail.
+    const auto &files = CatFile::all();
+    const auto &looks = PetDesign::all();
+    require(files.size() == 56 && looks.size() == 32, "incomplete model or coat catalog");
+    const int rows = int(files.size() + looks.size());
+    int canineRows = 0;
+    for (const auto &file : files)
+        if (canine(file.family))
+            canineRows += 1 + int(std::count_if(looks.begin(), looks.end(), [&](const auto &look) { return look.base == file.name; }));
+    const int paintedRows = rows - canineRows;
+    Frame sheet(path ? size_t(columns) * rows * cells * 4 : 0);
+    int row = 0, views = 0, rear = 0, variations = 0, pants = 0, profiles = 0, winks = 0, interrupted = 0;
     const auto inspect = [&](const Cat &pet, const wstring &name) {
         label = narrow(name);
         require(row < rows, "unexpected design");
@@ -497,18 +508,20 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
         std::printf("Checked %s\n", narrow(name).c_str());
         ++row;
     };
-    for (const auto &file : CatFile::all()) {
+    for (const auto &file : files) {
         const auto base = file.open();
         require(bool(base), "opening pet");
         label = narrow(file.name);
         if (file.name == L"Shadow")
             checkTurns(*studio, *page, *base);
         for (int hz : {30, 60, 120}) {
-            for (double t : {.34, .47, .617, .76, .905})
+            for (double t : {.34, .47, .617, .76, .905}) {
                 interrupt(*base, hz, int(std::lround(hz * t)));
+                ++interrupted;
+            }
         }
         inspect(*base, file.name);
-        for (const auto &d : PetDesign::all()) {
+        for (const auto &d : looks) {
             if (d.base != file.name)
                 continue;
             Finish f;
@@ -518,14 +531,16 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
             inspect(*pet, d.key);
         }
     }
-    std::puts("PASS 450 interrupted pops against matched controls");
+    require(interrupted == int(files.size()) * 15, "missing interruption trials");
+    std::printf("PASS %d interrupted pops against matched controls\n", interrupted);
     performances(*studio, poses);
-    require(row == rows && views == 27 * 10 && rear == 60 * 2 && variations == 27 * 2 && pants == 33 * 7 && profiles == 33 * 2 && winks == 27 * 26, "missing coverage");
+    require(row == rows && views == paintedRows * 10 && rear == rows * 2 && variations == paintedRows * 2 &&
+                pants == canineRows * 7 && profiles == canineRows * 2 && winks == paintedRows * 26, "missing coverage");
     std::printf("PASS %d eye samples over both winks on cats and rabbits\n", winks);
     if (path)
         require(encode(path, sheet.data(), columns * side, rows * side), "write sheet");
-    std::printf("PASS %d designs, %d connected cat mouths, %d rear views, %d licks and calls\n", row, views, rear, variations);
-    std::printf("PASS %d dog pants and barks, %d tongues beyond the lip in profile\n", pants, profiles);
+    std::printf("PASS %d designs, %d connected cat and rabbit mouths, %d rear views, %d licks and calls\n", row, views, rear, variations);
+    std::printf("PASS %d canine-rig pants and barks, %d tongues beyond the lip in profile\n", pants, profiles);
 }
 } // namespace
 

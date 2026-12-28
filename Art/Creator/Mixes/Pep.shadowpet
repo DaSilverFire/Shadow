@@ -1,0 +1,17 @@
+{
+  "finish": {
+    "charm": 0,
+    "fabric": 15222864,
+    "pattern": 1,
+    "setPieces": {
+      "clothes": "bongo",
+      "head": "cheer"
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Pep",
+  "template": "Shadow",
+  "version": 1
+}

@@ -35,10 +35,10 @@ struct PetStudio: View {
         case model = "Model"
         case looks = "Looks"
         case features = "Features", colors = "Colors", details = "Details", outfit = "Outfit"
-        case memes = "Memes", motion = "Personality"
+        case sets = "Sets", motion = "Personality"
     }
     enum Rack: String, CaseIterable {
-        case sets = "Sets", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
+        case sets = "Presets", neck = "Neck", hats = "Hats", clothes = "Clothes", glasses = "Glasses", back = "Back"
 
         var yaw: Double {
             switch self {
@@ -62,6 +62,8 @@ struct PetStudio: View {
     @State private var paws = false
     @State private var rack: Rack = .sets
     @State private var beforeSet: PetFinish?
+    @State private var browsingSet: PetMeme?
+    @State private var mixing = false
     @State private var reaction: Int32 = 0
     @State private var take = 0
     @State private var confirmingRemoval = false
@@ -93,6 +95,7 @@ struct PetStudio: View {
         _page = State(initialValue: current.fit != nil ? .model : prefs.incoming != nil ? .motion : prefs.creating ? .looks : .colors)
         _draft = State(initialValue: current)
         _dressed = State(initialValue: chosen.wearing(current.finish))
+        _mixing = State(initialValue: current.finish.setPieces != nil)
     }
     private var name: String {
         let n = draft.clean(for: "").nickname
@@ -135,7 +138,7 @@ struct PetStudio: View {
     private var pages: [Page] {
         if draft.fit != nil { return [.model,.motion] }
         return Page.allCases.filter { $0 != .model && ($0 != .looks || creating || customID != nil)
-            && ($0 != .memes || dressed.allowsCostumes) }
+            && ($0 != .sets || dressed.allowsCostumes) }
     }
     private func useTemplate(_ url: URL, look: PetLook? = nil) {
         guard let next = model.url == url ? model : CatModel(url:url), next.family == model.family else { return }
@@ -175,13 +178,11 @@ struct PetStudio: View {
         .foregroundStyle(theme.ink)
         .onAppear { paused = reduced }
         .onChange(of: draft.finish) { old, new in
-            // Editing a covered item should reveal it immediately. The
-            // user's regular outfit is always independent of the costume.
-            if dressed.allowsCostumes && new.meme(for: model.family) != nil {
-                if page == .outfit && (new.wardrobe != old.wardrobe || new.wear != old.wear ||
-                    old.pattern != new.pattern || old.charm != new.charm || old.fabric != new.fabric) {
-                    draft.finish.wearMeme(nil)
-                }
+            let active = dressed.allowsCostumes ? new.meme(for: model.family) : nil
+            if let playing = PetMeme.byKind[reaction], playing != active {
+                reaction = 0
+            }
+            if active != nil {
                 if page == .colors && (new.coat != old.coat || new.eyes != old.eyes || new.otherEye != old.otherEye) {
                     draft.finish.keepMemeCoat = true
                 }
@@ -292,7 +293,9 @@ struct PetStudio: View {
                     .accessibilityLabel("Pet name")
                     .onSubmit(save)
                     .onChange(of: draft.nickname) { _, value in
-                        if value.count > PetProfile.nameLimit { draft.nickname = String(value.prefix(PetProfile.nameLimit)) }
+                        if value.count > PetProfile.nameLimit || value.utf8.count > PetProfile.nameByteLimit {
+                            draft.nickname = PetProfile.limited(value)
+                        }
                     }
                 if creating || customID != nil {
                     MovementMenu(selected:dressed.movement, choosing:$choosingMovement)
@@ -318,8 +321,11 @@ struct PetStudio: View {
                 case .colors: colors
                 case .details: details(compact: height < 458)
                 case .outfit: outfit
-                case .memes:
-                    MemeShelf(model:model, finish:$draft.finish, play:previewMeme)
+                case .sets:
+                    SetShelf(model: dressed, finish: $draft.finish, browsing: $browsingSet, mixing: $mixing) { set, angle in
+                        previewMeme(set)
+                        if let angle { turning = angle }
+                    }
                 case .motion: personality
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -509,7 +515,7 @@ struct PetStudio: View {
                 Text(item.rawValue)
                     .font(.round(13, .bold)).minimumScaleFactor(0.83).lineLimit(1)
                     .padding(.horizontal, 4).frame(maxWidth: .infinity).frame(height: 29)
-                    .frame(width: item == .sets || item == .neck || item == .back ? 48 : nil)
+                    .frame(width: item == .sets ? 58 : item == .neck || item == .back ? 44 : nil)
                     .foregroundStyle(selected ? colors.onStrong : colors.ink)
                     .background(Capsule().fill(selected ? colors.strong : lit ? colors.paleLit : .clear))
                     .overlay(FocusRing(on: focus, gap: 1))
@@ -518,39 +524,59 @@ struct PetStudio: View {
             if rack == .sets {
                 OutfitShelf(model: model, finish: $draft.finish, previous: $beforeSet)
             } else if rack == .neck {
-                neckwear
+                NeckwearShelf(draft: rackDraft, dressed: dressed)
             } else {
-                WardrobeShelf(model: model, finish: $draft.finish, rack: rack)
+                WardrobeShelf(model: dressed, finish: rackDraft.finish, rack: rack)
                     .id(rack)
             }
         }
     }
-    private var neckwear: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PetSegments(title: "Neckwear", items: PetFinish.Wear.allCases,
-                        selection: $draft.finish.wear, label: { String(describing: $0).capitalized })
-            if draft.finish.wear != .none {
-                row("Fabric", .fabric, Binding(get: { draft.finish.fabric },
-                                              set: { draft.finish.fabric = $0 ?? PetFinish().fabric }))
-                PetSegments(title: "Pattern", items: PetFinish.Pattern.allCases,
-                            selection: $draft.finish.pattern,
-                            label: { ["Solid", "Trim", "Dots", "Plaid", "Zigzag"][Int($0.rawValue)] })
-                if draft.finish.wear == .collar {
-                    Text("Tag").font(.round(15, .bold))
-                    PetSegments(title: "Tag", items: PetFinish.Charm.allCases,
-                                selection: $draft.finish.charm, label: { String(describing: $0).capitalized })
-                }
-            } else {
-                Spacer()
-                HStack(spacing: 22) {
-                    ForEach([PetFinish.Wear.collar, .bandana, .bow], id: \.self) { style in
-                        Button { draft.finish.wear = style } label: {
-                            OutfitSample(model: dressed, style: style).frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Try " + String(describing: style))
+    // Read the visible outfit. Write only the changed rack into the base
+    // wardrobe so that changing the jacket leaves a set bow in place.
+    private var rackDraft: Binding<PetProfile> {
+        let editedRack = rack
+        return Binding(get: {
+            var current = draft
+            if dressed.allowsCostumes { current.finish = draft.finish.appearance(for: model.family) }
+            return current
+        }, set: { item in
+            if dressed.allowsCostumes { draft.finish.replace(editedRack, with: item.finish) }
+            else { draft.finish = item.finish }
+            if draft.finish.setPieces != nil { mixing = true }
+        })
+    }
+
+    private struct NeckwearShelf: View {
+        @Binding var draft: PetProfile
+        let dressed: CatModel
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                PetSegments(title: "Neckwear", items: PetFinish.Wear.allCases,
+                            selection: $draft.finish.wear, label: { String(describing: $0).capitalized })
+                if draft.finish.wear != .none {
+                    DyeRow(name: "Fabric", family: .fabric, tint: Binding(
+                        get: { draft.finish.fabric }, set: { draft.finish.fabric = $0 ?? PetFinish().fabric }),
+                        picked: {})
+                    PetSegments(title: "Pattern", items: PetFinish.Pattern.allCases,
+                                selection: $draft.finish.pattern,
+                                label: { ["Solid", "Trim", "Dots", "Plaid", "Zigzag"][Int($0.rawValue)] })
+                    if draft.finish.wear == .collar {
+                        Text("Tag").font(.round(15, .bold))
+                        PetSegments(title: "Tag", items: PetFinish.Charm.allCases,
+                                    selection: $draft.finish.charm, label: { String(describing: $0).capitalized })
                     }
+                } else {
+                    Spacer()
+                    HStack(spacing: 22) {
+                        ForEach([PetFinish.Wear.collar, .bandana, .bow], id: \.self) { style in
+                            Button { draft.finish.wear = style } label: {
+                                OutfitSample(model: dressed, style: style).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("Try " + String(describing: style))
+                        }
+                    }
+                    Spacer()
                 }
-                Spacer()
             }
         }
     }

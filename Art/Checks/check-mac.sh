@@ -23,12 +23,14 @@ ln -s "$PWD/Assets/Cats" "$app/Contents/Resources/Cats"
 cp -X Assets/Tangerine.png "$app/Contents/Resources/"
 printf 'module ShadowCore { header "%s" export * }\n' "$PWD/Sources/ShadowCore/include/ShadowCore.h" \
   > "$area/ShadowCore/module.modulemap"
-xcrun swiftc -Onone -enable-testing -parse-as-library -target "$(uname -m)-apple-macos14.0" \
+optimization=-Onone
+if [[ "${1:-}" == --set-frames ]]; then optimization=-O; fi
+xcrun swiftc "$optimization" -enable-testing -parse-as-library -target "$(uname -m)-apple-macos14.0" \
   -I "$area/ShadowCore" -I "$products" -o "$app/Contents/MacOS/check" \
   Art/Checks/PetMac.swift Art/Checks/EdgeChecks.swift Art/Checks/ZoomChecks.swift Art/Checks/DreamChecks.swift \
-  Art/Checks/LookChecks.swift Art/Checks/MouthChecks.swift Art/Checks/UpdateChecks.swift Art/Checks/FamilyChecks.swift \
+  Art/Checks/LookChecks.swift Art/Checks/MouthChecks.swift Art/Checks/UpdateChecks.swift Art/Checks/FamilyChecks.swift Art/Checks/SetChecks.swift \
   Art/Checks/GameModeChecks.swift Art/Checks/ExchangeChecks.swift Art/Checks/LoadingChecks.swift \
   Art/Checks/ArrowChecks.swift Art/Checks/PaperChecks.swift Art/Checks/ShakeChecks.swift \
   Art/Checks/ClickChecks.swift Art/Checks/SpaceChecks.swift Art/Checks/PlayChecks.swift Art/Checks/FreeRoamChecks.swift Art/Checks/VideoChecks.swift \
   "$products"/ExecutableModules/ShadowMac-*-testable.o "$products/ShadowCore.o" -lc++
-"$app/Contents/MacOS/check"
+"$app/Contents/MacOS/check" "$@"

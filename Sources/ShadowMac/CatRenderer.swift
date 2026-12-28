@@ -197,6 +197,7 @@ struct PetFinish: Equatable, Codable {
     }
     var lookKey: String?
     var memeKey: String?
+    var setPieces: [String: String]?
     var keepMemeCoat: Bool?
     var useRegularReaction: Bool?
     var coat: UInt32?
@@ -236,7 +237,7 @@ struct PetFinish: Equatable, Codable {
         SIMD3(Float((value >> 16) & 255), Float((value >> 8) & 255), Float(value & 255)) / 255
     }
     var isPlain: Bool {
-        lookKey == nil && memeKey == nil && coat == nil && eyes == nil && otherEye == nil && beans == nil && wear == .none && wardrobe.isPlain
+        lookKey == nil && memeKey == nil && setPieces == nil && coat == nil && eyes == nil && otherEye == nil && beans == nil && wear == .none && wardrobe.isPlain
             && tip == .natural && glint == .natural
     }
 }
@@ -286,18 +287,23 @@ final class CatModel {
     }
     deinit { if original == nil { sc_model_close(handle) } }
 
+    static let riversideDogs = [
+        "Pretzel": "Long-haired dachshund", "Schnitzel": "Wire-haired dachshund",
+        "Flynn": "Whippet", "Onyx": "Doberman", "Skye": "Australian shepherd", "Kodiak": "Newfoundland",
+    ]
     static let dogs = [
         "Biscuit": "Corgi", "Bruno": "Pit bull", "Frankie": "Dachshund",
         "Koda": "Husky", "Pepper": "Spotted puppy", "Sunny": "Golden retriever",
         "Yuzu": "Shiba Inu", "Ranger": "German shepherd", "Fifi": "Poodle",
         "Bean": "Pug", "Dash": "Dalmatian",
-    ]
+    ].merging(riversideDogs) { a, _ in a }
     static let breeds = dogs.merging([
         "Atlas": "Maine Coon", "Chai": "Bengal", "Dumpling": "Scottish Fold", "Miso": "Ragdoll",
         "Domino": "Tuxedo", "Latte": "Siamese", "Mango": "Orange tabby", "Mochi": "White longhair",
         "Pebble": "Blue shorthair", "Poppy": "Calico",
     ]) { original, _ in original }.merging(foxes) { a, _ in a }.merging(rabbits) { a, _ in a }
         .merging(redPandas) { a, _ in a }.merging(raccoons) { a, _ in a }
+        .merging(otters) { a, _ in a }.merging(ferrets) { a, _ in a }
     // Read just the species flag once per bundled file. The picker, toys and
     // settings should agree with the rig even if a new file has an unknown name.
     private static let species: [String: Bool] = {
@@ -309,7 +315,8 @@ final class CatModel {
         return pets
     }()
     static func isDog(named id: String) -> Bool {
-        species[id] ?? (dogs[id] != nil || foxes[id] != nil || redPandas[id] != nil || raccoons[id] != nil)
+        species[id] ?? (dogs[id] != nil || foxes[id] != nil || redPandas[id] != nil || raccoons[id] != nil
+            || otters[id] != nil || ferrets[id] != nil)
     }
     var isDog: Bool { sc_model_is_dog(handle) != 0 }
     func label(_ clip: Clip) -> String {
@@ -318,7 +325,9 @@ final class CatModel {
     /// Short and folded ears leave more space above the eyes in the round menu crop.
     var faceCenter: Double {
         switch name {
-        case "Frankie": return 0.482
+        case "Frankie", "Pretzel", "Schnitzel": return 0.482
+        case "Brook", "Kelp", "Skipper", "Noodle", "Pearl", "Churro": return 0.512
+        case "Onyx", "Skye", "Flynn", "Kodiak": return 0.543
         case "Sunny", "Pepper", "Dumpling", "Maple", "Dash": return 0.526
         case "Bruno", "Bean": return 0.553
         case "Fifi": return 0.61
@@ -410,10 +419,17 @@ final class CatRenderer {
         let fit: SCMemeFit
         let vertices, indices: MTLBuffer
         let count: Int
-        init?(_ style: PetMeme, _ model: CatModel, _ device: MTLDevice, _ buffer: MTLBuffer, count: Int32) {
+        init?(_ model: CatModel, _ device: MTLDevice, _ buffer: MTLBuffer, count: Int32) {
+            guard model.allowsCostumes else { return nil }
             let fitted = buffer.contents().assumingMemoryBound(to: SCVertex.self)
             var mesh = SCMemeMesh()
-            guard let kit = sc_meme_make(model.handle, style.kind, fitted, count, &mesh) else { return nil }
+            let made: OpaquePointer?
+            if model.finish.setPieces != nil {
+                made = sc_set_make(model.handle, model.finish.parts, fitted, count, &mesh)
+            } else if let style = model.meme {
+                made = sc_meme_make(model.handle, style.kind, fitted, count, &mesh)
+            } else { return nil }
+            guard let kit = made else { return nil }
             defer { sc_meme_free(kit) }
             guard let v = device.makeBuffer(bytes: mesh.vertices,
                                            length: Int(mesh.vertexCount) * MemoryLayout<SCVertex>.stride),
@@ -539,7 +555,10 @@ final class CatRenderer {
                design == nil || shared.model?.appearance.coat == finish.coat {
                 vertices = shared.vertices
                 muzzle = shared.muzzle
-                if model.meme == shared.model?.meme { costume = shared.costume }
+                if let first = shared.model, model.allowsCostumes == first.allowsCostumes,
+                    model.finish.memeKey == first.finish.memeKey, model.finish.setPieces == first.finish.setPieces {
+                    costume = shared.costume
+                }
             } else {
                 guard let buffer = device.makeBuffer(bytes: m.vertices,
                     length: Int(m.vertexCount) * MemoryLayout<SCVertex>.stride) else { return nil }
@@ -554,8 +573,8 @@ final class CatRenderer {
                 vertices = buffer
                 if model.isDog { muzzle = DogHead(model, device, buffer, count: m.vertexCount) }
             }
-            if let style = model.meme, costume == nil {
-                costume = Costume(style, model, device, vertices, count: m.vertexCount)
+            if model.setSilhouette != nil, costume == nil {
+                costume = Costume(model, device, vertices, count: m.vertexCount)
             }
             if let shared {
                 indices = shared.indices
@@ -655,7 +674,7 @@ final class CatRenderer {
                         case "Domino", "Koda", "Pepper", "Bruno": paint.room.x = 3
                         case "Latte", "Miso": paint.room.x = 4
                         case "Poppy": paint.room.x = 5
-                        case "Frankie": paint.room.x = 7
+                        case "Frankie", "Pretzel", "Schnitzel": paint.room.x = 7
                         case "Chai", "Atlas": paint.room.x = 8
                         case "Dumpling": paint.room.x = 9
                         default: paint.room.x = 6
@@ -892,7 +911,7 @@ final class CatRenderer {
     @discardableResult
     func draw(
         _ model: CatModel, _ portrait: SCPortrait, on canvas: Canvas, root: CGPoint, pixels: Double,
-        outline: Bool = true, body whole: Bool = true, mouthInk: Bool = true,
+        outline: Bool = true, body whole: Bool = true, mouthInk: Bool = true, pieceOnly: Bool = false,
         completion: ((Bool) -> Void)? = nil
     ) -> Bool {
         let key = ObjectIdentifier(model)
@@ -907,7 +926,7 @@ final class CatRenderer {
         var p = portrait
         var nose: Float = 0
         if whole, let muzzle = coat.muzzle { sc_muzzle_pose(muzzle.fit, &p) }
-        if whole, let kit = coat.costume { nose = sc_meme_pose(kit.fit, &p) }
+        if whole || pieceOnly, let kit = coat.costume { nose = sc_meme_pose(kit.fit, &p) }
         let unit = p.span * pixels
         let c = cos(p.yaw), s = sin(p.yaw)
         let ce = cos(p.elevation), se = sin(p.elevation)
@@ -976,7 +995,7 @@ final class CatRenderer {
             body.drawIndexedPrimitives(type: .triangle, indexCount: extra.count, indexType: .uint32,
                                        indexBuffer: extra.indices, indexBufferOffset: 0)
         }
-        if whole, let kit = coat.costume {
+        if whole || pieceOnly, let kit = coat.costume {
             var material = Paint(colour: .zero, kind: 9, picture: 0, room: .zero)
             body.setVertexBuffer(kit.vertices, offset: 0, index: 0)
             body.setFragmentBytes(&material, length: MemoryLayout<Paint>.stride, index: 0)

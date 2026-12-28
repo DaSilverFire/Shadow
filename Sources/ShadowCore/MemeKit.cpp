@@ -24,6 +24,30 @@ double raised(double v, double n) { return std::copysign(std::pow(std::abs(v), n
 struct Tailor {
     SCMemeKit &mesh;
     const SCMemeFit &fit;
+    const SCSetParts *pieces = nullptr;
+    int action = SCFlourishNone;
+    bool detail = false;
+
+    // A piece is a whole object, including its highlights and moving parts.
+    // Floor props belong to the action, never to the hat above them.
+    bool include(int joint) const {
+        if (!pieces) return true;
+        if (detail) return pieces->detail == fit.kind;
+        if (joint == 2) return pieces->back == fit.kind;
+        if (joint < prop) return pieces->head == fit.kind;
+        bool worn = false;
+        switch (fit.kind) {
+        case SCFlourishGnarp: case SCFlourishGeeble: case SCFlourishToast:
+        case SCFlourishWow: case SCFlourishStack: case SCFlourishCheer:
+            worn = true; break;
+        case SCFlourishBonk: case SCFlourishHuh: case SCFlourishSushi:
+            worn = joint == prop; break;
+        case SCFlourishBanana:
+            worn = joint < prop + 2; break;
+        default: break;
+        }
+        return (worn ? pieces->head : action) == fit.kind;
+    }
 
     void vertex(int joint, RGB color, V3 p, V3 n) {
         mesh.vertices.push_back({{float(p.x), float(p.y), float(p.z)}, {float(n.x), float(n.y), float(n.z)},
@@ -43,6 +67,7 @@ struct Tailor {
     // normal of each superellipsoid to keep tiny moving highlights stable.
     void oval(int joint, RGB color, V3 center, V3 r, double tilt = 0, double box = 1, int sides = 16,
               double pitch = 0) {
+        if (!include(joint)) return;
         const auto first = uint32_t(mesh.vertices.size());
         const int rings = std::max(6, sides/2);
         const auto rotation = matrix(turnBy(pitch, tilt, 0));
@@ -64,6 +89,7 @@ struct Tailor {
     }
     template <class Track>
     void tube(int joint, RGB color, double radius, int steps, Track line, bool loop = false, int sides = 8) {
+        if (!include(joint)) return;
         const auto first = uint32_t(mesh.vertices.size());
         V3 axis{0, -1, 0};
         for (int i = 0; i <= steps - int(loop); ++i) {
@@ -123,6 +149,7 @@ struct Tailor {
             for (int i = 0; i < 10; ++i)
                 bead(2,i%2 ? mint : sun,center+V3{.505*std::cos(i*circle/10),.38*std::sin(i*circle/10),.011},.046);
         } else {
+            detail = true;
             const V3 gem{0,-1.067,h-.125};
             oval(skull,plum,gem,{.136,.071,.119},0,.65);
             oval(skull,mint,gem+V3{0,-.057,.004},{.077,.039,.084});
@@ -329,6 +356,7 @@ struct Tailor {
         }
     }
     void flame(int joint, RGB tint, V3 at, double r, double height, double lean) {
+        if (!include(joint)) return;
         // Bend each paper flame at its waist with a finer curl at the top.
         const int sides=18, rings=14;
         const auto first=uint32_t(mesh.vertices.size());
@@ -743,6 +771,109 @@ struct Tailor {
         sparkle(prop+4,{-.072,-.09,.091},.667,white);
     }
 
+    void cheer() {
+        const V3 knot{0,-.923,fit.crown-.017};
+        for (int j=0;j<2;++j) {
+            const double s=j?-1.:1.;
+            // Rolled ribbon loops, a second fold inside each, and a pair
+            // of narrow tails over the crown. Only the loops flex.
+            const V3 bow=knot+V3{.171*s,.024,.064};
+            oval(prop+j,0xef344e,bow,{.175,.099,.121},s*-22,.75,24);
+            oval(prop+j,0xb41246,bow+V3{-.009*s,-.065,.008},{.107,.047,.053},s*-22,.76);
+            oval(prop+j,0xff7881,bow+V3{-.011*s,-.092,.028},{.104,.024,.017},s*-22,.78);
+            oval(skull,0xe02246,knot+V3{.117*s,.007,-.065},{.066,.052,.136},s*-48,.47,16);
+        }
+        bead(skull,0xffbf38,knot+V3{0,-.05,0},.108);
+        sparkle(skull,knot+V3{0,-.136,0},.62,milk);
+    }
+
+    void solo() {
+        earphones(0x672bb7,sun);
+        detail = true;
+        const double x=fit.width+.12;
+        if (pieces && pieces->head != fit.kind) {
+            // A single ear mount anchors the boom when the headphones are off.
+            oval(skull,ink,{fit.width,-.685,1.55},{.148,.108,.122});
+            bead(skull,sun,{x,-.685,1.55},.045);
+        }
+        const V3 tip{.233,fit.tipY-.036,1.225};
+        tube(skull,ink,.028,24,[=](double u){
+            return V3{x-(x-tip.x)*u*u,-.685+(tip.y+.685)*std::sin(u*1.571),
+                      1.55-.325*u-.091*std::sin(u*3.142)};
+        });
+        oval(skull,ink,tip,{.138,.096,.098},-12,.71);
+        oval(skull,sun,tip+V3{.043,-.063,.014},{.021,.043,.081},-12,.74);
+        bead(skull,white,tip+V3{-.049,-.084,.036},.018);
+    }
+
+    void diver() {
+        const double h=fit.crown;
+        const V3 center{0,-1.054,h-.089};
+        ring(skull,0x007683,{0,-.672,h-.133},fit.width*.784,.056,.87);
+        oval(skull,ink,center,{.469,.175,.192},0,.58,28,25);
+        oval(skull,0x19bdc3,center+V3{0,-.039,.04},{.472,.161,.183},0,.63,28,25);
+        for (double s:{-1.,1.}) {
+            auto glass=center+V3{s*.189,-.126,.057};
+            oval(skull,navy,glass,{.171,.089,.142},0,.61,20,25);
+            oval(skull,0x4fe6ff,glass+V3{0,-.017,.021},{.143,.085,.12},0,.63,20,25);
+            oval(skull,white,glass+V3{-.047,-.085,.062},{.021,.026,.067},28);
+        }
+        detail = true;
+        const V3 end{fit.width-.014,-.73,h+.208};
+        stick(skull,0x078791,end+V3{-.022,-.046,-.412},end,.045);
+        stick(skull,honey,end+V3{0,0,-.036},end+V3{0,0,.058},.053);
+        ring(skull,milk,end,.057,.012);
+    }
+
+    void spa() {
+        const V3 top{0,-.729,fit.crown-.065};
+        oval(skull,0x71cbbb,top,{.393,.342,.144},0,.72,28);
+        ring(skull,0xb2f5dd,top+V3{0,0,.062},.329,.054,.867);
+        // A folded seafoam towel and tangerine.
+        oval(skull,0xedfff5,top+V3{-.117,-.136,.106},{.231,.125,.085},-16,.72,20);
+        oval(skull,0xa6ecdf,top+V3{.116,-.102,.115},{.205,.153,.082},18,.73,20);
+        detail = true;
+        const V3 fruit=top+V3{0,0,pieces && pieces->head != fit.kind ? .178 : .279};
+        oval(skull,0xff8c1d,fruit,{.188,.171,.157},0,.883,20);
+        oval(skull,leaf,fruit+V3{.073,-.022,.166},{.118,.066,.035},-22,.83);
+        bead(skull,0xffdf75,fruit+V3{-.086,-.123,.064},.033);
+    }
+
+    void disco() {
+        earphones(0xf046ad,sky);
+        detail = true;
+        const V3 spring{0,-.705,fit.crown+.041};
+        const auto orb=spring+V3{0,0,.238};
+        tube(prop,sun,.019,43,[&](double u) {
+            return spring+V3{.045*std::cos(3*circle*u),.045*std::sin(3*circle*u),.16*u};
+        });
+        bead(prop,plum,orb,.176,24);
+        constexpr RGB glass[]={0x45dfe9,0x9474fa,0xff83c0,0xedf9ff,0x477fd8};
+        for (int row=-1;row<=1;++row) {
+            const double z=.086*row, radius=std::sqrt(.172*.172-z*z);
+            for (int j=0;j<10;++j) {
+                const double a=(j+.21*row)*circle/10;
+                bead(prop,glass[(j+row+5)%5],orb+V3{radius*std::cos(a),radius*std::sin(a),z},.046,8);
+            }
+        }
+        sparkle(prop,orb+V3{-.104,-.147,.067},.586,white);
+    }
+
+    void twist() {
+        const auto at=V3{0,-.845,fit.crown+.062};
+        // One continuous dough strand. The crossing has a real front
+        // and back so it still reads as a knot from a three-quarter view.
+        const auto line=[&](double t){
+            const double a=circle*t;
+            return at+V3{.258*std::sin(a)+.134*std::sin(2*a),
+                         .056*std::sin(3*a),.139*std::cos(2*a)-.071*std::cos(a)+.054};
+        };
+        tube(skull,0xad4616,.079,84,line,true,12);
+        tube(skull,0xf99622,.064,84,[&](double t){return line(t)+V3{0,-.024,.018};},true,12);
+        for(double u:{.016,.093,.143,.232,.364,.412,.505,.612,.71,.787,.94})
+            oval(skull,milk,line(u)+V3{0,-.084,.018},{.021,.021,.025},u*128,.49,10);
+    }
+
     void sew() {
         switch (fit.kind) {
         case SCFlourishGnarp: visitors(false); break;
@@ -773,6 +904,12 @@ struct Tailor {
         case SCFlourishCookie: heist(); break;
         case SCFlourishSplash: suds(); break;
         case SCFlourishSleuth: sleuth(); break;
+        case SCFlourishCheer: cheer(); break;
+        case SCFlourishSolo: solo(); break;
+        case SCFlourishDiver: diver(); break;
+        case SCFlourishSpa: spa(); break;
+        case SCFlourishDisco: disco(); break;
+        case SCFlourishTwist: twist(); break;
         }
     }
 };
@@ -797,7 +934,111 @@ void bind(SCPortrait &p, int joint, int parent, V3 pivot, V3 translation,
 
 int32_t sc_meme_species(int32_t kind) { return shadow::memeSpecies(kind); }
 
-SCMemeKit *sc_meme_make(const SCModel *m, int32_t kind, const SCVertex *v, int32_t count, SCMemeMesh *out) {
+const char *sc_set_piece_name(int32_t kind, int32_t slot) {
+    // Rows follow the stable IDs in SCFlourish. An action is available for
+    // every row, including those which use no physical props at all.
+    static constexpr const char *items[][5] = {
+        {"Alien antennae", "Comet jewel", nullptr, "Violet pajamas", nullptr},
+        {"Blue headphones", nullptr, nullptr, "Lagoon knit", nullptr},
+        {"Banana peel", nullptr, nullptr, "Yellow raincoat", nullptr},
+        {"Butter toast", nullptr, nullptr, nullptr, nullptr},
+        {"Orbit antennae", nullptr, "Flying saucer", nullptr, "Star collar"},
+        {"Wow badge", nullptr, nullptr, nullptr, "Dotted bandana"},
+        {"Sport headband", nullptr, nullptr, "Blue varsity", nullptr},
+        {"Snack cap", nullptr, "Snack tin", nullptr, "Red bandana"},
+        {"Teal headphones", nullptr, nullptr, "Teal varsity", nullptr},
+        {"Question mark", nullptr, nullptr, nullptr, "Violet bow"},
+        {"Tea leaves", nullptr, nullptr, "Jade argyle", nullptr},
+        {"Buzzer", nullptr, nullptr, nullptr, "Chevron bandana"},
+        {"Studio headphones", nullptr, nullptr, "Plum tuxedo", "Pink bow"},
+        {"Ski cap", nullptr, nullptr, "Snow sweater", "Ice scarf"},
+        {nullptr, nullptr, "Camera bag", "Explorer coat", nullptr},
+        {"Maple leaf", nullptr, nullptr, nullptr, "Plaid scarf"},
+        {"Pancake stack", nullptr, nullptr, "Red gingham", nullptr},
+        {"Carrot pin", nullptr, nullptr, "Denim overalls", nullptr},
+        {"Star bow", nullptr, nullptr, "Black tuxedo", "Crimson bow"},
+        {"Crescent pin", nullptr, nullptr, "Moon pajamas", nullptr},
+        {"Bamboo sprig", nullptr, nullptr, "Pine overalls"},
+        {"Sunflower", nullptr, nullptr, "Bee sweater"},
+        {"Sushi tray", nullptr, nullptr, "Blue gingham"},
+        {"Peach blossom", nullptr, nullptr, "Night pajamas"},
+        {"Bin lid", nullptr, nullptr, "Blue raincoat"},
+        {"Pom-pom hat", nullptr, nullptr, "Midnight knit"},
+        {"Rubber duck", nullptr, nullptr, "Blue sailor"},
+        {"Detective cap", nullptr, nullptr, "Trail jacket"},
+        {"Ribbon bow", nullptr, nullptr, "Red varsity"},
+        {"Violet headphones", "Boom mic", nullptr, "Equalizer jacket"},
+        {"Dive goggles", "Snorkel", nullptr, "Teal sailor"},
+        {"Spa towel", "Tangerine", nullptr, "Mint sweater"},
+        {"Pink headphones", "Disco ball", nullptr, "Comet jacket"},
+        {"Pretzel knot", nullptr, nullptr, nullptr, "Plaid bandana"},
+    };
+    static_assert(std::size(items) == SCFlourishCount - SCFlourishGnarp);
+    if (kind < SCFlourishGnarp || kind >= SCFlourishCount || slot < SCSetHead || slot > SCSetNeck)
+        return nullptr;
+    return items[kind-SCFlourishGnarp][slot];
+}
+
+SCSetParts sc_set_all(int32_t kind) {
+    auto pick = [kind](int slot) {return sc_set_piece_name(kind,slot) ? kind : 0;};
+    return {pick(SCSetHead),pick(SCSetDetail),pick(SCSetBack),pick(SCSetClothes),pick(SCSetNeck)};
+}
+
+int sc_set_valid(SCSetParts s, int32_t family) {
+    if (family < 0 || family >= SCSpeciesCount) return 0;
+    const int slots[] = {s.head,s.detail,s.back,s.clothes,s.neck};
+    for (int i=0; i<=SCSetNeck; ++i) {
+        const int kind = slots[i];
+        if (kind && (!sc_set_piece_name(kind,i) || sc_meme_species(kind) != family)) return 0;
+    }
+    return 1;
+}
+
+int32_t sc_set_complete(SCSetParts s) {
+    // Every set includes either a head piece or a back piece. If both
+    // independent sets fit, the one on the head is the greeting.
+    const int first = s.head ? s.head : s.back;
+    if (!first || !sc_set_valid(s, sc_meme_species(first))) return SCFlourishNone;
+    for (const int kind : {s.head,s.back}) {
+        if (!kind) continue;
+        const auto need = sc_set_all(kind);
+        if ((!need.head || need.head == s.head) && (!need.detail || need.detail == s.detail)
+            && (!need.back || need.back == s.back) && (!need.clothes || need.clothes == s.clothes)
+            && (!need.neck || need.neck == s.neck))
+            return kind;
+    }
+    return SCFlourishNone;
+}
+
+// All five accessory rows belong to the selected performance. A ribbon or
+// badge from a different set needs its *rest* transform, not the motion of
+// the drum or spoon that happens to use the same row. Bake it once at fit
+// time, keeping the resulting vertices attached to the moving skull.
+static void pinToHead(SCMemeKit &kit, size_t first, SCMemeFit fit) {
+    SCPortrait idle{};
+    idle.boneCount = 48;
+    for (int j = 0; j < 48; ++j)
+        idle.skin[j][0] = idle.skin[j][5] = idle.skin[j][10] = 1;
+    sc_meme_pose(fit, &idle);
+    for (size_t i = first; i < kit.vertices.size(); ++i) {
+        auto &v = kit.vertices[i];
+        if (v.bones[0] < prop) continue;
+        const auto *m = idle.skin[v.bones[0]];
+        const auto apply = [m](const float *at, bool point) {
+            auto row = [&](int j) {
+                return m[j]*at[0] + m[j+1]*at[1] + m[j+2]*at[2] + (point ? m[j+3] : 0.f);
+            };
+            return V3{row(0),row(4),row(8)};
+        };
+        const auto p = apply(v.position, true), n = normalized(apply(v.normal, false));
+        v.position[0] = float(p.x); v.position[1] = float(p.y); v.position[2] = float(p.z);
+        v.normal[0] = float(n.x); v.normal[1] = float(n.y); v.normal[2] = float(n.z);
+        v.bones[0] = skull;
+    }
+}
+
+static SCMemeKit *assemble(const SCModel *m, int32_t kind, const SCVertex *v, int32_t count,
+                           const SCSetParts *pieces, SCMemeMesh *out) {
     if (!out) return nullptr;
     *out = {};
     if (!m || !memeSeconds(kind) || !fitsSpecies(m, kind) || !v || m->mesh.vertexCount != count ||
@@ -825,13 +1066,42 @@ SCMemeKit *sc_meme_make(const SCModel *m, int32_t kind, const SCVertex *v, int32
     if (!(fit.crown > 1.65f && fit.width > .46f && fit.back > .89f && fit.tipY < -1.07f))
         return nullptr;
     auto kit = std::make_unique<SCMemeKit>();
-    Tailor{*kit,fit}.sew();
+    if (!pieces) {
+        Tailor{*kit,fit}.sew();
+    } else {
+        // Fit and upload one mesh, independent of how many sets were used.
+        // Preserve the vertex order of the original kit for a matching set.
+        const int action = sc_set_complete(*pieces);
+        const int sources[] = {kind, pieces->head, pieces->detail, pieces->back};
+        for (auto it = std::begin(sources); it != std::end(sources); ++it) {
+            if (!*it || std::find(std::begin(sources),it,*it) != it) continue;
+            auto source = fit;
+            source.kind = *it;
+            const auto first = kit->vertices.size();
+            Tailor{*kit,source,pieces,action}.sew();
+            if (*it != action) pinToHead(*kit,first,source);
+        }
+        if (kit->indices.empty()) return nullptr;
+        fit.kind = action;
+    }
     out->fit = fit;
     out->vertexCount = int(kit->vertices.size());
     out->indexCount = int(kit->indices.size());
     out->vertices = kit->vertices.data();
     out->indices = kit->indices.data();
     return kit.release();
+}
+SCMemeKit *sc_meme_make(const SCModel *m, int32_t kind, const SCVertex *v, int32_t count, SCMemeMesh *out) {
+    return assemble(m,kind,v,count,nullptr,out);
+}
+
+SCMemeKit *sc_set_make(const SCModel *m, SCSetParts s, const SCVertex *v, int32_t count, SCMemeMesh *out) {
+    if (!out) return nullptr;
+    *out = {};
+    if (!m || !sc_set_valid(s,m->species)) return nullptr;
+    const int action = sc_set_complete(s);
+    const int owner = action ? action : s.head ? s.head : s.detail ? s.detail : s.back;
+    return owner ? assemble(m,owner,v,count,&s,out) : nullptr;
 }
 void sc_meme_free(SCMemeKit *kit) { delete kit; }
 
@@ -842,6 +1112,25 @@ float sc_meme_pose(SCMemeFit f, SCPortrait *p) {
     const auto linger = [&](double a, double b, double c, double d) { return meme_detail::beat(t,a,b,c,d); };
     constexpr double tiny = .00001;
     switch (f.kind) {
+    case SCFlourishCheer: {
+        double hop=0,lag=0;
+        for(int j=0;j<5;++j) {
+            const double at=.28+.12*j;
+            hop+=pulse(at-.052,at,at+.054);
+            lag+=pulse(at+.016,at+.061,at+.122);
+        }
+        for (int j=0;j<2;++j) {
+            const double s=j?-1.:1.;
+            bind(*p,prop+j,skull,{0,-.923,f.crown-.017},{},{0,s*(13*hop-9*lag),0},1.);
+        }
+        break;
+    }
+    case SCFlourishDisco: {
+        const double hit=linger(.092,.213,.753,.914);
+        const double swing=std::sin(6*circle*t)*hit;
+        bind(*p,prop,skull,{0,-.705,f.crown+.041},{},{4*swing,25*swing,15*hit},1.);
+        break;
+    }
     case SCFlourishBamboo: {
         const double grip=meme_detail::lift(f.kind,t,true);
         const double bite=meme_detail::snap(t);

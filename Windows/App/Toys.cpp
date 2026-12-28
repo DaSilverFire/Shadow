@@ -388,12 +388,15 @@ void Ball::above(Ui &ui, const Floor &f, const Art &tennis) const {
 Toys::Toys() : dice(std::random_device{}()) {}
 const wchar_t *Toys::name(Toy t, SCSpecies family) {
     static const wchar_t *const names[] = {L"Fish", L"Laser dot", L"Butterfly", L"Cardboard box"};
-    static constexpr const wchar_t *treats[] = {L"Fish", L"Biscuit", L"Strawberry", L"Carrot", L"Bamboo shoot", L"Apple"};
+    static constexpr const wchar_t *treats[] = {L"Fish", L"Biscuit", L"Strawberry", L"Carrot", L"Bamboo shoot", L"Apple", L"Fish", L"Biscuit"};
+    static_assert(std::size(treats) == SCSpeciesCount);
     return t == Toy::Fish ? treats[family] : names[int(t)];
 }
 const wchar_t *Toys::help(Toy t, SCSpecies family) {
     static const wchar_t *const words[] = {L"Drop a fish", L"Switch the laser dot on or off", L"Let a butterfly in or out", L"Put a box down, or take it away"};
-    static constexpr const wchar_t *treats[] = {L"Give a fish", L"Give a biscuit", L"Give a strawberry", L"Give a carrot", L"Give a bamboo shoot", L"Give an apple"};
+    static constexpr const wchar_t *treats[] = {L"Give a fish", L"Give a biscuit", L"Give a strawberry", L"Give a carrot", L"Give a bamboo shoot", L"Give an apple",
+                                              L"Give a fish", L"Give a biscuit"};
+    static_assert(std::size(treats) == SCSpeciesCount);
     return t == Toy::Fish ? treats[family] : words[int(t)];
 }
 ToyArt &ToyArt::get(Ui &ui) {
@@ -495,7 +498,9 @@ void Toys::give(Toy t, Spot pointer, const Spot *at, bool gently) {
         f.turned = random(0, 1) < .5;
         f.high = gently ? 0 : at ? 35 : 300;
         fish.push_back(f);
-        static constexpr const wchar_t *treats[] = {L"A fish!", L"A biscuit!", L"A strawberry!", L"A carrot!", L"A bamboo shoot!", L"An apple!"};
+        static constexpr const wchar_t *treats[] = {L"A fish!", L"A biscuit!", L"A strawberry!", L"A carrot!", L"A bamboo shoot!", L"An apple!",
+                                                  L"A fish!", L"A biscuit!"};
+        static_assert(std::size(treats) == SCSpeciesCount);
         said = treats[family];
         return;
     }
@@ -799,7 +804,7 @@ void ToyArt::button(Ui &ui, Item t, Spot at, double scale, SCSpecies family) con
         icon(ball(family), .93);
         break;
     case SCRoamFood:
-        icon(treat(family), family == SCSpeciesDog ? .79 : .9);
+        icon(treat(family), treat(family) == Biscuit0 ? .79 : .9);
         break;
     case SCRoamBubbles:
         icon(Bubble, .65, -6, 4);

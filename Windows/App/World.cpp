@@ -118,12 +118,29 @@ bool Program::fills(const vector<Display> &displays) const {
     if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &box, sizeof box)) &&
         !GetWindowRect(window, &box))
         return false;
+    const bool zoomed = IsZoomed(window);
+    return fills(displays, box, zoomed, zoomed ? GetWindowLongPtrW(window, GWL_STYLE) : 0);
+}
+bool Program::fills(const vector<Display> &displays, RECT box, bool maximized, LONG_PTR style) const {
+    // With an auto-hidden taskbar a maximized browser can be within two
+    // pixels of every edge while still having its ordinary window frame.
+    if (maximized && (style & (WS_THICKFRAME | WS_CAPTION)) && ScreenMap::browser(exe))
+        return false;
     for (auto &d : displays) {
         const auto &b = d.limits;
         if (ScreenMap::covers(box, b))
             return true;
     }
     return false;
+}
+/// Held inside a window, as many games do with the pointer.
+bool pointerConfined() {
+    RECT r{};
+    if (!GetClipCursor(&r))
+        return false;
+    const int x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    return r.left > x + 1 || r.top > y + 1 || r.right < x + GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1 ||
+           r.bottom < y + GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1;
 }
 namespace {
 bool among(const wstring &one, std::initializer_list<const wchar_t *> all) {
@@ -136,27 +153,11 @@ bool coversDisplay(HWND w) {
     return GetWindowRect(w, &r) && GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &i) && r.left <= i.rcMonitor.left &&
            r.top <= i.rcMonitor.top && r.right >= i.rcMonitor.right && r.bottom >= i.rcMonitor.bottom;
 }
-/// Held inside a window, as many games do with the pointer.
-bool isPenned() {
-    RECT r{};
-    if (!GetClipCursor(&r))
-        return false;
-    const int x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-    return r.left > x + 1 || r.top > y + 1 || r.right < x + GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1 ||
-           r.bottom < y + GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1;
-}
 /// They have shapes of their own for dragging a map or a column, and are no games.
 bool isEveryday(const wstring &exe) {
-    return among(exe, {L"chrome.exe",
-                       L"msedge.exe",
-                       L"firefox.exe",
-                       L"brave.exe",
-                       L"opera.exe",
-                       L"vivaldi.exe",
-                       L"arc.exe",
-                       L"zen.exe",
-                       L"librewolf.exe",
-                       L"msedgewebview2.exe",
+    if (ScreenMap::browser(exe))
+        return true;
+    return among(exe, {L"msedgewebview2.exe",
                        L"explorer.exe",
                        L"searchhost.exe",
                        L"startmenuexperiencehost.exe",
@@ -241,7 +242,7 @@ bool isGame(const Program &p) {
     if (among(p.exe, {L"javaw.exe", L"java.exe"}) && !std::wcsncmp(kind, L"GLFW", 4))
         return true;
     // Anything else that has a display to itself and doesn't let the pointer off it.
-    return coversDisplay(p.window) && isPenned();
+    return coversDisplay(p.window) && pointerConfined();
 }
 Shape shapeOf(const Program &p) {
     CURSORINFO c{};
@@ -282,9 +283,14 @@ double Manners::patience() const {
     const auto t = times.find(program);
     return std::min(45., 2.6 * std::pow(2, double(std::max(0, (t == times.end() ? 0 : t->second) - 1))));
 }
-void Manners::enter(const wstring &name) {
-    if (name == program)
+void Manners::enter(const Program &p, bool confined) {
+    const auto &name = p.path.empty() ? p.exe : p.path;
+    // Players hide the cursor, and switching tabs needn't change the HWND.
+    // A browser game can still take over while it confines the pointer.
+    const bool watch = confined || !ScreenMap::browser(p.exe);
+    if (name == program && observing == watch)
         return;
+    observing = watch;
     program = name;
     forget();
 }
@@ -294,6 +300,8 @@ void Manners::forget() {
     stuck = 0;
 }
 bool Manners::look(Shape shape, bool moved, int reports, bool atEdge, bool pressed, double elapsed) {
+    if (!observing)
+        return false;
     // Dragging a knob holds the pointer, and so does pushing against the edge.
     stuck = moved || atEdge || pressed ? 0 : stuck + std::max(0, reports);
     const bool caught = stuck >= 14;

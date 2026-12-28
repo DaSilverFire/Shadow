@@ -92,13 +92,15 @@ final class RaisedPaper {
 
     static func features(_ family: PetSpecies, longEars: Bool) -> SIMD4<Float> {
         // Ear height, ear width, muzzle length and tail fullness. Use the
-        // same six silhouettes as Windows/App/WanderArt.cpp.
+        // same values in the Windows wallpaper cutout.
         switch family {
         case .cat: return SIMD4(0.193, 0.093, 0, 1)
         case .dog: return SIMD4(0.105, 0.139, 0.07, 1)
         case .rabbit: return SIMD4(longEars ? 0.353 : 0.192, 0.10, 0, 0.35)
         case .fox: return SIMD4(longEars ? 0.31 : 0.225, 0.093, 0.075, 1.36)
         case .redPanda, .raccoon: return SIMD4(0.155, 0.122, 0, 1.37)
+        case .otter: return SIMD4(0.088, 0.089, 0.045, 1.08)
+        case .ferret: return SIMD4(0.12, 0.1, 0.065, 0.92)
         }
     }
 

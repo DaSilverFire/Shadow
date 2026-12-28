@@ -209,6 +209,8 @@ bool SCModel::parse() {
     if (!dog && family == SCSpeciesRabbit) species = SCSpeciesRabbit;
     if (dog && family == SCSpeciesRedPanda) species = SCSpeciesRedPanda;
     if (dog && family == SCSpeciesRaccoon) species = SCSpeciesRaccoon;
+    if (dog && family == SCSpeciesOtter) species = SCSpeciesOtter;
+    if (dog && family == SCSpeciesFerret) species = SCSpeciesFerret;
     speciesVersion = family != 0 && family == static_cast<uint32_t>(species);
     for (int i = 0; i < SCClipCount; i++) {
         const auto &r = rows[i];
@@ -339,6 +341,14 @@ SCModel *sc_model_actor(const char *path, int32_t links) {
 int32_t sc_tail_joints(const SCModel *model) { return model ? model->tailLength : 0; }
 SCSpecies sc_model_species(const SCModel *model) {
     return model ? model->species : SCSpeciesCat;
+}
+int32_t sc_wait_style(const SCModel *body, int32_t requested, int32_t reduced) {
+    if (requested != SCWaitChase && requested != SCWaitSpinner) return SCWaitOff;
+    if (reduced) return SCWaitSpinner;
+    if (body && body->species == SCSpeciesDog &&
+        (!std::strcmp(body->name,"Frankie") || !std::strcmp(body->name,"Pretzel") ||
+         !std::strcmp(body->name,"Schnitzel"))) return SCWaitLongDog;
+    return requested;
 }
 int sc_model_is_dog(const SCModel *model) {
     return model && model->dog;

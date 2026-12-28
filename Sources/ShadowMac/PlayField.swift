@@ -355,8 +355,15 @@ struct PlayField: View {
                     Spacer(minLength: 0)
                 }
                 ForEach(0..<3, id: \.self) { i in
-                    Button(["Left", "Middle", "Right"][i]) { doAction(.assist(i)) }
-                        .press(.pale(40, wide: !wide)).disabled(!result.picking)
+                    let label = ["Left", "Middle", "Right"][i]
+                    let canGuess = running && result.picking && !help && !soundOpen
+                    Button("\(i + 1) · \(label)") { doAction(.assist(i)) }
+                        .press(.pale(40, wide: !wide))
+                        .keyboardShortcut(canGuess ? KeyboardShortcut(
+                            [KeyEquivalent("1"), "2", "3"][i], modifiers: []) : nil)
+                        .accessibilityLabel(label + " box")
+                        .accessibilityHint("Press \(i + 1) to choose")
+                        .disabled(!result.picking)
                 }
             } else {
                 Text(

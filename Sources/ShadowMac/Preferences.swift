@@ -36,6 +36,10 @@ final class Preferences: ObservableObject {
     @Published var independentPlay = true {
         didSet { store.set(independentPlay, forKey: "independentPlay") }
     }
+    /// Invert the system appearance in Play only. Both surfaces share the same room.
+    @Published var playInverted = false {
+        didSet { store.set(playInverted, forKey: "playInverted") }
+    }
     @Published var roaming = RoamSettings() {
         didSet {
             if roaming != oldValue, let data = try? JSONEncoder().encode(roaming) {
@@ -145,7 +149,7 @@ final class Preferences: ObservableObject {
         if p.fit != nil, let moves = p.movement { return moves }
         return CatModel.family(named:base)
     }
-    var makeTitle: String { "Create a " + family.rawValue }
+    var makeTitle: String { "Create " + family.withArticle }
     var family: PetSpecies { group(profile,base:base) }
     var movement: PetSpecies { profile.movement ?? family }
     var base: String { profile.template ?? cat }
@@ -275,13 +279,17 @@ final class Preferences: ObservableObject {
         guard p != profile(for: id) else { return }
         var next = profiles
         next[id] = p == PetProfile() ? nil : p
-        guard let data = try? JSONEncoder().encode(next) else { return }
+        guard PetProfileArchive.save(next, to: store) else { return }
         profiles = next
-        write(data, "petProfiles.v1")
+        onChange?()
     }
     @Published var suspension = Suspension.active
     /// He is on another display, watching what goes on.
     @Published var watching = false
+    @Published private(set) var roamStatus: String?
+    func reportRoaming(_ status: String?) {
+        if roamStatus != status { roamStatus = status }
+    }
     var status: String {
         if suspension == .game && gameSight.enabled { return "Game crosshair" }
         if suspension == .active, let gameFollower {
@@ -289,7 +297,7 @@ final class Preferences: ObservableObject {
         }
         if watching && suspension.isMakingWay {
             return roaming.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                ? "Free Roam on a spare display" : "Watching from a spare display"
+                ? roamStatus ?? "Free Roam on a spare display" : "Watching from a spare display"
         }
         return suspension.rawValue
     }
@@ -299,6 +307,7 @@ final class Preferences: ObservableObject {
         self.store = store
         self.library = library
         playScene = PlayScene(rawValue: store.string(forKey: "playScene") ?? "") ?? .sunroom
+        playInverted = store.bool(forKey: "playInverted")
         independentPlay = store.object(forKey: "independentPlay") as? Bool ?? true
         roaming = store.data(forKey: "roaming.v1").flatMap {
             try? JSONDecoder().decode(RoamSettings.self, from: $0)
@@ -349,11 +358,7 @@ final class Preferences: ObservableObject {
         power = store.bool(forKey: "power")
         gestures = store.bool(forKey: "gestures")
         cat = store.string(forKey: "cat") ?? "Shadow"
-        if let data = store.data(forKey: "petProfiles.v1"),
-            let saved = try? JSONDecoder().decode([String: PetProfile].self, from: data)
-        {
-            for (id, pet) in saved { profiles[id] = pet.clean(for: id) }
-        }
+        for (id, pet) in PetProfileArchive.load(from: store) { profiles[id] = pet.clean(for: id) }
     }
     private func write(_ value: Any, _ name: String) {
         store.set(value, forKey: name)
@@ -407,7 +412,7 @@ final class Preferences: ObservableObject {
 }
 
 final class Soundboard {
-    enum Voice { case meow, purr, bark, pant, yip, chuckle, sniff, thump, twitter, trill, chitter, patter }
+    enum Voice { case meow, purr, bark, pant, yip, chuckle, sniff, thump, twitter, trill, chitter, patter, whistle, peep, dook, rustle }
     private var effects: [Voice: NSSound] = [:]
     private let motion = AnimationSounds()
     private var pet: CatModel?
@@ -424,6 +429,12 @@ final class Soundboard {
     /// Reject a delayed cue from a pet that has just left the page.
     func voice(for cue: Int32) -> Voice? {
         switch family {
+        case .otter:
+            if cue == Int32(SCVoiceWhistle.rawValue) { return .whistle }
+            if cue == Int32(SCVoicePeep.rawValue) { return .peep }
+        case .ferret:
+            if cue == Int32(SCVoiceDook.rawValue) { return .dook }
+            if cue == Int32(SCVoiceRustle.rawValue) { return .rustle }
         case .redPanda:
             if cue == Int32(SCVoiceTwitter.rawValue) { return .twitter }
             if cue == Int32(SCVoiceTrill.rawValue) { return .trill }
@@ -449,6 +460,8 @@ final class Soundboard {
         guard clip == .purr || clip == .meow else { return }
         let cue: SCVoiceCue
         switch family {
+        case .otter: cue = clip == .meow ? SCVoiceWhistle : SCVoicePeep
+        case .ferret: cue = clip == .meow ? SCVoiceDook : SCVoiceRustle
         case .fox: cue = clip == .meow ? SCVoiceYip : SCVoiceChuckle
         case .rabbit: cue = clip == .meow ? SCVoiceSniff : SCVoiceThump
         case .redPanda: cue = clip == .meow ? SCVoiceTwitter : SCVoiceTrill

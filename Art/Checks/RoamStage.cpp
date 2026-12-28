@@ -35,6 +35,13 @@ void requests(const SCModel &model) {
         SCPortrait pose{};
         auto out=sc_roam_pose(actor.get(),frame,sc_defaults(),time,&pose);
         assert(out.anchor.x==pose.anchor.x && out.anchor.y==pose.anchor.y);
+        double phase=-1;
+        const int cue=sc_motion_progress(actor.get(),&phase);
+        const int sound=frame.meme==17 ? SCFlourishCheer : frame.meme==19 ? SCFlourishSolo :
+                        frame.meme==25 ? SCFlourishDiver : frame.meme==26 ? SCFlourishSpa :
+                        frame.meme==27 ? SCFlourishDisco : frame.meme==28 ? SCFlourishTwist : 0;
+        assert(cue == sound && phase == (sound ? frame.memePhase : 0.));
+        assert(!sc_flourish_active(actor.get()));
         checkMarks(pose);
         return pose;
     };
@@ -145,9 +152,9 @@ void rotation(int family,int hz) {
 }
 } // namespace
 int main(int argc, char **argv) {
-    assert(argc>1 && sc_roam_meme_count()==16 && sc_roam_meme_species(-1)==-1);
-    assert(!sc_roam_meme_seconds(17) && !*sc_roam_meme_name(0));
-    for(int family=0;family<=SCSpeciesRaccoon;++family)
+    assert(argc>1 && sc_roam_meme_count()>=24 && sc_roam_meme_species(-1)==-1);
+    assert(!sc_roam_meme_seconds(sc_roam_meme_count()+1) && !*sc_roam_meme_name(0));
+    for(int family=0;family<SCSpeciesCount;++family)
         for(int hz : {12,30,60,120}) rotation(family,hz);
     for(int n=1;n<argc;++n) {
         auto model=SCModel::open(argv[n]);

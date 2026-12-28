@@ -19,10 +19,9 @@ struct Petting {
     private var next: Contact?
     private var point: CGPoint?
 
-    /// Cats keep their simple two-eye design. For them a boop lands just
-    /// between and below the eyes. A dog's nose is a separate raised mesh.
-    static func nose(_ pet: CatModel, root: CGPoint, pose: SCPortrait) -> CGPoint? {
-        guard pose.span > 0 else { return nil }
+    /// Share the same rest point for nose taps and preview framing. Cats have
+    /// a spot below the eyes. Dogs have a separate raised nose mesh.
+    static func noseRest(_ pet: CatModel) -> SIMD4<Float>? {
         var rest = SIMD4<Float>(0, -1.244, 1.322, 1)
         if pet.isDog {
             let mesh = sc_model_mesh(pet.handle)
@@ -38,7 +37,11 @@ struct Petting {
                 }
             }
         }
-        guard let position = pose.projectFacePoint(rest) else { return nil }
+        return rest
+    }
+
+    static func nose(_ pet: CatModel, root: CGPoint, pose: SCPortrait) -> CGPoint? {
+        guard pose.span > 0, let rest = noseRest(pet), let position = pose.projectFacePoint(rest) else { return nil }
         return CGPoint(x:root.x + position.x,y:root.y + position.y)
     }
 

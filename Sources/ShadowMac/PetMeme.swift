@@ -6,6 +6,7 @@ enum PetMeme: String, CaseIterable {
     case gnarp, keyboard, banana, toast, geeble, wow, fetch, snoop
     case bongo, huh, fine, bonk, sing, dive, phone, leaves, pancake, tax, magic, moon
     case buffet, fierce, sushi, lantern, bin, heist, suds, sleuth
+    case cheer, solo, diver, spa, disco, twist
 
     var family: PetSpecies {
         PetSpecies(SCSpecies(rawValue: UInt32(sc_meme_species(kind))))
@@ -41,6 +42,12 @@ enum PetMeme: String, CaseIterable {
         case .heist: gesture = SCFlourishCookie
         case .suds: gesture = SCFlourishSplash
         case .sleuth: gesture = SCFlourishSleuth
+        case .cheer: gesture = SCFlourishCheer
+        case .solo: gesture = SCFlourishSolo
+        case .diver: gesture = SCFlourishDiver
+        case .spa: gesture = SCFlourishSpa
+        case .disco: gesture = SCFlourishDisco
+        case .twist: gesture = SCFlourishTwist
         }
         return Int32(gesture.rawValue)
     }
@@ -74,6 +81,12 @@ enum PetMeme: String, CaseIterable {
         case .heist: return "Snack Bandit"
         case .suds: return "Wash Day"
         case .sleuth: return "Night Shift"
+        case .cheer: return "Clap Club"
+        case .solo: return "Lead Singer"
+        case .diver: return "Pearl Diver"
+        case .spa: return "Spa Otter"
+        case .disco: return "Disco Dook"
+        case .twist: return "Pretzel Twist"
         }
     }
     var action: String {
@@ -106,6 +119,12 @@ enum PetMeme: String, CaseIterable {
         case .heist: return "Cookie catch"
         case .suds: return "Bubble bath"
         case .sleuth: return "Clue hunt"
+        case .cheer: return "Happy Claps"
+        case .solo: return "Power Howl"
+        case .diver: return "Pebble Toss"
+        case .spa: return "Spa Day"
+        case .disco: return "War Dance"
+        case .twist: return "Pretzel Mode"
         }
     }
     var heading: Double {
@@ -134,6 +153,12 @@ enum PetMeme: String, CaseIterable {
         case .heist: return -0.31
         case .suds: return -0.342
         case .sleuth: return -0.26
+        case .cheer: return -0.10
+        case .solo: return -0.524
+        case .diver: return -0.08
+        case .spa: return -0.15
+        case .disco: return -0.50
+        case .twist: return 1.15
         default: return -0.26
         }
     }
@@ -146,6 +171,31 @@ enum PetMeme: String, CaseIterable {
         w.glasses = .none
         if self == .geeble || self == .snoop || self == .banana { w.back = .none }
         switch self {
+        case .cheer:
+            w.clothes = .varsity
+            w.clothTint = 0xc41e48
+            item.wear = .none
+        case .solo:
+            w.clothes = .spectrum
+            w.clothTint = 0x302257
+            item.wear = .none
+        case .diver:
+            w.clothes = .sailor
+            w.clothTint = 0x1a7594
+            item.wear = .none
+        case .spa:
+            w.clothes = .knit
+            w.clothTint = 0x85e1cc
+            item.wear = .none
+        case .disco:
+            w.clothes = .comet
+            w.clothTint = 0x483898
+            item.wear = .none
+        case .twist:
+            w.clothes = .none
+            item.wear = .bandana
+            item.pattern = .plaid
+            item.fabric = 0xd33938
         case .bongo:
             w.clothes = .varsity
             w.clothTint = 0x1a9994
@@ -286,7 +336,8 @@ enum PetMeme: String, CaseIterable {
             case .tax: item.coat = 0xf5f3ed
             case .magic: item.coat = 0x985b95
             case .moon: item.coat = 0xaeccf4
-            case .buffet, .fierce, .sushi, .lantern, .bin, .heist, .suds, .sleuth:
+            case .buffet, .fierce, .sushi, .lantern, .bin, .heist, .suds, .sleuth,
+                 .cheer, .solo, .diver, .spa, .disco, .twist:
                 // Keep the markings that identify this particular animal.
                 item.coat = nil
             }
@@ -297,12 +348,17 @@ enum PetMeme: String, CaseIterable {
 
 extension PetFinish {
     func meme(for species: PetSpecies) -> PetMeme? {
+        if setPieces != nil {
+            guard validSet(for: species) else { return nil }
+            return PetMeme.byKind[sc_set_complete(parts)]
+        }
         guard let key = memeKey, let item = PetMeme(rawValue: key), item.family == species else { return nil }
         return item
     }
 
     mutating func wearMeme(_ choice: PetMeme?) {
         memeKey = choice?.rawValue
+        setPieces = nil
         if choice == nil {
             keepMemeCoat = nil
             useRegularReaction = nil
@@ -310,7 +366,8 @@ extension PetFinish {
     }
 
     func appearance(for species: PetSpecies) -> PetFinish {
-        meme(for: species)?.paint(self) ?? self
+        if setPieces != nil { return mixedAppearance(for: species) }
+        return meme(for: species)?.paint(self) ?? self
     }
 }
 

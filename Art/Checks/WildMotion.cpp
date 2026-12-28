@@ -109,10 +109,26 @@ void acting(const SCModel &m) {
         for (int k = 0; k <= 180; ++k) {
             const Pose p = m.at(c, k / 180.);
             assert(length(p.turn) < 1e-6);
-            const int first = forest::active(m) && c == SCPurr ? 2 : 0;
+            const int first = (forest::active(m) || m.species==SCSpeciesOtter) && c == SCPurr ? 2 : 0;
             for (int i = first; i < 4; ++i)
                 assert(length(p.legs[i].paw - m.standing.legs[i].paw) < 1e-7);
         }
+    }
+    if (river::active(m)) {
+        const bool otter=m.species==SCSpeciesOtter;
+        for (double t : {.08,.26,.52,.88})
+            for (int c : {SCIdle,SCSit,SCWalk,SCRun,SCLoading,SCPurr})
+                assert(m.at(c,t).jaw==0);
+        assert(m.at(SCMeow,otter ? .31 : .176).jaw>.43);
+        const auto a=m.at(SCPurr,.315), b=m.at(SCPurr,.641);
+        assert(a.blink[0]>.96 && b.blink[1]>.96);
+        if (otter) {
+            assert(a.legs[0].paw.z>.88 && a.legs[1].paw.z>.88);
+            assert(length(a.legs[0].paw-a.legs[1].paw)>.315);
+        } else {
+            assert(a.head.x-b.head.x>.32 && a.back.z>.09);
+        }
+        return;
     }
     if (forest::active(m)) {
         const bool panda = m.species == SCSpeciesRedPanda;
@@ -201,7 +217,7 @@ void envelope(const SCModel &m, int clip, double t) {
     }
 }
 void check(const SCModel &m, const SCModel *shadow) {
-    const bool wild = forest::active(m) || m.species == SCSpeciesRabbit || m.species == SCSpeciesFox;
+    const bool wild = river::active(m) || forest::active(m) || m.species == SCSpeciesRabbit || m.species == SCSpeciesFox;
     const bool original = !wild && !(m.speciesVersion && m.species == SCSpeciesDog);
     const Pose base = m.at(SCIdle, .04);
     for (int c = 0; c < SCClipCount; ++c) {
@@ -264,7 +280,7 @@ void check(const SCModel &m, const SCModel *shadow) {
     envelope(m, SCTrip, .588);
     envelope(m, SCLeap, .4);
     envelope(m, SCTailChase, .294);
-    if (forest::active(m))
+    if (forest::active(m) || river::active(m))
         for (int c : {SCPurr, SCRear, SCListen, SCGroom, SCKnead})
             for (double t : {.18, .32, .49, .66, .81})
                 envelope(m, c, t);

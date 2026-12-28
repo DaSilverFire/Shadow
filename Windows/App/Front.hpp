@@ -4,6 +4,7 @@
 // The counterpart of AppWindow.swift and MenuPanel.swift.
 #include "Desktop.hpp"
 #include "Pages.hpp"
+#include "SetAccess.hpp"
 #include <future>
 
 namespace win {
@@ -40,6 +41,7 @@ class Front {
     void customize(bool fresh = false);
     void showUpdates(bool check);
     void showGames(int tab);
+    bool followFromTray(HWND owner, bool installed);
     void petFile(bool save, wstring path = {});
     /// Another light, or something about the desktop that the pages show.
     void refresh();
@@ -78,8 +80,8 @@ class Front {
     void shown(Pane &, bool);
     void remember();
     void feedMouse(Pane &, Event::Kind, LPARAM client, uint32_t button = 0);
-    int choose(const vector<wstring> &, bool redraw = true); // from a menu
-    vector<std::pair<wstring, wstring>> choosePrograms();
+    int choose(const vector<wstring> &, bool redraw = true, HWND tray = nullptr); // from a menu
+    vector<std::pair<wstring, wstring>> choosePrograms(HWND tray = nullptr, bool installed = false);
     double frame(const Pane &) const; // of the window, in pixels, where it can be made larger
 
     Prefs &prefs;
@@ -87,6 +89,7 @@ class Front {
     Program program;
     std::unique_ptr<Studio> studio;
     std::unique_ptr<Pages> pages;
+    std::shared_ptr<SetAccess> setAccess = std::make_shared<SetAccess>();
     Pane window, panel;
     Page page = Page::Cats; // the same in both of them
     RECT head{};

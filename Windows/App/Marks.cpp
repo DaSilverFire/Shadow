@@ -282,6 +282,15 @@ const Letters &Letters::all() {
             l.own->FindFamilyName(l.family.c_str(), &index, &there);
             note("letters: %s, %u weights", narrow(l.family).c_str(), f ? f->GetFontCount() : 0);
         }
+        if (SUCCEEDED(l.factory->GetSystemFontCollection(l.system.put()))) {
+            for (const auto name : {L"Segoe UI Emoji", L"Noto Color Emoji", L"Noto Emoji", L"Apple Color Emoji", L"Segoe UI Symbol"}) {
+                BOOL available = FALSE;
+                if (SUCCEEDED(l.system->FindFamilyName(name, &index, &available)) && available) {
+                    l.emoji = name;
+                    break;
+                }
+            }
+        }
         if (!there) {
             note("the app's own letters can't be used");
             l.own = nullptr;

@@ -250,6 +250,12 @@ import SwiftUI
             precondition(sequence(SCFlourishCookie) == [.rustle,.paws,.crunch])
             precondition(sequence(SCFlourishSplash) == [.bubble,.bubble,.bubble,.bubble])
             precondition(sequence(SCFlourishSleuth) == [.rustle,.rustle,.twinkle])
+            precondition(sequence(SCFlourishCheer) == [.clap,.clap,.clap,.clap,.clap])
+            precondition(sequence(SCFlourishSolo) == [.third,.fifth,.tonic])
+            precondition(sequence(SCFlourishDiver) == [.highPing,.lowPing])
+            precondition(sequence(SCFlourishSpa) == [.bubble,.bubble,.twinkle])
+            precondition(sequence(SCFlourishDisco) == [.drumL,.drumR,.flam])
+            precondition(sequence(SCFlourishTwist) == [.rustle,.leap])
           }
         }
     }
@@ -275,7 +281,8 @@ import SwiftUI
     static func testVoices(_ files: [URL]) {
         let board = Soundboard()
         let cues = [SCVoicePurr, SCVoiceMeow, SCVoiceBark, SCVoicePant, SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump,
-                    SCVoiceTwitter, SCVoiceTrill, SCVoiceChitter, SCVoicePatter]
+                    SCVoiceTwitter, SCVoiceTrill, SCVoiceChitter, SCVoicePatter,
+                    SCVoiceWhistle, SCVoicePeep, SCVoiceDook, SCVoiceRustle]
         for file in files + files.reversed() {
             let pet = CatModel(url: file)!
             let dog = pet.family.canine
@@ -289,7 +296,9 @@ import SwiftUI
                     .fox: ([.yip,.chuckle], "Cheek nuzzle", "Yip"),
                     .rabbit: ([.sniff,.thump], "Forehead nudge", "Nose twitch"),
                     .redPanda: ([.twitter,.trill], "Branch hug", "Twitter"),
-                    .raccoon: ([.chitter,.patter], "Paw wash", "Chitter")
+                    .raccoon: ([.chitter,.patter], "Paw wash", "Chitter"),
+                    .otter: ([.whistle,.peep], "Paw cuddle", "Whistle"),
+                    .ferret: ([.dook,.rustle], "Forehead rub", "Dook")
                 ]
                 let goal = expected[pet.family]!
                 precondition(accepted == goal.0)
@@ -533,13 +542,17 @@ import SwiftUI
 
     static func main() {
         NSApplication.shared.setActivationPolicy(.prohibited)
+        if CommandLine.arguments.contains("--set-frames") {
+            SetChecks.framing(CatModel.files())
+            return
+        }
         precondition(WindowPage.allCases.map(\.title) == ["Pets", "Play", "Settings"])
         testIdleMigration()
         ClickChecks.check()
         testDot()
         print("Dot colors, sizes, exact center, typing, persistence and reset checked")
         let files = CatModel.files()
-        precondition(files.count == 44)
+        precondition(files.count == 56)
         SpaceChecks.check(CatModel(url: files[0])!)
         EdgeChecks.check(files)
         ZoomChecks.check(files)
@@ -557,7 +570,9 @@ import SwiftUI
         FamilyChecks.check(files)
         try! ExchangeChecks.check(files)
         LoadingChecks.check(files)
-        for (family, total) in zip(PetSpecies.allCases, [11, 11, 8, 8, 3, 3]) {
+        let totals = [11, 17, 8, 8, 3, 3, 3, 3]
+        precondition(totals.count == PetSpecies.allCases.count)
+        for (family, total) in zip(PetSpecies.allCases, totals) {
             precondition(files.filter { CatModel.family(named: CatModel.name($0)) == family }.count == total)
         }
         testCreator(files)
@@ -571,12 +586,12 @@ import SwiftUI
         print("Profiles, original colors, eyes, paws and outfits checked for \(files.count) pets")
         testFields()
         print("Text fields, negative display origins, secure fields, delayed replies and input checked")
-        for name in ["Shadow", "Koda", "Clover", "Ember", "Jun", "Bandit"] {
+        for name in ["Shadow", "Koda", "Clover", "Ember", "Jun", "Bandit", "Brook", "Noodle", "Pretzel"] {
             let model = CatModel(url: files.first { CatModel.name($0) == name }!)!
             testGestures(model, width: model.isDog ? 380 : 862)
             print("\(name) taps, Control-click, wheels, \(model.label(.purr)), interruption and tumble passed")
         }
-        for id in ["Biscuit", "Shadow", "Sunny", "Clover", "Ember", "Jun", "Bandit"] {
+        for id in ["Biscuit", "Shadow", "Sunny", "Clover", "Ember", "Jun", "Bandit", "Brook", "Noodle"] {
             let file = files.first { CatModel.name($0) == id }!
             testToy(CatModel(url: file)!, width: id == "Sunny" ? 380 : 862)
             print("Checked throw and \(CatModel.family(named: id).canine ? "fetch" : "swat") with \(id)")

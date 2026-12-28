@@ -1,6 +1,7 @@
 // Offline bridge. Use the very same surface colours and poses as the live app.
 // The staging files are local to one build, not a second runtime asset format.
 #include "Model.hpp"
+#include "Follow.hpp"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -102,8 +103,9 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
     const char *cat[] = {"Wind-up sneeze", "Flycatcher", "Blow a kiss", "Spooky arch"};
     const char *dog[] = {"Double sneeze", "Air catch", "Puppy kisses", "Howl"};
     const auto action = [&](int code, const char *name, int clip = -1) {
-        const int roam = code >= 201 ? code - 200 : 0;
-        const double span = roam ? sc_roam_meme_seconds(roam) :
+        const bool spin = code == 301;
+        const int roam = !spin && code >= 201 ? code - 200 : 0;
+        const double span = spin ? 3.25 : roam ? sc_roam_meme_seconds(roam) :
                             clip < 0 ? sc_flourish_seconds(code) : m->clips[clip].seconds;
         const int ticks = int(std::lround(60 * span));
         metadata << code << ' ' << ticks << ' ' << name << '\n';
@@ -124,10 +126,39 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
             write(prefix.string()+".tri",gear.indices,sizeof(uint32_t)*gear.indexCount);
         }
         std::vector<float> bridge;
+        const std::unique_ptr<SCCompanion, decltype(&sc_destroy)> runner(
+            spin ? sc_create(47) : nullptr,sc_destroy);
+        SCInput input{};
+        if (spin) {
+            sc_use_model(runner.get(),m.get());
+            input.screen={0.,0.,1600.,1100.};
+            input.pointer={640.,512.};
+            input.scale=1;
+            for(int j=0;j<70;++j) {
+                input.now+=1./60.;
+                sc_step(runner.get(),sc_defaults(),input);
+            }
+        }
+        double initialYaw=0;
         for (int frame = 0; frame <= ticks; ++frame) {
             const double t = double(frame) / ticks;
             SCPortrait p{};
-            if (roam)
+            if (spin) {
+                input.now+=1./60.;
+                if (frame==1) sc_loading(runner.get(),SCWaitLongDog);
+                if (frame==143) sc_loading(runner.get(),SCWaitOff);
+                sc_step(runner.get(),sc_defaults(),input);
+                sc_portrait(runner.get(),&p);
+                // In the app yaw belongs to the view. In a reusable take
+                // the same spin travels with the rig, independent of camera.
+                if (!frame) initialYaw=p.yaw;
+                const double a=p.yaw-initialYaw;
+                for (int j=0;j<p.boneCount;++j) for (int k=0;k<4;++k) {
+                    const double x=p.skin[j][k],y=p.skin[j][k+4];
+                    p.skin[j][k]=float(x*std::cos(a)-y*std::sin(a));
+                    p.skin[j][k+4]=float(y*std::cos(a)+x*std::sin(a));
+                }
+            } else if (roam)
                 sc_model_roam_meme(m.get(), roam, t, -1, .085 + .9*t*span/m->clips[SCIdle].seconds, 0, 108, &p);
             else if (clip < 0)
                 sc_model_flourish(m.get(), code, t, -1, .085 + t * span / 4., 0, 108, &p);
@@ -168,8 +199,14 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
                            "Achoo", "Paws up", "Cheek kiss", "Tail parade"};
     const char *raccoon[] = {"Finger wave", "Skitter", "Nose rub", "Treasure hunt",
                              "Dust sneeze", "Star grab", "Send a kiss", "Lookout"};
+    const char *otter[] = {"Paddle wave", "River leap", "Cheek pats", "Paddle",
+                           "Sneeze", "Pebble catch", "Nose kiss", "Float pose"};
+    const char *ferret[] = {"Paw hello", "Side hop", "Head rub", "Dig",
+                            "Snuffle", "Quick grab", "Whisker kiss", "Lookout"};
     const bool wild = m->species != SCSpeciesCat && m->species != SCSpeciesDog;
     const auto greetings = m->species == SCSpeciesFox ? fox :
+                           m->species == SCSpeciesOtter ? otter :
+                           m->species == SCSpeciesFerret ? ferret :
                            m->species == SCSpeciesRedPanda ? panda :
                            m->species == SCSpeciesRaccoon ? raccoon : rabbit;
     if (extended) {
@@ -210,10 +247,11 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
             "Mic check", "Face first", "Sneaky selfie", "Hide and seek",
             "Butter flip", "Three bites", "Ta-da!", "Mochi bounce",
             "Snap and chew", "Bee surprise", "Sushi balance", "Firefly dance",
-            "Peekaboo", "Cookie catch", "Bubble bath", "Clue hunt"
+            "Peekaboo", "Cookie catch", "Bubble bath", "Clue hunt",
+            "Happy Claps", "Power Howl", "Pebble Toss", "Spa Day", "War Dance", "Pretzel Mode"
         };
-        static_assert(sizeof(acts) / sizeof(*acts) == SCFlourishSleuth-SCFlourishBongo+1);
-        for (int kind = SCFlourishBongo; kind <= SCFlourishSleuth; ++kind)
+        static_assert(sizeof(acts) / sizeof(*acts) == SCFlourishCount-SCFlourishBongo);
+        for (int kind = SCFlourishBongo; kind < SCFlourishCount; ++kind)
             if (sc_meme_species(kind) == int(m->species)) action(kind, acts[kind-SCFlourishBongo]);
         // Separate IDs keep the original Actions and costume keys stable.
         for (int kind = 1; kind <= sc_roam_meme_count(); ++kind)
@@ -221,6 +259,8 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
                 auto title = std::string("Free Roam | ") + sc_roam_meme_name(kind);
                 action(200 + kind, title.c_str());
             }
+        if (sc_wait_style(m.get(),SCWaitChase,0)==SCWaitLongDog)
+            action(301,"Loading | Stretch and spin");
     }
     if (!metadata)
         throw std::runtime_error("Cannot write model metadata");

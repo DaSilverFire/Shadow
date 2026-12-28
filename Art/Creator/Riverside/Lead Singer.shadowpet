@@ -1,0 +1,21 @@
+{
+  "finish" : {
+    "charm" : 0,
+    "fabric" : 15222864,
+    "keepMemeCoat" : true,
+    "memeKey" : "solo",
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "motion" : {
+    "delay" : 25,
+    "napAfter" : 100,
+    "sensitivity" : 1.55,
+    "speed" : 1.3
+  },
+  "movement" : "dog",
+  "name" : "Echo",
+  "template" : "Onyx",
+  "version" : 1
+}

@@ -345,6 +345,32 @@ struct Expression {
                 g.widen = g.pupil = beat(.43,.531,.729,.839);
                 g.joy = g.shine = beat(.61,.765,.855,.951);
                 break;
+            case SCFlourishCheer:
+                g.joy = g.shine = beat(.09,.21,.83,.95);
+                g.pupil = .82;
+                break;
+            case SCFlourishSolo:
+                g.articulation = .91*(beat(.22,.31,.55,.63)+beat(.66,.73,.77,.83));
+                g.squint = .39*g.articulation;
+                g.shine = .7;
+                break;
+            case SCFlourishDiver:
+                g.pupil = g.widen = .75;
+                g.joy = beat(.64,.747,.86,.98);
+                break;
+            case SCFlourishSpa:
+                g.joy = .83;
+                g.squint = beat(.19,.312,.63,.74);
+                break;
+            case SCFlourishDisco:
+                g.widen = g.shine = .97;
+                g.joy = beat(.14,.21,.698,.775);
+                break;
+            case SCFlourishTwist:
+                g.widen = beat(.521,.67,.79,.84);
+                g.pupil = .63+.29*g.widen;
+                g.shine = .83;
+                break;
             case SCFlourishPeek:
             case SCFlourishHook:
                 g.widen = .91;

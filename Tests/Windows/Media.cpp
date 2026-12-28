@@ -134,11 +134,68 @@ struct PlaybackChecks {
             verify(observe().state == Playback::Unknown, "ambiguous player remains covered");
             root.list.count = 65;
             verify(observe().state == Playback::Unknown, "bounded collection");
+            verify(!reader.manager, "discard invalid broker result");
+            reader.manager = Ref<media::Manager>(&root);
             root.list.count = 1;
             media.available = false;
             verify(observe().state == Playback::Unknown, "broker interruption");
             root.list.count = 0;
             verify(observe().state == Playback::Unknown, "absent session");
+            verify(bool(reader.manager), "using the private broker throughout");
+            const FullWindow browser{14, 92, 0, L"chrome.exe", L"chrome"};
+            auto web = [&](double t) {
+                vector<VideoGuard::Reading> input{{browser}};
+                reader.read(input);
+                return guard.apply(input, t).blocked.contains(0);
+            };
+            root.list.count = 1;
+            media.key = L"Chrome";
+            media.available = true;
+            verify(!web(2), "already paused when switching to the browser");
+            media.playback.state = 4;
+            verify(web(2.3), "browser video started");
+            media.playback.state = 5;
+            verify(!web(2.5), "same tab paused");
+            root.list.count = 2;
+            root.list.second.key = L"Chrome";
+            root.list.second.playback.state = 5;
+            verify(!web(3), "two paused tabs");
+            root.list.second.playback.state = 4;
+            verify(web(3.3), "one playing video with a paused tab");
+            root.list.second.playback.what.kind = 1;
+            verify(!web(3.6), "a music tab cannot cause video retreat");
+            root.list.second.playback.what.kind = 2;
+            media.playback.state = 4;
+            verify(!web(4), "multiple playing sessions are ambiguous");
+            root.list.second.key = L"Chrome.other-profile";
+            media.playback.state = 5;
+            verify(!web(4.1), "another profile's movie cannot take over");
+            media.playback.state = 3;
+            verify(!web(4.2), "stopped video");
+            root.list.count = 0;
+            verify(!web(4.3), "browser with no playback session");
+            const FullWindow brave{25, 96, 1, L"brave.exe", L"brave"};
+            root.list.count = 2;
+            media.key = root.list.second.key = L"Brave";
+            media.playback.state = root.list.second.playback.state = 5;
+            const auto braveTab = [&](double t) {
+                vector<VideoGuard::Reading> input{{brave}};
+                reader.read(input);
+                return guard.apply(input, t);
+            };
+            verify(braveTab(5).blocked.empty(), "Brave with two paused tabs");
+            media.playback.state = 4;
+            const auto movie = braveTab(5.2);
+            verify(movie.blocked == std::set<int>{1}, "one playing full-screen Brave video");
+            const Program same{HWND(25), 96, {}, brave.exe}, second{HWND(26), 96, {}, brave.exe};
+            verify(movie.protection(same, 1, false).movie(1) < 0, "Brave restored before next media sample");
+            verify(movie.protection(second, 0, false).movie(0) < 0, "other Brave window on primary screen");
+            media.playback.state = 5;
+            verify(braveTab(5.4).blocked.empty(), "Brave video paused and another tab selected");
+            media.playback.state = 4;
+            verify(braveTab(5.6).blocked.contains(1), "Brave resumes playing");
+            media.available = false;
+            verify(braveTab(5.8).blocked.empty(), "Brave session disappeared");
         }
         verify(root.refs == 1 && root.list.refs == 1 && root.list.first.refs == 1 &&
                    root.list.second.refs == 1 && root.list.first.playback.refs == 1 &&

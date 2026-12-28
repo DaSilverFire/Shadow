@@ -26,7 +26,9 @@ struct Program {
     static wstring fileId(wstring path);
     static bool validId(const wstring &);
     bool fills(const vector<Display> &) const;
+    bool fills(const vector<Display> &, RECT frame, bool maximized, LONG_PTR style) const;
 };
+bool pointerConfined();
 /// A game, by its place, its name, or because it has the whole display to itself.
 bool isGame(const Program &);
 /// What its cursor gives away: one of Windows' own, one it has made itself, or none at all.
@@ -39,13 +41,14 @@ bool desktopTools(const wstring &exe);
 class Manners {
     double signs = 0, ordinary = 0;
     int stuck = 0;
+    bool observing = true;
     wstring program;
     std::map<wstring, int> times;
     double patience() const;
 
   public:
     bool makingWay = false;
-    void enter(const wstring &);
+    void enter(const Program &, bool confined);
     void forget();
     /// True if the answer has changed.
     bool look(Shape, bool moved, int reports, bool atEdge, bool pressed, double elapsed);

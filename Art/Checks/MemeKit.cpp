@@ -14,6 +14,72 @@ V3 place(const float *m, const float *p) {
     return {row(0),row(4),row(8)};
 }
 
+void pieces(const SCModel &model, const SCVertex *skin, int kind, const SCMemeMesh &legacy) {
+    const auto count = model.mesh.vertexCount;
+    const auto full = sc_set_all(kind);
+    assert(sc_set_valid(full,model.species) && sc_set_complete(full)==kind);
+    SCMemeMesh made{};
+    auto *owner = sc_set_make(&model,full,skin,count,&made);
+    assert(owner && made.fit.kind == kind && made.vertexCount == legacy.vertexCount);
+    assert(made.indexCount == legacy.indexCount);
+    assert(!std::memcmp(made.indices,legacy.indices,legacy.indexCount*sizeof(uint32_t)));
+    assert(!std::memcmp(made.vertices,legacy.vertices,legacy.vertexCount*sizeof(SCVertex)));
+    sc_meme_free(owner);
+    auto validate = [&](SCSetParts mix, int action) {
+        owner = sc_set_make(&model,mix,skin,count,&made);
+        if (!mix.head && !mix.detail && !mix.back) {
+            assert(!owner && !made.indexCount && !sc_set_complete(mix));
+            return;
+        }
+        assert(owner && made.indexCount > 0 && made.indexCount%3==0);
+        assert(made.fit.kind==sc_set_complete(mix));
+        for (int j=0; j<made.indexCount; ++j) assert(made.indices[j]<unsigned(made.vertexCount));
+        for (double t : {0., .28, .52, .77, 1.}) {
+            SCPortrait p{};
+            sc_model_flourish(&model,action,t,-1,.18,.43,128,&p);
+            assert(p.boneCount==48);
+            sc_meme_pose(made.fit,&p);
+            for (int j=0; j<made.vertexCount; ++j) {
+                const auto &v = made.vertices[j];
+                assert(v.bones[0]<48 && v.weights[0]==255);
+                if (!made.fit.kind) assert(v.bones[0]<43);
+                assert(std::abs(length({v.normal[0],v.normal[1],v.normal[2]})-1)<.0001);
+                assert(length(place(p.skin[v.bones[0]],v.position))<5);
+            }
+        }
+        sc_meme_free(owner);
+    };
+    for (auto field : {&SCSetParts::head,&SCSetParts::detail,&SCSetParts::back,&SCSetParts::clothes,&SCSetParts::neck}) {
+        if (!(full.*field)) continue;
+        auto missing=full;
+        missing.*field=0;
+        assert(!sc_set_complete(missing));
+        validate(missing,kind);
+        SCSetParts one{};
+        one.*field=kind;
+        validate(one,kind);
+        missing.*field=kind;
+        assert(sc_set_complete(missing)==kind);
+    }
+    for (int other=SCFlourishGnarp; other<SCFlourishCount; ++other) {
+        const auto swap=sc_set_all(other);
+        auto mix=full;
+        if (swap.head) mix.head=swap.head;
+        else mix.back=swap.back;
+        if (sc_meme_species(other) == int(model.species)) {
+            assert(sc_set_valid(mix,model.species));
+            validate(mix,kind);
+        } else {
+            assert(!sc_set_valid(mix,model.species));
+            assert(!sc_set_make(&model,mix,skin,count,&made) && !made.indexCount);
+        }
+    }
+    assert(!sc_set_make(&model,{},skin,count,&made));
+    assert(!sc_set_make(&model,{0,SCFlourishCheer,0,0,0},skin,count,&made));
+    assert(!sc_set_piece_name(-1,SCSetHead) && !sc_set_piece_name(kind,-1));
+    assert(!sc_set_piece_name(SCFlourishCount,SCSetNeck));
+}
+
 void check(const SCModel &model, const SCVertex *skin, int kind, const char *label) {
     SCMemeMesh kit{};
     const auto &mesh = model.mesh;
@@ -23,6 +89,7 @@ void check(const SCModel &model, const SCVertex *skin, int kind, const char *lab
         return;
     }
     assert(owner && kit.vertexCount > 0 && kit.indexCount > 0 && kit.indexCount%3 == 0);
+    pieces(model,skin,kind,kit);
     assert(kit.fit.kind == kind && kit.vertexCount < 20000);
     for (int i=0; i<kit.indexCount; ++i)
         assert(kit.indices[i] < unsigned(kit.vertexCount));
@@ -65,6 +132,11 @@ void check(const SCModel &model, const SCVertex *skin, int kind, const char *lab
 
 int main(int argc,char **argv) {
     assert(argc>1);
+    auto cheer=sc_set_all(SCFlourishCheer);
+    cheer.clothes=SCFlourishBongo;
+    assert(!sc_set_complete(cheer));
+    cheer.clothes=SCFlourishCheer;
+    assert(sc_set_complete(cheer)==SCFlourishCheer);
     for (int i=1;i<argc;++i) {
         auto m = SCModel::open(argv[i]);
         assert(m);
@@ -74,7 +146,7 @@ int main(int argc,char **argv) {
             if (k && std::strcmp(look.base,m->name)) continue;
             std::vector<SCVertex> fitted(mesh.vertexCount);
             if (k) assert(sc_model_look(m.get(),k,-1,fitted.data(),mesh.vertexCount));
-            for (int id = SCFlourishGnarp; id<=SCFlourishSleuth; ++id)
+            for (int id = SCFlourishGnarp; id<SCFlourishCount; ++id)
                 check(*m,k?fitted.data():mesh.vertices,id,k?look.key:m->name);
         }
     }

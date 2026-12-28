@@ -2,6 +2,7 @@
 // What can be set. It is kept in the registry under HKCU\Software\ShadowCat\Companion, and
 // nothing else is written anywhere. The counterpart of Preferences.swift and PetProfile.swift.
 #include "Dot.hpp"
+#include "Letters.hpp"
 #include "SizeGuide.hpp"
 #include "EdgePlay.hpp"
 #include "Sight.hpp"
@@ -36,7 +37,7 @@ struct Profile {
     /// when there is him, in seconds.
     wstring base;
     uint64_t made = 0;
-    static constexpr size_t longest = 18;
+    static constexpr size_t longest = letters::nameLimit;
 
     bool isMade() const { return !base.empty(); }
     Finish::Dye pageDye() const {
@@ -75,7 +76,7 @@ struct Prefs {
     /// Who it is, by the name of his file. That stays the same, whatever he is called. One that
     /// somebody has made has a name of his own instead, which nobody sees.
     wstring cat = L"Shadow";
-    std::array<wstring, std::size(families)> lastPet{L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit"};
+    std::array<wstring, std::size(families)> lastPet{L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit", L"Brook", L"Noodle"};
     std::map<wstring, Profile> pets;
     /// Programs he leaves the pointer to: the .exe in small letters, and what it is called.
     std::map<wstring, wstring> excluded;

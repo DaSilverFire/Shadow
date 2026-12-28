@@ -10,7 +10,7 @@ enum class Noise {
     None, Paw, Paws, Roll, Spin, Land, Pop, Nibble, Boop, Leap, Stretch,
     HighPing, LowPing, Tonic, Third, Fifth, Sixth, Chord, Sniff,
     DrumL, DrumR, Flam, Question, Clink, Squeak, YipUp, YipDown, Snow, Shutter, Leaves, Flip, Crunch, Chime, Dough,
-    Buzz, Tin, Bubble, Rustle, Twinkle, Count
+    Buzz, Tin, Bubble, Rustle, Twinkle, Clap, Count
 };
 
 /// What he can be heard doing. It follows what he really touches and how far he has got, so that a

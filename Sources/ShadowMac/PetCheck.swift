@@ -30,7 +30,7 @@ import ShadowCore
             if let movement { file.movement = movement }
             let draft = try file.draft()
             let pet = draft.model
-            // All six movement families keep the same named joint count.
+            // Every movement family shares the same named joints.
             for clip in Clip.allCases {
                 for t in [0.0, 0.31, 0.66, 0.99] {
                     var pose = pet.portrait(clip, phase: t, yaw: -0.34, size: 108)

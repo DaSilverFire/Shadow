@@ -92,6 +92,21 @@ import SwiftUI
         precondition(prior.isPlain && prior.look==nil)
         print("All 32 creator looks, thumbnails, distinct saved profiles, custom colours, outfits, legacy defaults and removal checked")
         print("Checked nose, ear and accessory clearance in all 16 dog looks, with and without outfits")
+        // The mic can reach its widest point between the exported stills.
+        // Check the actual 312 px tile on each side of the whippet's turn.
+        let whippet = CatModel(url: files.first { CatModel.name($0) == "Flynn" }!)!
+        var singer = PetFinish()
+        singer.wearMeme(.solo)
+        singer.keepMemeCoat = true
+        let flynn = whippet.wearing(singer)
+        precondition(flynn.meme == .solo)
+        for yaw in [-1.57, -1.20, 1.20, 1.57] {
+            checkMargins(flynn, "Flynn with microphone", shots: [
+                (.idle, 19.0 / 60, yaw), (.run, 0.4, yaw), (.run, 0.52, yaw)
+            ])
+        }
+        print("Lead Singer stays in frame on both sides of Flynn's idle and run")
+        replayMargins(files)
         for key in ["Shadow","Biscuit"] {
             let pet = CatModel(url:files.first { CatModel.name($0)==key }!)!
             contacts(pet)
@@ -100,11 +115,10 @@ import SwiftUI
 
     /// The stills exported by PetCheck have to leave space for the entire
     /// profile, including a long snout. Ignore faint floor shadows.
-    private static func checkMargins(_ pet: CatModel, _ label: String) {
-        let shots: [(Clip, Double, Double)] = [
+    private static func checkMargins(_ pet: CatModel, _ label: String, shots: [(Clip, Double, Double)] = [
             (.idle, 0.08, -0.67), (.idle, 0.10, 1.57), (.idle, 0.31, 2.67),
             (.walk, 0.21, -1.14), (.run, 0.52, 1.20)
-        ]
+        ]) {
         let side = 312
         for (clip, phase, yaw) in shots {
             let image = StudioPreview.image(pet, clip: clip, yaw: yaw, pixels: side, phase: phase)!
@@ -123,13 +137,56 @@ import SwiftUI
                 }
                 return true
             }
-            precondition(clear, "Cropped \(label), \(clip), yaw \(yaw)")
+            precondition(clear, "Cropped \(label), \(clip), phase \(phase), yaw \(yaw)")
         }
+    }
+
+    /// Small props can disappear entirely beyond a cropped image. Render with
+    /// extra room and measure both sides of the nominal preview boundary.
+    static func replayMargins(_ files: [URL]) {
+        let checks: [(String, PetMeme, Double, Double)] = [
+            ("Birch", .dive, .pi / 2, 0.684), ("Ember", .sing, .pi / 2, 0.834),
+            ("Noodle", .twist, .pi / 4, 8.0 / 36), ("Noodle", .twist, 3 * .pi / 4, 8.0 / 36),
+            ("Kodiak", .snoop, .pi / 2, 0.61), ("Flynn", .fetch, .pi / 2, 0.22),
+            ("Onyx", .solo, 1.2, 0.42), ("Ash", .heist, .pi / 2, 0.833),
+            ("Cedar", .buffet, .pi / 2, 0.89), ("Shadow", .cheer, 0.1, 0.52),
+        ]
+        let side = 224, edge = 48
+        let width = side + 2 * edge
+        let renderer = CatRenderer.shared!
+        let canvas = renderer.canvas(wide: width, high: width)!
+        for (name, style, angle, at) in checks {
+            let base = CatModel(url: files.first { CatModel.name($0) == name }!)!
+            var finish = PetFinish()
+            finish.wearMeme(style)
+            let pet = base.wearing(finish)
+            for yaw in [-angle, angle] {
+                let frame = StudioPreview.Framing(pet, .idle, yaw, replay: style.kind)
+                let (pose, root) = frame.pose(pet, .idle, yaw, Double(side), 0.34, progress: at)
+                let (rest, end) = frame.pose(pet, .idle, yaw, Double(side), 0.57, progress: 1)
+                precondition(pose.reaction == style.kind && rest.reaction == 0 && pose.span > 0)
+                precondition(root == end && pose.span == rest.span)
+                let origin = CGPoint(x: root.x + Double(edge), y: root.y + Double(edge))
+                precondition(renderer.draw(pet, pose, on: canvas, root: origin, pixels: 1, outline: !pet.hasPaleLine))
+                let image = CatRenderer.image(canvas)!
+                let row = image.bytesPerRow
+                var margin = width
+                (image.dataProvider!.data! as Data).withUnsafeBytes { bytes in
+                    for y in 0..<width {
+                        for x in 0..<width where bytes[y * row + x * 4 + 3] >= 128 {
+                            margin = min(margin, x, y, width - 1 - x, width - 1 - y)
+                        }
+                    }
+                }
+                precondition(margin >= edge + 2 && margin < width, "Preview bounds for \(style.title), \(name), \(yaw)")
+            }
+        }
+        print("Fixed camera and complete props through \(checks.count * 2) replay poses")
     }
 
     /// Exercise only the test window. Never post system events, move the real
     /// pointer or attach an input monitor. The album owns a separate engine.
-    private static func contacts(_ pet: CatModel) {
+    static func contacts(_ pet: CatModel, greetingOnly: Int32? = nil) {
         let size = pet.isDog ? CGSize(width:380,height:598) : CGSize(width:862,height:541)
         let window = NSWindow(contentRect:CGRect(origin:CGPoint(x:-17000,y:-12000), size:size),
                               styleMask:.borderless,backing:.buffered,defer:false)
@@ -157,6 +214,15 @@ import SwiftUI
             PetChecks.spin(0.023)
         }
         PetChecks.spin(0.62)
+        if let expected = greetingOnly {
+            let p = pose()
+            let cheek = CGPoint(x: stage.root.x+p.head.x, y: stage.root.y-p.head.y)
+            send(.leftMouseDown, cheek, 2)
+            send(.leftMouseUp, cheek, 2)
+            PetChecks.spin(0.12)
+            precondition(sc_flourish_active(engine) == expected)
+            return
+        }
         let at=Petting.nose(pet,root:stage.root,pose:pose())!
         precondition(view.bounds.contains(at))
         send(.leftMouseDown,at)

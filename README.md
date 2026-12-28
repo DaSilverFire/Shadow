@@ -13,31 +13,46 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-0.4.0-macOS-universal.dmg"><img src="Art/Preview/Showcase/Mac.png" alt="Download Shadow for Mac" width="222"></a>
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-0.4.0-Windows-x64.zip"><img src="Art/Preview/Showcase/Windows.png" alt="Download Shadow for Windows" width="222"></a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-0.4.2-macOS-universal.dmg"><img src="Art/Preview/Showcase/Mac.png" alt="Download Shadow for Mac" width="222"></a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-0.4.2-Windows-x64.zip"><img src="Art/Preview/Showcase/Windows.png" alt="Download Shadow for Windows" width="222"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-Tour.mp4"><strong>78s tour</strong></a> ·
-  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.4.0">What’s new</a> ·
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-Creator-Kit-0.4.0.zip">Creator kit</a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Riverside.mp4"><strong>31s trailer</strong></a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Tour.mp4">Full tour</a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.4.2">What’s new</a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Creator-Kit-0.4.2.zip">Creator kit</a>
 </p>
 
 <details>
 <summary><strong>Install or update Shadow</strong></summary>
 
-Quit an older copy first. Then choose the download for your computer.
+Already using Shadow? Open **Settings → Updates**. For a manual install, quit your running copy first.
 
-- **[Mac 0.4.0 · build 42](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-0.4.0-macOS-universal.dmg)** works on Apple silicon and Intel. Open the disk image, drag Shadow to Applications, eject the disk and open the app. The Mac app is signed and notarized.
-- **[Windows 0.4.0 · build 43](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-0.4.0-Windows-x64.zip)** works on 64-bit Windows. Extract the entire ZIP and open `Shadow.exe`. Keep the other files beside it. The Windows executable is unsigned. Leave your system security protections in place.
+- **[Mac 0.4.2 · build 57](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-0.4.2-macOS-universal.dmg)** runs on macOS 14 or later, on Apple silicon and Intel. Open the disk image, drag Shadow to Applications, eject the disk and open the app. The Mac app is signed and notarized.
+- **[Windows 0.4.2 · build 56](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-0.4.2-Windows-x64.zip)** runs on 64-bit Windows 10 and 11. Extract the entire ZIP and open `Shadow.exe`. Keep the other files beside it. The Windows executable is unsigned. Leave your system security protections in place.
 
 Click the menu-bar or tray pet for **Pets**, **Play** and **Settings**. Right-click for quick controls, Pause and Quit. Quitting restores your system pointer.
 
-**0.4.0 follows 3.8.4** in the new numbering. If an older version offers [Play 3.8.4](https://github.com/DaSilverFire/Shadow/releases/tag/v3.8.4) first, install it and check again. You can also use the direct downloads above. Both built-in updaters verify signed update information.
+**0.4.2 follows 0.4.0** in the new numbering. If an older version offers [Play 3.8.4](https://github.com/DaSilverFire/Shadow/releases/tag/v3.8.4) first, install it and check again. You can also use the direct downloads above. Both built-in updaters verify signed update information.
 
-[Download checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/SHA256SUMS.txt) · [Windows guide](Windows/Readme.txt)
+If you tried the early 0.4.2 builds, use the direct download for **Mac 57** or **Windows 56**. The updater may treat a preview with the same version number as current. Export any mixed pets before editing them in an older app.
+
+[Download checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/SHA256SUMS.txt) · [Windows guide](Windows/Readme.txt)
 
 </details>
+
+## One bow, two jackets
+
+[![Shadow in Clap Club, Shadow wearing just the bow with a sweater, Flynn in Lead Singer and Noodle in Disco Dook](Art/Preview/Sets042.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Wardrobe-0.4.2.zip)
+
+Open **Pets → Customize → Sets → Pieces**. Give Shadow the **Ribbon bow** from Clap Club and the **Teal varsity** jacket from Bongo Beat. Now switch the jacket to **Red varsity**. The meter reaches **2/2** and Shadow jumps up to clap five times.
+
+Mix **77 pieces from 34 sets** across eight pet families. Only a complete set unlocks its special reaction. The regular Free Roam tricks work in any outfit.
+
+[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Wardrobe-0.4.2.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Mixes-0.4.2.zip) · [See the set catalog](Art/Creator/SetCatalog.json)
+
+Extract the wardrobe and open **Meet the pets.html**. Watch all 34 reactions, save a piece or an outfit, then open its `.shadowpet` file in Shadow and choose **Create**.
 
 ## Meet the pets
 
@@ -48,18 +63,22 @@ Click the menu-bar or tray pet for **Pets**, **Play** and **Settings**. Right-cl
 </picture>
 </p>
 
-Choose from **44 pets in six families**. Stroke Shadow to hear him purr with sound on. Biscuit bows and wags his tail. Bandit washes his paws. Each family remembers your last pick.
+Choose from **56 pets in eight families**. Stroke Shadow to hear him purr with sound on. Biscuit bows and wags his tail. Bandit washes his paws. Each family remembers your last pick.
+
+[![Meet the new otters, ferrets and dogs](Art/Preview/NewPets041.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Riverside.mp4)
+
+**New arrivals** include Brook, Kelp and Skipper the otters, Noodle, Pearl and Churro the ferrets, and six more dogs. When an app is loading, Frankie, Pretzel and Schnitzel stretch into one long, spinning dachshund. [Watch them in motion](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Riverside.mp4).
 
 **Make one of your own.** Open **Pets → +** to choose [cat coats](Art/Preview/CatTurns.png), [dog coats](Art/Preview/DogTurns.png), eyes, ears and tails. Pick a name and choose a movement family. A rabbit can even walk like a fox.
 
 <details>
-<summary><strong>Explore 16 new coats and six outfits</strong></summary>
+<summary><strong>Explore 16 coats and six outfit presets</strong></summary>
 
 Choose **Looks → New coats** for designs like Black smoke and Silver dapple. Switch to **Classics** for the original 16. Only the pets you save join the picker.
 
 ![Sixteen new cat and dog coats](Art/Preview/Coats40.png)
 
-Go to **Outfit → Sets** for Tea time, Air mail, Record shop, In bloom, Stargazer and Trail guide. Mix the 24 pieces, change their colors or undo the whole set. Christmas outfits have their own page.
+Go to **Outfit → Presets** for Tea time, Air mail, Record shop, In bloom, Stargazer and Trail guide. Mix the 24 pieces, change their colors or undo the whole set. Christmas outfits have their own page.
 
 ![The six outfit sets from three angles](Art/Preview/Outfits40.png)
 
@@ -70,7 +89,7 @@ Go to **Outfit → Sets** for Tea time, Air mail, Record shop, In bloom, Stargaz
 ## A room to play in
 
 <p align="center">
-<a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-Playroom.mp4">
+<a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Playroom.mp4">
   <picture>
     <source media="(max-width: 620px)" srcset="Art/Preview/Peekaboo.png">
     <img src="Art/Preview/Play.png" width="100%" alt="Watch the Play close-up. A wind-up mouse and a cardboard parcel sit on the rug beneath a moonlit portrait of Shadow.">
@@ -80,7 +99,7 @@ Go to **Outfit → Sets** for Tea time, Air mail, Record shop, In bloom, Stargaz
 
 **Can you find the mouse?** Watch its gold key turn, then follow it into one of three boxes in **Peekaboo**. Drag any of eight toys off the shelf, try Bubble Pop or Target Toss, or turn on **Solo play** and let your pet choose.
 
-[Watch the 12-second close-up](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-Playroom.mp4) · [Menu panel](Art/Preview/PlayPanel.png) · [Orchard](Art/Preview/Orchard.png) · [Seaside](Art/Preview/Games.png)
+[Watch the 12-second close-up](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Playroom.mp4) · [Menu panel](Art/Preview/PlayPanel.png) · [Orchard](Art/Preview/Orchard.png) · [Seaside](Art/Preview/Games.png)
 
 ## Give them a spare screen
 
@@ -88,14 +107,14 @@ Go to **Outfit → Sets** for Tea time, Air mail, Record shop, In bloom, Stargaz
 
 **Free Roam** sends your pet to an available display while a full-screen app or custom cursor has the pointer. They can play with a toy, hop onto a window ledge or [slip behind the wallpaper](Art/Preview/Wallpaper.png).
 
-With one display, the pet waits offscreen. Open **Settings → Games & Apps → Free Roam** and press **Meme** to preview the [16 family-specific performances](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-Free-Roam.mp4). Try a cat’s sideways Crab Jump or a dog’s double take after a fake throw.
+With one display, the pet waits offscreen. Open **Settings → Games & Apps → Free Roam** and press **Act** to preview one of 28 performances. Right-click to choose a favorite. [Watch 16 of the acts](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Free-Roam.mp4). Try a cat’s sideways Crab Jump or a dog’s double take after a fake throw.
 
 <details>
 <summary><strong>Cursor styles, games and full-screen video</strong></summary>
 
 - **Cursor dot** lets you choose its size and three colors. A link adds two small arcs. The text cursor, [resize arrows](Art/Preview/Arrows.png) and [tool symbols](Art/Preview/PointerSymbols.png) use your colors. App-drawn tools can look different.
 - [Follow apps](Art/Preview/FollowApps.png) lets you choose which games and apps keep a companion beside the pointer. A separate crosshair stays still and silent.
-- [Free Roam](Art/Preview/FreeRoam.png) leaves recognized full-screen video clear until a pause is confirmed or full screen ends. Some browsers and players cannot report a pause, so a full-screen browser can stay clear even on an ordinary page.
+- [Free Roam](Art/Preview/FreeRoam.png) keeps detected full-screen videos clear. On Windows, a paused video in another Brave tab no longer sends your pet away from an ordinary or maximized window. Full-screen playback detection depends on the browser and the playback information it shares.
 
 </details>
 
@@ -110,7 +129,7 @@ Shadow uses pointer signals and window geometry. It never saves keystrokes. The 
 
 ## Bring your own model
 
-Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.0/Shadow-Creator-Kit-0.4.0.zip) includes [Acorn](Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](Art/Creator/Fig.shadowpet), a rabbit with fox movement.
+Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Creator-Kit-0.4.2.zip) includes [Acorn](Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](Art/Creator/Fig.shadowpet), a rabbit with fox movement.
 
 [Creator guide](Art/Creator/README.md) · [Instructions for AI agents](Art/Creator/AGENTS.md) · [Editable Blender files](Art/Blender)
 
@@ -128,7 +147,7 @@ Both apps draw live, rigged pets using the [shared C++ motion engine](Sources/Sh
 ---
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.4.0"><strong>Shadow 0.4.0</strong></a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.4.2"><strong>Shadow 0.4.2</strong></a> ·
   <a href="CREDITS.md">Credits</a> ·
   <a href="LICENSE.md">License</a>
 </p>

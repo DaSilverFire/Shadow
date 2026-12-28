@@ -116,7 +116,14 @@ inline Pose sprintPose(const SCModel &m, double phase, double speed) {
     if (m.species == SCSpeciesRabbit) p.jaw = .018 - .017 * std::cos(2 * w);
     const bool panda = m.species == SCSpeciesRedPanda;
     const bool raccoon = m.species == SCSpeciesRaccoon;
-    if (panda || raccoon) {
+    if (m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) {
+        const bool otter = m.species == SCSpeciesOtter;
+        p.jaw = 0;
+        p.shiftHip({(otter ? -.052 : .017)*swing, .037*stretch, .026*bound});
+        p.shiftChest({.023*swing,-.046*stretch,otter ? .026 : -.011});
+        p.head = p.head+V3{.034*swing,-.048*stretch,.032*bound};
+        p.bodyTwist += (otter ? 6 : -8)*swing;
+    } else if (panda || raccoon) {
         // A heavy counter-swing of the pelvis, or a low quick skitter.
         // Neither species opens into the dog's pant.
         p.jaw = 0;
@@ -310,7 +317,8 @@ inline Pose sprintFinish(const SCModel &m, int ending, double t, double runningP
             p.ears[i].x += (-25 * low + 16 * flick) * (1 - .77 * m.earDrop);
         }
     } else if (m.species == SCSpeciesFox) p.jaw *= .33;
-    else if (m.species == SCSpeciesRedPanda || m.species == SCSpeciesRaccoon) {
+    else if (m.species == SCSpeciesRedPanda || m.species == SCSpeciesRaccoon ||
+             m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) {
         const bool panda = m.species == SCSpeciesRedPanda;
         const double check = sprint_detail::arc(t, .471, .617, .762);
         const double look = sprint_detail::arc(t, .665, .781, .943);

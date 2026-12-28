@@ -22,7 +22,13 @@ SHOW = {
     "Bandit": (38,"Trash Panda",.573,.692),
     "Nutmeg": (39,"Snack Bandit",.532,.668),
     "Ash": (40,"Wash Day",.485,.736),
-    "Bandit@sleuth": (41,"Night Shift",.585,.778)
+    "Bandit@sleuth": (41,"Night Shift",.585,.778),
+    "Shadow@cheer": (42,"Clap Club",.28,.34),
+    "Onyx": (43,"Lead Singer",.423,.737),
+    "Brook": (44,"Pearl Diver",.367,.683),
+    "Skipper": (45,"Spa Otter",.434,.647),
+    "Noodle": (46,"Disco Dook",.44,.71),
+    "Churro": (47,"Pretzel Twist",.514,.708)
 }
 
 PIECES = {
@@ -45,7 +51,13 @@ PIECES = {
     38:{5:"Lid",43:"Tin",44:"Sparkle left",45:"Sparkle right"},
     39:{5:"Beanie",43:"Jar",44:"Cookie",45:"Chip",46:"Crumb",47:"Chocolate"},
     40:{5:"Duckling",43:"Basin",44:"Bubble one",45:"Bubble two",46:"Bubble three",47:"Bubble four"},
-    41:{5:"Deerstalker",43:"Lens",44:"Pawprint one",45:"Pawprint two",46:"Pawprint three",47:"Jewel"}
+    41:{5:"Deerstalker",43:"Lens",44:"Pawprint one",45:"Pawprint two",46:"Pawprint three",47:"Jewel"},
+    42:{5:"Star rosette",43:"Ribbon.L",44:"Ribbon.R"},
+    43:{5:"Headset and microphone"},
+    44:{5:"Goggles and snorkel"},
+    45:{5:"Rolled towel and tangerine"},
+    46:{5:"Headphones",43:"Mirror ball"},
+    47:{5:"Pretzel"}
 }
 
 # Instruments and set pieces stay in the root space. The rest follow Head.

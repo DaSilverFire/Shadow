@@ -6,6 +6,79 @@ import ShadowCore
 /// Tests run in a disposable library, including a new preference instance
 /// after saving. They do not touch the logged-in user's pet files.
 @MainActor enum ExchangeChecks {
+    /// Older releases reject an unknown movement anywhere in the dictionary.
+    /// Exercise how an old client reads, edits and deletes the compatible rows.
+    static func rollback() throws {
+        enum OriginalFamily: String, Decodable { case cat, dog, fox, rabbit, panda = "red panda", raccoon }
+        struct OldPet: Decodable { let movement: OriginalFamily? }
+        let suite = "local.shadow.tests.profileRollback." + UUID().uuidString
+        let store = UserDefaults(suiteName: suite)!
+        defer { store.removePersistentDomain(forName: suite) }
+        let original = "petProfiles.v1"
+        let hybrid = PetProfile(nickname:"Mittens",template:"Shadow",movement:.otter)
+        let early = [
+            "custom-1":hybrid,
+            "custom-2":PetProfile(nickname:"Dot",template:"Brook"),
+            "custom-3":PetProfile(nickname:"Foxy",template:"Biscuit",movement:.fox),
+            "custom-4":PetProfile(nickname:"Coil",template:"Pretzel",movement:.ferret),
+            "Noodle":PetProfile(nickname:"Dook"),
+        ]
+        let before = try JSONEncoder().encode(early)
+        precondition((try? JSONDecoder().decode([String:OldPet].self, from:before)) == nil)
+        store.set(before, forKey: original)
+        let current = Preferences(store:store)
+        precondition(current.profiles == early && current.customIDs.count == 4)
+        let previousData = store.data(forKey: original)!
+        let old = try JSONDecoder().decode([String:OldPet].self, from:previousData)
+        precondition(Set(old.keys)==["custom-1","custom-3"])
+        precondition(old["custom-1"]?.movement == nil && old["custom-3"]?.movement == .fox)
+        var edited = try JSONDecoder().decode([String:PetProfile].self, from:previousData)
+        edited["custom-3"] = nil
+        edited["custom-1"]?.nickname = "Mittens 🐾"
+        store.set(try JSONEncoder().encode(edited), forKey:original)
+        let again = Preferences(store:store)
+        precondition(again.profiles["custom-1"]?.nickname == "Mittens 🐾")
+        precondition(again.profiles["custom-1"]?.movement == .otter)
+        precondition(again.profiles["custom-3"] == nil && again.profiles.count == 4)
+        precondition(again.profiles["custom-4"] == early["custom-4"])
+        edited["custom-1"]?.movement = .rabbit
+        store.set(try JSONEncoder().encode(edited), forKey:original)
+        precondition(Preferences(store:store).profiles["custom-1"]?.movement == .rabbit)
+        edited["custom-1"] = nil
+        store.set(try JSONEncoder().encode(edited), forKey:original)
+        precondition(Preferences(store:store).profiles["custom-1"] == nil)
+        precondition(PetProfileArchive.save([:],to:store))
+        precondition(store.data(forKey:PetProfileArchive.extraKey) == nil)
+        precondition(Preferences(store:store).profiles.isEmpty)
+        print("Earlier pet libraries keep their edits across downgrades, new templates and motion overrides")
+    }
+
+    static func names(in home: URL) throws {
+        let marks = String(repeating: "E\u{301}", count: 18)
+        let paws = "abcdefghijklmnopq🐾"
+        let night = "abcdefghijklmnopq🐈‍⬛"
+        let families = String(repeating: "👨‍👩‍👧‍👦", count: 18)
+        let galaxies = String(repeating: "🌌", count: 10)
+        let pairs = [(paws, paws), ("ABCDEFGHIJKLMNO🌿🌿🌿", "ABCDEFGHIJKLMNO🌿🌿🌿"), (marks, marks),
+            (galaxies, galaxies), ("\u{3000}Chai\u{3000}", "Chai"), ("\u{2003}Mika\u{2003}", "Mika"),
+            (night+"Z", night), (families, families), ("🐈‍⬛", "🐈‍⬛"), ("A\nB", "A B"),
+            ("A\u{202E}B","A B"), ("a\u{200C}b", "a\u{200C}b")]
+        for (index,pair) in pairs.enumerated() {
+            let draft = try PetFile(name:pair.0,template:"Shadow").draft()
+            precondition(draft.profile.nickname == pair.1 && draft.profile.nickname.count <= 18)
+            let file = home.appendingPathComponent("Named-\(index).shadowpet")
+            try PetFile(name:draft.profile.nickname,template:"Shadow",profile:draft.profile).write(file)
+            let restored = try PetFile.read(file, starting:.cat).draft()
+            precondition(restored.profile.nickname == pair.1)
+        }
+        precondition(PetExchange.suggestedFilename(night) == night+".shadowpet")
+        let long = PetExchange.suggestedFilename(families)
+        precondition(long.utf8.count <= 255 && long == String(families.prefix(9)) + ".shadowpet")
+        precondition(PetExchange.suggestedFilename("...") == "Pet.shadowpet")
+        precondition(PetExchange.suggestedFilename("A/B:C\\D") == "A-B-C-D.shadowpet")
+        precondition(PetProfile.limited("A" + String(repeating: "\u{301}", count: 260)).isEmpty)
+        print("Verified 18-character names, joined emoji, input controls and safe export filenames")
+    }
     static func check(_ files: [URL]) throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let library = PetLibrary(home.appendingPathComponent("Models"))
@@ -16,6 +89,8 @@ import ShadowCore
             try? FileManager.default.removeItem(at: home)
         }
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try names(in: home)
+        try rollback()
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let glb = root.appendingPathComponent("Art/Creator/Acorn.glb")
         let example = root.appendingPathComponent("Art/Creator/Fig.shadowpet")
@@ -63,7 +138,7 @@ import ShadowCore
                 }
             }
         }
-        precondition(variants == 36)
+        precondition(variants == 64 && variants == PetSpecies.allCases.count * PetSpecies.allCases.count)
         var source = try PetFile.read(glb, starting: .cat)
         precondition(source.fit?.mode == .named && source.mesh?.named == true)
         source.movement = .redPanda
@@ -145,7 +220,7 @@ import ShadowCore
         saturated.eyes = "ZZZZZZ"
         precondition((try? saturated.draft()) == nil)
         print(
-            "Imported, exported and reopened Acorn. Verified 36 movement combinations, auto fit, solid fit, cancellation, deletion and malformed files."
+            "Imported, exported and reopened Acorn. Verified \(variants) movement combinations, auto fit, solid fit, cancellation, deletion and malformed files."
         )
     }
 }

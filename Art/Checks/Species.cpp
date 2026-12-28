@@ -36,12 +36,16 @@ struct Take {
 };
 
 int affection(const SCModel *m) {
-    constexpr int cues[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump, SCVoiceTrill, SCVoicePatter};
+    constexpr int cues[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump, SCVoiceTrill, SCVoicePatter,
+                            SCVoicePeep,SCVoiceRustle};
+    static_assert(std::size(cues)==SCSpeciesCount);
     return cues[sc_model_species(m)];
 }
 
 int voiceCue(const SCModel *m) {
-    constexpr int cues[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter};
+    constexpr int cues[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter,
+                            SCVoiceWhistle,SCVoiceDook};
+    static_assert(std::size(cues)==SCSpeciesCount);
     return cues[sc_model_species(m)];
 }
 
@@ -49,7 +53,13 @@ void reaction(const SCModel *m) {
     const bool dog = sc_model_is_dog(m);
     const auto name = [&](int id) { return std::string(sc_model_clip(m, id).title); };
     const bool wild = m->species != SCSpeciesDog && m->species != SCSpeciesCat;
-    if (m->species == SCSpeciesRedPanda || m->species == SCSpeciesRaccoon) {
+    if (m->species == SCSpeciesOtter || m->species == SCSpeciesFerret) {
+        const bool otter = m->species == SCSpeciesOtter;
+        assert(name(SCPurr) == (otter ? "Paw cuddle" : "Forehead rub"));
+        assert(name(SCMeow) == (otter ? "Whistle" : "Dook"));
+        assert(name(SCWalk) == (otter ? "Paddle steps" : "Slither walk"));
+        assert(name(SCRun) == (otter ? "River dash" : "Slinky bound"));
+    } else if (m->species == SCSpeciesRedPanda || m->species == SCSpeciesRaccoon) {
         const bool panda = m->species == SCSpeciesRedPanda;
         assert(name(SCPurr) == (panda ? "Branch hug" : "Paw wash"));
         assert(name(SCMeow) == (panda ? "Twitter" : "Chitter"));
@@ -284,7 +294,7 @@ void switchDuring(const SCModel *a, const SCModel *b) {
 int main(int argc, char **argv) {
     assert(argc > 1);
     assert(sc_model_file_is_dog(nullptr) == -1);
-    std::array<std::unique_ptr<SCModel>, SCSpeciesRaccoon+1> families;
+    std::array<std::unique_ptr<SCModel>, SCSpeciesCount> families;
     for (int i = 1; i < argc; ++i) {
         auto m = SCModel::open(argv[i]);
         assert(m);

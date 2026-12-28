@@ -647,6 +647,7 @@ struct Studio::Coat {
     std::array<float, 3> faceValues{};
     std::array<float, 4> lidL{}, lidR{};
     SCMemeFit kit{};
+    SetSelection selection{};
     SCSnout fit{};
     UINT headCount = 0, mouthCount = 0, kitCount = 0;
     uint32_t ink = 0;
@@ -944,7 +945,7 @@ namespace {
 uint32_t markings(const wstring &name) {
     static const std::map<wstring, uint32_t> known{
         {L"Shadow", 1}, {L"Mochi", 2}, {L"Pebble", 2}, {L"Domino", 3}, {L"Koda", 3},  {L"Pepper", 3},  {L"Bruno", 3},
-        {L"Latte", 4},  {L"Miso", 4},  {L"Poppy", 5},  {L"Frankie", 7}, {L"Chai", 8}, {L"Atlas", 8},   {L"Dumpling", 9}};
+        {L"Latte", 4},  {L"Miso", 4},  {L"Poppy", 5},  {L"Frankie", 7}, {L"Pretzel", 7}, {L"Schnitzel", 7}, {L"Chai", 8}, {L"Atlas", 8},   {L"Dumpling", 9}};
     const auto i = known.find(name);
     return i == known.end() ? 6 : i->second;
 }
@@ -1002,7 +1003,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
     for (const auto &other : coats)
         if (other->body == cat.body) {
             same = other.get();
-            if (other->design == index && other->dye == dye && other->kit.kind == f.meme)
+            if (other->design == index && other->dye == dye && other->selection == f.wearing())
                 shape = same;
         }
     const SCMesh m = sc_model_mesh(cat.model);
@@ -1055,6 +1056,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         return coats.back().get();
     }
     // A design changes only the rest mesh. Indices, texture maps and animation stay shared.
+    c->selection = f.wearing();
     if (shape) {
         c->vertices = shape->vertices;
         c->faceValues = shape->faceValues;
@@ -1088,9 +1090,10 @@ Studio::Coat *Studio::coat(const Cat &cat) {
                 if (!ok) return nullptr;
             }
         }
-        if (f.meme) {
+        if (f.hasSet()) {
             SCMemeMesh kit{};
-            if (auto *life = sc_meme_make(cat.model, f.meme, rest, m.vertexCount, &kit)) {
+            if (auto *life = f.meme ? sc_meme_make(cat.model, f.meme, rest, m.vertexCount, &kit)
+                                    : sc_set_make(cat.model, parts(f.pieces), rest, m.vertexCount, &kit)) {
                 c->kit = kit.fit;
                 c->kitCount = kit.indexCount;
                 const bool ok = buffer(kit.vertices, size_t(kit.vertexCount) * sizeof(SCVertex), D3D11_BIND_VERTEX_BUFFER, c->kitV) &&
@@ -1135,7 +1138,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
     auto contrast = c->faceValues;
     if (f.coat) {
         const float value = luma(Finish::rgb(*f.coat).data());
-        if ((f.meme == SCFlourishGnarp && !f.ownMemeCoat) || (!look && cat.name == L"Shadow"))
+        if ((f.setAction() == SCFlourishGnarp && !f.ownMemeCoat) || (!look && cat.name == L"Shadow"))
             contrast.fill(value);
         else if (!look && (cat.name == L"Mochi" || cat.name == L"Pebble"))
             for (float &v : contrast)
@@ -1176,7 +1179,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
                 tint(paint.colour, *f.coat);
                 paint.room[0] = markings(cat.name);
             }
-            if ((f.meme == SCFlourishGnarp || f.meme == SCFlourishGeeble) &&
+            if ((f.setAction() == SCFlourishGnarp || f.setAction() == SCFlourishGeeble) &&
                 !f.ownMemeCoat && f.coat && !(cat.dog && i == 3)) {
                 tint(paint.colour, *f.coat);
                 paint.room[0] = cat.name == L"Shadow" ? 1u : 10u;
@@ -1299,10 +1302,25 @@ void Studio::clear(Canvas &c, Colour k) {
 bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y, bool outline, bool body, const RECT *within, bool mouthInk) {
     return render(stage, samples, cat, p, to, x, y, outline, body, within, mouthInk);
 }
+bool Studio::piece(const Cat &cat, int slot, Canvas &to, double magnification) {
+    if (slot < SCSetHead || slot > SCSetBack || !cat.finish.wearing()[slot])
+        return false;
+    const bool pack = slot == SCSetBack;
+    const double yaw = pack ? -1.14 : cat.finish.pieces[SCSetDetail] == SCFlourishSolo ? .98 : pieceSlots[slot].yaw;
+    SCPortrait p{};
+    sc_model_portrait(cat.motion(), SCIdle, .05, yaw, to.size.wide * magnification, &p);
+    const auto head = projectFace(p, {}, {0, -.75, 1.89, 1}, -2.);
+    if (!head)
+        return false;
+    const double x = to.size.wide * .5 - (pack ? 0 : head->x);
+    const double y = to.size.high * .5 + (pack ? p.span * 1.38 : -head->y);
+    clear(to);
+    return render(stage, samples, cat, p, to, x, y, false, false, nullptr, false, true);
+}
 bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y,
-                    bool outline, bool body, const RECT *within, bool mouthInk) {
+                    bool outline, bool body, const RECT *within, bool mouthInk, bool pieceOnly) {
     Coat *c = coat(cat);
-    if (!c || p.boneCount <= 0)
+    if (!c || p.boneCount <= 0 || (pieceOnly && !c->kitCount))
         return false;
     // Only the part of a large page that he needs, or it would all be gone over again.
     const double unit = p.span, tile = unit * 4.76;
@@ -1347,7 +1365,7 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
     const float nothing[4] = {};
     auto drawn = p;
     if (body && c->headCount) sc_muzzle_pose(c->fit, &drawn);
-    if (body && c->kitCount) {
+    if ((body || pieceOnly) && c->kitCount) {
         v.origin[2] = -c->kit.tipY;
         v.origin[3] = sc_meme_pose(c->kit, &drawn);
     }
@@ -1395,7 +1413,7 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
         pour(d, paintData.get(), &lining, sizeof lining);
         d->DrawIndexed(c->mouthCount, c->headCount, 0);
     }
-    if (body && c->kitCount) {
+    if ((body || pieceOnly) && c->kitCount) {
         Paint outfit{};
         outfit.kind = 9;
         pour(d, paintData.get(), &outfit, sizeof outfit);
@@ -1526,7 +1544,7 @@ std::shared_ptr<Studio::Canvas> Studio::bust(const Cat &cat, double brow, int si
             return render(surface, count, cat, p, dest, width * .54, width * .83);
         }
         const bool tall = cat.finish.tall();
-        sc_model_portrait(cat.motion(), SCSit, .02, -.42, width * (cat.finish.meme ? 1.21 : tall ? 1.34 : 1.62), &p);
+        sc_model_portrait(cat.motion(), SCSit, .02, -.42, width * (cat.finish.silhouette() ? 1.21 : tall ? 1.34 : 1.62), &p);
         return render(surface, count, cat, p, dest, width * .5 - p.head.x, width * (tall ? .64 : brow) - p.head.y);
     };
     // On some drivers hardware MSAA changes colours between fixed-pose draws.
@@ -1548,7 +1566,7 @@ std::shared_ptr<Studio::Canvas> Studio::load(const Cat &cat, double yaw, int sid
     clear(*c);
     SCPortrait p{};
     sc_model_portrait(cat.motion(), SCIdle, .052, yaw, side * 188 / 164., &p);
-    const double high = cat.name == L"Frankie" ? 1.26 : 1.41;
+    const double high = cat.dachshund() ? 1.26 : 1.41;
     return draw(cat, p, *c, side * .5 + std::sin(yaw) * .18 * p.span, side * .5 + (high * std::cos(p.elevation) + .18 * std::cos(yaw) * std::sin(p.elevation)) * p.span)
                ? c : nullptr;
 }

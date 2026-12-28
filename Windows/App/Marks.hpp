@@ -31,7 +31,8 @@ class Marks {
 struct Letters {
     static const Letters &all();
     Ref<IDWriteFactory> factory;
-    Ref<IDWriteFontCollection> own;
+    Ref<IDWriteFontCollection> own, system;
+    const wchar_t *emoji = nullptr;
     wstring family; // rounded, from thin to black
     Ref<IDWriteTextFormat> format(float size, int weight) const;
 };

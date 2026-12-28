@@ -1,0 +1,19 @@
+{
+  "finish": {
+    "charm": 0,
+    "fabric": 15222864,
+    "pattern": 1,
+    "setPieces": {
+      "back": "phone",
+      "clothes": "sing",
+      "head": "dive",
+      "neck": "leaves"
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "fox",
+  "name": "Scout",
+  "template": "Ember",
+  "version": 1
+}

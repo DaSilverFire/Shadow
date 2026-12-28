@@ -93,10 +93,10 @@ class Wander {
     // spend an automatic turn, and stopping a visit preserves the rotation.
     std::minstd_rand actorRandom;
     struct Deck {
-        std::array<int,4> slots{};
-        int remaining = 0, previous = 0, preview = 0;
+        vector<int> slots;
+        int previous = 0, preview = 0;
     };
-    std::array<Deck,6> decks{};
+    std::array<Deck,SCSpeciesCount> decks{};
     int species = -1, invite = 0;
     double nextAct = 0, lead = 0, stageYaw = 0, firstYaw = 0;
     bool live = false, findingPaper = false;
@@ -397,16 +397,19 @@ void Wander::enableMemes(int family) {
 }
 int Wander::drawAct() {
     auto &deck = decks[size_t(species)];
-    if (!deck.remaining) {
+    if (deck.slots.empty()) {
         for (int k = 1; k <= sc_roam_meme_count(); ++k)
-            if (sc_roam_meme_species(k) == species && deck.remaining < int(deck.slots.size()))
-                deck.slots[size_t(deck.remaining++)] = k;
-        if (!deck.remaining) return 0;
-        auto end = deck.slots.begin()+deck.remaining;
-        std::shuffle(deck.slots.begin(),end,actorRandom);
-        if (deck.remaining > 1 && end[-1] == deck.previous) std::swap(end[-1],end[-2]);
+            if (sc_roam_meme_species(k) == species) deck.slots.push_back(k);
+        if (deck.slots.empty()) return 0;
+        std::shuffle(deck.slots.begin(), deck.slots.end(), actorRandom);
+        // Keep the vector's capacity between draws. A family can gain a
+        // performance without changing this bag or truncating its rotation.
+        if (deck.slots.size() > 1 && deck.slots.back() == deck.previous)
+            std::swap(deck.slots.back(), deck.slots[deck.slots.size()-2]);
     }
-    return deck.previous = deck.slots[size_t(--deck.remaining)];
+    deck.previous = deck.slots.back();
+    deck.slots.pop_back();
+    return deck.previous;
 }
 bool Wander::tryMeme(int kind) {
     if (!live || species < 0 || (kind && sc_roam_meme_species(kind) != species)) return false;
@@ -431,6 +434,13 @@ void Wander::perform(int kind) {
     const double side = actorRandom() % 2 ? 1. : -1.;
     const bool profile = kind == 4 || kind == 7 || kind == 11;
     stageYaw = side * (kind == 7 ? -.95 : profile ? .862 : .334);
+    if (kind == 17 || kind == 18 || kind == 21 || kind == 24)
+        stageYaw = side * (kind == 24 ? .16 : .10);
+    if (kind == 19) stageYaw = side * .524;
+    if (kind == 25) stageYaw = side * .08;
+    if (kind == 26) stageYaw = side * .15;
+    if (kind == 27) stageYaw = -.50;
+    if (kind == 28) stageYaw = side * -1.15;
     // Allow enough time for a rear-facing animal to turn toward the viewer.
     lead = .18 + std::abs(std::remainder(stageYaw-firstYaw, tau)) * .191;
     begin(Watch, lead + duration + .14, result.anchor);

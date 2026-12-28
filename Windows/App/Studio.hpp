@@ -35,6 +35,8 @@ class Studio {
     /// His root is at x, y, in pixels from the top left. What is there already stays behind him.
     bool draw(const Cat &, const SCPortrait &, Canvas &, double x, double y, bool outline = true, bool body = true,
               const RECT *within = nullptr, bool mouthInk = true);
+    /// The actual accessory on its own, for the piece cards.
+    bool piece(const Cat &, int slot, Canvas &, double magnification);
     /// One moment of a performance, for lists and the sprite sheet.
     std::shared_ptr<Canvas> still(const Cat &, int clip, double phase, double yaw, int side, bool outline = true);
     /// His face the way it is in the round pictures of them, and the same as a PNG.
@@ -86,7 +88,7 @@ class Studio {
     Coat *coat(const Cat &);
     bool ready(Easel &, Size, UINT samples);
     bool render(Easel &, UINT samples, const Cat &, const SCPortrait &, Canvas &, double x, double y,
-                bool outline = true, bool body = true, const RECT *within = nullptr, bool mouthInk = true);
+                bool outline = true, bool body = true, const RECT *within = nullptr, bool mouthInk = true, bool pieceOnly = false);
     bool reducePortrait(Canvas &to);
 
     Ref<ID3D11Device> d3d;

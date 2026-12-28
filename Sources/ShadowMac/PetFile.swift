@@ -85,7 +85,7 @@ struct PetFile: Codable {
         guard let url = files.first(where: { CatModel.name($0) == template }),
             let model = CatModel(url: url),
             accent.map({ $0 <= 0xffffff }) ?? true, (fit == nil) == (mesh == nil),
-            name.utf8.count <= 512
+            name.utf8.count <= PetProfile.nameByteLimit
         else { throw PetFileError.profile }
         var appearance = finish ?? PetFinish()
         func color(_ hex: String) throws -> UInt32 {
@@ -99,7 +99,7 @@ struct PetFile: Codable {
         if let eyes { appearance.eyes = try color(eyes) }
         if let beans { appearance.beans = try color(beans) }
         guard appearance.lookKey == nil || appearance.look?.base == template,
-            appearance.memeKey == nil || appearance.meme(for: model.family) != nil,
+            appearance.validSet(for: model.family),
             mesh == nil || appearance == PetFinish()
         else { throw PetFileError.profile }
         let w = appearance.wardrobe

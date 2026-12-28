@@ -135,7 +135,8 @@ struct ToyArt {
     };
     static ToyArt &get(Ui &);
     static Piece treat(SCSpecies family) {
-        constexpr Piece first[] = {Fish0, Biscuit0, Berry0, Carrot0, Bamboo0, Apple0};
+        constexpr Piece first[] = {Fish0, Biscuit0, Berry0, Carrot0, Bamboo0, Apple0, Fish0, Biscuit0};
+        static_assert(std::size(first) == SCSpeciesCount);
         return first[family];
     }
     static Piece ball(SCSpecies family) { return canine(family) ? Tennis : YarnBall; }

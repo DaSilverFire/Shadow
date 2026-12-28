@@ -4,23 +4,58 @@
 
 [Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
 
+## Mix and match in 0.4.2
+
+[![Shadow with the complete Clap Club set and just the bow, Flynn in Lead Singer and Noodle in Disco Dook](Preview/Sets042.png)](Creator/README.md)
+
+Open **Pets → Customize → Sets**. Pick **Full sets** to put on a whole look, or **Pieces** to browse 77 items from 34 sets across eight families. The arrows and set name let you look around while keeping your current outfit on. A checkmark means the pet is wearing that piece.
+
+Try [Pep](Creator/Mixes/Pep.shadowpet). Shadow has the Clap Club bow and Bongo Beat’s teal jacket. The **1/2** beside Happy Claps means one piece is still missing. Click **Red varsity** and he hops up to clap. Change the jacket again and his usual greeting returns. A regular sweater from **Outfit → Clothes** works too.
+
+Each special reaction needs its full set. Plain Free Roam acts still work in any outfit. **Done** saves the mix, **Cancel** leaves the original pet alone and **Remove** takes off just the pieces from the set you’re browsing.
+
+[Meet all eight mixes](Creator/README.md) · [Browse the set catalog](Creator/SetCatalog.json) · [Check file compatibility](../Docs/Build.md#sets-and-file-exchange-in-042)
+
+## New pets and Free Roam acts
+
+[![Three otters, three ferrets and six dogs](Preview/NewPets041.png)](Preview/Riverside.mp4)
+
+[Watch the 31-second preview with sound](Preview/Riverside.mp4) · [Open the six example pets](Creator/Riverside) · [Edit the rigs in Blender](Pipeline/Animals/README.md)
+
+**Happy Claps** starts with a crouch. Shadow rises on his back paws and claps five times as he hops. In **Settings → Games & Apps → Free Roam**, right-click **Act** and choose **Happy Claps**. To put a star bow and jacket on your cat and replay it on demand, choose **Pets → Customize → Sets → Clap Club**. **Done** keeps the outfit. Try double-clicking your pet on the Pets page.
+
+**Dachshunds** stretch into a long, turning shape while an app launches or the cursor is busy. Frankie, Pretzel and Schnitzel stay in one piece, then return to their usual proportions. A click or scroll interrupts the wait. Reduce Motion keeps the simple spinner.
+
+| Family | New arrivals | New Free Roam performances |
+| --- | --- | --- |
+| Cats | The existing cat list stays the same | Happy Claps, Invisible Wall |
+| Dogs | Pretzel, Schnitzel, Flynn, Onyx, Skye, Kodiak | Power Howl, Turbo Shake |
+| Otters | Brook, Kelp, Skipper | Pebble Toss, Spa Day |
+| Ferrets | Noodle, Pearl, Churro | War Dance, Pretzel Mode |
+| Foxes and rabbits | Existing pets | Fox Giggles for foxes, Ear Party for rabbits |
+| Red pandas and raccoons | Existing pets | Tiny Giant for red pandas, Air Guitar for raccoons |
+
+The Mac menu bar shows a different face for each of the eight families. The 28 Free Roam performances follow **Moves like**. A pet can do them without a costume. The 34 wearable looks use the visible body for their fit. The app starts muted. Enable sound to hear the paw contacts and the new calls.
+
+The day or night choice now stays with your room between launches. When Peekaboo asks for a guess, use **1**, **2** or **3** for the left, middle or right box.
+
 ## New in 0.4.0
 
 [![Eight new looks for cats and eight for dogs](Preview/Coats40.png)](Blender/Coats)
 
 [See the cats from six angles](Preview/CatTurns.png) · [See the dogs from six angles](Preview/DogTurns.png) · [Watch the new Play toys](Preview/Playroom.mp4)
 
-**Choose a coat.** In **Pets**, choose Cats or Dogs and press **+**. Pick a face under **New coats**, or choose **Classics** for the original styles. The 44 built-in pets stay where they are. Only the designs you save join their row. The [cat creator](Preview/CatStudio40.png) and [dog creator](Preview/DogStudio40.png) show the two sizes of the window.
+**Choose a coat** in **Pets** by choosing Cats or Dogs and pressing **+**. Pick a face under **New coats**, or choose **Classics** for the original styles. Only the designs you save join the row of original pets. The [cat creator](Preview/CatStudio40.png) and [dog creator](Preview/DogStudio40.png) show the two sizes of the window.
 
-**Dress your pet.** Go to **Customize → Outfit → Sets** to try [Tea time, Air mail, Record shop, In bloom, Stargazer or Trail guide](Preview/Outfits40.png). Each outfit has a hat, clothing, glasses and a back accessory. Change a single piece on its own rack, recolour it or use **None** to clear that layer. Christmas sets are still available.
+**Dress your pet.** Go to **Customize → Outfit → Presets** to try [Tea time, Air mail, Record shop, In bloom, Stargazer or Trail guide](Preview/Outfits40.png). Each outfit has a hat, clothing, glasses and a back accessory. Change a single piece on its own rack, recolour it or use **None** to clear that layer. Christmas sets are still available.
 
-**Watch the spare screen.** In **Settings → Games & Apps → Free Roam**, turn on **Play meme animations**. Press **Meme** for another preview, or right-click the button to choose a performance. Your pet uses the family selected in **Moves like**. A nearby pointer interrupts the act. The crosshair stays still, and Reduce Motion and Little tricks take priority. [Watch the 16 animations](Preview/RoamMemes.mp4) · [See the cast](Preview/RoamMemes.png).
+**Watch the spare screen.** In **Settings → Games & Apps → Free Roam**, turn on **Play Free Roam acts**. Press **Act** for another preview, or right-click the button to choose a performance. Your pet uses the family selected in **Moves like**. A nearby pointer interrupts the act. The crosshair stays still, and Reduce Motion and Little tricks take priority. [Watch the 16 animations](Preview/RoamMemes.mp4) · [See the cast](Preview/RoamMemes.png).
 
 **Play in the sunroom.** Look for Shadow under a crescent moon. The wind-up mouse has a moving brass key, a thread tail and tiny wheels. Drag the cardboard box onto the rug, or open [Peekaboo](Preview/Peekaboo.png) to spot the mouse just above its front flap. [Watch the 12-second close-up](Preview/Playroom.mp4).
 
 ## Meet the woodland pets in Mac 3.8
 
-Shadow has 44 pets across six families. The creator also offers 32 cat and dog looks. Open **Pets**, pick a family and click a face. Try a long stroke across the head or double-click to see a favorite trick.
+Shadow has 56 pets across eight families. The creator also offers 32 cat and dog looks. Open **Pets**, pick a family and click a face. Try a long stroke across the head or double-click to see a favorite trick.
 
 [![Four foxes, four rabbits, three red pandas and three raccoons](Preview/Woodland.png)](Pipeline/Animals/README.md)
 
@@ -31,7 +66,7 @@ Shadow has 44 pets across six families. The creator also offers 32 cat and dog l
 | [Red pandas](Preview/Jun.png) | Jun, Saffron and Cedar | Try a branch hug or feed a bamboo shoot in Play. Watch the tail fold over the sleeping pet. |
 | [Raccoons](Preview/Bandit.png) | Bandit, Nutmeg and Ash | Try a paw wash or offer an apple. The little hands lead each reach. |
 
-In **Customize → Memes**, the red pandas get Bamboo Buffet, Very Fierce, On a Roll and Lantern Walk. Raccoons get Trash Panda, Snack Bandit, Wash Day and Night Shift. Each comes with its own action and sound cues. Sound remains off until you choose to enable it.
+In **Customize → Sets**, the red pandas get Bamboo Buffet, Very Fierce, On a Roll and Lantern Walk. Raccoons get Trash Panda, Snack Bandit, Wash Day and Night Shift. Each comes with its own action and sound cues. Sound remains off until you choose to enable it.
 
 ### Make a pet and send it to a friend
 
@@ -43,7 +78,7 @@ Start with [Fig](Creator/Fig.shadowpet), a rabbit who acts like a fox, or [Acorn
 
 ### While you wait
 
-When a Mac app takes a moment to open or the system shows its busy cursor, the pet takes turns between the familiar spinner and a chase. [Five drops stretch free](Preview/Slime.mp4) and turn into tiny running pets. When the wait ends, the runners pull back together and the pet springs into shape. Click, drag or scroll to interrupt. Reduce Motion keeps the original spinner. Games and the fixed crosshair stay clear of loading reactions.
+When a Mac app takes a moment to open or the system shows its busy cursor, most pets take turns between the familiar spinner and a chase. [Five drops stretch free](Preview/Slime.mp4) and turn into tiny running pets. When the wait ends, the runners pull back together and the pet springs into shape. Dachshunds have their own [stretch and spin](Preview/Riverside.mp4). Click, drag or scroll to interrupt. Reduce Motion keeps the original spinner. Games and the fixed crosshair stay clear of loading reactions.
 
 The [tour project](Pipeline/Tour/README.md) includes the scene code and music.
 
@@ -59,7 +94,7 @@ Mac 3.7 brought the original roster to 30 pets with the following thirteen addit
 | Foxes | [Ember](Blender/Animals/Ember.blend), [Cinder](Blender/Animals/Cinder.blend), [Frost](Blender/Animals/Frost.blend), [Dune](Blender/Animals/Dune.blend) | Stroke a red, silver, arctic or fennec fox. Watch the cheek lean in, then the tail sweep around. |
 | Rabbits | [Clover](Blender/Animals/Clover.blend), [Button](Blender/Animals/Button.blend), [Cloud](Blender/Animals/Cloud.blend), [Maple](Blender/Animals/Maple.blend) | Try a cinnamon, Dutch, snow or lop rabbit. Watch the nose as it sniffs and the ears as it lands. |
 
-[Watch the twelve new wearable reactions with sound](Preview/Memes37.mp4). Choose **Customize → Memes**. Replay a trick, choose **My colors** to keep a favourite coat, then save and double-click the pet. Each family has its own wardrobe of tricks.
+[Watch the twelve new wearable reactions with sound](Preview/Memes37.mp4). Choose **Customize → Sets**. Replay a trick, choose **My colors** to keep a favourite coat, then save and double-click the pet. Each family has its own wardrobe of tricks.
 
 | Cats | Dogs | Foxes | Rabbits |
 | --- | --- | --- | --- |
@@ -80,7 +115,7 @@ Open [Settings → Updates](Preview/Updates.png) or the [circular arrows in the 
 
 ## Mac and Windows 3.6
 
-Choose **Pets → Customize → Memes**. Selecting a look plays its own short action. **My colors** keeps your pet's coat and eyes. **Replay** runs the gesture again. Use **Done** to save and **Take off** to restore the previous outfit. Changing an outfit piece while wearing a costume returns to regular clothes. All 32 creator designs are separate from the original pets.
+Choose **Pets → Customize → Sets**. Selecting a full look plays its own short action. **My colors** keeps your pet's coat and eyes. **Replay** runs the gesture again. Use **Done** to save and **Take off** to restore the previous outfit. All 32 creator designs are separate from the original pets.
 
 | Cats | Dogs |
 | --- | --- |
@@ -93,13 +128,13 @@ Choose **Pets → Customize → Memes**. Selecting a look plays its own short ac
 
 [The ears](Preview/Ears.mp4) move independently. Short ears rotate about their folds. Longer ears trail the head and rebound. [Dogs have a fitted hinged chin](Preview/Mouths.mp4) and a curved tongue that comes over the lip for a pant and tucks away to bark. A cat [finishes purring](Preview/Purr.mp4) on the spot for 2.6 seconds at normal speed, then catches up to the latest pointer position. Moving the pointer keeps the dot accurate. A new deliberate click, roll or tumble still takes priority.
 
-The Windows edition now includes all 44 pets, 32 creator looks and 28 costume reactions. See the [Windows controls](../Windows/Readme.txt).
+The Windows edition includes all 56 pets, 32 creator looks and 34 sets. See the [Windows controls](../Windows/Readme.txt).
 
 [Meet the original 17 pets](Preview/AllPets.png) · [Explore the 16 classic looks](Preview/CreatorLooks.png) · [Watch the new reactions](Preview/Reactions35.mp4) · [Watch Shadow purr](Preview/Purr.mp4) · [Christmas outfits](Preview/Christmas.png)
 
 Watch [the complete Mac tour](Preview/Shadow.mp4) or [a full minute of rest and the wake-up](Preview/Settle.mp4).
 
-The app draws built-in pets live from local `.cat` files. Each holds a skinned 3D model, its colours and 59 movement slots. All six families use the same file extension. The editable sources are in [Blender](Blender).
+The app draws built-in pets live from local `.cat` files. Each holds a skinned 3D model, its colours and 59 movement slots. All eight families use the same file extension. The editable sources are in [Blender](Blender).
 
 ## Getting to know the pets
 

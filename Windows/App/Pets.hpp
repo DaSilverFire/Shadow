@@ -26,6 +26,10 @@ struct Cat {
     bool paleLine = true, painted = true; // as he is dressed, and as he was painted
     SCSpecies family = SCSpeciesCat;
     bool dog = false; // canine rig (including foxes)
+    int waitStyle(SCWaitStyle request, bool reduced) const {
+        return sc_wait_style(imported ? nullptr : model, request, reduced);
+    }
+    bool dachshund() const { return waitStyle(SCWaitChase, false) == SCWaitLongDog; }
     bool longEars() const { return (family == SCSpeciesRabbit && name != L"Maple" && name != L"Pip") || name == L"Dune" || name == L"Radar"; }
     std::array<double, 4> nose{0, -1.244, 1.322, 1};
     Finish finish;

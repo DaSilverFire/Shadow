@@ -16,6 +16,8 @@ static void check(bool ok, const char *what) {
 }
 
 #include "TapChecks.hpp"
+#include "RiversideChecks.hpp"
+#include "SpinChecks.hpp"
 
 static void watchingDisplay() {
     auto screen = [](double x, double y, double w, double h, double scale = 1.) {
@@ -120,7 +122,7 @@ static void tallTextCursors() {
 }
 static void designs() {
     Prefs prefs;
-    constexpr size_t expected[] = {11, 11, 8, 8, 3, 3};
+    constexpr size_t expected[] = {11, 17, 8, 8, 3, 3, 3, 3};
     static_assert(std::size(expected) == std::size(families));
     for (auto family : families) {
         const auto kind = prefs.everyone(family);
@@ -234,7 +236,7 @@ static void creatorDesigns() {
         check(stable, "the styled rest mesh keeps the original joints and weights");
     }
     check(kittens + puppies > 0 && !PetDesign::find(L"unavailable"), "known and missing creator keys");
-    if (CatFile::all().size() == 44)
+    if (CatFile::all().size() == 56)
         check(kittens == 16 && puppies == 16 && keys.size() == 32, "sixteen looks for each creator");
     for (int i = 0; i < 6; ++i) {
         const auto f = freshSets[i].outfit();
@@ -304,9 +306,17 @@ static void cues() {
             {SCFlourishCookie, .232, Noise::Rustle}, {SCFlourishCookie, .519, Noise::Paws}, {SCFlourishCookie, .668, Noise::Crunch},
             {SCFlourishSplash, .225, Noise::Bubble}, {SCFlourishSplash, .423, Noise::Bubble}, {SCFlourishSplash, .622, Noise::Bubble}, {SCFlourishSplash, .760, Noise::Bubble},
             {SCFlourishSleuth, .192, Noise::Rustle}, {SCFlourishSleuth, .401, Noise::Rustle}, {SCFlourishSleuth, .644, Noise::Twinkle},
+            {SCFlourishCheer, .28, Noise::Clap}, {SCFlourishCheer, .40, Noise::Clap}, {SCFlourishCheer, .52, Noise::Clap},
+            {SCFlourishCheer, .64, Noise::Clap}, {SCFlourishCheer, .76, Noise::Clap},
+            {SCFlourishSolo, .273, Noise::Third}, {SCFlourishSolo, .446, Noise::Fifth}, {SCFlourishSolo, .712, Noise::Tonic},
+            {SCFlourishDiver, .435, Noise::HighPing}, {SCFlourishDiver, .685, Noise::LowPing},
+            {SCFlourishSpa, .26, Noise::Bubble}, {SCFlourishSpa, .45, Noise::Bubble}, {SCFlourishSpa, .785, Noise::Twinkle},
+            {SCFlourishDisco, .33, Noise::DrumL}, {SCFlourishDisco, .52, Noise::DrumR}, {SCFlourishDisco, .71, Noise::Flam},
+            {SCFlourishTwist, .27, Noise::Rustle}, {SCFlourishTwist, .70, Noise::Leap},
             {SCSlideFinish, .30, Noise::Roll}, {SCBounceFinish, .55, Noise::Land}}) {
         check(h.accent(kind, time - .001) == Noise::None, "no sound before contact");
         check(h.accent(kind, time) == noise, "sound at contact");
+        check(h.accent(kind, time) == Noise::None, "duplicate frame is silent");
         check(h.accent(kind, time + .001) == Noise::None, "no repeated sound");
     }
     check(h.accent(SCFlourishNone, .99) == Noise::None, "quiet run");
@@ -365,8 +375,8 @@ static void costumesAndActions() {
                   && !pending.kind, "expiry, click, wheel, pet and costume change cancel a tray action");
         }
     }
-    check(keys.size() == 28 && !costume(L"future") && !costume(0), "twenty-eight costumes and a safe fallback");
-    std::puts("28 costumes, colours, species and tray cancellation checked");
+    check(keys.size() == 34 && !costume(L"future") && !costume(0), "thirty-four costumes and a safe fallback");
+    std::puts("34 costumes, colours, species and tray cancellation checked");
 }
 
 static void gameOptions() {
@@ -483,7 +493,99 @@ static void movies() {
     const SCDisplay d{-1440, -240, 1440, 2560};
     check(ScreenMap::covers({-1440, -240, 0, 2320}, d), "negative full-screen coordinates");
     check(!ScreenMap::covers({-1440, -240, 0, 2280}, d), "maximized below taskbar is not full screen");
-    const FullWindow a{1, 23, 0, L"chrome.exe"}, b{2, 41, 1, L"vlc.exe"}, third{3, 23, 1, L"chrome.exe"};
+    {
+        const Program brave{HWND(11), 86, L"c:\\browser\\brave.exe", L"brave.exe"};
+        const vector<Display> displays{{{0, 0, 1920, 1080}}, {d}};
+        check(!brave.fills(displays, {100, 50, 1500, 900}, false, WS_OVERLAPPEDWINDOW),
+              "restored Brave window");
+        for (LONG gap : {0, 1, 2}) {
+            check(!brave.fills(displays, {0, 0, 1920, 1080 - gap}, true, WS_OVERLAPPEDWINDOW),
+                  "maximized Brave with auto-hidden taskbar");
+            check(!brave.fills(displays, {-1440 + gap, -240, 0, 2320}, true, WS_THICKFRAME),
+                  "maximized Brave on vertical monitor with left taskbar");
+        }
+        check(brave.fills(displays, {0, 0, 1920, 1080}, true, WS_POPUP),
+              "borderless Brave video is still eligible");
+        check(brave.fills(displays, {-1440, -240, 0, 2320}, false, WS_POPUP),
+              "borderless Brave on another screen");
+        Prefs p;
+        for (auto shape : {Shape::None, Shape::Ordinary}) {
+            Manners cursor;
+            auto tab = [&](bool locked) {
+                cursor.enter(brave, locked);
+                return Desktop::Route::choose(p, false, brave.exe, false, cursor.makingWay).reason;
+            };
+            const auto activity = [&]() {
+                bool changed = false;
+                for (int i = 0; i < 120; ++i)
+                    changed |= cursor.look(shape, shape == Shape::None, 16, false, false, 1. / 60);
+                return changed;
+            };
+            check(tab(false) == Desktop::Active && !activity() && !cursor.makingWay,
+                  "an invisible pointer or stationary reports alone cannot send the pet away");
+            check(tab(true) == Desktop::Active && activity() && tab(true) == Desktop::OwnCursor,
+                  "a browser game can still lock the pointer");
+            check(tab(false) == Desktop::Active && !activity() && !cursor.makingWay,
+                  "unlock in the same Brave window releases the pet without waiting for movement");
+            cursor.enter({HWND(12), 87, {}, L"trial.exe"}, false);
+            check(activity() && cursor.makingWay, "ordinary app cursor detection remains enabled");
+        }
+        std::puts("Brave restored, maximized, auto-hide, borderless, hidden cursor and game unlock passed");
+    }
+    // A dedicated player keeps the conservative unknown-status behavior.
+    const FullWindow a{1, 23, 0, L"mpv.exe"}, b{2, 41, 1, L"vlc.exe"}, third{3, 23, 1, L"mpv.exe"};
+    {
+        VideoGuard tabs;
+        const FullWindow web{5, 77, 0, L"chrome.exe"};
+        check(tabs.apply({{web, paused, 12}}, 1).blocked.empty(), "a paused browser tab is not a movie");
+        check(tabs.apply({{web, unknown, 0}}, 2).blocked.empty(), "no browser media session");
+        check(tabs.apply({{web, playing, 12}}, 3).blocked.contains(0), "actual browser movie protected");
+        check(tabs.apply({{web, paused, 12}}, 3.15).blocked.empty(), "pause returns to browsing");
+        check(tabs.apply({{web, playing, 12}}, 3.2).blocked.contains(0), "resume protects immediately");
+        check(tabs.apply({{web, paused, 17}}, 3.4).blocked.empty(), "a new tab cannot inherit a movie");
+        check(tabs.apply({{web, playing, 12}}, 4, 3.25).blocked.empty(), "late playback cannot cause a browser retreat");
+        const Program tab{HWND(5), 77, {}, web.exe}, other{HWND(6), 77, {}, web.exe};
+        auto live = tabs.apply({{web, playing, 12}, {b, playing, 10}}, 5);
+        check(live.protection(tab, 0, true).movie(-1) == 0, "full screen with a fresh video");
+        check(live.protection(tab, 0, false).movie(0) < 0, "exit browser full screen before the next sample");
+        check(live.protection(other, 0, false).movie(0) < 0, "a different browser window covers the old movie");
+        const auto spare = live.protection(other, 2, true);
+        check(spare.movie(2) < 0 && spare.movie(0) == 0 && spare.movie(1) == 1 && spare.blocked.size() == 2,
+              "second window of the same process keeps following on its own screen");
+        check(tabs.deadline() > 5 && tabs.deadline() <= 5.67, "a stalled service cannot pin a stale browser video");
+        live.expire();
+        check(live.blocked == std::set<int>{1} && live.browserVideo.empty(), "expiration keeps the dedicated player clear");
+        const FullWindow sameBrowser{6, 77, 2, web.exe};
+        check(tabs.apply({{web, playing, 12}, {sameBrowser, playing, 12}}, 6).blocked.empty(),
+              "one app-wide session cannot identify two browser windows");
+        check(tabs.apply({{web, playing, 0}}, 6.4).blocked.empty(), "no session identity");
+        check(tabs.apply({{web, unknown, 12}}, 6.5).blocked.empty(), "unconfirmed playback is not a browser video");
+        check(ScreenMap{}.protection(tab, 0, true).movie(0) < 0, "no first-frame retreat before a browser query");
+        check(ScreenMap{}.protection({HWND(2), 41, {}, b.exe}, 1, true).movie(0) == 1,
+              "standalone movies remain protected before a query");
+        for (const auto *exe : {L"chrome.exe", L"msedge.exe", L"firefox.exe", L"brave.exe", L"opera.exe",
+                                L"vivaldi.exe", L"arc.exe", L"zen.exe", L"librewolf.exe", L"waterfox.exe",
+                                L"chromium.exe", L"duckduckgo.exe", L"floorp.exe"}) {
+            check(ScreenMap::browser(exe) && ScreenMap::player(exe) && !ScreenMap::dedicatedPlayer(exe) &&
+                  desktopTools(exe), "browser is eligible for playback and ordinary browser cursors");
+            Prefs p;
+            p.sight.roam.fullscreen = true;
+            for (bool full : {false, true}) {
+                const auto route = [&](bool movie) {
+                    return Desktop::Route::choose(p, false, exe, false, false, {}, full, movie);
+                };
+                check(route(false).reason == Desktop::Active, "normal or F11 page is still a browser");
+                check(route(true).reason == Desktop::Video, "a playing movie stays clear");
+                p.sight.games[exe] = L"Game";
+                check(route(false).reason == Desktop::Game, "explicit browser game still applies");
+                p.sight.games.clear();
+                p.excluded[exe] = L"Excluded";
+                check(route(false).reason == Desktop::Excluded, "explicit exclusion still applies");
+                p.excluded.clear();
+            }
+        }
+        std::puts("Browser play, pause, tab replacement, expiry, F11 and independent windows passed");
+    }
     VideoGuard guard;
     auto sample = [&](Playback p, double t) { return guard.apply({{a, p, 92}, {b, playing, 44}}, t); };
     check(sample(unknown, 0).blocked == std::set<int>{0, 1}, "unknown playback protects both screens");
@@ -494,8 +596,16 @@ static void movies() {
     auto ready = sample(paused, 5.4);
     check(ready.blocked == std::set<int>{1} && ready.paused == std::set<int>{0},
           "only the correctly paused screen returns");
-    check(ready.movie(23, 0) < 0 && ready.movie(23, 1) == 1 && ready.movie(41, 0) == 1 &&
-              ready.movie(42, 0) < 0,
+    {
+        auto expired = ready;
+        expired.expire();
+        check(expired.paused.empty() && expired.blocked == std::set<int>{0, 1},
+              "stale pause re-protects dedicated players");
+    }
+    const auto first = ready.protection({HWND(1), 23, {}, a.exe}, 0, true);
+    check(first.movie(0) < 0 && first.movie(1) == 1 &&
+              ready.protection({HWND(2), 41, {}, b.exe}, 1, true).movie(0) == 1 &&
+              ready.protection({HWND(3), 42, {}, L"other.exe"}, 2, false).movie(0) < 0,
           "pointer and foreground both matter");
     check(ready.confirmedPause({HWND(1), 23}) && !ready.confirmedPause({HWND(2), 23}),
           "only the same window");
@@ -750,7 +860,9 @@ static void naps() {
                                     {Dream::Berry, Dream::Mouse, Dream::Ball, Dream::Butterfly},
                                     {Dream::Carrot, Dream::Butterfly, Dream::Yarn, Dream::Ball},
                                     {Dream::Bamboo, Dream::Butterfly, Dream::Ball, Dream::Mouse},
-                                    {Dream::Apple, Dream::Yarn, Dream::Disc, Dream::Ball}};
+                                    {Dream::Apple, Dream::Yarn, Dream::Disc, Dream::Ball},
+                                    {Dream::Fish, Dream::Ball, Dream::Butterfly, Dream::Disc},
+                                    {Dream::Mouse, Dream::Yarn, Dream::Disc, Dream::Butterfly}};
     static_assert(std::size(pool) == std::size(families));
     for (auto family : families) {
         std::optional<Dream> prev;
@@ -948,6 +1060,8 @@ static void updatePreferences() {
     check(!Manager{}.view().daily, "opt out persists");
     std::puts("Updater defaults, opt in, cancellation and restart guards passed");
 }
+#include "SetRules.hpp"
+
 static void settings() {
     ScratchSettings isolated;
     updatePreferences();
@@ -1170,7 +1284,9 @@ static void settings() {
         check(Prefs::load().profile() == regular && RegGetValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme",
               RRF_RT_REG_SZ, nullptr, nullptr, &length) == ERROR_FILE_NOT_FOUND, "taking off clears the key after relaunch");
     }
-    std::puts("28 saved costumes, unavailable keys, species mismatch and removal passed");
+    std::puts("34 saved costumes, unavailable keys, species mismatch and removal passed");
+    setStorage(p, id, path);
+    outfitRecovery(p, id, path);
 }
 
 static void comparisonLimits() {
@@ -1212,7 +1328,7 @@ static void comparisonLimits() {
 // A profile view catches the prints on the fabric. From behind, the bag is no longer
 // obscured by the head. Check that each of the 24 pieces takes its own dye on the GPU.
 static void renderOutfits(Studio &studio, const wstring &out) {
-    if (CatFile::all().size() != 44)
+    if (CatFile::all().size() != 56)
         return;
     constexpr int side = 320;
     constexpr double angles[] = {-.3, 1.45, -2.75};
@@ -1438,11 +1554,20 @@ static void render(const wstring &out, bool warp) {
 }
 int wmain(int argc, wchar_t **argv) {
     try {
+        if (argc == 3 && !std::wcscmp(argv[1], L"--turns")) {
+            spinFrames(argv[2]);
+            return 0;
+        }
         tapChecks();
         gameOptions();
         movies();
         if (argc > 1 && !std::wcscmp(argv[1], L"--routes")) {
             std::printf("PASS %d routing checks\n", checked);
+            return 0;
+        }
+        riverside();
+        if (argc > 1 && !std::wcscmp(argv[1], L"--riverside")) {
+            std::printf("PASS %d Riverside and routing checks\n", checked);
             return 0;
         }
         loading();
@@ -1455,6 +1580,7 @@ int wmain(int argc, wchar_t **argv) {
         noseTaps();
         cues();
         costumesAndActions();
+        setRules();
         crosshair();
         edgeTrips();
         naps();

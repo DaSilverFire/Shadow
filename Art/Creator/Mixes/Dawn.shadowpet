@@ -1,0 +1,17 @@
+{
+  "finish": {
+    "charm": 0,
+    "fabric": 15222864,
+    "pattern": 1,
+    "setPieces": {
+      "clothes": "lantern",
+      "head": "fierce"
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "red panda",
+  "name": "Dawn",
+  "template": "Jun",
+  "version": 1
+}

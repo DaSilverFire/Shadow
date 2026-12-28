@@ -43,7 +43,7 @@ struct MovementGrid: View {
                 Choice(
                     name: "Movement style", items: families, chosen: Binding(get: { selected }, set: pick),
                     gap: 7,
-                    columns: 3, words: { "Move like a " + $0.rawValue }
+                    columns: 4, words: { "Move like " + $0.withArticle }
                 ) { family, on, lit, focused in
                     VStack(spacing: 4) {
                         if let picture = Faces.example(family) {

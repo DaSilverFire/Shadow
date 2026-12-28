@@ -1,6 +1,8 @@
 // Exercise real costume buffers and the timed splash in a private D3D texture.
 // No window, operating-system input, stored profile or audio output is used.
 #include "Encode.hpp"
+#include "PetFraming.hpp"
+#include "RenderComparison.hpp"
 #include <stdexcept>
 
 using namespace win;
@@ -60,6 +62,8 @@ struct Renderer {
     }
 };
 
+#include "SetDraws.hpp"
+
 void bounds(const Pixels &frame, double tile) {
     int count = 0;
     for (int y = 0; y < side; ++y)
@@ -75,6 +79,112 @@ void bounds(const Pixels &frame, double tile) {
             }
         }
     check(count > 300, "empty frame");
+}
+
+// Draw past the turntable's actual scissor. Inspecting only the visible
+// square would miss the missing tail tip and muzzle on the far side.
+void editor(Renderer &renderer) {
+    constexpr int pad = 48, extent = side + pad * 2;
+    auto canvas = renderer.studio->canvas({extent, extent});
+    check(bool(canvas), "turntable surface");
+    Pixels pixels(extent * extent * 4);
+    int frames = 0;
+    const auto inspect = [&](const Cat &pet, const Framing &camera, const SCPortrait &p) {
+        renderer.studio->clear(*canvas);
+        check(renderer.studio->draw(pet, p, *canvas, pad + side * camera.middle.x, pad + side * camera.middle.y, !pet.paleLine) &&
+              renderer.studio->read(*canvas, canvas->size, pixels.data(), extent * 4), "turntable readback");
+        int solid = 0;
+        for (int y = 0; y < extent; ++y)
+            for (int x = 0; x < extent; ++x)
+                if (pixels[(y * extent + x) * 4 + 3] > 80) {
+                    ++solid;
+                    check(x >= pad + 3 && y >= pad + 3 && x < pad + side - 3 && y < pad + side - 3, "turntable crop");
+                }
+        check(solid > 1100, "empty turntable");
+        ++frames;
+    };
+    for (const auto *name : {L"Noodle", L"Pearl", L"Churro"}) {
+        label = narrow(name) + " Pretzel Twist";
+        Finish f;
+        f.wearMeme(costume(SCFlourishTwist));
+        const auto pet = dressed(CatFile::named(name)->open(), f);
+        Framing camera;
+        for (double yaw : {pi / 4, -3 * pi / 4}) {
+            camera.look(*pet, SCIdle, yaw);
+            const auto idle = camera;
+            camera.look(*pet, SCIdle, yaw, SCFlourishTwist);
+            for (int frame : {1, 8, 9, 22, 23, 35}) {
+                SCPortrait p{};
+                sc_model_flourish(pet->motion(), SCFlourishTwist, frame / 36., -1, .085, yaw, side * camera.scale, &p);
+                inspect(*pet, camera, p);
+            }
+            camera.look(*pet, SCIdle, yaw);
+            check(camera.scale == idle.scale && camera.middle.x == idle.middle.x && camera.middle.y == idle.middle.y, "restore idle camera");
+        }
+    }
+    label = "Flynn Lead Singer";
+    Finish f;
+    f.wearMeme(costume(SCFlourishSolo));
+    const auto pet = dressed(CatFile::named(L"Flynn")->open(), f);
+    Framing camera;
+    for (double yaw : {-1.57, -1.20, 1.20, 1.57})
+        for (double phase : {19. / 60, .4, .52}) {
+            const int clip = phase < .4 ? SCIdle : SCRun;
+            camera.look(*pet, clip, yaw);
+            SCPortrait p{};
+            sc_model_portrait(pet->motion(), clip, phase, yaw, side * camera.scale, &p);
+            inspect(*pet, camera, p);
+        }
+    label = "Flynn No Take, Only Throw";
+    f.wearMeme(costume(SCFlourishFetch));
+    const auto fetch = dressed(pet, f);
+    for (double yaw : {-pi / 2, pi / 2}) {
+        camera.look(*fetch, SCIdle, yaw, SCFlourishFetch);
+        for (int frame : {4, 5, 6, 7}) {
+            SCPortrait p{};
+            sc_model_flourish(fetch->motion(), SCFlourishFetch, frame / 24., -1, .085, yaw, side * camera.scale, &p);
+            inspect(*fetch, camera, p);
+        }
+    }
+    std::printf("PASS %d editor poses with a clear 3px border around tails, microphones and balls\n", frames);
+
+    // Keep these samples in sync with LookChecks.replayMargins on macOS.
+    struct Prop {
+        const wchar_t *name;
+        int kind;
+        double angle, progress;
+    };
+    constexpr Prop props[] = {
+        {L"Birch", SCFlourishDive, pi / 2, .684},   {L"Ember", SCFlourishSong, pi / 2, .834},
+        {L"Noodle", SCFlourishTwist, pi / 4, 8. / 36}, {L"Noodle", SCFlourishTwist, 3 * pi / 4, 8. / 36},
+        {L"Kodiak", SCFlourishSnoop, pi / 2, .61},  {L"Flynn", SCFlourishFetch, pi / 2, .22},
+        {L"Onyx", SCFlourishSolo, 1.2, .42},        {L"Ash", SCFlourishCookie, pi / 2, .833},
+        {L"Cedar", SCFlourishBamboo, pi / 2, .89},   {L"Shadow", SCFlourishCheer, .1, .52},
+    };
+    const int before = frames;
+    for (const auto &prop : props) {
+        const auto *file = CatFile::named(prop.name);
+        label = narrow(prop.name);
+        check(file && file->name == prop.name, "missing replay model");
+        const auto base = file->open();
+        check(bool(base), "open replay model");
+        Finish outfit;
+        outfit.wearMeme(costume(prop.kind));
+        const auto actor = dressed(base, outfit);
+        for (double yaw : {-prop.angle, prop.angle}) {
+            Framing shot;
+            shot.look(*actor, SCIdle, yaw, prop.kind);
+            const Spot origin = shot.middle;
+            SCPortrait replay{}, rest{};
+            sc_model_flourish(actor->motion(), prop.kind, prop.progress, -1, .34, yaw, shot.scale * side, &replay);
+            inspect(*actor, shot, replay);
+            shot.look(*actor, SCIdle, yaw, prop.kind);
+            sc_model_portrait(actor->motion(), SCIdle, .57, yaw, shot.scale * side, &rest);
+            check(replay.reaction == prop.kind && !rest.reaction && replay.span > 0 && replay.span == rest.span &&
+                      origin.x == shot.middle.x && origin.y == shot.middle.y, "camera moved on return to idle");
+        }
+    }
+    std::printf("PASS %d cross-platform replay poses with complete props and a fixed camera\n", frames - before);
 }
 
 void outfits(Renderer &renderer, const wchar_t *path) {
@@ -139,7 +249,9 @@ void outfits(Renderer &renderer, const wchar_t *path) {
             }
         }
     }
-    check(tested == 38 * 6 + 22 * 4 && crossings == tested, "missing design");
+    // The 32 extra cat/dog coats also get every wearable for their family.
+    constexpr int combinations = (11 + 17 + 32) * 7 + (8 + 8 + 3 + 3) * 4 + (3 + 3) * 2;
+    check(tested == combinations && crossings == tested, "missing design");
     gallery.save(path);
     std::printf("PASS %d costume and coat combinations, %d edge clips\n", tested, crossings);
 }
@@ -207,8 +319,13 @@ int wmain(int argc, wchar_t **argv) {
         const bool warp = argc == 2 && !std::wcscmp(argv[1], L"--warp");
         {
             Renderer renderer(warp);
-            splashes(renderer, argc > 2 ? argv[2] : nullptr);
-            outfits(renderer, argc > 1 && !warp ? argv[1] : nullptr);
+            if (argc > 1 && !std::wcscmp(argv[1], L"--pieces")) {
+                setDraws(renderer, argc > 2 ? argv[2] : nullptr);
+            } else {
+                editor(renderer);
+                splashes(renderer, argc > 2 ? argv[2] : nullptr);
+                outfits(renderer, argc > 1 && !warp ? argv[1] : nullptr);
+            }
         }
         CoUninitialize();
         return 0;

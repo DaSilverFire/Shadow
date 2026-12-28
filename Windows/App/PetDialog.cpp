@@ -21,6 +21,7 @@ wstring choosePet(HWND owner, bool save, wstring suggested) {
         dialog->SetOkButtonLabel(L"Export");
         dialog->SetFileTypes(1, choose + 1);
         dialog->SetDefaultExtension(L"shadowpet");
+        suggested = letters::clean(suggested, 240);
         for (auto &c : suggested)
             if (c < 32 || std::wcschr(L"<>:\"/\\|?*", c))
                 c = L'-';

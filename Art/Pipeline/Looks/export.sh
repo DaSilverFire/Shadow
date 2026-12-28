@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 base="$PWD"
 here="$base/Art/Pipeline/Looks"
-if [[ $# -lt 2 || ( "$1" != scenes && "$1" != gallery && "$1" != tracks && "$1" != models && "$1" != fittings ) ]]; then
-    echo "Usage: Art/Pipeline/Looks/export.sh scenes|gallery|tracks|models|fittings new-folder [recipe keys...]" >&2
+if [[ $# -lt 2 || ( "$1" != scenes && "$1" != gallery && "$1" != tracks && "$1" != models && "$1" != fittings && "$1" != riverside && "$1" != sets ) ]]; then
+    echo "Usage: Art/Pipeline/Looks/export.sh scenes|gallery|tracks|models|fittings|riverside|sets new-folder [recipe keys...]" >&2
     exit 2
 fi
 mode="$1"
@@ -17,7 +17,7 @@ out="$(cd "$out" && pwd)"
 stage="$(mktemp -d "$(getconf DARWIN_USER_TEMP_DIR)ShadowCreator.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 
-if [[ "$mode" = gallery || "$mode" = models || "$mode" = fittings ]]; then
+if [[ "$mode" = gallery || "$mode" = models || "$mode" = fittings || "$mode" = riverside || "$mode" = sets ]]; then
     renderer="$here/Gallery.swift"
     if [[ "$mode" = models ]]; then
         renderer="$here/../Animals/Review.swift"
@@ -25,6 +25,9 @@ if [[ "$mode" = gallery || "$mode" = models || "$mode" = fittings ]]; then
         "${PYTHON:-python3}" -B "$here/../Animals/sculpt.py" "$base/Assets/Cats" "$out/Cats" "$@"
     elif [[ "$mode" = fittings ]]; then
         renderer="$here/../Animals/Fittings.swift"
+    elif [[ "$mode" = riverside || "$mode" = sets ]]; then
+        command -v ffmpeg >/dev/null || { echo "Riverside requires FFmpeg." >&2; exit 2; }
+        renderer="$here/Riverside.swift"
     fi
     app="$stage/Gallery.app"
     products="$stage/build/out/Products/Debug"
@@ -54,6 +57,28 @@ PLIST
     elif [[ "$mode" = fittings ]]; then
         if [[ $# = 0 ]]; then set -- all; fi
         "$app/Contents/MacOS/gallery" "$out" "$@"
+        exit
+    elif [[ "$mode" = sets ]]; then
+        "$app/Contents/MacOS/gallery" "$stage" --sets > "$stage/keys"
+        if [[ $# = 0 ]]; then
+            while IFS= read -r key; do set -- "$@" "$key"; done < "$stage/keys"
+        fi
+        for key in "$@"; do
+            grep -Fxq -- "$key" "$stage/keys" || { echo "Unknown set $key" >&2; exit 2; }
+            "$app/Contents/MacOS/gallery" "$stage" --set "$key" |
+                ffmpeg -nostdin -v error -f rawvideo -s 1280x640 -pix_fmt rgba -r 60 -i pipe:0 -an \
+                    -c:v libx264 -crf 15 -pix_fmt yuv420p -threads 2 -preset veryfast "$stage/$key.mp4"
+            ffmpeg -nostdin -v error -i "$stage/$key.mp4" -i "$stage/$key.wav" -c:v copy -c:a aac \
+                -b:a 96k -movflags +faststart "$out/$key.mp4"
+        done
+        exit
+    elif [[ "$mode" = riverside ]]; then
+        "$app/Contents/MacOS/gallery" "$out" --cast
+        "$app/Contents/MacOS/gallery" "$stage" | ffmpeg -v error -f rawvideo -s 1280x720 \
+            -pix_fmt rgba -r 60 -i pipe:0 -an -c:v libx264 -crf 15 -pix_fmt yuv420p \
+            -threads 3 -preset veryfast "$stage/Pictures.mp4"
+        ffmpeg -v error -i "$stage/Pictures.mp4" -i "$stage/Riverside.wav" \
+            -c:v copy -c:a aac -b:a 128k -movflags +faststart "$out/Riverside.mp4"
         exit
     fi
     "$app/Contents/MacOS/gallery" "$out"

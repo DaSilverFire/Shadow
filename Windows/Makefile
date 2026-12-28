@@ -11,7 +11,7 @@ PETS ?= ../Assets/Cats
 FLAGS = -std=c++20 -O2 -Wall -Wextra -Wno-unknown-pragmas -Wno-missing-field-initializers -Wno-cast-function-type \
 	-I ../Sources/ShadowCore/include -I ../Sources/ShadowCore -I App -MMD -MP
 LIBS = -ld3d11 -ldxgi -ld2d1 -ldwrite -lole32 -loleaut32 -luuid -lwindowscodecs -lgdi32 -luser32 -lshell32 -lshlwapi \
-	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32 -lcrypt32 -lcomdlg32 -lbcrypt -lwinhttp -lruntimeobject
+	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32 -lcrypt32 -lcomdlg32 -lbcrypt -lwinhttp -lruntimeobject -loleacc
 
 core = $(patsubst ../Sources/ShadowCore/%.cpp,$(OUT)/o/core-%.o,$(wildcard ../Sources/ShadowCore/*.cpp))
 verify = $(OUT)/o/monocypher.o $(OUT)/o/monocypher-ed25519.o
@@ -47,6 +47,12 @@ $(OUT)/Wander.exe: $(core) $(parts) $(OUT)/o/test-Wander.o $(OUT)/o/Shadow.res
 $(OUT)/PetFiles.exe: $(core) $(parts) $(OUT)/o/test-PetFiles.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Features.exe: $(core) $(parts) $(OUT)/o/test-Features.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+# Optional compatibility test. The same driver built with 0.4.0 reads a private library.
+$(OUT)/Profiles.exe: $(core) $(parts) $(OUT)/o/test-ProfileBridge.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+# Optional compatibility check with private 43, 52 and 54 reader binaries.
+$(OUT)/OutfitBridge.exe: $(core) $(parts) $(OUT)/o/test-OutfitBridge.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Reactions.exe: $(core) $(OUT)/o/Base.o $(OUT)/o/Finish.o $(OUT)/o/Gear.o $(OUT)/o/Pets.o $(OUT)/o/Studio.o $(OUT)/o/test-Reactions.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
@@ -84,8 +90,9 @@ $(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest Version.h $(OUT)/pets/Cats.rc $(O
 $(OUT)/dreams/Dreams.rc: ../Sources/ShadowMac/DreamTiles.swift $(wildcard Art/Dream-*.png) ../script/windows_dreams.py | $(OUT)/o
 	$(PYTHON) -B ../script/windows_dreams.py $(OUT)/dreams
 # Everybody in Assets/Cats, packed, and a list of them. That is less than a third of the size.
-$(OUT)/pets/Cats.rc: $(wildcard $(PETS)/*) ../script/pack.py
+$(OUT)/pets/Cats.rc: $(wildcard $(PETS)/*) ../script/pack.py PetResources.py
 	$(PYTHON) -B ../script/pack.py windows $(PETS) $(OUT)/pets
+	$(PYTHON) -B PetResources.py $(PETS) $@
 $(OUT)/o/Signs.res: Signs.rc Art/Signs.png | $(OUT)/o
 	$(RC) -O coff $< -o $@
 $(OUT)/o:

@@ -83,7 +83,7 @@ class Desktop {
                 return {p.sight.enabled ? Crosshair : Game, GameMode::Away, true};
             if (paused)
                 return {};
-            if (full && p.sight.roam.fullscreen)
+            if (full && p.sight.roam.fullscreen && !ScreenMap::browser(exe))
                 return {FullScreen};
             return {custom ? OwnCursor : Active};
         }

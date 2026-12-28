@@ -80,6 +80,44 @@ import ShadowCore
                 precondition(!ring.active && ring.squash == 0)
             }
         }
+        let specialNames = Set(["Frankie", "Schnitzel", "Pretzel"])
+        var found = Set<String>()
+        for url in files {
+            let name = CatModel.name(url)
+            if !specialNames.contains(name) { continue }
+            let dog = CatModel(url:url)!
+            precondition(dog.dachshund)
+            for kind in [old,chase] {
+                precondition(sc_wait_style(dog.handle,kind,0) == SCWaitLongDog.rawValue)
+                precondition(sc_wait_style(dog.handle,kind,1) == old)
+            }
+            let runner = sc_create(321)!
+            defer { sc_destroy(runner) }
+            sc_use_model(runner,dog.motionHandle)
+            sc_cursor_mode(runner,2)
+            let surface = CatView(frame:NSRect(x:0,y:0,width:400,height:400))
+            var input = SCInput()
+            input.pointer = SCPoint(x:330,y:290)
+            input.screen = SCDisplay(left:0,top:0,width:1600,height:900)
+            input.scale = 1
+            for step in 0..<182 {
+                if step == 32 { sc_loading(runner,sc_wait_style(dog.handle,chase,0)) }
+                if step == 138 { sc_loading(runner,0) }
+                input.now += 1.0/60
+                let f = sc_step(runner,sc_defaults(),input)
+                precondition(f.hotspot.x==330 && f.hotspot.y==290)
+                if step % 6 != 0 { continue }
+                var p=SCPortrait()
+                sc_portrait(runner,&p)
+                precondition(!wheel(&p))
+                if step>66 && step<137 { precondition(p.elevation>0.85) }
+                precondition(surface.show(dog,p,at:CGPoint(x:200,y:175)))
+                precondition(surface.layer?.sublayers?.count == 1)
+            }
+            surface.rest()
+            found.insert(name)
+        }
+        precondition(found == specialNames)
         for family in PetSpecies.allCases {
             let model = CatModel(url: files.first { CatModel.name($0) == family.favorite }!)!
             let engine = sc_create(478)!
@@ -158,7 +196,7 @@ import ShadowCore
             precondition(test.isEmpty && surfaces().isEmpty && test.layer?.sublayers?.count == 1)
         }
         print(
-            "Loading checked across all six families. Two live styles, overlapping launches, input priority, reduced motion, liquid necks, interrupted reunion, cached stride and cleanup."
+            "Loading checked across all families. Overlapping launches, input priority, reduced motion, liquid necks, interrupted reunion, cached stride and cleanup."
         )
     }
     static func wheel(_ portrait: inout SCPortrait) -> Bool {

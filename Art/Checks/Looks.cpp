@@ -81,7 +81,8 @@ void eyes(const SCModel &m) {
         assert(react(SCFlourishKiss,.694).jaw < .1);
         assert(react(SCFlourishShow,.381).jaw > .8);
         assert(react(SCFlourishShow,.557).jaw > .64);
-    } else if (m.species == SCSpeciesRedPanda || m.species == SCSpeciesRaccoon) {
+    } else if (m.species == SCSpeciesRedPanda || m.species == SCSpeciesRaccoon ||
+               m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) {
         // A closed-mouth kiss with one hand and a short two-beat call.
         assert(react(SCFlourishKiss,.469).jaw < .08);
         assert(react(SCFlourishKiss,.704).jaw < .08);
@@ -121,8 +122,7 @@ void eyes(const SCModel &m) {
                                      : kind == SCFlourishKiss  ? SCMarkHeart
                                      : kind == SCFlourishCatch ? SCMarkStar
                                      : m.species == SCSpeciesRedPanda ? SCMarkStar
-                                     : m.species == SCSpeciesRaccoon ? SCMarkQuestion
-                                     : m.dog                   ? SCMarkNote
+                                     : m.species == SCSpeciesDog || m.species == SCSpeciesFox ? SCMarkNote
                                                                : SCMarkQuestion;
                 assert(expected == mark.kind);
                 detail = true;

@@ -30,6 +30,8 @@ void catalog(const Path &fixture, const Key &key) {
         test(!numbers(s), "bad version");
     for (auto [a, b] : {std::pair{"3.8.4", "0.4.0"},
                         {"0.4.0", "0.4.1"},
+                        {"0.4.1", "0.4.2"},
+                        {"0.4.2", "0.4.3"},
                         {"0.4.9", "0.4.10"},
                         {"0.4.10", "0.5.0"},
                         {"0.9.10", "1.0.0.0"},
@@ -82,21 +84,21 @@ void catalog(const Path &fixture, const Key &key) {
     test(check(work, source, key).phase == Phase::Ahead && calls == 1, "no downgrade on mixed Mac release");
     row = listing(version);
     test(check(work, source, key).phase == Phase::Current && calls == 2, "current version");
-    row = listing("0.4.1", false);
+    row = listing("0.4.3", false);
     test(check(work, source, key).phase == Phase::Manual && calls == 3, "no unattended unsigned updates");
-    row = listing("0.4.1");
+    row = listing("0.4.3");
     const auto r = check(work, source, key);
-    test(r.phase == Phase::Available && r.package && r.latest == "0.4.1" && calls == 5,
+    test(r.phase == Phase::Available && r.package && r.latest == "0.4.3" && calls == 5,
          "check never downloads a package");
     auto later = listing("1.0.0.0");
     later.replace(later.find("false"), 5, "true");
     auto beta = listing("0.9.99");
     beta.replace(beta.rfind("false"), 5, "true");
-    row = listing("3.8.4") + "," + later + "," + listing("0.4.1") + "," + beta;
+    row = listing("3.8.4") + "," + later + "," + listing("0.4.3") + "," + beta;
     test(check(work, source, key).phase == Phase::Available,
          "skip draft and prerelease even across a numbering change");
     row = listing("3.8.4") + "," + listing(version);
-    test(check(work, source, key).phase == Phase::Current, "keep 0.4.0 ahead of the old numbering");
+    test(check(work, source, key).phase == Phase::Current, "keep 0.4.2 ahead of the old numbering");
     row = listing("0.9.98");
     rejects("feed mismatch", [&] { check(work, source, key); });
     work.cancel = true;
@@ -189,16 +191,16 @@ void rehearsal(const Path &fixture, const Path &out, const char *type) {
 void payload(const Path &fixture, const Path &out, const Key &key) {
     auto original = readText(fixture / feedName, maxFeed);
     auto p = authenticate(original, key);
-    test(p.release.label == "0.4.1" && p.revision == 65000 && p.files.size() == 16, "signed record");
+    test(p.release.label == "0.4.3" && p.revision == 65000 && p.files.size() == 16, "signed record");
     rejects("test key accepted by real app", [&] { authenticate(original, publicKey()); });
-    rejects("wrong tag", [&] { authenticate(original, key, Release{"0.4.1", "v4.1", true}); });
+    rejects("wrong tag", [&] { authenticate(original, key, Release{"0.4.3", "v4.1", true}); });
     auto altered = original;
-    altered.at(altered.find("0.4.1")) = '4';
+    altered.at(altered.find("0.4.3")) = '4';
     rejects("modified release", [&] { authenticate(altered, key); });
     for (const auto *v : {"0.4.9", "0.4.10", "0.5.0", "1.0.0.0"})
         test(authenticate(readText(fixture / (string(v) + ".json"), maxFeed), key).release.label == v,
              "signed transition label");
-    for (auto name : {"3.8.4", "0.4.0", "samebuild", "previousbuild", "old", "lower", "badname", "product", "arch", "url",
+    for (auto name : {"3.8.4", "0.4.0", "0.4.1", "0.4.2", "samebuild", "previousbuild", "old", "lower", "badname", "product", "arch", "url",
                       "huge", "duplicate", "traversal", "overlap", "outside"})
         rejects(name, [&] { authenticate(readText(fixture / (string(name) + ".json"), maxFeed), key); });
     const auto zip = readText(fixture / p.file, maxZip);

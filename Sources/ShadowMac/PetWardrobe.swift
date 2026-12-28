@@ -6,7 +6,8 @@ extension CatModel {
     /// still points to the same immutable model and keeps its place in the stride.
     func wearing(_ new: PetFinish) -> CatModel {
         guard finish != new else { return self }
-        let sameCut = new.memeKey == finish.memeKey && new.wear == finish.wear && new.charm == finish.charm
+        let sameCut = new.memeKey == finish.memeKey && new.setPieces == finish.setPieces
+            && new.wear == finish.wear && new.charm == finish.charm
             && new.wardrobe.hat == finish.wardrobe.hat && new.wardrobe.clothes == finish.wardrobe.clothes
             && new.wardrobe.glasses == finish.wardrobe.glasses && new.wardrobe.back == finish.wardrobe.back
         let style = allowsCostumes ? new.appearance(for:family) : new
@@ -44,7 +45,10 @@ extension PetTrim {
                 }
             }
             if crown > 1.6 {
-                meshwork.millinery(style.hat, height: crown, small: pet.name == "Frankie")
+                // The wardrobe exporter translates these template checks into
+                // Windows headwear geometry. A nickname never changes the fit.
+                let lowCrown = pet.name == "Frankie" || pet.name == "Pretzel" || pet.name == "Schnitzel"
+                meshwork.millinery(style.hat, height: crown, small: lowCrown)
             }
         }
         if style.clothes == .rain {

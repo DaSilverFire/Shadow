@@ -39,7 +39,7 @@ struct Type {
 enum class Side { Left, Middle, Right };
 enum class Icon {
     None, Pause, Play, Check, Plus, Minus, Cross, Bin, Never, Grid, Up, Down, Flake, Sound, Mute, Half, Undo, Redo, Question, Paw, Sliders, CatHead, DogHead, FoxHead, RabbitHead, Hand, Sparkle,
-    Smaller, Larger, Restore, Close
+    Smaller, Larger, Restore, Close, Previous, Next
 };
 
 /// What is under every control: what it is, so that it can be known again in the next picture.
@@ -173,6 +173,21 @@ class Ui {
     /// Keyboard on it, and shown.
     bool focus(Id) const;
     bool selected(Id key) const { return enabled && focused == key; }
+    void focusKey(Id key) { focused = key; keyed = true; again(); }
+    // The Sets controls share their names, positions and actions with the
+    // Windows accessibility client. No synthetic pointer event is needed.
+    enum class Role { Button, Tab, Check, Option };
+    struct Control {
+        Id key, group;
+        Box box;
+        wstring name;
+        Role role;
+        bool checked, focused, enabled;
+    };
+    vector<Control> controls;
+    static Id choiceKey(Id one, int i) { return one + Id(i + 1) * 0x9e3779b97f4a7c15ull; }
+    void describe(Id, Box, wstring, Role = Role::Button, bool checked = false, Id group = 0);
+    bool assist(Id key, bool invoke);
     void focusRing(const Box &, double corner, double gap = 3);
     void help(Id, const Box &, const wstring &);
     bool take(UINT key, bool control = false); // a key nobody else has wanted yet
@@ -227,6 +242,7 @@ class Ui {
     ID2D1SolidColorBrush *ink(Colour);
     struct Set {
         Ref<IDWriteTextLayout> layout;
+        D2D1_DRAW_TEXT_OPTIONS draw = D2D1_DRAW_TEXT_OPTIONS_NONE;
         double wide = 0, high = 0;
         uint64_t used = 0;
     };
@@ -247,6 +263,7 @@ class Ui {
     Input ahead;
 
     Id active = 0, focused = 0, wanted = 0;
+    Id invoked = 0;
     bool keyed = false, took = false;
     double grip = 0;
     vector<Id> stops, stopsBefore; // where the keyboard can go
@@ -271,6 +288,7 @@ class Ui {
     Spot zoomAt;
     // What is being written, and which of its letters are marked.
     size_t from = 0, to = 0;
+    wchar_t highSurrogate = 0; // WM_CHAR may deliver the two halves on separate frames.
     double pushed = 0, wroteAt = -10; // how far a long line is moved, and when a key was pressed
     bool writing = false, writingBefore = false, wordsBelow = false;
     Spot caretAt;

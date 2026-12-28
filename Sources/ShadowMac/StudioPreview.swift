@@ -18,19 +18,66 @@ struct StudioPreview: NSViewRepresentable {
     func updateNSView(_ view: SpinView, context: Context) { view.update(self) }
     static func dismantleNSView(_ view: SpinView, coordinator: ()) { view.stop() }
 
-    /// Frame a complete turn of the animation once. A tail swishing past the
-    /// edge must neither be cut off nor move the camera on every wag.
-    private struct Framing {
+    /// Plan one camera for the ordinary cycle and the entire replay, including
+    /// its return to idle. Nothing in the frame timer recalculates the bounds.
+    struct Framing {
         let scale: Double
         let center: CGPoint
+        private let reaction: Int32
 
-        init(_ model: CatModel, _ clip: Clip, _ yaw: Double) {
+        init(_ model: CatModel, _ clip: Clip, _ yaw: Double, replay: Int32 = 0) {
+            let reaction = clip == .idle ? replay : 0
+            self.reaction = reaction
             let samples = clip == .both || clip == .duck ? 1 : 24
+            let takes = reaction == 0 ? 0 : 36
+            // Small effects have a minimum screen size. Sample a real preview
+            // for replays and keep ordinary thumbnails at their original scale.
+            let tile = takes == 0 ? 1.0 : 224.0
             let c = cos(yaw), s = sin(yaw)
+            let nose = model.family == .dog && model.imported == nil ? Petting.noseRest(model) : nil
+            let noseClearance = reaction == PetMeme.fetch.kind ? 0.36 : model.wearsMic ? 0.245 : 0.04
+            let snout = model.dachshund ? 0.242 : model.isDog ? 0.108 : 0
+            let rim = model.finish.wardrobe.glasses == .none ? 0.0 : 0.138
+            let clearance = max(snout, rim) * (0.67 + 0.33 * abs(s))
+            let hat = model.setSilhouette != nil || model.finish.wardrobe.hat != .none || model.finish.wardrobe.ears == .tall
+            let crown = model.longEars ? (hat ? 0.882 : 0.78) : hat ? 0.495 : 0.36
             var left = 0.0, right = 0.0, up = 0.0, down = 0.0
-            for i in 0..<samples {
-                let t = samples == 1 ? StudioPreview.first(clip) : Double(i) / Double(samples)
-                var p = model.portrait(clip, phase: t, yaw: yaw, size: 1)
+            for i in 0..<(samples + takes) {
+                var p: SCPortrait
+                if i < samples {
+                    let t = samples == 1 ? StudioPreview.first(clip) : Double(i) / Double(samples)
+                    p = model.portrait(clip, phase: t, yaw: yaw, size: tile)
+                } else {
+                    let t = Double(i - samples) / Double(takes)
+                    p = SCPortrait()
+                    sc_model_flourish(model.motionHandle, reaction, t, -1, StudioPreview.first(.idle) + t, yaw, tile, &p)
+                    // Include rotated puffs, notes and other marks beyond the
+                    // joints, even on the far side of a turn.
+                    withUnsafeBytes(of: p.marks) { raw in
+                        for mark in raw.bindMemory(to: SCMark.self).prefix(Int(p.markCount)) {
+                            let r = 0.71 * mark.size * max(1, abs(mark.squash))
+                            left = max(left, r - mark.at.x)
+                            right = max(right, r + mark.at.x)
+                            up = max(up, r - mark.at.y)
+                            down = max(down, r + mark.at.y)
+                        }
+                    }
+                }
+                if var nose {
+                    // Ask the costume for the same muzzle extension the shader
+                    // uses. The rest of the solved skeleton stays untouched.
+                    if p.reaction == PetMeme.snoop.kind {
+                        var fit = SCMemeFit()
+                        fit.kind = p.reaction
+                        fit.tipY = nose.y
+                        nose.y -= sc_meme_pose(fit, &p)
+                    }
+                    if let tip = p.projectFacePoint(nose, minimumFacing: -2) {
+                        let reach = noseClearance * p.span
+                        left = max(left, reach - tip.x)
+                        right = max(right, reach + tip.x)
+                    }
+                }
                 withUnsafeBytes(of: &p.pools) { bytes in
                     let points = bytes.bindMemory(to: Float.self)
                     for j in 0..<Int(p.poolCount) {
@@ -42,29 +89,34 @@ struct StudioPreview: NSViewRepresentable {
                         // A muzzle or glasses can extend past the head's
                         // floor shadow. Keep the same clearance in stills,
                         // recipe exports and the spinning editor preview.
-                        let snout = model.name == "Frankie" ? 0.242 : model.isDog ? 0.108 : 0
-                        let rim = model.finish.wardrobe.glasses == .none ? 0.0 : 0.138
-                        let extra = j == 2 ? max(snout, rim) * (0.67 + 0.33 * abs(s)) : 0
+                        let extra = j == 2 ? clearance : 0
                         left = max(left, (radius + extra - middle) * p.span)
                         right = max(right, (middle + radius + extra) * p.span)
-                        let hat = model.meme != nil || model.finish.wardrobe.hat != .none || model.finish.wardrobe.ears == .tall
-                        let crown = model.longEars ? (hat ? 0.882 : 0.78) : hat ? 0.495 : 0.36
                         up = max(up, (high + radius + (j == 2 ? crown : 0)) * p.span)
                         down = max(down, (radius - high) * p.span)
                     }
                 }
             }
-            let cap = model.imported != nil ? 0.68 : model.meme != nil ? 0.70 : samples == 1 ? 1.10 : 0.83
+            let cap = model.imported != nil ? 0.68 : model.setSilhouette != nil ? 0.70 : samples == 1 ? 1.10 : 0.83
             // Leave a little breathing room at the rear three-quarter
             // angle, where the ear tips extend past the sampled spheres.
-            let margin = model.name == "Frankie" ? 0.862 : (model.isDog ? 0.90 : 0.92)
-            scale = min(cap, margin / max(0.001, left + right, up + down))
-            center = CGPoint(x: 0.5 + (left - right) * scale * 0.5, y: 0.5 + (up - down) * scale * 0.5)
+            let margin = model.dachshund ? 0.862 : (model.isDog ? 0.90 : 0.92)
+            // Leave the same extra 3% on each side as the Windows editor.
+            // The magnifying glass and loose props can swing between samples.
+            let inset = model.meme?.kind == reaction ? 0.94 : 1.0
+            scale = min(cap, margin * tile / max(0.001, left + right, up + down)) * inset
+            center = CGPoint(x: 0.5 + (left - right) * scale * 0.5 / tile, y: 0.5 + (up - down) * scale * 0.5 / tile)
         }
-        func pose(_ model: CatModel, _ clip: Clip, _ yaw: Double, _ side: Double, _ phase: Double)
+        func pose(_ model: CatModel, _ clip: Clip, _ yaw: Double, _ side: Double, _ phase: Double, progress: Double = 1)
             -> (SCPortrait, CGPoint)
         {
-            let p = model.portrait(clip, phase: phase, yaw: yaw, size: scale * side)
+            var p = SCPortrait()
+            if reaction != 0 && progress < 1 {
+                sc_model_flourish(model.motionHandle, reaction, progress, -1, phase, yaw, scale * side, &p)
+            }
+            if p.span <= 0 {
+                p = model.portrait(clip, phase: phase, yaw: yaw, size: scale * side)
+            }
             return (p, CGPoint(x: side * center.x, y: side * center.y))
         }
     }
@@ -131,11 +183,13 @@ struct StudioPreview: NSViewRepresentable {
             if !next.play || !next.audible { accents.quiet() }
             if showing?.clip != next.clip { phase = StudioPreview.first(next.clip) }
             if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.motionHandle != next.model.motionHandle
+                || showing?.reaction != next.reaction
                 || showing?.model.imported !== next.model.imported || showing?.model.meme != next.model.meme
+                || showing?.model.finish.setPieces != next.model.finish.setPieces
                 || showing?.model.finish.wardrobe.hat != next.model.finish.wardrobe.hat
                 || showing?.model.finish.wardrobe.glasses != next.model.finish.wardrobe.glasses
                 || showing?.model.finish.wardrobe.ears != next.model.finish.wardrobe.ears {
-                framing = Framing(next.model, next.clip, next.yaw)
+                framing = Framing(next.model, next.clip, next.yaw, replay: next.reaction)
             }
             showing = next
             sync()
@@ -171,11 +225,7 @@ struct StudioPreview: NSViewRepresentable {
         private func paint() {
             guard let view = showing, let framing, bounds.width > 4, bounds.height > 4 else { return }
             let side = min(bounds.width, bounds.height)
-            var (p, root) = framing.pose(view.model, view.clip, view.yaw, side, phase)
-            if gesturePhase < 1 && view.reaction != 0 && view.clip == .idle {
-                sc_model_flourish(view.model.motionHandle,view.reaction,gesturePhase,-1,phase,
-                                  view.yaw,framing.scale*side,&p)
-            }
+            let (p, root) = framing.pose(view.model, view.clip, view.yaw, side, phase, progress: gesturePhase)
             cat.show(view.model, p, at: CGPoint(x: root.x, y: side - root.y), outline: !view.model.hasPaleLine)
         }
     }

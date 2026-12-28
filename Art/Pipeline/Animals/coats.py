@@ -4,6 +4,7 @@ import numpy as np
 from surface import smooth, rabbit_ear
 from pigments import blend, rgb, spot
 import forest
+import riverside
 
 BASES={
     "Koda": (.092,.554,1.,.826,.255),
@@ -11,6 +12,7 @@ BASES={
     "Pepper": (.018,.564,1.,.81,.255),
     "Bruno": (.137,.537,1.046,.772,.317),
     "Pebble": (.132,.568,1.,0.,0.),
+    "Frankie": (.032,.518,.95,.929,.247),
 }
 
 @dataclass(frozen=True)
@@ -128,6 +130,8 @@ BOOK={
 }
 
 
+BOOK.update(riverside.designs(Design))
+
 def dapple(points,amount,seed,limit):
     rng=np.random.default_rng(seed)
     samples=points[limit]
@@ -162,6 +166,8 @@ def body(points,name):
     bib=smooth(-.024,.026,chest)
     belly=smooth(contour-.032,contour+.047,z)
     socks=smooth(.347,.27,z)
+    if name in riverside.names:
+        return riverside.coat(points,name,design)
     if name in forest.names:
         return forest.coat(points,name,design)
     coat=blend(base,milk,.74*(1.-belly))
@@ -202,6 +208,8 @@ def body(points,name):
 
 def head(local,name):
     design=BOOK[name]
+    if name in riverside.names:
+        return riverside.face(local,name,design)
     if name in forest.names:
         return forest.face(local,name,design)
     base,milk,tip,*_=design.palette
@@ -297,6 +305,8 @@ def head(local,name):
 
 def tail(t,name):
     design=BOOK[name]
+    if name in riverside.names:
+        return riverside.tail(t,name,design)
     if name in forest.names:
         return forest.brush(t,name,design)
     base,milk,tip,*_=design.palette

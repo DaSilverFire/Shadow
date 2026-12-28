@@ -1,0 +1,18 @@
+{
+  "finish": {
+    "charm": 0,
+    "fabric": 15222864,
+    "pattern": 1,
+    "setPieces": {
+      "clothes": "tax",
+      "head": "moon",
+      "neck": "magic"
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "rabbit",
+  "name": "Pipkin",
+  "template": "Clover",
+  "version": 1
+}

@@ -18,6 +18,8 @@ enum DreamKind: String, CaseIterable {
         case .rabbit: return [.carrot, .butterfly, .yarn, .ball]
         case .redPanda: return [.bamboo, .butterfly, .ball, .mouse]
         case .raccoon: return [.apple, .yarn, .disc, .ball]
+        case .otter: return [.fish, .ball, .butterfly, .disc]
+        case .ferret: return [.mouse, .yarn, .disc, .butterfly]
         }
     }
 }

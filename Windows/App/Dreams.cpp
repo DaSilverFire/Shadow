@@ -11,17 +11,22 @@ Dream DreamPicker::next(SCSpecies species, std::mt19937 &rng) {
     }
     if (bag.empty()) {
         switch (family) {
+        case SCSpeciesCount:
         case SCSpeciesCat: bag = {Dream::Fish, Dream::Yarn, Dream::Mouse, Dream::Butterfly}; break;
         case SCSpeciesDog: bag = {Dream::Bone, Dream::Ball, Dream::Disc, Dream::Butterfly}; break;
         case SCSpeciesFox: bag = {Dream::Berry, Dream::Mouse, Dream::Ball, Dream::Butterfly}; break;
         case SCSpeciesRedPanda: bag = {Dream::Bamboo, Dream::Butterfly, Dream::Ball, Dream::Mouse}; break;
         case SCSpeciesRaccoon: bag = {Dream::Apple, Dream::Yarn, Dream::Disc, Dream::Ball}; break;
+        case SCSpeciesOtter: bag = {Dream::Fish, Dream::Ball, Dream::Butterfly, Dream::Disc}; break;
+        case SCSpeciesFerret: bag = {Dream::Mouse, Dream::Yarn, Dream::Disc, Dream::Butterfly}; break;
         case SCSpeciesRabbit: bag = {Dream::Carrot, Dream::Butterfly, Dream::Yarn, Dream::Ball}; break;
         }
         std::shuffle(bag.begin(), bag.end(), rng);
-        if (!previous && std::bernoulli_distribution(.5)(rng))
-            std::iter_swap(std::find_if(bag.begin(), bag.end(), food), bag.end() - 1);
-        else if (bag.back() == previous)
+        if (!previous && std::bernoulli_distribution(.5)(rng)) {
+            // The ferret dreams only of toys.
+            if (auto treat = std::find_if(bag.begin(), bag.end(), food); treat != bag.end())
+                std::iter_swap(treat, bag.end() - 1);
+        } else if (bag.back() == previous)
             std::swap(bag.front(), bag.back());
     }
     previous = bag.back();

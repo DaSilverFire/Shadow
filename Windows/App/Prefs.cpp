@@ -7,7 +7,8 @@ constexpr auto home = L"Software\\ShadowCat\\Companion",
                apart = L"Software\\ShadowCat\\Companion\\MakeWay",
                games = L"Software\\ShadowCat\\Companion\\SightGames",
                following = L"Software\\ShadowCat\\Companion\\FollowApps",
-               pound = L"Software\\ShadowCat\\Companion\\Pets";
+               pound = L"Software\\ShadowCat\\Companion\\Pets",
+               outfits = L"Software\\ShadowCat\\Companion\\MixedOutfits.v1";
 std::optional<uint32_t> ask(const wstring &key, const wchar_t *name) {
     DWORD v = 0, size = sizeof v;
     if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS)
@@ -16,7 +17,7 @@ std::optional<uint32_t> ask(const wstring &key, const wchar_t *name) {
 }
 DWORD read(const wchar_t *name, DWORD fallback) { return ask(home, name).value_or(fallback); }
 wstring words(const wstring &key, const wchar_t *name, const wstring &fallback) {
-    wchar_t s[80] = {};
+    wchar_t s[letters::byteLimit + 1] = {};
     DWORD size = sizeof s;
     return RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_SZ, nullptr, s, &size) == ERROR_SUCCESS ? wstring(s) : fallback;
 }
@@ -95,8 +96,20 @@ Profile profile(const wstring &key, const wstring &id) {
         p.finish.lookKey.clear();
     const auto saved = words(key, L"Meme", {});
     const auto *style = costume(saved);
-    if (style) {
+    bool setOK = saved.empty() || style;
+    if (style)
         p.finish.wearMeme(style);
+    for (size_t i = 0; i < std::size(pieceSlots); ++i) {
+        const auto name = words(key, pieceSlots[i].preference, {});
+        if (name.empty())
+            continue;
+        const auto *piece = costume(name);
+        if (!saved.empty() || !piece || !p.finish.equip(int(i), piece))
+            setOK = false;
+    }
+    if (!setOK)
+        p.finish.wearMeme(nullptr);
+    if (p.finish.hasSet()) {
         p.finish.ownMemeCoat = one(L"MyColors", 2, 0) != 0;
         p.finish.regularReaction = one(L"RegularReaction", 2, 0) != 0;
     }
@@ -105,13 +118,29 @@ Profile profile(const wstring &key, const wstring &id) {
         p.motion = Motion{*speed / 100., ask(key, L"Sensitivity").value_or(100) / 100., double(ask(key, L"SitAfter").value_or(15)),
                           double(ask(key, L"SleepAfter").value_or(60))};
     DWORD size = 0;
-    if (!missing && (saved.empty() || style) && (p.fit || !p.finish.plain()) && RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", RRF_RT_REG_BINARY, nullptr, nullptr, &size) == ERROR_SUCCESS &&
+    if (!missing && setOK && (p.fit || !p.finish.plain()) && RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", RRF_RT_REG_BINARY, nullptr, nullptr, &size) == ERROR_SUCCESS &&
         size > 0 && size < 1u << 20) {
         p.face.resize(size);
         if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", RRF_RT_REG_BINARY, nullptr, p.face.data(), &size) != ERROR_SUCCESS)
             p.face.clear();
     }
     return p.clean(id);
+}
+void writeOutfit(const wstring &key, const Finish &f) {
+    if (const auto *style = costume(f.meme))
+        write(key, L"Meme", wstring(style->key));
+    else
+        for (size_t i = 0; i < f.pieces.size(); ++i)
+            if (const auto *piece = costume(f.pieces[i]))
+                write(key, pieceSlots[i].preference, wstring(piece->key));
+    if (f.hasSet() && f.ownMemeCoat)
+        write(key, L"MyColors", 1u);
+    if (f.hasSet() && f.regularReaction)
+        write(key, L"RegularReaction", 1u);
+}
+void writePortrait(const wstring &key, const Profile &p) {
+    if ((p.fit || !p.finish.plain()) && !p.face.empty())
+        RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", REG_BINARY, p.face.data(), DWORD(p.face.size()));
 }
 void write(const wstring &key, const Profile &p) {
     const auto dye = [&](const wchar_t *name, const Finish::Dye &d) {
@@ -144,11 +173,7 @@ void write(const wstring &key, const Profile &p) {
     some(L"Glint", p.finish.glint), some(L"TailInk", p.finish.tip);
     dye(L"GlintColor", p.finish.glintColor), dye(L"TipColor", p.finish.tipColor);
     some(L"DoubleClick", uint32_t(p.favorite));
-    if (const auto *style = costume(p.finish.meme)) {
-        write(key, L"Meme", wstring(style->key));
-        some(L"MyColors", p.finish.ownMemeCoat);
-        some(L"RegularReaction", p.finish.regularReaction);
-    }
+    writeOutfit(key, p.finish);
     if (p.isMade())
         write(key, L"Base", p.base), write(key, L"Made", uint32_t(p.made));
     if (p.motion)
@@ -161,8 +186,80 @@ void write(const wstring &key, const Profile &p) {
         write(key, L"Scale", uint32_t(std::lround(p.fit->scale * 1e6)));
         write(key, L"ZUp", uint32_t(p.fit->zUp));
     }
-    if ((p.fit || !p.finish.plain()) && !p.face.empty())
-        RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Face", REG_BINARY, p.face.data(), DWORD(p.face.size()));
+    writePortrait(key, p);
+}
+
+// Old readers replace the edited pet's key. They can preserve its regular
+// clothes and name but do not know the individual set pieces. Keep one
+// versioned copy outside that key, using the same validated registry format.
+wstring outfitKey(const wstring &id) { return wstring(outfits) + L"\\" + id; }
+DWORD outfitMask(const Finish &f) {
+    DWORD mask = 0;
+    for (size_t i = 0; i < f.pieces.size(); ++i)
+        if (f.pieces[i]) mask |= 1u << i;
+    return mask;
+}
+void rememberOutfit(const wstring &id, const Profile &p) {
+    const auto key = outfitKey(id);
+    const auto deleted = RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
+    if (deleted != ERROR_SUCCESS && deleted != ERROR_FILE_NOT_FOUND)
+        return;
+    const DWORD mask = outfitMask(p.finish);
+    if (!mask || p.fit || p.finish.meme)
+        return;
+    write(key, p);
+    // Commit last. A partial write must never become a replacement outfit.
+    const auto saved = profile(key, id);
+    if (saved == p && saved.face == p.face)
+        write(key, L"Complete", mask);
+}
+void readOutfit(const wstring &key, const wstring &id, Profile &p) {
+    const auto copy = outfitKey(id);
+    const DWORD mask = ask(copy, L"Complete").value_or(0);
+    if (!mask && !outfitMask(p.finish))
+        return;
+    auto prior = mask ? profile(copy, id) : Profile{};
+    if (outfitMask(p.finish)) {
+        // Opening a build 54 profile once protects it, even before an edit.
+        if (mask != outfitMask(p.finish) || prior != p || prior.face != p.face)
+            rememberOutfit(id, p);
+        return;
+    }
+    const auto missing = [&](const wchar_t *name) {
+        DWORD size = 0;
+        return RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_ANY, nullptr, nullptr, &size) == ERROR_FILE_NOT_FOUND;
+    };
+    const auto mixed = prior.finish;
+    prior.finish.wearMeme(nullptr);
+    // Only an independent edit (name, movement, greeting, pace or page)
+    // explains a legacy rewrite. Removing just the pieces in 54 is deliberate.
+    // A present but invalid slot is not an invitation to restore older data.
+    if (outfitMask(mixed) == mask && !p.fit && !prior.fit && p.base == prior.base && p.made == prior.made &&
+        p.finish == prior.finish && p != prior && !(p == Profile{}) && missing(L"Meme") && missing(L"ModelFit") &&
+        std::all_of(std::begin(pieceSlots), std::end(pieceSlots), [&](const auto &s) { return missing(s.preference); })) {
+        p.finish = mixed;
+        writeOutfit(key, mixed);
+        if (p.movement == prior.movement) {
+            p.face = std::move(prior.face);
+            if (p.face.empty())
+                RegDeleteKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Face");
+            else
+                writePortrait(key, p);
+        }
+    }
+    // Retire a discarded mix, or record the new baseline for another rollback.
+    rememberOutfit(id, p);
+}
+void forgetDeletedOutfits() {
+    for (const auto &id : within(outfits)) {
+        HKEY pet{};
+        const auto key = wstring(pound) + L"\\" + id;
+        const auto status = RegOpenKeyExW(HKEY_CURRENT_USER, key.c_str(), 0, KEY_READ, &pet);
+        if (status == ERROR_SUCCESS)
+            RegCloseKey(pet);
+        else if (status == ERROR_FILE_NOT_FOUND)
+            RegDeleteTreeW(HKEY_CURRENT_USER, outfitKey(id).c_str());
+    }
 }
 /// What there is in the registry now, so that only what has changed is written again.
 struct {
@@ -180,21 +277,15 @@ Motion Motion::safe() const {
 }
 Profile Profile::clean(const wstring &id) const {
     Profile p = *this;
-    for (auto &c : p.nickname)
-        if (iswcntrl(c))
-            c = L' ';
-    const auto first = p.nickname.find_first_not_of(L" \t\x00a0"), last = p.nickname.find_last_not_of(L" \t\x00a0");
-    p.nickname = first == wstring::npos ? L"" : p.nickname.substr(first, last - first + 1);
-    if (p.nickname.size() > longest)
-        p.nickname.resize(IS_HIGH_SURROGATE(p.nickname[longest - 1]) ? longest - 1 : longest); // never half a letter
+    p.nickname = letters::clean(p.nickname);
     if (p.nickname == id)
         p.nickname.clear();
     if (p.motion)
         p.motion = p.motion->safe();
-    if (p.finish.meme) {
+    if (p.finish.hasSet()) {
         const auto &original = p.isMade() ? p.base : id;
         const auto *file = CatFile::named(original);
-        if (!file || file->name != original || !costume(p.finish.meme, file->family)) {
+        if (!file || file->name != original || !p.finish.validSet(file->family)) {
             p.finish.wearMeme(nullptr);
             p.face.clear();
         }
@@ -397,9 +488,14 @@ Prefs Prefs::load() {
     p.cat = words(home, L"Cat", p.cat);
     for (auto family : families)
         p.lastPet[family] = words(home, speciesInfo(family).lastKey, speciesInfo(family).favorite);
-    for (const auto &id : within(pound))
-        if (const auto one = win::profile(wstring(pound) + L"\\" + id, id); !(one == Profile{}))
-            p.pets[id] = one;
+    forgetDeletedOutfits();
+    for (const auto &id : within(pound)) {
+        const auto key = wstring(pound) + L"\\" + id;
+        auto one = win::profile(key, id);
+        readOutfit(key, id, one);
+        if (!(one == Profile{}))
+            p.pets[id] = std::move(one);
+    }
     const auto apps = [](const wchar_t *path, std::map<wstring, wstring> &out) {
         HKEY key{};
         if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) != ERROR_SUCCESS)
@@ -471,8 +567,10 @@ void Prefs::save() const {
             write(apart, exe.c_str(), title);
     }
     for (const auto &[id, was] : kept.pets)
-        if (!pets.count(id))
+        if (!pets.count(id)) {
+            RegDeleteTreeW(HKEY_CURRENT_USER, outfitKey(id).c_str());
             RegDeleteTreeW(HKEY_CURRENT_USER, (wstring(pound) + L"\\" + id).c_str());
+        }
     for (const auto &[id, p] : pets) {
         const auto was = kept.pets.find(id);
         if (kept.known && was != kept.pets.end() && was->second == p && was->second.face == p.face)
@@ -480,6 +578,12 @@ void Prefs::save() const {
         const wstring key = wstring(pound) + L"\\" + id;
         RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
         write(key, p);
+        if (outfitMask(p.finish)) {
+            // Snapshot the values as stored. For example, a free-form pace
+            // is persisted to hundredths, even when the draft has more digits.
+            rememberOutfit(id, win::profile(key, id));
+        } else if (was != kept.pets.end() && outfitMask(was->second.finish))
+            RegDeleteTreeW(HKEY_CURRENT_USER, outfitKey(id).c_str());
     }
     kept.known = true, kept.pets = pets, kept.excluded = excluded;
 }

@@ -82,7 +82,11 @@ struct EarCue {
             const double reach = (m.dog ? .78 : 1.) * (1 - .39*m.earFold);
             const V3 lift{a.x*reach, a.y*reach, a.z*(reach+.28*m.earFold)};
             const V3 fall{-.67*a.x, -.68*a.y, -.39*a.z};
-            p.ears[i] = p.ears[i] + lift*(1-m.earDrop) + fall*m.earDrop;
+            // A half-folded ear still has one direction of flex. Blending
+            // opposite rotations linearly would cancel a medium drop.
+            const double tilt = m.earDrop;
+            const double hinge = tilt < .5 ? .18*tilt : 1.-.18*(1.-tilt);
+            p.ears[i] = p.ears[i] + lift*(1-hinge) + fall*hinge;
         }
     }
 };

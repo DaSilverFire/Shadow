@@ -7,11 +7,12 @@ enum PetEffect: CaseIterable {
     case paw, paws, roll, spin, land, pop, nibble, boop, leap, stretch
     case highPing, lowPing, tonic, third, fifth, sixth, chord, sniff
     case drumL, drumR, flam, question, clink, squeak, yipUp, yipDown, snow, shutter, leaves, flip, crunch, chime, dough
-    case buzz, tin, bubble, rustle, twinkle
+    case buzz, tin, bubble, rustle, twinkle, clap
 
     private var duration: Double {
         switch self {
         case .paw: return 0.085
+        case .clap: return 0.095
         case .paws: return 0.151
         case .roll: return 0.31
         case .spin: return 0.64
@@ -72,6 +73,12 @@ enum PetEffect: CaseIterable {
             switch self {
             case .paw:
                 raw = 1140 * touch(0, 162)
+            case .clap:
+                // The pads meet together, followed by a softer brush
+                // from the fur just after contact. One event per hop.
+                let snap = (air - low) * min(1.0,t*1_400) * exp(-91*t)
+                let palm = touch(0,464) + 0.52*touch(0.007,352)
+                raw = 1_510*snap + 1_280*palm + 572*(low-velvet)*exp(-35*t)
             case .paws:
                 raw = 1250 * (touch(0, 153) + 0.84 * touch(0.053, 128))
             case .roll:
@@ -266,6 +273,25 @@ struct EffectTiming {
         case Int32(SCFlourishSleuth.rawValue):
             if crossed(0.192) || crossed(0.401) { return .rustle }
             return crossed(0.644) ? .twinkle : nil
+        case Int32(SCFlourishCheer.rawValue):
+            return crossed(0.28) || crossed(0.40) || crossed(0.52) || crossed(0.64) || crossed(0.76) ? .clap : nil
+        case Int32(SCFlourishSolo.rawValue):
+            if crossed(0.273) { return .third }
+            if crossed(0.446) { return .fifth }
+            return crossed(0.712) ? .tonic : nil
+        case Int32(SCFlourishDiver.rawValue):
+            if crossed(0.435) { return .highPing }
+            return crossed(0.685) ? .lowPing : nil
+        case Int32(SCFlourishSpa.rawValue):
+            if crossed(0.26) || crossed(0.45) { return .bubble }
+            return crossed(0.785) ? .twinkle : nil
+        case Int32(SCFlourishDisco.rawValue):
+            if crossed(0.33) { return .drumL }
+            if crossed(0.52) { return .drumR }
+            return crossed(0.71) ? .flam : nil
+        case Int32(SCFlourishTwist.rawValue):
+            if crossed(0.27) { return .rustle }
+            return crossed(0.70) ? .leap : nil
         case Int32(SCBrakeFinish): return crossed(0.27) ? .paws:nil
         case Int32(SCSlideFinish): return crossed(0.30) ? .roll:nil
         case Int32(SCBounceFinish): return crossed(0.55) ? .land:nil

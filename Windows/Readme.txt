@@ -1,4 +1,4 @@
-SHADOW FOR WINDOWS 0.4.0 (BUILD 43)
+SHADOW FOR WINDOWS 0.4.2 (BUILD 56)
 ===================================
 
 START HIM
@@ -18,19 +18,28 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Version 0.4.0 follows 3.8.4. Your pets and settings carry over.
+  Version 0.4.2 follows 0.4.1. Your pets and settings carry over.
+  To switch from preview 54, extract this folder separately and quit the
+  other copy before starting this one. Both versions show 0.4.2.
   Only a verified release with a newer version and higher build can install.
 
+  Open build 56 once to protect mixed outfits made in build 54. If an older
+  app drops those pieces while renaming your pet or changing its pace, 56
+  can restore them when the pet and original wardrobe still match. Removing
+  a set or changing the underlying clothes takes priority. Export a copy
+  before editing the same outfit in an older version.
+
 WHAT YOU SHOULD SEE
-  Pick from 44 pets in six families. There are 11 cats, 11 dogs, eight foxes,
-  eight rabbits, three red pandas and three raccoons. Each family remembers
-  your last choice. On the desktop your arrow turns into a small gold dot that marks the
+  Pick from 56 pets in eight families. There are 11 cats, 17 dogs, eight foxes,
+  eight rabbits, three red pandas, three raccoons, three otters and three ferrets.
+  Each family remembers your last choice. Your arrow turns into a small gold dot that marks the
   exact place you click. Your pet runs along with it.
   Stroke your pet on the Pets page or give it a pat. Cats purr, dogs wag, foxes nuzzle,
   rabbits nudge your hand, red pandas hug and raccoons wash their paws.
+  Otters cuddle their paws and ferrets rub their foreheads against your hand.
   Customize gives him a name, other ears, another tail and markings, other colours, and a pace of
   his own. Under Outfit there are hats, clothes, glasses, scarves and bows, things to carry on his
-  back, and whole matching outfits. In Outfit > Sets, try New sets or Christmas.
+  back, and whole matching outfits. In Outfit > Presets, try Everyday or Christmas.
   Tea time, Air mail, Record shop, In bloom, Stargazer and Trail guide each add
   four pieces. Recolour or swap a piece, take it off or choose Undo set.
   Choose + to create your own pet. Cats and dogs each have eight New coats and
@@ -39,12 +48,20 @@ WHAT YOU SHOULD SEE
   Customize > Details changes eye highlights, tail paint and the greeting for a double-click.
   Choose Try it to watch a preview. Cats catch flies and arch their backs. Dogs catch things
   in the air and howl. Foxes dig in snow and rabbits do a binky hop. Surprise rotates all eight.
-  Customize > Memes has 28 costume reactions. Cats and dogs have six each, the other
-  families four each. Try Bamboo Buffet on Jun or Wash Day on Bandit. Choose My colors to
-  keep his own coat and eyes. Replay shows the trick again. Select Done or Create to save it.
-  Double-click him in Pets or right-click his icon by the clock and choose the Play action.
-  In Details, turn off the costume reaction to keep his regular double-click greeting.
-  Take off in Memes brings back the previous outfit. Cancel leaves the saved pet as he was.
+  Customize > Sets has 34 full sets. Cats and dogs have seven each,
+  otters and ferrets have two each, and the other families have four each.
+  Full sets dresses your pet in one click. In Pieces, use the arrows or the set
+  name to browse without changing clothes. Click any piece to put it on or take
+  it off. You can also use Tab, the arrow keys and Space. Wear all completes
+  the set you are browsing. Remove set clears only that set’s pieces in a mix.
+  Clear all brings back your ordinary wardrobe.
+  Try the Clap Club bow with Bongo Beat's teal jacket. Shadow will use his ordinary
+  greeting. Switch to the red varsity jacket to complete Clap Club and unlock
+  Happy Claps. My colors keeps your own coat and eyes. Replay shows the trick again.
+  Choose Done or Create to save. Double-click in Pets or choose the Play action
+  by the clock. In Details you can switch back to the regular greeting.
+  Ordinary garments replace the matching slot. Free Roam acts work in any outfit.
+  Take off in Sets restores the previous outfit. Cancel leaves the saved pet as he was.
   Watch the ears on a turn and the tongue as a dog pants, barks or brings back the ball.
   A cat finishes kneading in place while the dot follows you, then catches up. The balloon
   trick leaves a splash of his own colour before he springs back up.
@@ -66,8 +83,9 @@ WHAT YOU SHOULD SEE
   stay unchanged. Choose Beside arrow to keep the ordinary Windows pointer.
   Right-click the tray icon for Pet size and Dot size presets. The sliders in Settings
   keep your exact values between presets. Sounds are off until you enable them.
-  On longer waits the pet can split into five runners and spring back together.
-  The next wait uses the spinner. A click, drag or scroll brings your pet back.
+  On longer waits, Frankie, Pretzel and Schnitzel stretch and spin as a single dog.
+  Silver dapple does too. The other pets alternate between five runners and a spinner.
+  A click, drag or scroll brings your pet back. Reduced motion keeps the spinner.
   Shadow follows Windows' busy and app-starting cursors and checks for a starting app
   when it comes to the foreground. An app's own progress bar may not trigger a reaction.
   Close the window and he stays. His head is next to the clock then, maybe behind the little ^.
@@ -79,6 +97,7 @@ MAKE OR SHARE A PET
   Try Fig.shadowpet in Creator. Fig looks like a rabbit and moves like a fox.
   Or open Acorn.shadowpet for a chipmunk that moves like a red panda.
   Choose Moves like to change the walk, voice, greetings, treats and dreams.
+  Names can contain up to 18 characters, including joined emoji and accents.
   Only Create saves a new pet. Cancel leaves the original and your desktop alone.
   Choose Export or press Ctrl+S to save a portable .shadowpet file. The question mark
   in the editor opens a guide. See Creator/README.md for the model options.
@@ -110,18 +129,24 @@ WHAT TO TRY
     edge and a moving bump show where your pet slips under the wallpaper.
     Shadow uses exposed window edges without reading the screen or moving
     your windows. With no free screen, your pet waits offscreen.
-  - In Free Roam, turn on Play meme animations for short performances.
-    Click Meme to cycle through your pet's acts, or use its arrow or right-click
+  - Click Toy for a random preview. Right-click Toy or press Shift+F10 while
+    it has focus to choose one of the eight toys from Play.
+  - In Free Roam, turn on Play Free Roam acts to try 28 performances across the eight families.
+    Click Act to cycle through your pet's acts, or use its arrow or right-click
     to choose one. These follow Moves like. Little tricks must be on.
     Reduced motion keeps your pet watching quietly.
   - In Follow apps, choose an installed app, open program or .exe. App cursor
     leaves the pointer with the program. My dot uses your dot and pin setting.
-    Remove one rule with the x. Exclusions take priority. Game list only helps
-    identify a missed game. A choice for one game never applies to every game.
-  - Recognised full-screen browsers and video players stay clear on any display.
-    If Windows confirms a pause in the same player, your pet can return.
-    When a player supplies no clear status, leave full screen to bring your
-    pet back. This can also apply to an ordinary full-screen browser page.
+    You can also right-click the tray icon and choose Games & Apps to follow a
+    program, change its cursor or stop following it. Exclusions take priority.
+    Game list helps identify a missed game. Each choice applies to one game.
+  - In a browser, your pet stays with you on ordinary tabs, including F11.
+    A full-screen browser video makes room on its own display when Windows
+    reports it playing. Pausing, stopping or leaving full screen brings your
+    pet back. Some browsers do not report video playback to Windows.
+    Dedicated full-screen players stay clear until Windows confirms a pause
+    or you leave full screen. Games that lock the pointer can still start
+    Free Roam. Game list and exclusion rules still apply.
   - Crosshair stays at a fixed point. Drag it in the preview or use the arrow
     keys. Design changes its shape, size, colour and opacity. Some games can
     hide an overlay or lock their own pointer in place.
@@ -161,5 +186,49 @@ IF SOMETHING IS WRONG
   If Windows says that Smart App Control blocked him, there is no "Run anyway". That part of
   Windows only lets programs run that are signed or well known, and Shadow is neither.
 
-Licenses for what he is built with are in the Licenses folder. The behaviour was inspired by
+Software notices are in the Licenses folder and below. The behaviour was inspired by
 https://cat-cursor-xi.vercel.app/ by @bitan_builds. Nothing of that site is in here.
+
+UNICODE CHARACTER DATA FOR PET NAMES
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2016-2025 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0

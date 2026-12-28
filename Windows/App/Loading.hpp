@@ -78,6 +78,13 @@ struct LoadingChase {
         }
     }
     double extension() const { return spread + .041 * std::sin(2 * pi * spread); }
+    void followWait(double elapsed, int wait, int clip, double speed, bool free, bool reduced, bool interrupt) {
+        if (!free || reduced || wait == SCWaitLongDog) {
+            *this = {};
+            return;
+        }
+        advance(elapsed, wait == SCWaitChase && (active() || canStart(clip)), speed, interrupt);
+    }
     void advance(double dt, bool running, double speed, bool interrupt = false) {
         if (!running && !active())
             return;

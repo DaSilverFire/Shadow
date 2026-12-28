@@ -46,6 +46,12 @@ inline constexpr Costume costumes[] = {
     {L"heist", L"Snack Bandit", L"Cookie catch", SCFlourishCookie, SCSpeciesRaccoon, -.31, .532, 0},
     {L"suds", L"Wash Day", L"Bubble bath", SCFlourishSplash, SCSpeciesRaccoon, -.342, .485, 0},
     {L"sleuth", L"Night Shift", L"Clue hunt", SCFlourishSleuth, SCSpeciesRaccoon, -.26, .585, 0},
+    {L"cheer", L"Clap Club", L"Happy Claps", SCFlourishCheer, SCSpeciesCat, -.10, .34, 0},
+    {L"solo", L"Lead Singer", L"Power Howl", SCFlourishSolo, SCSpeciesDog, -.524, .42, 0},
+    {L"diver", L"Pearl Diver", L"Pebble Toss", SCFlourishDiver, SCSpeciesOtter, -.08, .37, 0},
+    {L"spa", L"Spa Otter", L"Spa Day", SCFlourishSpa, SCSpeciesOtter, -.15, .64, 0},
+    {L"disco", L"Disco Dook", L"War Dance", SCFlourishDisco, SCSpeciesFerret, -.50, .44, 0},
+    {L"twist", L"Pretzel Twist", L"Pretzel Mode", SCFlourishTwist, SCSpeciesFerret, 1.15, .51, 0},
 };
 inline const Costume *costume(int kind) {
     for (const auto &c : costumes)
@@ -62,5 +68,24 @@ inline const Costume *costume(const wstring &key) {
         if (key == c.key)
             return &c;
     return nullptr;
+}
+
+// The C API owns piece availability and completion rules. Store the source
+// for every slot, since jackets from different sets can share a cut.
+using SetSelection = std::array<int32_t, SCSetNeck + 1>;
+struct PieceSlot {
+    const char *key;
+    const wchar_t *title, *preference;
+    double yaw;
+};
+inline constexpr PieceSlot pieceSlots[] = {
+    {"head", L"Head", L"SetHead", -.28}, {"detail", L"Detail", L"SetDetail", .74},
+    {"back", L"Back", L"SetBack", -2.19}, {"clothes", L"Clothes", L"SetClothes", -.81},
+    {"neck", L"Neck", L"SetNeck", -.41},
+};
+static_assert(std::size(pieceSlots) == SCSetNeck + 1);
+inline SetSelection selection(SCSetParts p) { return {p.head, p.detail, p.back, p.clothes, p.neck}; }
+inline SCSetParts parts(const SetSelection &s) {
+    return {s[SCSetHead], s[SCSetDetail], s[SCSetBack], s[SCSetClothes], s[SCSetNeck]};
 }
 } // namespace win

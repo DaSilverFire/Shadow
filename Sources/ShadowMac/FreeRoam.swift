@@ -49,6 +49,18 @@ extension SCRoamFrame {
     var toyKind: PlayItem? { item == 0 ? nil : PlayItem.allCases.first { $0.roamID == item } }
     var resting: Bool { meme == 0 && (activity == SCRoamWatch || activity == SCRoamPerch || activity == SCRoamNap) }
     var asleep: Bool { clip == Clip.sleep.rawValue }
+    var status: String {
+        if meme > 0 { return "Performing on the spare screen" }
+        switch activity {
+        case SCRoamJump: return "Leaping across the spare screen"
+        case SCRoamPerch: return "Perched on a window"
+        case SCRoamChase: return "Playing with a toy"
+        case SCRoamToss: return "Playing ball"
+        case SCRoamDive, SCRoamUnder, SCRoamEmerge: return "Behind the wallpaper"
+        case SCRoamNap: return "Taking a nap"
+        default: return "Exploring the spare screen"
+        }
+    }
 }
 
 /// A session lives on one display. The same path is rehearsed on a simulated

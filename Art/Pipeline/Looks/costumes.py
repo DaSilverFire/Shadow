@@ -1,4 +1,4 @@
-"""Eight optional, compact Blender performance studies.
+"""Optional, compact Blender performance studies.
 
 Each detachable object carries a 60 fps transform track sampled from the live
 costume on the same rig. No simulation, handlers or external files at playback.
@@ -116,6 +116,77 @@ def accessory(scene,rig,code,joint,name,mat,vertices,faces,rgba,poses):
             assert part.keyframe_insert(data_path=path,frame=frame)
 
 
+def ink_costume(body,code):
+    """Shadow's texture contains his black fur and the lighting together.
+
+    Give only the dressed surface a new shader, keeping the original texture
+    and ambient occlusion under a coverage mask. The same material reads the
+    opaque vertex paint on the bow. Never recolor the head, tail or eyes.
+    """
+    mesh=body.data
+    original=mesh.materials[0]
+    if mesh.color_attributes.get("Coat") is not None:
+        return
+    assert code==42 and "velvet" in original.name
+    points=np.empty((len(mesh.vertices),3),np.float32)
+    mesh.vertices.foreach_get("co",points.ravel())
+    over_black=costume(code,points,np.zeros_like(points))
+    over_white=costume(code,points,np.ones_like(points))
+    # C(fur) = coverage * dyed fabric + (1 - coverage) * fur
+    opacity=np.clip(1-(over_white-over_black).mean(axis=1),0.,1.)
+    assert opacity.max()>.99 and opacity[points[:,2]<.22].max()<1.e-5
+    dye=np.clip(over_black/np.maximum(.00001,opacity[:,None]),0.,1.)
+    a=mesh.color_attributes.new("Coat","FLOAT_COLOR","POINT")
+    a.data.foreach_set("color",np.column_stack((dye,opacity)).astype(np.float32).ravel())
+    mesh.update()
+    mat=original.copy()
+    mat.name="Clap Club • varsity jacket and ribbons"
+    mesh.materials[0]=mat
+    tree=mat.node_tree
+    mix=next(n for n in tree.nodes if n.type=="MIX_RGB")
+    silk=mix.inputs[1].links[0].from_socket
+    normal=next(n for n in tree.nodes if n.type=="VECT_TRANSFORM").outputs[0]
+    def node(kind,label,x,y):
+        n=tree.nodes.new("ShaderNode"+kind)
+        n.label,n.location=label,(x,y)
+        return n
+    paint=node("Attribute","Ribbon dye and coverage",-1240,-530)
+    paint.attribute_name="Coat"
+    pigment=node("Gamma","Dye to linear",-974,-530)
+    pigment.inputs["Gamma"].default_value=2.2
+    dot=node("VectorMath","Soft light from top left",-980,-304)
+    dot.operation="DOT_PRODUCT"
+    dot.inputs[1].default_value=(-.42,.68,.60)
+    light=node("Math","Felt",-733,-315)
+    light.operation="MULTIPLY_ADD"
+    light.inputs[1].default_value=.35
+    light.inputs[2].default_value=.72
+    cloth=node("MixRGB","Fabric shading",-523,-357)
+    cloth.blend_type="MULTIPLY"
+    cloth.inputs[0].default_value=1.
+    mask=node("MixRGB","Fur under fabric",-222,158)
+    link=tree.links.new
+    link(paint.outputs["Color"],pigment.inputs[0])
+    link(normal,dot.inputs[0])
+    link(dot.outputs["Value"],light.inputs[0])
+    link(pigment.outputs[0],cloth.inputs[1])
+    link(light.outputs[0],cloth.inputs[2])
+    link(paint.outputs["Alpha"],mask.inputs[0])
+    link(silk,mask.inputs[1])
+    link(cloth.outputs[0],mask.inputs[2])
+    link(mask.outputs[0],mix.inputs[1])
+
+
+def check_dye(ob):
+    attr=ob.data.color_attributes["Coat"]
+    pigment=np.empty((len(attr.data),4),np.float32)
+    attr.data.foreach_get("color",pigment.ravel())
+    assert pigment[:,:3].max()>.1 and pigment[:,3].max()>.99,ob.name
+    tree=ob.data.materials[0].node_tree
+    assert any(n.type=="ATTRIBUTE" and n.attribute_name=="Coat" and
+               n.outputs["Color"].is_linked for n in tree.nodes),ob.name
+
+
 def dress(code,dog,folder):
     # The coat attribute lives on the unposed surface. Clothes stay with
     # the body during a turn and the existing paw weights remain untouched.
@@ -132,7 +203,9 @@ def dress(code,dog,folder):
         if not body and not (visitor and (ob.name.startswith(("03 ","04 ")) or face or ear)):
             continue
         a = ob.data.color_attributes.get("Coat")
-        if a is None: continue
+        if a is None:
+            if body: ink_costume(ob,code)
+            continue
         colors = np.empty((len(a.data),4),np.float32)
         a.data.foreach_get("color",colors.ravel())
         fur = colors[:,:3]
@@ -227,9 +300,11 @@ def study(root,staging,destination,key,proof):
     if code in (14,18):
         eyes((0,0),dog,True)
     objects = {}
+    check_dye(next(o for o in bpy.data.objects if o.name.startswith("01 ") and o.type=="MESH"))
     for joint,verts,_,_ in gear(folder,code):
         ob = bpy.data.objects[f"{name} | {PIECES[code][joint]}"]
         assert len(ob.data.vertices)==len(verts)
+        check_dye(ob)
         objects[joint] = (ob,np.linalg.inv(centre(verts)))
     assert set(objects)==set(PIECES[code])
     worst = 0.

@@ -17,7 +17,7 @@ from surface import bridge_head,closed,normals,surface_y,shell,sweep
 
 VERTEX=np.dtype([("co","<f4",3),("n","<f4",3),("dye","<f4",2),("bone","u1",4),("w","u1",4)])
 CENTRE=np.array([0.,-.664,1.484])
-SPECIES={"dog":1,"fox":2,"rabbit":3,"redPanda":4,"raccoon":5}
+SPECIES={"dog":1,"fox":2,"rabbit":3,"redPanda":4,"raccoon":5,"otter":6,"ferret":7}
 
 
 def paint(v,dye):
@@ -49,7 +49,10 @@ def dye_ear(v,key):
     px=v['co'].astype(float)
     x,y,z=px.T.copy()
     sign=np.sign(x)
-    if key=="Fifi":
+    if d.silhouette in ("silk","wire","retriever","collie","velvet","sighthound"):
+        import riverside
+        dye=riverside.ear(px,key,d)
+    elif key=="Fifi":
         ends=smooth(1.952,1.413,z)
         px[:,0]+=sign*(.057*ends+.022*ends*np.sin(y*20)*np.sin(z*19+x*15))
         px[:,1]+=(y+.712)*ends*.19+.031*np.sin(16*x+25*z)*ends
@@ -115,12 +118,20 @@ def sculpt(source,key,dest):
         lift=smooth(.493,.779,a)*smooth(-.462,-.218,q[:,1])
     elif d.species=="rabbit":
         lift=smooth(.376,.825,q[:,2])*smooth(.041,.167,a)
+    elif d.silhouette in ("otter","ferret"):
+        lift=smooth(.175,.425,q[:,2])*smooth(.281,.541,a)
     elif d.silhouette in ("panda","raccoon"):
         lift=smooth(.276,.617,q[:,2])*smooth(.228,.465,a)
     elif d.ears:
         lift=smooth(.229,.80*d.ears[1],q[:,2])*smooth(.111,.298,a)
     else:lift=np.zeros(len(q))
-    crown=mesh(q+CENTRE,tri,5,np.where(q[:,0]>0,7,12),lift,head(q,key))
+    positions=q+CENTRE
+    if d.base=="Frankie":
+        # The original dachshund carries its skull farther forward and
+        # flatter. Preserve the same transform on the eyelids and snout.
+        positions[:,1]-=.157
+        positions[:,2]=CENTRE[2]-.019+.927*q[:,2]
+    crown=mesh(positions,tri,5,np.where(q[:,0]>0,7,12),lift,head(q,key))
     _,_,_,iris,page,border=d.palette
     assert page@np.array([.2126,.7152,.0722])>.6
     # Repaint the continuous body without moving a single toe.
@@ -143,11 +154,12 @@ def sculpt(source,key,dest):
             v['co'][:,0]*=d.nose
             v['co'][:,1]-=d.head[3]-BASES[d.base][3]
             v['n']=normals(v['co'].astype(float),indices)
-        elif i in (4,5) and d.base in ("Sunny","Bruno","Pepper"):
+        elif i in (4,5) and d.base in ("Sunny","Bruno","Pepper","Frankie"):
             dye_ear(v,key)
             v['n']=normals(v['co'].astype(float),indices)
         elif i<pc-1:
             x,_,z=(v['co'].astype(float)-CENTRE).T
+            if d.base=="Frankie": z=(z+.019)/.927
             shifted=x
             if d.species=="rabbit" and v['bone'][0,0]!=6:
                 shifted=.963*(x-np.sign(x)*.262)+np.sign(x)*.323
@@ -170,7 +182,8 @@ def sculpt(source,key,dest):
     if not canine:
         struct.pack_into('<4f',paints,1*32+16,*rgb("50303B"),1.)
         struct.pack_into('<4f',paints,3*32+16,*rgb("302537"),1.)
-    elif key in ("Bean","Ranger","Cinder","Rowan","Radar","Bandit","Ash","Nutmeg","Saffron","Jun"):
+    elif key in ("Bean","Ranger","Cinder","Rowan","Radar","Bandit","Ash","Nutmeg","Saffron","Jun",
+                  "Brook","Kelp","Noodle","Pretzel","Schnitzel","Onyx","Kodiak"):
         struct.pack_into('<4f',paints,1*32+16,*rgb("F9D592"),1.)
     # Keep bit 0 compatible with older consumers. The other reserved word
     # gives the actor, so no nickname or translation controls behaviour.
@@ -188,7 +201,7 @@ def sculpt(source,key,dest):
         for j in range(3,12):
             u=(j-3)*.64+1.49
             chain[:,j]=chain[:,j-1]+np.asarray([-.048,.135*np.cos(u),.15*np.sin(u)])
-    if key in ("Dash","Ranger"):
+    if key in ("Dash","Ranger","Brook","Kelp","Skipper","Noodle","Pearl","Churro"):
         # Both carry their tails lower than the husky and spotted puppy.
         # Preserve a trace of the puppy's upward flick in the Dalmatian.
         ref=(source/"Sunny.cat").read_bytes()

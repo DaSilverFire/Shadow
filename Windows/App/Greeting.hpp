@@ -31,6 +31,10 @@ inline vector<wstring> greetings(SCSpecies family) {
         return {L"Surprise", L"Paw fan", L"Branch hop", L"Brush cuddle", L"Leaf pat", L"Achoo", L"Paws up", L"Cheek kiss", L"Tail parade"};
     if (family == SCSpeciesRaccoon)
         return {L"Surprise", L"Finger wave", L"Skitter", L"Nose rub", L"Treasure hunt", L"Dust sneeze", L"Star grab", L"Send a kiss", L"Lookout"};
+    if (family == SCSpeciesOtter)
+        return {L"Surprise", L"Paddle wave", L"River leap", L"Cheek pats", L"Paddle", L"Sneeze", L"Pebble catch", L"Nose kiss", L"Float pose"};
+    if (family == SCSpeciesFerret)
+        return {L"Surprise", L"Paw hello", L"Side hop", L"Head rub", L"Dig", L"Snuffle", L"Quick grab", L"Whisker kiss", L"Lookout"};
     const bool dog = family == SCSpeciesDog;
     return {L"Surprise", L"Wave", L"Hop", dog ? L"Tilt" : L"Nuzzle", dog ? L"Bow" : L"Pounce",
             L"Sneeze", dog ? L"Air catch" : L"Flycatcher", dog ? L"Kisses" : L"Kiss", dog ? L"Howl" : L"Arch"};

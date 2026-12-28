@@ -216,7 +216,8 @@ void Pages::pause(const Box &b, double high) {
 // ---- Who is on the desktop, large, and everyone else ---------------------------------------------------------
 void Pages::cats() {
     const auto family = prefs.family();
-    const bool window = where == Where::Window, twoRows = !window && prefs.everyone(family).size() > 6;
+    const auto count = prefs.everyone(family).size();
+    const bool window = where == Where::Window, twoRows = count > (window ? 11 : 6);
     // Where everything goes, for a page of this size.
     Box moon;
     double size, type, left, words, grown = 1; // the rest only grows with a very large window
@@ -241,7 +242,11 @@ void Pages::cats() {
     // during a catch. Keep the paws still throughout a gesture.
     struct RoomFor { double scale, reach; };
     static const std::map<wstring, RoomFor> roomFor{
-        {L"Frankie", {.82, .935}}, {L"Sunny", {.825, 1.04}}, {L"Pepper", {.87, .988}},
+        {L"Frankie", {.82, .935}}, {L"Pretzel", {.82, .935}}, {L"Schnitzel", {.82, .935}},
+        {L"Brook", {.84, 1.02}}, {L"Kelp", {.84, 1.02}}, {L"Skipper", {.84, 1.02}},
+        {L"Flynn", {.84, 1.02}}, {L"Onyx", {.84, 1.02}}, {L"Kodiak", {.84, 1.02}},
+        {L"Noodle", {.79, 1.11}}, {L"Pearl", {.79, 1.11}}, {L"Churro", {.79, 1.11}},
+        {L"Skye", {.91, .84}}, {L"Sunny", {.825, 1.04}}, {L"Pepper", {.87, .988}},
         {L"Miso", {.87, .988}}, {L"Dumpling", {.87, .988}}, {L"Pebble", {.87, .988}},
         {L"Mochi", {.91, .956}}, {L"Bruno", {.91, .956}}, {L"Chai", {.91, .956}},
         {L"Mango", {.91, .956}}, {L"Poppy", {.91, .956}}, {L"Atlas", {.91, .956}},
@@ -271,7 +276,7 @@ void Pages::cats() {
         if (moon.right() > all.w && base == L"Biscuit")
             paws.x -= size * .064;
     }
-    if (const auto *style = costume(worn.meme, family))
+    if (const auto *style = prefs.profile().movement || prefs.profile().fit ? nullptr : worn.silhouette())
         fits = std::min(fits, style->room());
     else if (worn.tall())
         fits = std::min(fits, .96);
@@ -286,7 +291,7 @@ void Pages::cats() {
     const double top_ = window ? all.h * .776 / 2 - total / 2 : 52 + (122 - total) / 2;
     const auto *file = prefs.file();
     const auto *style = prefs.profile().finish.design(prefs.profile().base);
-    const wstring name = prefs.called(), kind = prefs.profile().fit ? wstring(L"Moves like a ") + speciesInfo(prefs.movement()).noun : style ? style->title : prefs.profile().isMade() ? wstring(L"Custom ") + speciesInfo(family).noun : file ? file->breed : L"";
+    const wstring name = prefs.called(), kind = prefs.profile().fit ? L"Moves like " + speciesInfo(prefs.movement()).withArticle() : style ? style->title : prefs.profile().isMade() ? wstring(L"Custom ") + speciesInfo(family).noun : file ? file->breed : L"";
     const wstring status = stage && stage->isPetted() && prefs.enabled ? wstring(speciesInfo(prefs.movement()).affection)
                                                                        : (kind.empty() ? L"" : kind + L"  ·  ") + house.status();
     const double roomy = window ? words : words - 52, in = window ? 6 : 3;
@@ -323,8 +328,8 @@ void Pages::cats() {
         // They end where the moon comes down to them, and how near that is depends on how large they are.
         const double large = std::max(1., type / 104), y = all.h - 62 * grown, dy = y - moon.middle().y;
         const bool shortRow = CatFile::kind(family).size() < 6;
-        const double least = 27, most = 58 * large, between = (shortRow ? 9. : all.w < 818 ? 4. : 5.5) * grown;
-        const size_t n = std::max<size_t>(1, prefs.everyone(family).size() + 1);
+        const double least = 27, most = twoRows ? 39 * grown : 58 * large, between = (shortRow ? 9. : all.w < 818 ? 4. : 5.5) * grown;
+        const size_t n = (twoRows ? (count + 1) / 2 : count) + 1;
         double side = least, room_ = 0;
         for (int i = 0; i < 3; i++) {
             const double reach = moon.w / 2 + side / 2 + 8 * large;
@@ -333,12 +338,12 @@ void Pages::cats() {
             side = std::clamp((room_ + between) / double(n) - between, least, most);
         }
         kinds({left, y - 87 * large - 35.5, std::min(room_, std::clamp(words, 312., 404.)), 71});
-        faces({left, y, room_, 0}, least, most, between, false);
+        faces({left, y, room_, 0}, least, most, between, twoRows);
     } else {
         if (ui.press(id("customize"), Box::around({all.w - 45, 110}, 44, 44), Press::disc(44), L"", Icon::Sliders, what))
             house.customize(false);
-        kinds({(all.w - 336) / 2, 354.5, 336, 65});
-        faces({18, 474., all.w - 36, 0}, 43, 43, 7, twoRows);
+        kinds({(all.w - 344) / 2, 354.5, 344, 65});
+        faces({18, 474., all.w - 36, 0}, twoRows ? 30 : 43, 43, count > 12 ? 4 : 7, twoRows);
     }
 }
 /// Omit unavailable families in a build with a reduced set of models.
@@ -356,7 +361,7 @@ void Pages::kinds(const Box &b) {
     }
     if (available.size() < 2)
         return;
-    const int cols = std::min(3, int(available.size()));
+    const int cols = std::min(4, int(available.size()));
     const double w = (b.w - 8 - (cols - 1) * 3) / cols, h = (b.h - 11) / 2;
     vector<Box> cells;
     for (int i = 0; i < int(available.size()); ++i)
@@ -370,13 +375,17 @@ void Pages::kinds(const Box &b) {
         const auto &name = names[size_t(i)];
         const auto *file = CatFile::named(speciesInfo(available[size_t(i)]).favorite);
         const Art &art = portrait(wstring(L"family-") + name, file ? file->face : Resource{});
-        const auto type = ui.fitted(name, {13.5, 700}, w - 30, .74);
-        const double x = cell.middle().x - (ui.wide(name, type) + 25) / 2;
-        const Spot center{x + 10.5, cell.middle().y};
-        ui.disc(center, 10.5, Colour{1, 1, 1, .87f});
-        if (art)
-            ui.place(art, {center.x, center.y + 1.7}, 17.64 / art.w);
-        ui.words(name, {x + 25, cell.y, 0, cell.h}, type, on ? ui.look.onStrong() : ui.look.ink());
+        const bool narrow = b.w < 376;
+        const double icon = b.w < 338 || !art ? 0 : narrow ? 16 : 21;
+        const double lead = icon ? icon + (narrow ? 2 : 4) : 0;
+        const auto type = ui.fitted(name, {narrow ? 12.5 : 13.5, 700}, w - lead - 6, .72);
+        const double x = cell.middle().x - (ui.wide(name, type) + lead) / 2;
+        if (icon) {
+            const Spot center{x + icon / 2, cell.middle().y};
+            ui.disc(center, icon / 2, Colour{1, 1, 1, .87f});
+            ui.place(art, {center.x, center.y + icon * .08}, icon * .84 / art.w);
+        }
+        ui.words(name, {x + lead, cell.y, 0, cell.h}, type, on ? ui.look.onStrong() : ui.look.ink());
         if (focus)
             ui.focusRing(cell, cell.h / 2, 1);
     }, names, cols);
@@ -481,7 +490,7 @@ void Pages::faces(const Box &whole, double least, double most, double gap, bool 
         ui.icon(Icon::Plus, b.middle(), side * .42, ui.look.ink());
         if (ui.focus(one))
             ui.focusRing(b, side / 2, .5);
-        ui.help(one, b, wstring(L"Create a ") + speciesInfo(family).noun);
+        ui.help(one, b, L"Create " + speciesInfo(family).withArticle());
         if (fired)
             house.customize(true);
     }

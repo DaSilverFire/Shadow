@@ -129,16 +129,32 @@ void Pages::exploreSettings(const Box &b) {
     auto preview = [&](int n, const wchar_t *text, Wander::Move move, bool allowed) {
         ui.enabled = on && allowed;
         const Box tile{scene.x + n * (width + 6), top, width, 32};
-        if (ui.press(id("roam demo", n), tile, Press::pill(7, panel ? 13.5 : 14.), text)) {
-            sparePreview.reset();
-            spareDemo = move;
-            demoToy = move == Wander::Chase ? demoBags[prefs.cat].draw(demoRandom) : SCRoamNone;
-            if (demoToy == SCRoamBall)
-                spareDemo = Wander::Toss;
-            ui.again();
-        }
-        if (n == 1)
-            ui.help(id("roam demo", n), tile, L"Try a toy from the Play shelf");
+        const Id key = id("roam demo", n);
+        const bool toys = move == Wander::Chase;
+        const bool click = ui.press(key, tile, Press::pill(7, panel ? 13.5 : 14.), text);
+        const bool context = toys && ui.enabled && ((ui.over(tile) && (ui.in.released & SCSecondary)) ||
+                                                    (ui.focus(key) && (ui.take(VK_APPS) || (ui.in.shift && ui.take(VK_F10)))));
+        if (toys)
+            ui.help(key, tile, L"Try a random toy. Right-click or press Shift+F10 to choose one.");
+        if ((!click && !context) || !ui.enabled || !sparePreview)
+            return;
+        Item item = SCRoamNone;
+        if (context) {
+            vector<wstring> rows;
+            for (auto toy : shelfItems)
+                rows.emplace_back(PlayRounds::name(toy, prefs.movement()));
+            const int index = house.audition(rows);
+            if (index < 0 || size_t(index) >= shelfItems.size())
+                return;
+            item = shelfItems[size_t(index)];
+        } else if (toys)
+            item = demoBags[prefs.cat].draw(demoRandom);
+        // Only the random button spends a turn. Preserve both automatic decks.
+        sparePreview->request.reset();
+        sparePreview->plan.stop();
+        demoToy = item;
+        spareDemo = item == SCRoamBall ? Wander::Toss : move;
+        ui.again();
     };
     preview(0, L"Jump", Wander::Jump, s.windows);
     preview(1, L"Toy", Wander::Chase, s.play && prefs.tricks);
@@ -150,10 +166,10 @@ void Pages::exploreSettings(const Box &b) {
     const Id meme = id("roam meme");
     ui.enabled = on && s.allowsMemes(prefs.tricks);
     const bool click = ui.press(meme, button, Press::pill(6, 14), [&](const Box &at, Colour ink) {
-        ui.words(L"Meme", {at.x + 4, at.y, at.w - 20, at.h}, {panel ? 12.5 : 14., 700}, ink, Side::Middle);
+        ui.words(L"Act", {at.x + 4, at.y, at.w - 20, at.h}, {panel ? 12.5 : 14., 700}, ink, Side::Middle);
         ui.icon(Icon::Down, {at.right() - 11, at.middle().y}, 10, ink);
     });
-    ui.help(meme, button, L"Try the next meme. Right-click or use the arrow to choose one.");
+    ui.help(meme, button, L"Try the next act. Right-click or use the arrow to choose one.");
     const bool context = ui.enabled && ((ui.over(button) && (ui.in.released & SCSecondary)) ||
                                         (ui.focus(meme) && (ui.take(VK_APPS) || (ui.in.shift && ui.take(VK_F10)))));
     if ((click || context) && ui.enabled && sparePreview && current) {
@@ -203,7 +219,7 @@ void Pages::exploreSettings(const Box &b) {
         ui.help(id("roam switch", i), q, help);
     };
     choice(0, L"Full-screen apps", s.fullscreen,
-           L"Make way for full-screen apps. A maximized window above the taskbar stays on the desktop.");
+           L"Make way for full-screen apps. In browsers, your pet stays unless Windows reports full-screen video playback.");
     choice(1, L"Roam the whole screen", s.enabled, L"Turn this off to watch quietly from the side.");
     choice(2, L"Jump onto windows", s.windows,
            L"Land on visible window edges without moving any windows.", s.enabled);
@@ -212,7 +228,7 @@ void Pages::exploreSettings(const Box &b) {
            s.enabled && prefs.tricks);
     choice(4, L"Hide in the wallpaper", s.wallpaper,
            L"Lift one edge, slip behind the wallpaper and return.", s.enabled && prefs.tricks);
-    choice(5, L"Play meme animations", s.memes,
+    choice(5, L"Play Free Roam acts", s.memes,
            L"Perform short tricks on a spare display using your pet's movement family.",
            s.enabled && prefs.tricks);
     if (before != s) {
@@ -224,12 +240,12 @@ void Pages::exploreSettings(const Box &b) {
         ui.reduced       ? L"Reduced motion keeps your pet watching quietly."
         : !prefs.enabled ? L"Resume your pet to preview roaming."
         : !s.enabled     ? L"Your pet watches from the side of a free display."
-        : !prefs.tricks  ? L"Turn on Little tricks for toys, memes and wallpaper hiding."
+        : !prefs.tricks  ? L"Turn on Little tricks for toys, acts and wallpaper hiding."
         : prefs.sight.enabled ? L"Select Free Roam in Behavior to use these settings in games."
         : s.fullscreen
             ? L"Games, full-screen apps and custom cursors start Free Roam. With one display, your pet "
               L"waits offscreen."
-            : L"Games and custom cursors start Free Roam. Full-screen videos always stay clear.";
+            : L"Games and custom cursors start Free Roam. Playing full-screen videos stay clear.";
     const double line = panel ? y + high * 6 + 14 : top + 44;
     ui.paragraph(text, {b.x, line, b.w, b.bottom() - line + 4}, {panel ? 12. : 14., 600},
                  ui.look.soft());

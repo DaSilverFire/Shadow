@@ -1,0 +1,19 @@
+{
+  "finish": {
+    "charm": 0,
+    "fabric": 15222864,
+    "pattern": 1,
+    "setPieces": {
+      "back": "geeble",
+      "clothes": "fine",
+      "detail": "solo",
+      "head": "fetch"
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "dog",
+  "name": "Jet",
+  "template": "Flynn",
+  "version": 1
+}

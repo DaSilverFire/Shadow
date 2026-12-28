@@ -175,6 +175,8 @@ void Front::sleep() {
     studio.reset();
 }
 void Front::drop(Pane &p) {
+    if (p.where == Where::Window)
+        setAccess->update(nullptr, 1, {});
     p.canvas.reset();
     p.size = {};
     if (!p.chain)
@@ -276,6 +278,8 @@ void Front::paint(Pane &p, bool hidden) {
     // It may have been closed meanwhile, or a menu was open and others have been shown since.
     if (!p.handle || !(hidden || IsWindowVisible(p.handle)) || !p.chain || number != pictures)
         return;
+    if (p.where == Where::Window)
+        setAccess->update(p.handle, p.k, ui.controls);
     // Seen at the edge for a moment while the window is made larger.
     const Tone g = pages->ground(dark);
     const DXGI_RGBA behind{float(g.r), float(g.g), float(g.b), 1};
@@ -586,6 +590,14 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
     const HWND w = p.handle;
     const bool isWindow = p.where == Where::Window;
     switch (m) {
+    case WM_GETOBJECT:
+        if (isWindow && LONG(b) == LONG(OBJID_CLIENT) && !setAccess->items.empty())
+            return setAccess->object(a);
+        break;
+    case SetAccess::request:
+        if (isWindow && pages && IsWindowVisible(w) && pages->ui.assist(Id(a), b != 0))
+            p.due = 0;
+        return 0;
     case WM_NCCALCSIZE:
         if (isWindow && a) {
             // The usual frame at the sides and below, but nothing above.
@@ -802,7 +814,7 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         }
         return 0;
     case WM_CHAR:
-        if (pages && !iswcntrl(wchar_t(a))) {
+        if (pages && letters::typed(wchar_t(a))) {
             Event e;
             e.kind = Event::Letter;
             e.at = pages->ui.in.at;
@@ -842,8 +854,8 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
 }
 
 // ---- Choosing ---------------------------------------------------------------------------------------------------
-int Front::choose(const vector<wstring> &rows, bool redraw) {
-    const HWND owner = panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
+int Front::choose(const vector<wstring> &rows, bool redraw, HWND tray) {
+    const HWND owner = tray ? tray : panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
     const HMENU m = CreatePopupMenu();
     for (size_t i = 0; i < rows.size(); i++)
         rows[i].empty() ? AppendMenuW(m, MF_SEPARATOR, 0, nullptr) : AppendMenuW(m, MF_STRING, UINT(i + 1), inMenu(rows[i]).c_str());
@@ -942,9 +954,17 @@ AppMap installedPrograms() {
     return result;
 }
 } // namespace
-vector<std::pair<wstring, wstring>> Front::choosePrograms() {
-    const bool follow = pages && pages->pickingFollow();
-    const bool installed = follow && pages->pickingInstalled;
+bool Front::followFromTray(HWND owner, bool installed) {
+    if (busy || importing.valid())
+        return false;
+    const auto before = prefs.followed.size();
+    for (const auto &[identity, name] : choosePrograms(owner, installed))
+        prefs.follow(identity, name);
+    return before != prefs.followed.size();
+}
+vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromInstalled) {
+    const bool follow = tray || (pages && pages->pickingFollow());
+    const bool installed = tray ? fromInstalled : follow && pages->pickingInstalled;
     auto programs = installed ? installedPrograms() : runningPrograms(follow);
     const auto self = win::Program::fileId(thisFile());
     vector<std::pair<wstring, wstring>> all;
@@ -978,7 +998,7 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms() {
         }
         const auto file = groups.size();
         groups.push_back(rows.back());
-        const int group = choose(groups);
+        const int group = choose(groups, true, tray);
         if (group < 0)
             return {};
         if (size_t(group) == file)
@@ -986,13 +1006,13 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms() {
         else {
             const auto begin = rows.begin() + 22 * group;
             const int i =
-                choose(vector<wstring>(begin, begin + std::min<size_t>(22, all.size() - 22 * group)));
+                choose(vector<wstring>(begin, begin + std::min<size_t>(22, all.size() - 22 * group)), true, tray);
             if (i < 0)
                 return {};
             chosen = 22 * group + i;
         }
     } else if (rows.size() > 1)
-        chosen = choose(rows);
+        chosen = choose(rows, true, tray);
     if (chosen < 0)
         return {};
     if (chosen < int(all.size()))
@@ -1009,7 +1029,7 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms() {
                      : pages && pages->aiming ? L"Add a game"
                                               : L"Make way in this app");
     dialog->SetOkButtonLabel(L"Add");
-    const HWND owner = panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
+    const HWND owner = tray ? tray : panel.handle && IsWindowVisible(panel.handle) ? panel.handle : window.handle;
     busy = true;
     const bool was = std::exchange(painting, false);
     if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {

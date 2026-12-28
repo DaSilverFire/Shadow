@@ -55,6 +55,13 @@ Noise Hearing::accent(int kind, double progress) {
     case SCFlourishBin: return crossed(.211) || crossed(.33) ? Noise::Tin : crossed(.532) ? Noise::Pop : Noise::None;
     case SCFlourishCookie: return crossed(.232) ? Noise::Rustle : crossed(.519) ? Noise::Paws : crossed(.668) ? Noise::Crunch : Noise::None;
     case SCFlourishSplash: return crossed(.225) || crossed(.423) || crossed(.622) || crossed(.76) ? Noise::Bubble : Noise::None;
+    case SCFlourishCheer:
+        return crossed(.28) || crossed(.40) || crossed(.52) || crossed(.64) || crossed(.76) ? Noise::Clap : Noise::None;
+    case SCFlourishSolo: return crossed(.273) ? Noise::Third : crossed(.446) ? Noise::Fifth : crossed(.712) ? Noise::Tonic : Noise::None;
+    case SCFlourishDiver: return crossed(.435) ? Noise::HighPing : crossed(.685) ? Noise::LowPing : Noise::None;
+    case SCFlourishSpa: return crossed(.26) || crossed(.45) ? Noise::Bubble : crossed(.785) ? Noise::Twinkle : Noise::None;
+    case SCFlourishDisco: return crossed(.33) ? Noise::DrumL : crossed(.52) ? Noise::DrumR : crossed(.71) ? Noise::Flam : Noise::None;
+    case SCFlourishTwist: return crossed(.27) ? Noise::Rustle : crossed(.70) ? Noise::Leap : Noise::None;
     case SCFlourishSleuth: return crossed(.192) || crossed(.401) ? Noise::Rustle : crossed(.644) ? Noise::Twinkle : Noise::None;
     case SCBrakeFinish: return crossed(.27) ? Noise::Paws : Noise::None;
     case SCSlideFinish: return crossed(.30) ? Noise::Roll : Noise::None;
@@ -97,7 +104,7 @@ vector<int16_t> Foley::made(Noise what) {
     static constexpr double lengths[] = {0, .085, .151, .31, .64, .25, .24, .19, .17, .27, .53,
                                          .178, .178, .158, .158, .158, .158, .33, .142,
                                          .109, .109, .263, .389, .263, .169, .169, .169, .263, .121, .263, .169, .121, .389, .169,
-                                         .427, .286, .148, .148, .286};
+                                         .427, .286, .148, .148, .286, .095};
     static_assert(std::size(lengths) == size_t(Noise::Count));
     if (what <= Noise::None || what >= Noise::Count)
         return {};
@@ -232,6 +239,12 @@ vector<int16_t> Foley::made(Noise what) {
         }
         case Noise::Bubble: raw = (wave(414 + 613 * (1 - std::exp(-45 * t))) + .23 * low) * 1480 * std::exp(-24 * t); break;
         case Noise::Rustle: raw = (.71 * low + .52 * velvet + .19 * air) * arch * 1516; break;
+        case Noise::Clap: {
+            const double snap = (air - low) * std::min(1., t * 1400) * std::exp(-91 * t);
+            const double palm = touch(0, 464) + .52 * touch(.007, 352);
+            raw = 1510 * snap + 1280 * palm + 572 * (low - velvet) * std::exp(-35 * t);
+            break;
+        }
         case Noise::Twinkle: {
             const double glint = wave(994 + 496 * std::pow(f, .41));
             raw = (glint + .44 * std::sin(phase * 2)) * 930 * std::exp(-10 * t);

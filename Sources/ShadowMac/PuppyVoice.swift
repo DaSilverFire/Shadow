@@ -22,7 +22,11 @@ enum PuppyVoice {
         let voice: Double
         switch dog {
         case "Bruno": voice = 0.72
-        case "Frankie": voice = 1.11
+        case "Frankie", "Pretzel": voice = 1.11
+        case "Schnitzel", "Flynn": voice = 1.04
+        case "Onyx": voice = 0.86
+        case "Skye": voice = 1.02
+        case "Kodiak": voice = 0.77
         case "Koda": voice = 0.86
         case "Pepper": voice = 1.06
         case "Sunny": voice = 0.91

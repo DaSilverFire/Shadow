@@ -183,10 +183,20 @@ def lionhead(a,y,z):
 def bridge_head(x,y,z,shape,ear=None,tufts=0,rabbit=None,poodle=False,pug=False,silhouette=""):
     f=shell(x,y,z,shape)
     a=np.abs(x)
-    if silhouette in ("panda","raccoon"):
+    if silhouette in ("panda","raccoon","otter","ferret"):
         f=union(f,bowl(a,y,z,ear,silhouette=="panda")[0],.067)
     elif ear:
         f=union(f,prick(a,y,z,ear),.122)
+    if silhouette == "otter":
+        # Paired whisker pads grow out of the muzzle, leaving a soft split
+        # under the nose. Their outer contour reads even at cursor scale.
+        f=union(f,ball(a-.132,y+.597,z+.251,(.195,.163,.155)),.064)
+    if silhouette == "wire":
+        # Broken edges along the planted beard and the two wiry brows.
+        beard = ball(a-.152,y+.583,z+.332,(.207,.176,.163))
+        brow = ball(a-.302,y+.476,z-.189-.10*(a-.26),(.163,.119,.057))
+        f=union(union(f,beard,.056),brow,.049)
+        f+=.012*smooth(.17,.56,-y)*smooth(.03,-.07,np.minimum(beard,brow))*np.sin(67*x+11*z)*np.cos(34*y-6*z)
     if tufts:
         for n in range(2):
             base=.608-.035*n

@@ -1,7 +1,7 @@
 // Direct clicks on the two real creator shelves. No external window or profile.
 void collectionChecks(Studio &studio) {
     const int begin = checks;
-    expect(sc_look_count() == 32 && PetDesign::all().size() == 32 && CatFile::all().size() == 44,
+    expect(sc_look_count() == 32 && PetDesign::all().size() == 32 && CatFile::all().size() == 56,
            "all looks are available without growing the built-in list");
     int atlasW = 0, atlasH = 0;
     const auto atlas = decode(Resource::find(L"LOOKS", L"FACE"), atlasW, atlasH);

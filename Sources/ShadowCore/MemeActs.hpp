@@ -2,9 +2,34 @@
 // One-shot reactions for the wearable sets. Sample these on top of the
 // standing idle. No timers, events or screen coordinates live in this layer.
 #include "Model.hpp"
+#include "RoamActs.hpp"
 
 namespace shadow {
+// Standalone, wearable versions of the full-body performances. Keep
+// portable costume IDs stable as the Free Roam catalog grows.
+inline int encore(int kind) {
+    switch (kind) {
+    case SCFlourishCheer: return 17;
+    case SCFlourishSolo:  return 19;
+    case SCFlourishDiver: return 25;
+    case SCFlourishSpa:   return 26;
+    case SCFlourishDisco: return 27;
+    case SCFlourishTwist: return 28;
+    default: return 0;
+    }
+}
+
+// Free Roam and a wearable use different ID spaces. Their sound cues
+// follow the same paw and prop contacts even when no costume is worn.
+inline int encoreSound(int act) {
+    if (act > 0)
+        for (int kind=SCFlourishCheer; kind<=SCFlourishTwist; ++kind)
+            if (encore(kind)==act) return kind;
+    return 0;
+}
+
 inline int memeSpecies(int kind) {
+    if (const int act=encore(kind)) return roamActSpecies(act);
     if (kind >= SCFlourishGnarp && kind <= SCFlourishToast) return SCSpeciesCat;
     if (kind >= SCFlourishGeeble && kind <= SCFlourishSnoop) return SCSpeciesDog;
     if (kind == SCFlourishBongo || kind == SCFlourishHuh) return SCSpeciesCat;
@@ -17,6 +42,7 @@ inline int memeSpecies(int kind) {
 }
 
 inline double memeSeconds(int kind) {
+    if (const int act=encore(kind)) return roamActSeconds(act);
     switch (kind) {
     case SCFlourishGnarp: return 2.18;
     case SCFlourishKeys: return 2.28;
@@ -1050,6 +1076,10 @@ inline double memeKey(int hand, double phase) {
 inline unsigned memeLifted(int kind, double phase, double side) {
     if (!(phase > 0 && phase < 1) || !std::isfinite(side))
         return 0;
+    // Let the act place the pads during its contacts. Otherwise the
+    // desktop foot locks can pull a clap or landing back into the floor.
+    if (kind==SCFlourishCheer || kind==SCFlourishDisco || kind==SCFlourishTwist) return 15u;
+    if (kind==SCFlourishDiver || kind==SCFlourishSpa) return 3u;
     const bool first = meme_detail::lift(kind, phase, true) > 0;
     const bool other = meme_detail::lift(kind, phase, false) > 0;
     const unsigned leading = side < 0 ? 2u : 1u;
@@ -1070,6 +1100,10 @@ inline void memeAct(Pose &p, const SCModel &m, int kind, double phase, double si
     if (!(phase > 0 && phase < 1) || !std::isfinite(side) || !memeSeconds(kind) ||
         memeSpecies(kind) != int(m.species))
         return;
+    if (const int act=encore(kind)) {
+        roamAct(p,m,act,phase,side);
+        return;
+    }
     meme_detail::Act act{p, m, kind, side < 0 ? ForeRight : ForeLeft, phase, side < 0 ? -1. : 1.,
                           meme_detail::beat(phase, 0, .137, .882, 1)};
     act.begin();

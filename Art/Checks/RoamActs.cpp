@@ -16,7 +16,7 @@ void same(const Pose &a, const Pose &b, double tolerance = 0) {
 }
 
 void catalog() {
-    for (int i : {-1, 0, 17, 18, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}) {
+    for (int i : {-1, 0, roamActCount()+1, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}) {
         assert(roamActSpecies(i) == -1);
         assert(roamActSeconds(i) == 0);
         assert(!*roamActName(i));
@@ -24,8 +24,12 @@ void catalog() {
     constexpr int owners[] = {SCSpeciesCat,      SCSpeciesCat,      SCSpeciesCat,     SCSpeciesCat,
                               SCSpeciesDog,      SCSpeciesDog,      SCSpeciesDog,     SCSpeciesDog,
                               SCSpeciesFox,      SCSpeciesFox,      SCSpeciesRabbit,  SCSpeciesRabbit,
-                              SCSpeciesRedPanda, SCSpeciesRedPanda, SCSpeciesRaccoon, SCSpeciesRaccoon};
-    for (int i = 1; i <= 16; ++i) {
+                              SCSpeciesRedPanda, SCSpeciesRedPanda, SCSpeciesRaccoon, SCSpeciesRaccoon,
+                              SCSpeciesCat, SCSpeciesCat, SCSpeciesDog, SCSpeciesDog,
+                              SCSpeciesFox, SCSpeciesRabbit, SCSpeciesRedPanda, SCSpeciesRaccoon,
+                              SCSpeciesOtter, SCSpeciesOtter, SCSpeciesFerret, SCSpeciesFerret};
+    assert(roamActCount() == int(std::size(owners)));
+    for (int i = 1; i <= roamActCount(); ++i) {
         assert(roamActSpecies(i) == owners[i - 1]);
         assert(roamActSeconds(i) > 1 && roamActSeconds(i) < 4 && *roamActName(i));
         for (int j = 1; j < i; ++j)
@@ -206,7 +210,7 @@ void check(const SCModel &m) {
                  infinity = std::numeric_limits<double>::infinity();
     const auto base = m.at(SCIdle, .298);
     int owned = 0;
-    for (int kind = -1; kind <= 17; ++kind) {
+    for (int kind = -1; kind <= roamActCount()+1; ++kind) {
         const auto idle = [&](double t, double s) {
             Pose p = base;
             roamAct(p, m, kind, t, s);
@@ -237,7 +241,8 @@ void check(const SCModel &m) {
                 bounds(m, kind, t, side);
         }
     }
-    assert(owned == ((m.species == SCSpeciesCat || m.species == SCSpeciesDog) ? 4 : 2));
+    assert(owned == ((m.species == SCSpeciesCat || m.species == SCSpeciesDog) ? 6 :
+                     (m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) ? 2 : 3));
 }
 } // namespace
 

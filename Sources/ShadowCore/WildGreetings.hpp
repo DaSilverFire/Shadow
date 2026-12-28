@@ -791,6 +791,27 @@ struct Woodland : Greeting {
             display();
             break;
         }
+        if (river::active(m)) {
+            const bool otter = m.species == SCSpeciesOtter;
+            const double arcLeft = arc(t,.131,.321,.546);
+            const double arcRight = arc(t,.444,.632,.853);
+            const double lead = sign*(arcLeft-arcRight);
+            const double both = arcLeft+arcRight;
+            // Keep the contact windows, with a low paddle roll for otters
+            // and a gathering spine and nose-first follow for ferrets.
+            p.bodyTwist += (otter ? 6.5 : -4.)*lead;
+            p.back.z += (otter ? -.019 : .061)*both;
+            p.head.x += (otter ? .033 : .048)*lead;
+            p.face.y += (otter ? 6. : -7.)*lead;
+            p.ears[hand].x += (otter ? -9. : 12.)*arcLeft;
+            p.ears[1-hand].z += (otter ? 11. : -14.)*sign*arcRight;
+            if (kind == SCFlourishHop) {
+                // Bank around the support pads. Ground coordinates must
+                // stay invariant even when the head swings across them.
+                p.shiftChest({(otter ? .015 : .042)*lead,0,0});
+                p.haunchTwist += (otter ? -5. : 8.)*lead;
+            }
+        }
         finish();
     }
 };
@@ -800,7 +821,7 @@ struct Woodland : Greeting {
 // True when this species owns the whole greeting. Leave costume acts,
 // sprint finishes and the original cat and dog reactions to their callers.
 inline bool wildGreeting(Pose &p, const SCModel &m, int kind, double t, double side) {
-    if ((!forest::active(m) && m.species != SCSpeciesFox && m.species != SCSpeciesRabbit) ||
+    if ((!forest::active(m) && !river::active(m) && m.species != SCSpeciesFox && m.species != SCSpeciesRabbit) ||
         !(t > 0 && t < 1) || !std::isfinite(side) ||
         !((kind >= SCFlourishPeek && kind <= SCFlourishPlay) ||
           (kind >= SCFlourishSneeze && kind <= SCFlourishShow)))
@@ -808,7 +829,7 @@ inline bool wildGreeting(Pose &p, const SCModel &m, int kind, double t, double s
     const double aim = std::clamp(side, -1., 1.);
     wild_greeting::Greeting a{p, m,   m.species == SCSpeciesFox, aim < 0 ? 1 : 0,
                               t, aim, aim < 0 ? -1. : 1.,        wild_detail::hold(t, 0, .184, .818, 1)};
-    if (forest::active(m)) {
+    if (forest::active(m) || river::active(m)) {
         wild_greeting::Woodland{a}.perform(kind);
         return true;
     }

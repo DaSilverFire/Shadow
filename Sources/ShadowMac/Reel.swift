@@ -102,7 +102,7 @@ final class Reel {
     ) -> Bool {
         if bodies.isEmpty {
             family = model.movement
-            dressed = model.meme != nil || !model.finish.wardrobe.isPlain
+            dressed = model.setSilhouette != nil || !model.appearance.wardrobe.isPlain
             if scene.asleep { lip = DreamLip(model) }
         }
         for _ in 0..<count where !isReady {

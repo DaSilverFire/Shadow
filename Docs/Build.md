@@ -2,6 +2,21 @@
 
 Run everything from the folder with `Package.swift`. For a ready-to-run copy, use the [release downloads](https://github.com/DaSilverFire/Shadow/releases/latest).
 
+## Sets and file exchange in 0.4.2
+
+The desktop apps draw 56 pets. Mac build 57 and Windows build 56 use the [same set definitions](../Art/Creator/SetCatalog.json). The [creator guide](../Art/Creator/README.md) explains the five slots. A selection is saved in `finish.setPieces`. Original whole outfits can still use `finish.memeKey`. A file cannot provide both. The engine derives the reaction from the items on the pet. Free Roam performs its own actions independently.
+
+Use a new output path for each run. Set `APP` to the Mac application bundle or to the Windows executable on its own platform.
+
+```sh
+python3 -B Art/Checks/PortableSets042.py "$APP" --out staging/sets
+python3 -B Art/Checks/PortablePets041.py "$APP" --out staging/legacy
+```
+
+The first command checks 77 individual items, 34 assembled outfits, eight mixed designs and 45 invalid selections. The second checks 448 pairings of a body and movement, 12 names and six earlier outfits. Use `--compare` with the other platform's `Sets.json` or `Checks.json` to check the results.
+
+On Mac, `bash Art/Checks/check-mac.sh --set-frames` measures 18,252 poses in 1,431 slot combinations. Run it in a graphical session. To record the offline reaction videos, follow the [export guide](../Art/Pipeline/Looks/README.md). Use [the Mac update guide](../Art/Pipeline/Updates/README.md) and [the Windows update guide](../Windows/Updates/README.md) when preparing signed update feeds.
+
 ## Play and Free Roam on Mac
 
 Run `Art/Checks/check-mac.sh` for the AppKit and Metal checks. [PlayChecks](../Art/Checks/PlayChecks.swift) tests each pet family, direct input, the accessible controls, solo play and all three games. [FreeRoamChecks](../Art/Checks/FreeRoamChecks.swift) exercises wide and portrait displays, ledges, missing windows, the wallpaper edges and the toy bag. [VideoChecks](../Art/Checks/VideoChecks.swift) covers protecting another monitor and losing playback state. These tests create their own local fixtures.
@@ -201,7 +216,7 @@ Run `PetFiles.exe` with the extracted `Creator` folder and an empty output direc
 
 **Eye turns in 3.7.1.** Run `Mouths.exe` and `Mouths.exe --warp` on Windows. They draw Shadow turning in both directions while idle, sitting and running. They then replay the Pets and desktop pointer paths with the shared engine, without moving the real pointer. Every open-eye frame through a 58° turn must show gold at both projected sockets. The separate fixed poses cover 60° and rear views. Run `Art/Checks/check-mac.sh` for the Metal counterpart. Keep the turn and pitch adjustments in `Studio.cpp` and `CatRenderer.swift` aligned. The canine rig, used by dogs, foxes, red pandas and raccoons, has different eyelids.
 
-**Mouth checks.** Run `Mouths.exe` with all 44 pets embedded. The two optional PNG paths save close-ups and poses on private render targets. Check the cat smile and the rabbit's split lip separately from the lighting on the fur. The dog check measures the tongue beyond the lip in profile, its retraction during a bark and its disappearance in rear views. `--warp` repeats the checks with Windows software rendering and also measures full-colour connectivity for cats and rabbits. The interruption test checks the squeeze, burst, puddle and return against a control at 30, 60 and 120 Hz. A click starts immediately and the remaining splash fades over 85 milliseconds.
+**Mouth checks.** Run `Mouths.exe` with all 56 pets embedded. The two optional PNG paths save close-ups and poses on private render targets. Check the cat smile and the rabbit's split lip separately from the lighting on the fur. The dog check measures the tongue beyond the lip in profile, its retraction during a bark and its disappearance in rear views. `--warp` repeats the checks with Windows software rendering and also measures full-colour connectivity for cats and rabbits. The interruption test checks the squeeze, burst, puddle and return against a control at 30, 60 and 120 Hz. A click starts immediately and the remaining splash fades over 85 milliseconds.
 
 **Costumes.** `Reactions.exe` renders all 316 valid pairs of designs and costumes. There are 60 designs including the 16 extra Looks. Each cat or dog can wear six costumes and each fox, rabbit, red panda or raccoon can wear four. It checks clipping at a simulated screen edge, custom colours, animation progress, the shared rig and the splash tints. The first optional PNG shows the costumes from five angles. The second shows a cat and dog before, during and after the splash. `Creator.exe` exercises both Pets surfaces, draft isolation, pointer and keyboard selection, saved outfits, taking a costume off and the regular greeting switch. `Features.exe --settings` tests the stable keys and older profiles in a private registry. Run the separate `costume` chapter of `Trial.exe` on an idle PC to check the named Play action in the native tray menu.
 

@@ -3,6 +3,7 @@
 #include "Expressions.hpp"
 #include "Follow.hpp"
 #include "Flourishes.hpp"
+#include "LongDog.hpp"
 #include "Model.hpp"
 #include "Purr.hpp"
 #include "RoamActs.hpp"
@@ -23,6 +24,22 @@ constexpr double southWest = -pi / 4;
 enum class Mode { Stand, Sit, Lie, Sleep, Wake, Load, Roll, Fall, Purr, Aside, Stalk, Pounce, Type, Groove, Eat, Leap, Boxed, Watch, Held };
 bool asleepOrSettling(Mode m) {
     return m == Mode::Sit || m == Mode::Lie || m == Mode::Sleep;
+}
+
+// Time the lip shape to the raised muzzle in both the live act and its preview.
+Expression roamingFace(const Pose &p, const SCModel &model, int kind, double phase, double idle) {
+    auto face = Expression::take(p, model.dog, SCIdle, idle);
+    if (kind == 19 || kind == 21) {
+        const auto note = [&](double a,double b,double c,double d) {
+            return ramp(a,b,phase)*(1-ramp(c,d,phase));
+        };
+        if (kind == 19) face.articulation = .91*(note(.22,.31,.55,.63)+note(.66,.73,.77,.83));
+        else {
+            face.joy = .77*note(.14,.25,.69,.84);
+            face.articulation = .67*note(.21,.32,.65,.75);
+        }
+    }
+    return face;
 }
 
 /// What he does while fingers on the trackpad have him, and after they let go. See hands.py.
@@ -65,6 +82,8 @@ struct SCCompanion {
     bool dog() const { return model && model->dog; }
     bool wild() const { return model && model->species != SCSpeciesCat && model->species != SCSpeciesDog; }
     int affection() const {
+        if (model && model->species == SCSpeciesOtter) return SCVoicePeep;
+        if (model && model->species == SCSpeciesFerret) return SCVoiceRustle;
         if (model && model->species == SCSpeciesRedPanda) return SCVoiceTrill;
         if (model && model->species == SCSpeciesRaccoon) return SCVoicePatter;
         if (wild()) return dog() ? SCVoiceChuckle : SCVoiceThump;
@@ -109,6 +128,7 @@ struct SCCompanion {
     int wantedFall = -1;
     double loadUntil = -10;
     int liveWait = SCWaitOff;
+    LongDogSpin longDog;
     bool loadingNow() const { return liveWait != SCWaitOff || now < loadUntil; }
     Wheel tumble;
     Posture posture;
@@ -256,7 +276,7 @@ struct SCCompanion {
     double breath = 0;               // seconds to a breath while he is fast asleep, or 0
     int acting = -1; // a performance asked for by name, rather than by the mouse
     int actingMeme = 0;
-    double actingAt = 0;
+    double actingAt = 0, actingMemeAt = 0;
     int cue = -1;
     double marker = 0, waiting = 0, waitTurn = 0;
     std::array<double, 4> margin{};
@@ -610,7 +630,9 @@ struct SCCompanion {
         if (!quietVoice)
             still();
         meow = 0;
-        if (model && model->species == SCSpeciesRedPanda) cue = SCVoiceTwitter;
+        if (model && model->species == SCSpeciesOtter) cue = SCVoiceWhistle;
+        else if (model && model->species == SCSpeciesFerret) cue = SCVoiceDook;
+        else if (model && model->species == SCSpeciesRedPanda) cue = SCVoiceTwitter;
         else if (model && model->species == SCSpeciesRaccoon) cue = SCVoiceChitter;
         else cue = wild() ? (dog() ? SCVoiceYip : SCVoiceSniff) : (dog() ? SCVoiceBark : SCVoiceMeow);
         // Nobody should miss it, so he turns round if his back is to the viewer.
@@ -2690,10 +2712,21 @@ struct SCCompanion {
         closeReaction(dt, opt);
         if (greeting.active || greeting.request)
             greet(motion, opt, in);
+        const bool touched = in.pressed || in.held || in.scroll || touch.live;
+        const bool runningWait = liveWait == SCWaitLongDog && !touched &&
+            !balloon.playing() && !greeting.active && !stroke.active && !strike.on &&
+            (mode == Mode::Stand || mode == Mode::Load || mode == Mode::Sit);
+        if (runningWait || longDog.active()) {
+            const double contact = strike.on ? strike.t / .4 : -1.;
+            const double windup = strike.on ? .4 * sc_clip(strike.side).seconds : 0.;
+            longDog.step(motion, opt.speed, runningWait, touched, contact, windup);
+        }
         act(motion);
         if (errand.kind == SCErrandNone && !body.dash.active)
             roaming = false;
-        return output(opt, dt);
+        auto result = output(opt, dt);
+        if (longDog.active()) result.nextTick = std::min(result.nextTick,1./60);
+        return result;
     }
 
     SCOutput perform(SCOptions options, int clip, double at, SCPoint anchor, double yaw, double when,
@@ -2714,6 +2747,8 @@ struct SCCompanion {
             easing.begin(.18);
         acting = clip;
         actingMeme = meme;
+        actingMemeAt = meme ? progress : 0.;
+        longDog = {};
         actingAt = at;
         body.face(yaw);
         body.root = floorOf(anchor);
@@ -2729,7 +2764,8 @@ struct SCCompanion {
         if (model) {
             Pose p = model->at(clip, at);
             if (meme) roamAct(p, *model, meme, progress, side);
-            expression = Expression::take(p, dog(), clip, at);
+            expression = meme ? roamingFace(p, *model, meme, progress, at)
+                              : Expression::take(p, dog(), clip, at);
             expression.perform(p, *model);
             easing.apply(p, dt);
             drawn = p;
@@ -2774,6 +2810,20 @@ struct SCCompanion {
         out.lift = hop * unit;
         if (balloon.playing())
             portraitOfPop(out);
+        else if (longDog.active() && !edgeVisit.sprint) {
+            Pose running = drawn;
+            longDog.pose(running, *model);
+            Bones around{};
+            solve(model->rig, running, around);
+            longDog.fitBack(model->rig, around);
+            expression.finish(model->rig, running, around);
+            paint(*model, running, around, longDog.view(body.yaw), size*longDog.scale(), out);
+            out.face = expression.material(running);
+            out.elevation += longDog.pitch();
+            const auto center = around[model->rig.head].at;
+            const auto p = Facing(out.yaw, out.span).floor(center);
+            out.head = {p.x, p.z*std::sin(out.elevation)-center.z*out.span*std::cos(out.elevation)};
+        }
         else {
             paint(*model, drawn, bones, body.yaw, size, out);
             out.face = expression.material(drawn);
@@ -2963,6 +3013,88 @@ void roamingMarks(SCPortrait &out, const SCModel &model, const Bones &bones,
         }
         pop(shift(head,.73*s,-.07),SCMarkBolt,.682,.236,.197*s,-.422,.47,.491*s);
         break;
+    case 17: { // Flash between the moving palms on each contact.
+        const auto l = hand(0), r = hand(1);
+        const SCPoint hit{(l.x+r.x)*.5,(l.y+r.y)*.5};
+        for (int i=0; i<5; ++i) {
+            const double at = .28+.12*i;
+            for (double dir : {-1.,1.})
+                pop(shift(hit,.095*dir,0),SCMarkStreak,at-.007,.066,.36*dir,-.057,.189,1.56*dir);
+            pop(hit,SCMarkStar,at-.006,.079,.06*s,-.085,i==4 ? .37 : .243,1.34*s);
+        }
+        break;
+    }
+    case 18: // Invisible pane
+        for (int i=0; i<2; ++i) {
+            const double dir = i ? -1. : 1.;
+            pop(hand(i),SCMarkStar,.292,.119,.49*dir,-.28,.298,.85*dir);
+            pop(hand(i),SCMarkStreak,.361,.217,.053*dir,-.47,.237);
+        }
+        question(.709);
+        break;
+    case 19:
+        for (int i=0; i<3; ++i)
+            pop(shift(head,.52*s,-.49),SCMarkNote,.301+.094*i,.226,(.46+.13*i)*s,-.54,.32+.046*i,.54*s);
+        pop(shift(head,.6*s,-.21),SCMarkNote,.718,.141,.42*s,-.39,.255,.34*s);
+        break;
+    case 20:
+        for (int i=0; i<6; ++i) {
+            const double dir = i%2 ? -s : s;
+            pop(shift(head,.53*dir,-.16),SCMarkStreak,.194+.071*i,.12,.49*dir,-.11,.303,1.94*dir);
+        }
+        pop(shift(head,-s*.575,-.08),SCMarkStar,.735,.163,-.31*s,-.36,.232,-.97*s);
+        break;
+    case 21:
+        for (int i=0; i<3; ++i)
+            pop(shift(head,s*.55,-.26),SCMarkNote,.333+.12*i,.161,s*.31,-.565,.245+.051*i,-s*.72);
+        pop(point(rig.jaw),SCMarkPuff,.756,.134,.55*s,.012,.237);
+        break;
+    case 22:
+        for (int i=0; i<4; ++i) {
+            const auto base = point(rig.ear[i%2]);
+            const double dir = base.x < head.x ? -1. : 1.;
+            pop(shift(base,.21*dir,-.13),SCMarkNote,.224+.14*i,.178,.42*dir,-.43,.33,dir*.76);
+        }
+        break;
+    case 23:
+        for (int i=0;i<2;++i) {
+            const double dir = i ? -1. : 1.;
+            pop(hand(i),SCMarkBolt,.259,.244,.437*dir,-.29,.379,.86*dir);
+        }
+        pop(shift(head,.57*s,.04),SCMarkHeart,.678,.202,.34*s,-.46,.345,-s*.71);
+        break;
+    case 24:
+        for (int i=0; i<4; ++i)
+            pop(hand(s>0 ? 0:1),SCMarkNote,.296+.12*i,.19,s*(.78+.105*i),-.53,.345,1.06*s);
+        pop(shift(head,-s*.47,-.35),SCMarkStar,.741,.155,-.51*s,-.23,.415,1.62*s);
+        break;
+    case 25: {
+        // Two crossed arcs begin and end at the solved pads. A little
+        // glint on the tumbling stone follows its own angular momentum.
+        const double show = ramp(.13,.21,t)*(1.-ramp(.818,.897,t));
+        const auto stone = seen(roamPebble(rig,bones,t,s),out.yaw,u);
+        const double turn = s*8.*pi*t;
+        const bool behind = std::cos(out.yaw)<0.;
+        add(out,SCMarkPuff,stone,.284*u,show,turn,behind,.863);
+        add(out,SCMarkStar,shift(stone,-.032,-.038),.114*u,show,turn,behind);
+        for (double hit : {.43,.68})
+            pop(stone,SCMarkStreak,hit,.092,-.23*s,.036,.217,.5*s);
+        break;
+    }
+    case 26:
+        for(int j=0;j<3;++j)
+            pop(hand(j%2),SCMarkPuff,.22+.19*j,.19,(j%2 ? -s : s)*.44,-.46,.205);
+        pop(shift(head,s*.65,-.09),SCMarkHeart,.742,.172,s*.29,-.316,.332,.746*s);
+        break;
+    case 27:
+        for(double at : {.33,.52,.71}) landing(at);
+        question(.794);
+        break;
+    case 28:
+        pop(shift(head,-.55*s,-.21),SCMarkQuestion,.348,.211,-.304*s,-.41,.33);
+        for(double dir : {-1.,1.})
+            pop(shift(head,.45*dir,-.23),SCMarkStar,.684,.178,.52*dir,-.37,.318,1.25*dir);
+        break;
     }
 }
 
@@ -2974,6 +3106,10 @@ void reactionMarks(SCPortrait &out, const SCModel &m, const Bones &bones, int ac
     if (memeSeconds(action)) {
         out.reaction = action;
         out.reactionPhase = float(t);
+        if (const int act=encore(action)) {
+            roamingMarks(out,m,bones,act,t,side);
+            return;
+        }
     }
     const double u = out.span, sign = side < 0 ? -1. : 1.;
     const auto point = [&](int bone) { return seen(bones[bone < 0 ? m.rig.head : bone].at, out.yaw, u); };
@@ -3468,7 +3604,7 @@ void SCCompanion::marks(SCPortrait &out) const {
     out.desk = desk;
     for (int i = 0; i < 2; i++)
         out.keys[i] = std::clamp(1 - lift[i] * 5, 0., 1.);
-    if (waiting > 0 && liveWait != SCWaitChase)
+    if (waiting > 0 && liveWait != SCWaitChase && liveWait != SCWaitLongDog)
         waitAbove(out, head, tile, waitTurn, waiting);
 }
 
@@ -3513,6 +3649,7 @@ void sc_use_model(SCCompanion *c, const SCModel *model) {
     c->greeting = {};
     c->expression = {};
     c->earFollow = {};
+    c->longDog = {};
     const bool newSpecies = c->model && model && c->model->species != model->species;
     if (newSpecies) {
         // Keep the route and the clock while dropping gestures, sound and
@@ -3554,10 +3691,11 @@ void sc_retarget(SCCompanion *c, int mode, double) {
 }
 void sc_loading(SCCompanion *c, int32_t style) {
     if (!c) return;
-    const int next = style == SCWaitSpinner || style == SCWaitChase ? style : SCWaitOff;
+    const int next = style >= SCWaitSpinner && style <= SCWaitLongDog ? style : SCWaitOff;
     if (next == c->liveWait) return;
     // Never leave a fading wheel floating over the returning pet.
-    if (c->liveWait == SCWaitChase) c->waiting = c->waitTurn = 0;
+    if (c->liveWait == SCWaitChase || c->liveWait == SCWaitLongDog) c->waiting = c->waitTurn = 0;
+    if (next == SCWaitSpinner || next == SCWaitChase) c->longDog = {};
     c->liveWait = next;
 }
 void sc_request(SCCompanion *c, int32_t id) {
@@ -3680,6 +3818,11 @@ int32_t sc_motion_progress(const SCCompanion *c, double *phase) {
     *phase = 0;
     if (!c)
         return 0;
+    if (c->acting >= 0) {
+        const int cue = encoreSound(c->actingMeme);
+        if (cue) *phase = c->actingMemeAt;
+        return cue;
+    }
     const auto &e = c->edgeVisit;
     if (e.sprint) {
         *phase = e.endingPhase;
@@ -3731,7 +3874,7 @@ void sc_take_over(SCCompanion *c, const SCCompanion *from, SCPoint shift) {
 SCOutput sc_act(SCCompanion *c, SCOptions o, int32_t clip, double phase, SCPoint anchor, double yaw, double now) {
     return c && clip >= 0 && clip < SCClipCount ? c->perform(o, clip, phase, anchor, yaw, now) : SCOutput{};
 }
-int32_t sc_roam_meme_count() { return 16; }
+int32_t sc_roam_meme_count() { return roamActCount(); }
 int32_t sc_roam_meme_species(int32_t kind) { return roamActSpecies(kind); }
 const char *sc_roam_meme_name(int32_t kind) { return roamActName(kind); }
 double sc_roam_meme_seconds(int32_t kind) { return roamActSeconds(kind); }
@@ -3740,6 +3883,8 @@ SCOutput sc_roam_pose(SCCompanion *engine, SCRoamFrame f, SCOptions opt, double 
     if (!engine || !picture || !(f.size > 0) || f.clip < 0 || f.clip >= SCClipCount)
         return {};
     opt.size = f.size;
+    f.memePhase = sane(f.memePhase, 0., 1., 0.);
+    f.memeSide = sane(f.memeSide, -1., 1., 1.);
     const int act = f.move == SCRoamWatch && f.clip == SCIdle && !f.item && engine->model &&
                     roamActSpecies(f.meme) == int(engine->model->species) ? f.meme : 0;
     auto out = engine->perform(opt, f.clip, f.phase, f.anchor, f.yaw, t, act, f.memePhase, f.memeSide);
@@ -3765,7 +3910,7 @@ void sc_model_roam_meme(const SCModel *m, int32_t kind, double phase, double sid
     idlePhase -= std::floor(idlePhase);
     Pose p = m->at(SCIdle, idlePhase);
     roamAct(p, *m, kind, phase, side);
-    const auto expression = Expression::take(p, m->dog, SCIdle, idlePhase);
+    const auto expression = roamingFace(p, *m, kind, phase, idlePhase);
     expression.perform(p, *m);
     Bones bones{};
     solve(m->rig, p, bones);

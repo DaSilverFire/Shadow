@@ -9,6 +9,21 @@ import ShadowCore
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
         let prefs = Preferences(store: store)
+        var moment = SCRoamFrame()
+        moment.move = Int32(SCRoamPerch.rawValue)
+        precondition(moment.status == "Perched on a window")
+        moment.meme = 1
+        precondition(moment.status == "Performing on the spare screen")
+        prefs.suspension = .fullscreen
+        prefs.watching = true
+        prefs.reportRoaming(moment.status)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            precondition(prefs.status == moment.status)
+        }
+        prefs.reportRoaming(nil)
+        prefs.watching = false
+        prefs.suspension = .active
+        precondition(prefs.status == Suspension.active.rawValue)
         let id = "test.theater"
         func decide(_ full: Bool, _ custom: Bool = false) -> DesktopRoute {
             DesktopRoute.choose(
@@ -241,7 +256,7 @@ import ShadowCore
         let room = SCDisplay(left: -1700, top: -104, width: 1520, height: 880)
         let visitor = SCPoint(x: 834, y: 54)
         let route = FreeRoam(seed: 3583)
-        let names = ["Shadow", "Clover", "Biscuit", "Bandit", "Jun", "Ember"]
+        let names = PetSpecies.allCases.map(\.favorite)
         var previous = [String: PlayItem]()
         var cycles = [String: Set<PlayItem>]()
         for _ in 0..<2 {
@@ -272,7 +287,7 @@ import ShadowCore
             cycles.removeAll()
         }
         print(
-            "Six independent toy rotations, interrupted entrances, preview requests and bounded first frames passed"
+            "Independent toy rotations, interrupted entrances, preview requests and bounded first frames passed"
         )
     }
     private static func memes() {
@@ -280,7 +295,7 @@ import ShadowCore
         let feet = SCPoint(x: -620, y: 208)
         let flow = FreeRoam(seed: 8091)
         let clips = RoamMeme.all
-        precondition(clips.count == 16 && Set(clips.map(\.title)).count == 16)
+        precondition(clips.count == 28 && Set(clips.map(\.title)).count == clips.count)
         let models = CatModel.files()
         var settings = RoamSettings()
         func tick(_ tricks: Bool = true, visit: SCPoint? = nil) -> SCRoamFrame {
@@ -289,7 +304,8 @@ import ShadowCore
         for family in PetSpecies.allCases {
             autoreleasepool {
                 let owned = clips.filter { $0.family == family }
-                precondition(owned.count == (family == .dog || family == .cat ? 4 : 2))
+                precondition(owned.count == (family == .dog || family == .cat ? 6 :
+                    family == .otter || family == .ferret ? 2 : 3))
                 let url = models.first { CatModel.name($0) == family.favorite }!
                 let pet = CatModel(url: url)!
                 let engine = sc_create(357)!
@@ -305,9 +321,15 @@ import ShadowCore
                     var f = tick()
                     precondition(f.meme == expected.id && !f.resting)
                     var marked = false
+                    var timing = EffectTiming()
+                    var cues = [PetEffect]()
                     while f.meme != 0 {
                         var portrait = SCPortrait()
                         let output = sc_roam_pose(engine, f, sc_defaults(), stamp, &portrait)
+                        var position = 0.0
+                        let sound = sc_motion_progress(engine, &position)
+                        if let cue = timing.accent(sound, at: position) { cues.append(cue) }
+                        precondition(timing.accent(sound, at: position) == nil)
                         precondition(portrait.boneCount == 48 && output.clip == Clip.idle.rawValue)
                         precondition(f.item == 0 && flow.next == next && f.elapsed < expected.seconds + 1)
                         marked = marked || portrait.markCount > 0
@@ -316,6 +338,15 @@ import ShadowCore
                         stamp += 1.0/60
                     }
                     precondition(marked)
+                    switch expected.id {
+                    case 17: precondition(cues == Array(repeating: .clap, count: 5))
+                    case 19: precondition(cues == [.third, .fifth, .tonic])
+                    case 25: precondition(cues == [.highPing, .lowPing])
+                    case 26: precondition(cues == [.bubble, .bubble, .twinkle])
+                    case 27: precondition(cues == [.drumL, .drumR, .flam])
+                    case 28: precondition(cues == [.rustle, .leap])
+                    default: precondition(cues.isEmpty)
+                    }
                 }
                 precondition(flow.tryMeme())
                 for _ in 0..<50 { precondition(tick().meme > 0) }
@@ -328,7 +359,7 @@ import ShadowCore
                 precondition(!flow.active && !flow.tryMeme())
             }
         }
-        print("16 Free Roam memes, six motion families, preview rotation, visitor and saved controls passed")
+        print("\(clips.count) Free Roam memes, all motion families, preview rotation, visitor and saved controls passed")
     }
     static func check() {
         memes()

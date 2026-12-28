@@ -7,7 +7,8 @@
 //   import=fig | import=acorn | import=glb                                          examples under Art/Creator, draft only
 //   sets newset=0..5 | christmas set=0..5                                        matching outfits
 //   create looks design=shiba                                                      choose a coat in the new pet creator
-//   memes meme=geeble own=1 regular=1                                              costume, own colors, regular greeting
+//   fullsets setkey=geeble own=1 regular=1                                        set, own colors, regular greeting
+//   piece=head,cheer piece=clothes,bongo                                          slot and stable source key
 //   details glint=2 tip=1 glintdye=ff557f tipdye=459fff favorite=3                   painted tail, eyes and greeting
 //   text=0..4 pen=32,3                                                             dot, beam, slim beam, split, ring and beam height, weight
 //   edges=0|1 noedges reduce ending=3                                               edge settings and reduced motion
@@ -207,8 +208,19 @@ int wmain(int argc, wchar_t **argv) {
                     return 2;
                 looks.finish.selectLook(look);
             }
-            else if (what == L"memes") sheet = int(Pages::Sheet::Memes);
-            else if (what == L"meme") {
+            else if (what == L"memes" || what == L"fullsets") sheet = int(Pages::Sheet::Memes);
+            else if (what == L"piece") {
+                const auto pair = cut(rest, L',');
+                if (pair.size() != 2)
+                    return 2;
+                const auto *style = costume(pair[1]);
+                const auto at = std::find_if(std::begin(pieceSlots), std::end(pieceSlots),
+                                             [&](const auto &slot) { return pair[0] == wide(slot.key); });
+                if (!style || style->family != prefs.family() || at == std::end(pieceSlots) ||
+                    !looks.finish.equip(int(at - pieceSlots), style))
+                    return 2;
+            }
+            else if (what == L"meme" || what == L"setkey") {
                 const auto *style = costume(rest);
                 if (!style || style->family != prefs.family())
                     return 2;

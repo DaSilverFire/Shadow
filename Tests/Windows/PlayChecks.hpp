@@ -298,7 +298,9 @@ void playChecks(Studio &studio) {
     expect(!PlayRounds::swept({-340, 40}, {390, 40}, {0, 0}, 1), "clear miss");
     expect(!PlayRounds::swept({12, 38}, {12, 38}, {0, 0}, 1), "resting outside");
     const Floor sizes[] = {{1, 380, 402},  {1.25, 762, 368}, {1.5, 862, 409},
-                           {2, 1810, 924}, {1, 2560, 680},   {2, 380, 402}};
+                           {2, 1810, 924}, {1, 2560, 680},   {2, 380, 402},
+                           {1.5, 380, 402}, {1.25, 862, 409}};
+    static_assert(std::size(sizes) == SCSpeciesCount);
     unsigned i = 0;
     for (auto family : families) {
         auto cat = CatFile::named(speciesInfo(family).favorite)->open();
@@ -306,7 +308,7 @@ void playChecks(Studio &studio) {
         rehearseRound(*cat, sizes[i], 91381 + i);
         ++i;
     }
-    std::printf("Play: %d toy and game checks across six pet families\n", checks - before);
+    std::printf("Play: %d toy and game checks across eight pet families\n", checks - before);
     std::fflush(stdout);
     for (auto where : {Where::Panel, Where::Window}) {
         const bool tray = where == Where::Panel;

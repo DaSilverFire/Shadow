@@ -14,12 +14,20 @@ struct FullWindow {
 };
 struct ScreenMap {
     vector<FullWindow> full;
-    std::set<int> blocked, paused;
+    std::set<int> blocked, paused, browserVideo;
     bool operator==(const ScreenMap &) const = default;
-    int movie(DWORD owner, int pointer) const;
+    struct Protection {
+        std::set<int> blocked;
+        int foreground = -1;
+        int movie(int pointer) const { return blocked.contains(pointer) ? pointer : foreground; }
+    };
+    Protection protection(const Program &, int display, bool fullscreen) const;
+    void expire();
     bool confirmedPause(const Program &) const;
     std::set<int> occupied() const;
     static bool covers(RECT, const SCDisplay &);
+    static bool browser(const wstring &exe);
+    static bool dedicatedPlayer(const wstring &exe);
     static bool player(const wstring &exe);
 };
 class VideoGuard {

@@ -57,6 +57,14 @@ import UniformTypeIdentifiers
         return true
     }
 
+    static func suggestedFilename(_ name: String) -> String {
+        let stem = PetProfile.cleanName(name).components(separatedBy: CharacterSet(charactersIn: "/:\\"))
+            .joined(separator: "-").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        let suffix = "." + PetFile.type
+        let safe = PetProfile.limited(stem, bytes: 255 - suffix.utf8.count)
+        return (safe.isEmpty ? "Pet" : safe) + suffix
+    }
+
     static func save(_ pet: CatModel, name: String, profile: PetProfile, prefs: Preferences) {
         let panel = NSSavePanel()
         panel.title = "Export a pet"
@@ -64,11 +72,7 @@ import UniformTypeIdentifiers
         panel.message = "Share this pet’s look and motion. Your desktop settings stay on this Mac."
         panel.canCreateDirectories = true
         if let type = UTType(filenameExtension: PetFile.type) { panel.allowedContentTypes = [type] }
-        let safe = name.components(
-            separatedBy: CharacterSet(charactersIn: "/:\\").union(.controlCharacters)
-        )
-        .joined(separator: "-").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        panel.nameFieldStringValue = (safe.isEmpty ? "Pet" : safe) + "." + PetFile.type
+        panel.nameFieldStringValue = suggestedFilename(name)
         let file = PetFile(
             name: name, template: CatModel.name(pet.url), profile: profile, mesh: pet.imported?.source)
         present(panel) { url in
@@ -101,15 +105,27 @@ import UniformTypeIdentifiers
             let names = CatModel.files().map(CatModel.name).filter { CatModel.family(named: $0) == family }
             return "- \(family.rawValue) — " + names.joined(separator: ", ")
         }
+        let pieces = PetMeme.allCases.map { style in
+            let slots = style.pieces.map { part in
+                "\(part.rawValue) (\(part.name(in: style)!))"
+            }
+            return "- \(style.family.rawValue) / \(style.rawValue) — \(style.title) — " + slots.joined(separator: ", ")
+        }
         return """
             Make an original Shadow companion. Return one local .shadowpet file as UTF-8 JSON.
             Start with this working example and change the name, template, movement and colors.
             {"format":"shadow.pet","version":1,"name":"Fig","template":"Clover","movement":"fox","coat":"C78449","eyes":"4B795E","beans":"EEAA99"}
 
-            The template is the visible pet. Choose an exact name. Movement can use any of these six lower-case family names.
+            The template is the visible pet. Choose an exact name. Movement can use any of these lower-case family names.
             \(templates.joined(separator:"\n"))
 
             Use at most 18 characters for the name. Colors are optional six-digit RGB. For a custom pace, add "motion" with all four numbers, e.g. {"speed":1.05,"sensitivity":1.2,"delay":15,"napAfter":60}. Both times are seconds from the last pointer motion.
+
+            In 0.4.2 or later, mix set pieces on a built-in body. Example with a Clap Club bow and a Bongo Beat jacket
+            {"format":"shadow.pet","version":1,"name":"Pep","template":"Shadow","movement":"cat","finish":{"wear":0,"pattern":1,"charm":0,"fabric":15222864,"setPieces":{"head":"cheer","clothes":"bongo"}}}
+            Use only listed slots with their lowercase set keys, one item per slot, from the template's own family. Omit empty slots. Do not combine setPieces with the legacy full-set field memeKey. All pieces of one set must match to unlock its reaction. For Happy Claps use cheer for both head and clothes. A different movement family suspends set items. Free Roam acts are independent.
+            \(pieces.joined(separator:"\n"))
+
             For detailed clothing, modify a file exported by Shadow. Keep the finish and any mesh intact. For a new 3D body use a self-contained GLB 2.0 or vertex-colored OBJ, in a standing pose facing +Z with +Y up. Use simple opaque triangles, at most 160,000 vertices, 240,000 triangles and 24 MB. No external textures, scripts, links or compressed mesh extensions. Automatic fitting works best for four-legged models. When using the Shadow skeleton, keep its bind coordinates and joint names.
             Verify with the installed app's Contents/MacOS/Shadow --check-pet FILE --out NEW_FOLDER. Check its exit status and review Preview.png. It also creates Pet.shadowpet. Inspect every angle, then try walking, running, reacting and sleeping. Open Pets → Import, preview and press Create. No application edits or network access are needed.
             """

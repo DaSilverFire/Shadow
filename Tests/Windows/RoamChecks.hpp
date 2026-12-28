@@ -1,7 +1,7 @@
 // In-memory routes with real movement models, the production pose sampler,
 // and offscreen Direct3D targets. Does not touch the desktop or change settings.
 void checkPerformances(Studio &studio, const fs::path &out) {
-    test(sc_roam_meme_count() == 16, "sixteen shared performances");
+    test(sc_roam_meme_count() == 28, "twenty-eight shared performances");
     constexpr SCDisplay work{-1350, -60, 1350, 896};
     constexpr SCPoint center{-657, 485};
     constexpr double size = 108;
@@ -17,7 +17,9 @@ void checkPerformances(Studio &studio, const fs::path &out) {
             acts.insert(n);
             test(*sc_roam_meme_name(n) && names.insert(sc_roam_meme_name(n)).second, "unique act name");
         }
-        test(acts.size() == (woodland(family) ? 2 : 4), "menu size for this family");
+        constexpr int counts[] = {6, 6, 3, 3, 3, 3, 2, 2};
+        static_assert(std::size(counts) == SCSpeciesCount);
+        test(int(acts.size()) == counts[family], "menu size for this family");
         Wander route(782);
         route.setPet(base->name);
         auto reset = [&](RoamSettings options = {}, bool tricks = true) {
@@ -55,6 +57,13 @@ void checkPerformances(Studio &studio, const fs::path &out) {
             reset();
             test(route.tryMeme(id), "a named act can be requested");
             int count = 0, marks = 0, active = 0, next = 0;
+            Hearing sounds;
+            int accents = 0;
+            constexpr int newActs[] = {17, 19, 25, 26, 27, 28};
+            constexpr int hits[] = {5, 3, 2, 3, 3, 2};
+            const auto mapped = std::find(std::begin(newActs), std::end(newActs), id);
+            const int offset = int(mapped - newActs);
+            const int gesture = mapped == std::end(newActs) ? SCFlourishNone : SCFlourishCheer + offset;
             double prior = 0;
             while (++count < 280) {
                 const auto f = step();
@@ -69,6 +78,12 @@ void checkPerformances(Studio &studio, const fs::path &out) {
                 SCPortrait pose{};
                 time += 1. / 60;
                 auto output = poseWander(engine.get(), f, sc_defaults(), time, pose);
+                double phase = -1;
+                const auto cue = sc_motion_progress(engine.get(), &phase);
+                test(cue == gesture && (!cue || std::abs(phase - f.memePhase) < 1e-6), "same contact clock as its wearable");
+                if (sounds.accent(cue, phase) != Noise::None)
+                    ++accents;
+                test(sounds.accent(cue, phase) == Noise::None, "duplicate Free Roam frame is quiet");
                 test(pose.boneCount == 48 && pose.markCount >= 0 && pose.markCount <= SCMarkLimit &&
                      output.anchor.x == pose.anchor.x && output.anchor.y == pose.anchor.y, "pose for the right rig");
                 for (int k = 0; k < pose.markCount; ++k) {
@@ -84,6 +99,7 @@ void checkPerformances(Studio &studio, const fs::path &out) {
                          "draw movement and timed signs");
                 }
             }
+            test(accents == (gesture ? hits[offset] : 0), "all Free Roam contacts fired exactly once");
             const auto duration = sc_roam_meme_seconds(id);
             test(prior == 1 && count < 280 && next == columns && std::abs(active / 60. - duration) < .021 &&
                  marks > 0, "complete the act with its own duration and signs");
@@ -172,6 +188,6 @@ void checkPerformances(Studio &studio, const fs::path &out) {
         poseWander(engine.get(), f, sc_defaults(), 1, pose);
         test(pose.boneCount == 48, "mixed movement pose");
     }
-    test(total == 16, "all sixteen performances sampled");
-    std::puts("16 performances, 6 movement families, 4 refresh rates, 6 kinds of interruption and mixed rigs passed");
+    test(total == 28, "all twenty-eight performances sampled");
+    std::puts("28 performances, 8 movement families, 4 refresh rates, 6 kinds of interruption and mixed rigs passed");
 }

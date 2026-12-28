@@ -1,4 +1,5 @@
 #include "Ui.hpp"
+#include "Letters.hpp"
 #include <dwrite_1.h>
 
 namespace win {
@@ -79,6 +80,7 @@ void Ui::feed(const Event &e) {
         events.push_back(e);
 }
 void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
+    controls.clear();
     page = &c;
     k = scale;
     elapsed = now > 0 ? std::clamp(t - now, 0., .1) : 0;
@@ -150,6 +152,8 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
         tipFor = 0;
         tipSince = now;
     }
+    if (in.key || in.pressed)
+        highSurrogate = 0;
     if (in.key == VK_TAB && !stopsBefore.empty()) {
         const auto here = std::find(stopsBefore.begin(), stopsBefore.end(), focused);
         const int n = int(stopsBefore.size()), i = here == stopsBefore.end() ? (in.shift ? 0 : n - 1) : int(here - stopsBefore.begin());
@@ -160,6 +164,7 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
     lower();
 }
 bool Ui::end() {
+    invoked = 0;
     showTip();
     if (!(in.held & SCPrimary))
         active = 0;
@@ -188,7 +193,10 @@ void Ui::lower() {
         pen->PushAxisAlignedClip(rect(c), D2D1_ANTIALIAS_MODE_ALIASED);
 }
 void Ui::forget() {
+    controls.clear();
+    invoked = 0;
     active = focused = tipFor = huesOf = 0;
+    highSurrogate = 0;
     writing = false;
     keyed = false;
     in.held = 0;
@@ -327,6 +335,8 @@ const Ui::Glyph &Ui::glyph(Icon i) {
         break;
     case Icon::Up: lines.move(4, 13).to(10, 6.8).to(16, 13); break;
     case Icon::Down: lines.move(4, 7).to(10, 13.2).to(16, 7); break;
+    case Icon::Previous: lines.move(13, 4).to(6.8, 10).to(13, 16); break;
+    case Icon::Next: lines.move(7, 4).to(13.2, 10).to(7, 16); break;
     case Icon::Flake:
         for (int i = 0; i < 3; i++) {
             const double a = pi * i / 3, x = std::sin(a), y = std::cos(a);
@@ -481,6 +491,16 @@ const Ui::Set &Ui::set(const wstring &s, const Type &t, double wrap) {
     if (t.tracking)
         if (const auto more = one.layout.as<IDWriteTextLayout1>())
             more->SetCharacterSpacing(0, float(t.tracking), 0, {0, UINT32(s.size())});
+    if (letters.emoji)
+        for (const auto &[first, end] : win::letters::emojiRanges(s)) {
+            const DWRITE_TEXT_RANGE range{UINT32(first), UINT32(end - first)};
+            one.layout->SetFontCollection(letters.system.get(), range);
+            one.layout->SetFontFamilyName(letters.emoji, range);
+            one.layout->SetFontWeight(DWRITE_FONT_WEIGHT_NORMAL, range);
+            if (const auto more = one.layout.as<IDWriteTextLayout1>())
+                more->SetCharacterSpacing(0, 0, 0, range);
+            one.draw = D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
+        }
     DWRITE_TEXT_METRICS m{};
     one.layout->GetMetrics(&m);
     one.wide = m.widthIncludingTrailingWhitespace - std::min(0., t.tracking), one.high = m.height;
@@ -497,12 +517,12 @@ void Ui::words(const wstring &s, const Box &b, const Type &t, Colour c, Side sid
     const double x = side == Side::Left ? b.x : side == Side::Middle ? b.x + (b.w - one.wide) / 2 : b.right() - one.wide;
     // On whole pixels, or they get blurred. The room above the letters is larger than that below.
     const D2D1_POINT_2F at{float(std::round(x * k) / k), float(std::round((b.y + (b.h - one.high) / 2 + .027 * t.size) * k) / k)};
-    studio.pen()->DrawTextLayout(at, one.layout.get(), ink(c), D2D1_DRAW_TEXT_OPTIONS_NONE);
+    studio.pen()->DrawTextLayout(at, one.layout.get(), ink(c), one.draw);
 }
 void Ui::paragraph(const wstring &s, const Box &b, const Type &t, Colour c) {
     const auto &one = set(s, t, b.w);
     if (one.layout)
-        studio.pen()->DrawTextLayout({float(std::round(b.x * k) / k), float(std::round(b.y * k) / k)}, one.layout.get(), ink(c), D2D1_DRAW_TEXT_OPTIONS_NONE);
+        studio.pen()->DrawTextLayout({float(std::round(b.x * k) / k), float(std::round(b.y * k) / k)}, one.layout.get(), ink(c), one.draw);
 }
 Type Ui::fitted(const wstring &s, Type t, double room, double least) {
     const double w = wide(s, t);
@@ -589,9 +609,27 @@ bool Ui::over(const Box &b) {
     return std::none_of(coveredBefore.begin(), coveredBefore.end(), [&](const Cover &c) { return c.level > level && c.box.has(in.at); });
 }
 bool Ui::focus(Id one) const { return enabled && keyed && focused == one; }
+void Ui::describe(Id one, Box b, wstring name, Role role, bool checked, Id group) {
+    controls.push_back({one, group ? group : one, b, std::move(name), role, checked,
+                        group ? selected(group) && checked : selected(one), enabled});
+}
+bool Ui::assist(Id key, bool invoke) {
+    for (const auto &control : controls)
+        if (control.key == key && control.enabled) {
+            focusKey(control.group);
+            if (invoke)
+                invoked = key;
+            return true;
+        }
+    return false;
+}
 bool Ui::hit(Id one, const Box &b) {
     if (enabled)
         stops.push_back(one);
+    if (enabled && invoked == one) {
+        invoked = 0;
+        return true;
+    }
     const bool there = over(b) && (!active || active == one);
     if (there && (in.pressed & SCPrimary)) {
         active = focused = one;
@@ -733,7 +771,11 @@ int Ui::choice(Id one, const vector<Box> &boxes, int chosen, const Side_ &face, 
         stops.push_back(one);
     const int n = int(boxes.size()), before = chosen;
     for (int i = 0; i < n; i++) {
-        const Id part = one + Id(i + 1) * 0x9e3779b97f4a7c15ull;
+        const Id part = choiceKey(one, i);
+        if (enabled && invoked == part) {
+            chosen = i;
+            invoked = 0;
+        }
         const bool there = over(boxes[size_t(i)]) && (!active || active == part);
         if (there && (in.pressed & SCPrimary)) {
             active = part;
@@ -765,7 +807,7 @@ int Ui::choice(Id one, const vector<Box> &boxes, int chosen, const Side_ &face, 
     if (!enabled)
         fade *= .45;
     for (int i = 0; i < n; i++) {
-        const Id part = one + Id(i + 1) * 0x9e3779b97f4a7c15ull;
+        const Id part = choiceKey(one, i);
         const auto &b = boxes[size_t(i)];
         face(i, b, i == before, lit(part, pointerHints && over(b) && (!active || active == part)), focus(one) && i == std::max(0, before));
         if (size_t(i) < helps.size())
@@ -826,8 +868,8 @@ wstring pasted() {
         return out;
     if (const HANDLE h = GetClipboardData(CF_UNICODETEXT))
         if (const auto *p = static_cast<const wchar_t *>(GlobalLock(h))) {
-            for (; *p && out.size() < 400; p++)
-                out += iswcntrl(*p) ? L' ' : *p;
+            for (; *p && out.size() <= letters::byteLimit; p++)
+                out += *p; // Normalize the line after assembling complete characters.
             GlobalUnlock(h);
         }
     CloseClipboard();
@@ -853,12 +895,13 @@ bool copied(const wstring &s) {
         GlobalFree(h);
     return ok;
 }
-/// One letter further, and never into the middle of one that takes two.
+/// Selection and deletion advance one complete grapheme at a time.
 size_t along(const wstring &s, size_t at, int way, bool word) {
+    const auto ends = letters::stops(s);
     const auto step = [&](size_t i) {
         if (way < 0)
-            return i == 0 ? i : i - (i > 1 && IS_LOW_SURROGATE(s[i - 1]) && IS_HIGH_SURROGATE(s[i - 2]) ? 2 : 1);
-        return i >= s.size() ? s.size() : i + (i + 1 < s.size() && IS_HIGH_SURROGATE(s[i]) && IS_LOW_SURROGATE(s[i + 1]) ? 2 : 1);
+            return i == 0 ? i : *std::prev(std::lower_bound(ends.begin(), ends.end(), i));
+        return i >= s.size() ? s.size() : *std::upper_bound(ends.begin(), ends.end(), i);
     };
     if (!word)
         return step(at);
@@ -898,7 +941,9 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
         if (!line.layout || text.empty())
             return 0;
         line.layout->HitTestPoint(float(x - room.x + pushed), 4, &behind, &inside, &m);
-        return std::min(text.size(), size_t(m.textPosition) + (behind ? m.length : 0));
+        const size_t hit = std::min(text.size(), size_t(m.textPosition) + (behind ? m.length : 0));
+        const auto ends = letters::stops(text);
+        return behind ? *std::lower_bound(ends.begin(), ends.end(), hit) : *std::prev(std::upper_bound(ends.begin(), ends.end(), hit));
     };
     const bool had = focused == one && enabled;
     if (there && (in.pressed & SCPrimary)) {
@@ -923,23 +968,22 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
         from = 0, to = text.size(); // by the Tab key: all of it
     const auto replace = [&](const wstring &with) {
         const size_t a = std::min(from, to), z = std::max(from, to);
-        wstring next = text.substr(0, a);
-        for (const wchar_t c : with)
-            if (!iswcntrl(c) && next.size() + text.size() - z < longest)
-                next += c;
-        const size_t at = next.size();
-        next += text.substr(z);
-        if (next != text)
-            w.changed = true;
-        text = next;
-        from = to = at;
+        const auto was = text;
+        from = to = letters::replace(text, a, z, with, longest);
+        w.changed = text != was;
         wroteAt = now;
     };
     if (on) {
         writing = true;
         const size_t a = std::min(from, to), z = std::max(from, to);
         if (in.letter) {
-            if (!iswcntrl(in.letter))
+            const wchar_t high = std::exchange(highSurrogate, 0);
+            if (IS_HIGH_SURROGATE(in.letter))
+                highSurrogate = in.letter;
+            else if (IS_LOW_SURROGATE(in.letter)) {
+                if (high)
+                    replace(wstring{high, in.letter});
+            } else if (letters::typed(in.letter))
                 replace(wstring(1, in.letter));
             in.letter = 0;
         } else if (in.key) {

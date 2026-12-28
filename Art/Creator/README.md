@@ -2,13 +2,49 @@
 
 On Mac, open **Pets** and press **+** at the end of a family. Start with a face you like, give your pet a name, and use **Moves like** to choose a different walk, run, voice, greeting, treat and dream rotation. Drag the pet to see the other side. **Create** saves your copy. **Cancel** leaves the desktop as it was.
 
+## Mix pieces in 0.4.2
+
+Open [Pep](Mixes/Pep.shadowpet) in Shadow and choose **Create**. In **Pets → Customize → Sets → Pieces**, the checkmark on **Ribbon bow** shows what came from Clap Club. Pep wears a teal jacket from Bongo Beat, so **Happy Claps** shows a lock and **1/2**.
+
+Choose **Red varsity** to complete Clap Club. Try **Replay**, then pick **Teal varsity** from Bongo Beat. The bow stays on. Double-clicking Pep in Pets now plays the usual greeting. The plain **Happy Claps** trick is always available in Free Roam when acts are enabled.
+
+| Try a mix | Body | Pieces |
+| --- | --- | --- |
+| [Pep](Mixes/Pep.shadowpet) | Shadow | Ribbon bow and teal varsity jacket |
+| [Jet](Mixes/Jet.shadowpet) | Flynn | Sport headband, boom mic, flying saucer and jade argyle |
+| [Scout](Mixes/Scout.shadowpet) | Ember | Ski cap, plaid scarf, camera bag and plum tuxedo |
+| [Pipkin](Mixes/Pipkin.shadowpet) | Clover | Crescent pin, crimson bow and denim overalls |
+| [Dawn](Mixes/Dawn.shadowpet) | Jun | Sunflower and night pajamas |
+| [Puddle](Mixes/Puddle.shadowpet) | Bandit | Rubber duck and midnight knit |
+| [Cove](Mixes/Cove.shadowpet) | Brook | Spa towel, snorkel and teal sailor suit |
+| [Twirl](Mixes/Twirl.shadowpet) | Noodle | Pretzel knot and comet jacket |
+
+Switch between sets with the arrows or the set name. Tap a piece again to take it off. **Remove** clears just the displayed set’s pieces. **Wear all** fills its slots. If two fox sets are complete at once, the headpiece chooses the reaction. Use **Use set** to switch to the other full outfit. **Full sets → Take off** returns to the regular wardrobe. **Outfit → Presets** holds the everyday and holiday outfits.
+
+Share the exported `.shadowpet` file with someone using 0.4.2 or later. If you tried an earlier 0.4.2 preview, open Mac build 57 or Windows build 56 once before using an older version. Export a copy before editing the same pet in an older app, which may discard the pieces on save. The [set catalog](SetCatalog.json) lists every slot for each family. For file authors, see [the creator instructions](AGENTS.md).
+
+## Try a full set with its own reaction
+
+Drop one of the files below onto Shadow and choose **Create**. Double-click the pet on **Pets**, or use **Customize → Sets → Replay**. Each file includes a name, a complete set and the Playful motion settings. These six examples also open in 0.4.1. The original pet stays available.
+
+| File | Body | Reaction |
+| --- | --- | --- |
+| [Bravo](Riverside/Clap%20Club.shadowpet) | Shadow | Happy Claps |
+| [Echo](Riverside/Lead%20Singer.shadowpet) | Onyx | Power Howl |
+| [Marble](Riverside/Pearl%20Diver.shadowpet) | Brook | Pebble Toss |
+| [Yuzu Spa](Riverside/Spa%20Otter.shadowpet) | Skipper | Spa Day |
+| [Cadence](Riverside/Disco%20Dook.shadowpet) | Noodle | War Dance |
+| [Cruller](Riverside/Pretzel%20Twist.shadowpet) | Churro | Pretzel Mode |
+
+Use the receiving app’s `--pet-guide` to check which templates and movements it knows. Version 0.4.0 predates these six outfits. On Mac, names can contain up to 18 visible characters, including joined emoji. The file limit for a name is 512 UTF-8 bytes.
+
 ## Try two examples
 
 | File | What to try |
 | --- | --- |
 | [Fig.shadowpet](Fig.shadowpet) | Drop this tiny text recipe onto the window. Fig looks like a cinnamon rabbit, has green eyes and moves like a fox. |
 | [Acorn.shadowpet](Acorn.shadowpet) | Import this self-contained chipmunk with a red panda’s rocking walk and branch hug. |
-| [Acorn.glb](Acorn.glb) | Open the weighted model exported from Blender and switch between the six families. Choose **Shadow rig** to preserve the authored joints. |
+| [Acorn.glb](Acorn.glb) | Open the weighted model exported from Blender and switch between the eight families. Choose **Shadow rig** to preserve the authored joints. |
 | [Acorn.blend](Acorn.blend) | Edit the chipmunk, paint the coat and rehearse six sample actions on the full Shadow armature. Export a GLB for the app. |
 
 Press **Import** beside Customize, choose **File → Import Pet**, use **⌘O**, or drop a single file into the window. A new draft opens first. **Motion** controls pace, sensitivity and the time before sitting and sleeping. A natural hop can look quite different on a long-tailed animal, so try a walk, a run, a reaction and a nap before saving.

@@ -495,8 +495,8 @@ enum ToyArt {
 
     static func snack(_ family: PetSpecies, part: Int) -> Picture {
         switch family {
-        case .cat: return fish[part]
-        case .dog: return biscuit[part]
+        case .cat, .otter: return fish[part]
+        case .dog, .ferret: return biscuit[part]
         case .fox: return berries[part]
         case .rabbit: return carrots[part]
         case .redPanda: return shoots[part]
