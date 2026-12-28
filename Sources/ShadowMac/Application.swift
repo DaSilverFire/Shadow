@@ -21,6 +21,11 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
         PetExchange.load(url,into:prefs)
     }
 
+    @MainActor @objc private func openPetCollection() {
+        show(.cats)
+        prefs.browse()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let own = ProcessInfo.processInfo.processIdentifier
         if let id = Bundle.main.bundleIdentifier,
@@ -32,6 +37,14 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let cats = CatModel.files()
+        if prefs.downloads.supply.catalog != nil && !prefs.downloads.installed.contains(prefs.base),
+           prefs.downloads.supply.entries.contains(where: { $0.name == prefs.base }) {
+            // An upgrade from an all-pets bundle must not lose the user's
+            // original selection or try to apply it to the fallback body.
+            prefs.restoreID = prefs.cat
+            prefs.cat = "Shadow"
+            prefs.collectionOpen = true
+        }
         guard let file = cats.first(where: { CatModel.name($0) == prefs.base }) ?? cats.first,
             let model = CatModel(url: file),
             let engine = Desktop(model: model, preferences: prefs, sounds: sounds)
@@ -186,6 +199,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
             withTitle: "Quit Shadow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = NSMenu(title:"File")
         main.addItem(withTitle:"File",action:nil,keyEquivalent:"").submenu = file
+        file.addItem(withTitle:"Pet Library…",action:#selector(openPetCollection),keyEquivalent:"l").target = self
         file.addItem(withTitle:"Import Pet…",action:#selector(openPet),keyEquivalent:"o").target = self
         let edit = NSMenu(title: "Edit")
         main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
@@ -242,7 +256,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
     @MainActor static func main() {
         let app = NSApplication.shared
         let args = Array(CommandLine.arguments.dropFirst())
-        if args.first == "--check-pet" || args.first == "--pet-guide" {
+        if args.first == "--check-pet" || args.first == "--check-clips" || args.first == "--pet-guide" {
             app.setActivationPolicy(.prohibited)
             exit(PetCheck.run(args))
         }

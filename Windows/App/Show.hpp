@@ -110,6 +110,7 @@ class Room {
     Room(const Room &) = delete;
     void draw(Ui &, const Box &area, const Company &, Voice &, int pointerMode, double volume, bool outline);
     void ask(int clip);
+    void volumeLevel(double level) { sc_volume_level(engine, level); }
     /// To anywhere in the room, or to this place on the page.
     void give(Item, const Spot *at = nullptr);
     void start(RoomGame);

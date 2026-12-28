@@ -36,16 +36,18 @@ struct Take {
 };
 
 int affection(const SCModel *m) {
-    constexpr int cues[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump, SCVoiceTrill, SCVoicePatter,
-                            SCVoicePeep,SCVoiceRustle};
-    static_assert(std::size(cues)==SCSpeciesCount);
+    constexpr int cues[] = {SCVoicePurr,   SCVoicePant,  SCVoiceChuckle, SCVoiceThump,   SCVoiceTrill,
+                            SCVoicePatter, SCVoicePeep,  SCVoiceRustle,  SCVoiceTwitter, SCVoiceRustle,
+                            SCVoicePeep,   SCVoiceTrill, SCVoiceHuff,    SCVoiceHum};
+    static_assert(std::size(cues) == SCSpeciesCount);
     return cues[sc_model_species(m)];
 }
 
 int voiceCue(const SCModel *m) {
-    constexpr int cues[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter,
-                            SCVoiceWhistle,SCVoiceDook};
-    static_assert(std::size(cues)==SCSpeciesCount);
+    constexpr int cues[] = {SCVoiceMeow,    SCVoiceBark,    SCVoiceYip,  SCVoiceSniff,   SCVoiceTwitter,
+                            SCVoiceChitter, SCVoiceWhistle, SCVoiceDook, SCVoiceChitter, SCVoiceSniff,
+                            SCVoiceTwitter, SCVoiceWhistle, SCVoiceHowl, SCVoiceGrunt};
+    static_assert(std::size(cues) == SCSpeciesCount);
     return cues[sc_model_species(m)];
 }
 
@@ -53,7 +55,30 @@ void reaction(const SCModel *m) {
     const bool dog = sc_model_is_dog(m);
     const auto name = [&](int id) { return std::string(sc_model_clip(m, id).title); };
     const bool wild = m->species != SCSpeciesDog && m->species != SCSpeciesCat;
-    if (m->species == SCSpeciesOtter || m->species == SCSpeciesFerret) {
+    if (m->species >= SCSpeciesSquirrel) {
+        // The small paws and the bushy tails all share the canine bind.
+        // The names, voice and reaction must come from the species field.
+        static constexpr const char *names[][6] = {
+            {"Listen for acorns", "Tree steps", "Branch bound", "Snack stash", "Chitter", "Nest nap"},
+            {"Sniff the trail", "Plume walk", "Scurry", "Nose lean", "Sniff", "Burrow nap"},
+            {"Cheek twitch", "Tiny steps", "Wheel dash", "Cheek rub", "Peep", "Nest snooze"},
+            {"Whisker twitch", "Waddle", "Popcorn run", "Chin scritch", "Wheek", "Haystack nap"},
+            {"Catch a scent", "Trail walk", "Loping run", "Pack greeting", "Howl", "Den sleep"},
+            {"Sniff for honey", "Lumber", "Gallop", "Bear hug", "Grunt", "Winter nap"},
+        };
+        constexpr int slots[] = {SCIdle, SCWalk, SCRun, SCPurr, SCMeow, SCSleep};
+        static_assert(std::size(names) == SCSpeciesCount - SCSpeciesSquirrel);
+        static_assert(std::size(slots) == std::size(names[0]));
+        assert(m->speciesVersion && dog && wild);
+        for (size_t i = 0; i < std::size(slots); ++i) {
+            const auto clip = sc_model_clip(m, slots[i]);
+            assert(std::string(clip.title) == names[m->species - SCSpeciesSquirrel][i]);
+            assert(clip.seconds == sc_clip(slots[i]).seconds);
+        }
+        assert(name(SCGroom) == "Wash face" && name(SCKnead) == "Gather a treat");
+        assert(name(SCLoading) == "Watch the circle" && name(SCTailChase) == "Follow a scent");
+        assert(name(SCBoop) == "Nose tap");
+    } else if (m->species == SCSpeciesOtter || m->species == SCSpeciesFerret) {
         const bool otter = m->species == SCSpeciesOtter;
         assert(name(SCPurr) == (otter ? "Paw cuddle" : "Forehead rub"));
         assert(name(SCMeow) == (otter ? "Whistle" : "Dook"));
@@ -231,7 +256,8 @@ void sustained(const SCModel *m, int rate, double speed, double angle) {
         return;
     }
     assert(calls == 4);
-    if (m->species == SCSpeciesRabbit) return; // two feet planted during the nudge
+    if (m->species == SCSpeciesRabbit)
+        return; // two feet planted during the nudge
     for (int breath : {0, 1}) {
         const double first = lift[breath][breath], second = lift[breath][1 - breath];
         assert(first > .09 && first < .20 && second > .56 && second < .74);
@@ -299,6 +325,9 @@ int main(int argc, char **argv) {
         auto m = SCModel::open(argv[i]);
         assert(m);
         assert(sc_model_file_is_dog(argv[i]) == int(m->dog));
+        assert(sc_model_is_dog_in(m->data, m->size) == int(m->dog));
+        assert(sc_model_species(m.get()) == m->species);
+        assert(m->species >= SCSpeciesCat && m->species < SCSpeciesCount);
         reaction(m.get());
         purr(m.get());
         for (int rate : {30, 60, 120})
@@ -311,6 +340,7 @@ int main(int argc, char **argv) {
     }
     for (const auto &a : families)
         for (const auto &b : families)
-            if (a && b && a != b) switchDuring(a.get(), b.get());
+            if (a && b && a != b)
+                switchDuring(a.get(), b.get());
     std::puts("Changed species during four reactions in both directions");
 }

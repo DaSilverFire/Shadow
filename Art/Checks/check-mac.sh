@@ -24,7 +24,7 @@ cp -X Assets/Tangerine.png "$app/Contents/Resources/"
 printf 'module ShadowCore { header "%s" export * }\n' "$PWD/Sources/ShadowCore/include/ShadowCore.h" \
   > "$area/ShadowCore/module.modulemap"
 optimization=-Onone
-if [[ "${1:-}" == --set-frames ]]; then optimization=-O; fi
+if [[ "${1:-}" == --set-frames || "${SHADOW_OPTIMIZE_CHECKS:-0}" == 1 ]]; then optimization=-O; fi
 xcrun swiftc "$optimization" -enable-testing -parse-as-library -target "$(uname -m)-apple-macos14.0" \
   -I "$area/ShadowCore" -I "$products" -o "$app/Contents/MacOS/check" \
   Art/Checks/PetMac.swift Art/Checks/EdgeChecks.swift Art/Checks/ZoomChecks.swift Art/Checks/DreamChecks.swift \

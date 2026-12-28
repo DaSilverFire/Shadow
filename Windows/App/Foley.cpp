@@ -62,6 +62,26 @@ Noise Hearing::accent(int kind, double progress) {
     case SCFlourishSpa: return crossed(.26) || crossed(.45) ? Noise::Bubble : crossed(.785) ? Noise::Twinkle : Noise::None;
     case SCFlourishDisco: return crossed(.33) ? Noise::DrumL : crossed(.52) ? Noise::DrumR : crossed(.71) ? Noise::Flam : Noise::None;
     case SCFlourishTwist: return crossed(.27) ? Noise::Rustle : crossed(.70) ? Noise::Leap : Noise::None;
+    case SCFlourishScholar: return crossed(0.26) ? Noise::Paw : crossed(0.46) ? Noise::Boop : crossed(0.75) ? Noise::Question : Noise::None;
+    case SCFlourishRanger: return crossed(0.33) ? Noise::Paw : crossed(0.46) ? Noise::Rustle : crossed(0.62) ? Noise::Paw : Noise::None;
+    case SCFlourishEmber: return crossed(0.26) ? Noise::Rustle : crossed(0.6) ? Noise::Twinkle : Noise::None;
+    case SCFlourishDaisy: return crossed(0.29) ? Noise::Leap : crossed(0.43) ? Noise::Dough : crossed(0.7) ? Noise::Rustle : Noise::None;
+    case SCFlourishWire: return crossed(0.32) ? Noise::Boop : crossed(0.52) ? Noise::Boop : crossed(0.76) ? Noise::Clap : Noise::None;
+    case SCFlourishTrick: return crossed(0.31) ? Noise::Flip : crossed(0.49) ? Noise::Flip : crossed(0.82) ? Noise::Twinkle : Noise::None;
+    case SCFlourishFloat: return crossed(0.27) ? Noise::Bubble : crossed(0.43) ? Noise::Bubble : crossed(0.56) ? Noise::Bubble : crossed(0.77) ? Noise::Rustle : Noise::None;
+    case SCFlourishTropics: return crossed(0.23) ? Noise::Leaves : crossed(0.54) ? Noise::Rustle : crossed(0.71) ? Noise::Boop : Noise::None;
+    case SCFlourishForage: return crossed(0.21) ? Noise::Nibble : crossed(0.32) ? Noise::Nibble : crossed(0.43) ? Noise::Nibble : crossed(0.77) ? Noise::Question : Noise::None;
+    case SCFlourishRelay: return crossed(0.36) ? Noise::Leaves : crossed(0.54) ? Noise::Leaves : crossed(0.71) ? Noise::Leap : Noise::None;
+    case SCFlourishMarshal: return crossed(0.25) ? Noise::Paws : crossed(0.39) ? Noise::Paws : crossed(0.62) ? Noise::Land : Noise::None;
+    case SCFlourishRose: return crossed(0.27) ? Noise::Paw : crossed(0.44) ? Noise::Paw : crossed(0.76) ? Noise::Twinkle : Noise::None;
+    case SCFlourishPicnic: return crossed(0.27) ? Noise::Nibble : crossed(0.45) ? Noise::Crunch : crossed(0.54) ? Noise::Nibble : Noise::None;
+    case SCFlourishDash: return crossed(0.26) ? Noise::Roll : crossed(0.43) ? Noise::Paw : crossed(0.61) ? Noise::Paw : crossed(0.8) ? Noise::Land : Noise::None;
+    case SCFlourishCinema: return crossed(0.3) ? Noise::Pop : crossed(0.47) ? Noise::Pop : crossed(0.75) ? Noise::Pop : Noise::None;
+    case SCFlourishParade: return crossed(0.2) ? Noise::DrumL : crossed(0.37) ? Noise::DrumR : crossed(0.54) ? Noise::DrumL : crossed(0.71) ? Noise::DrumR : Noise::None;
+    case SCFlourishMidnight: return crossed(0.29) ? Noise::Chime : crossed(0.62) ? Noise::Twinkle : Noise::None;
+    case SCFlourishWayfinder: return crossed(0.22) ? Noise::Sniff : crossed(0.36) ? Noise::Sniff : crossed(0.55) ? Noise::Leaves : Noise::None;
+    case SCFlourishBeekeeper: return crossed(0.27) ? Noise::Bubble : crossed(0.48) ? Noise::Nibble : crossed(0.6) ? Noise::Nibble : Noise::None;
+    case SCFlourishSnug: return crossed(0.25) ? Noise::Rustle : crossed(0.41) ? Noise::Dough : crossed(0.71) ? Noise::Twinkle : Noise::None;
     case SCFlourishSleuth: return crossed(.192) || crossed(.401) ? Noise::Rustle : crossed(.644) ? Noise::Twinkle : Noise::None;
     case SCBrakeFinish: return crossed(.27) ? Noise::Paws : Noise::None;
     case SCSlideFinish: return crossed(.30) ? Noise::Roll : Noise::None;
@@ -353,8 +373,11 @@ class Mixer {
             std::any_of(going.begin(), going.end(), [&](const One &o) { return o.what == what && o.preview == preview && !o.fading; }))
             return;
         auto &sound = sounds[what];
-        if (!sound)
-            sound = std::make_shared<const vector<int16_t>>(Foley::made(what));
+        if (!sound) {
+            auto samples = Foley::made(what);
+            balance(samples, what == Noise::Paw || what == Noise::Paws || what == Noise::Nibble);
+            sound = std::make_shared<const vector<int16_t>>(std::move(samples));
+        }
         going.push_back({what, sound, 0, std::min(1., volume), 1, false, preview});
         last[preview] = t;
         static const HANDLE thread = CreateThread(nullptr, 0, run, this, 0, nullptr);

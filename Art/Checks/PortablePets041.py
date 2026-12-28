@@ -1,8 +1,8 @@
-"""Run the same Shadow 0.4.1 file checks against either packaged binary.
+"""Run the same Shadow 0.4.3 file checks against either packaged binary.
 
 Pass a Mac .app, Mac executable or Windows .exe. Optional --out writes the
 six reversible costume examples in a fresh directory for visual inspection.
-With --compare, compare the new report to one from the other OS.
+Use a full local collection with all 90 bodies. With --compare, compare the new report to one from the other OS.
 """
 import argparse
 import json
@@ -14,15 +14,20 @@ from pathlib import Path
 
 
 FAMILIES = {
-    "cat": "Shadow Atlas Chai Domino Dumpling Latte Mango Miso Mochi Pebble Poppy",
-    "dog": ("Bean Biscuit Bruno Dash Fifi Flynn Frankie Koda Kodiak Onyx Pepper Pretzel "
-            "Ranger Schnitzel Skye Sunny Yuzu"),
-    "fox": "Birch Cinder Dune Ember Frost Radar Rowan Sage",
-    "rabbit": "Button Cloud Clover Freckles Maple Pip Thistle Truffle",
-    "red panda": "Cedar Jun Saffron",
-    "raccoon": "Ash Bandit Nutmeg",
-    "otter": "Brook Kelp Skipper",
-    "ferret": "Churro Noodle Pearl",
+    "cat": "Atlas Chai Domino Dumpling Latte Mango Miso Mochi Moss Pebble Pesto Poppy Shadow",
+    "dog": "Bean Biscuit Brie Bruno Copper Dash Fifi Flynn Frankie Koda Kodiak Onyx Pepper Pretzel Ranger Schnitzel Skye Sunny Yuzu",
+    "fox": "Auburn Birch Cinder Comet Dune Ember Frost Radar Rowan Sage",
+    "rabbit": "Button Cloud Clover Freckles Maple Olive Pip Thistle Truffle Velvet",
+    "red panda": "Cedar Jun Russet Saffron Sorrel",
+    "raccoon": "Ash Bandit Dusk Marsh Nutmeg",
+    "otter": "Brook Kelp Reed Ripple Skipper",
+    "ferret": "Churro Noodle Pearl Smudge Taffy",
+    "squirrel": "Hazel Pecan Soot",
+    "skunk": "Mallow Petal Stripe",
+    "hamster": "Boba Nibbles Sesame",
+    "guinea pig": "Crumble Fudge Wisp",
+    "wolf": "Nova Timber Tundra",
+    "bear": "Berry Bjorn Honey",
 }
 NAMES = [
     ("abcdefghijklmnopq🐾", "abcdefghijklmnopq🐾"),
@@ -71,7 +76,7 @@ def main():
         return record
 
     catalog = {name: family for family, group in FAMILIES.items() for name in group.split()}
-    same(len(catalog), 56, "templates")
+    same(len(catalog), 90, "templates")
     results = {}
     with tempfile.TemporaryDirectory(prefix="Shadow041-") as work:
         tmp = Path(work)

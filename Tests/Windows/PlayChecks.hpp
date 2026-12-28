@@ -1,6 +1,140 @@
 #pragma once
 // Runs inside Creator.exe. All events go to in-memory pages or to the
 // toy handlers directly. No Windows input, saved settings or playback.
+void throwBetweenFrames(const Cat &pet, Floor floor) {
+    Ball ball;
+    ball.resize(floor.w, floor.h);
+    ball.suit(pet);
+    SCOutput frame{};
+    frame.tile = sc_tile_for_size(108) * floor.k;
+    frame.anchor = frame.crown = frame.paws = {-800, -800};
+    for (auto &ring : frame.rings)
+        ring.age = -1;
+    Input down, move, up;
+    down.pressed = down.held = move.held = up.released = SCPrimary;
+    const Spot start{floor.w * .5, floor.h * .4};
+    const auto distance = [](Spot a, Spot b) { return std::hypot(a.x - b.x, a.y - b.y); };
+    double t = 500;
+    for (int way : {-1, 1})
+        for (int mode = 0; mode < 6; ++mode) {
+            const bool calm = mode == 1, paused = mode == 2, slow = mode == 3, coalesced = mode == 4;
+            const bool launch = !calm && !paused && !slow;
+            const double interval = slow ? .7 : mode == 5 ? 0. : .005;
+            const Spot change{way * (slow ? 8. : 31.), way * (slow ? 1. : 5.)};
+            const Spot end = start + change + change + change;
+            t += 3;
+            ball.give(&start, t, calm);
+            expect(ball.handle(down, start, true, t, calm) == Ball::Taken, "grab ball for quick throw");
+            Spot p = start;
+            // No animate(), physics or draw tick between these messages.
+            for (int i = 0; i < 3; ++i) {
+                p = p + change;
+                t += interval;
+                if (!coalesced)
+                    ball.handle(move, p, true, t, calm);
+            }
+            t += paused ? .23 : .001;
+            expect(ball.handle(up, end, true, t, calm) == Ball::Ignored, "release a drag, not a tap");
+            expect(distance(ball.middle(), end) < .001 && !ball.isBusy() && ball.held == SCHoldNothing,
+                   "release consumes the last drag before the first render");
+            SCLure lure{};
+            expect(ball.animate(frame, {}, floor, t + .02, .02, calm, lure) == launch, "only flicks start a chase");
+            const Spot delta = ball.middle() - end;
+            if (launch) {
+                expect(delta.x * way > 3 && delta.y * way > .5 && lure.kind == SCLurePrey, "throw follows hand");
+                expect(std::hypot(delta.x, delta.y / Yarn::tilt) <= 22.001, "hand throw speed cap");
+            } else
+                expect(distance(ball.middle(), end) < .001, "slow, paused and reduced motion placement stays still");
+        }
+    ball.give(&start, t, false);
+    ball.handle(down, start, true, t, false);
+    expect(ball.handle(up, start + Spot{2, 1}, true, t + .04, false) == Ball::Tapped, "brief tap still bats ball");
+    expect(ball.handle(up, start, true, t + .05, false) == Ball::Ignored, "tap consumes one release");
+
+    // Same event sequence as the Mac check. The wall clock is frozen,
+    // mouse-up may move farther than the last drag, and a second up is inert.
+    for (const int samples : {1, 4, 12, 32})
+        for (int mode = 0; mode < 3; ++mode) {
+            const bool reduced = mode == 1, rest = mode == 2 && samples % 2 == 0;
+            ball.resize(floor.w, floor.h, true);
+            const Spot a = ball.middle(), b = a + Spot{-std::min(134., floor.w * .30), 33};
+            double clock = 120;
+            auto send = [&](Input event, Spot point) {
+                event.mouseTime = clock;
+                return ball.handle(event, point, true, 140, reduced);
+            };
+            expect(send(down, a) == Ball::Taken, "batched press");
+            for (int i = 1; i <= samples; ++i) {
+                clock += .061 / samples;
+                const double portion = i / (samples + .5);
+                send(move, {mix(a.x, b.x, portion), mix(a.y, b.y, portion)});
+            }
+            expect(ball.held == SCHoldBall, "batched move picks up ball");
+            clock += .002;
+            if (samples % 2 == 0)
+                send(move, b);
+            if (rest)
+                clock += .24;
+            ball.said.clear();
+            send(up, b);
+            const bool cast = !reduced && !rest;
+            expect(ball.held == SCHoldNothing && distance(ball.middle(), b) < .01, "last position includes mouse-up");
+            expect(cast ? (ball.said == L"Fetch!" || ball.said == L"Yarn tossed") : ball.said.empty(),
+                   "one throw notification only for a flick");
+            ball.said.clear();
+            expect(send(up, b) == Ball::Ignored && ball.said.empty(), "duplicate release cannot start a second throw");
+            SCLure lure{};
+            expect(ball.animate(frame, {}, floor, 140.01, .01, reduced, lure) == cast, "expected chase after batched input");
+        }
+}
+
+void queuedThrow(Studio &studio) {
+    // Feed a real Ui queue. Down gets one input pass, all moves plus Up
+    // share the next one. Neither pass advances the ball before release.
+    auto canvas = studio.canvas({380, 402});
+    expect(bool(canvas), "queued throw canvas");
+    const Floor floor{1, 380, 402};
+    for (const bool paused : {false, true}) {
+        Ui ui(studio);
+        Ball ball;
+        ball.resize(floor.w, floor.h);
+        const Spot start{225, 146}, end{130, 166};
+        ball.give(&start, 10, false);
+        auto queue = [&](Event::Kind kind, Spot p, double t) {
+            Event event{kind, floor.page(p), SCPrimary};
+            event.time = t;
+            ui.feed(event);
+        };
+        queue(Event::Down, start, 10.);
+        queue(Event::Move, {170, 154}, 10.005);
+        queue(Event::Move, end, 10.012);
+        queue(Event::Up, end, paused ? 10.4 : 10.014);
+        for (int i = 0; i < 2; ++i) {
+            ui.begin(*canvas, 1, 20 + .25 * i, {});
+            auto response = ball.handle(ui.in, floor.page(ui.in.at), true, ui.now, false);
+            expect(response == (i ? Ball::Ignored : Ball::Taken) && ui.end(), "consume queued throw");
+        }
+        expect(std::hypot(ball.middle().x - end.x, ball.middle().y - end.y) < .001, "coalesced release position");
+        SCLure lure{};
+        expect(ball.animate({}, {}, floor, 20.27, .02, false, lure) == !paused, "use input time, not delayed paint time");
+        expect(paused ? std::abs(ball.middle().x - end.x) < .001 : ball.middle().x < end.x - 3, "honor pause before up");
+    }
+
+    Yarn yarn;
+    yarn.resize({0, 0, 480, 310}, true);
+    const Spot start = yarn.middle();
+    const Spot end = start + Spot{-105, 16};
+    yarn.pickUp(start, start, 1);
+    yarn.drag(end, 1.012);
+    yarn.step(.012);
+    const Spot spring = yarn.middle();
+    const double speed = yarn.speed();
+    expect(spring.x > end.x && spring.x < start.x && speed > 60, "ordinary drag uses spring");
+    yarn.release(false, 1.015);
+    expect(yarn.middle().x == spring.x && std::abs(yarn.speed() - std::min(speed, 1100.)) < .001,
+           "already rendered motion is not applied twice");
+}
+
 void rehearseRound(const Cat &pet, Floor floor, uint32_t seed) {
     const double dt = 1. / 30;
     double t = 100;
@@ -278,6 +412,7 @@ void parcelLayers(Studio &studio, const Floor &floor) {
 }
 void playChecks(Studio &studio) {
     const int before = checks;
+    queuedThrow(studio);
     parcelLayers(studio, {2, 380, 402});
     parcelLayers(studio, {1, 862, 409});
     std::mt19937 rng(9123);
@@ -299,16 +434,18 @@ void playChecks(Studio &studio) {
     expect(!PlayRounds::swept({12, 38}, {12, 38}, {0, 0}, 1), "resting outside");
     const Floor sizes[] = {{1, 380, 402},  {1.25, 762, 368}, {1.5, 862, 409},
                            {2, 1810, 924}, {1, 2560, 680},   {2, 380, 402},
-                           {1.5, 380, 402}, {1.25, 862, 409}};
+                           {1.5, 380, 402}, {1.25, 862, 409}, {2, 762, 368}, {1, 862, 409},
+                           {1.25, 380, 402}, {1.5, 762, 368}, {1, 1810, 924}, {2, 862, 409}};
     static_assert(std::size(sizes) == SCSpeciesCount);
     unsigned i = 0;
     for (auto family : families) {
         auto cat = CatFile::named(speciesInfo(family).favorite)->open();
         expect(cat && cat->movement() == family, "load a pet in the right family");
+        throwBetweenFrames(*cat, sizes[i]);
         rehearseRound(*cat, sizes[i], 91381 + i);
         ++i;
     }
-    std::printf("Play: %d toy and game checks across eight pet families\n", checks - before);
+    std::printf("Play: %d toy and game checks across fourteen pet families\n", checks - before);
     std::fflush(stdout);
     for (auto where : {Where::Panel, Where::Window}) {
         const bool tray = where == Where::Panel;

@@ -98,7 +98,9 @@ struct Palette {
 // The two short arcs leave the dot, its click point and a gap of clear
 // pixels intact. Draw once per cursor style or DPI change, not per frame.
 vector<uint8_t> linkDot(int side, const DotStyle &style) {
-    auto data = Pointer::picture(side, style);
+    auto link = style;
+    link.decor = {}; // The interaction mark stays a dot with two arcs.
+    auto data = Pointer::picture(side, link);
     const Palette ink(style);
     const double scale = side / 32.;
     const double r = style.radius() + 3.25;

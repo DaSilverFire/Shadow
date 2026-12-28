@@ -136,7 +136,7 @@ final class PlayView: NSView {
             rounds.notice = objects.didPlay
             rounds.sound = { [weak self] cue in
                 guard let self, self.audible else { return }
-                self.sound.playRoom(cue, volume: self.room?.volume ?? 0.62)
+                self.sound.playRoom(cue, volume: self.room?.volume ?? self.sound.level)
             }
             toys.didPlay = { [weak self] text in
                 DispatchQueue.main.async { [weak self] in self?.room?.event(text) }
@@ -165,8 +165,8 @@ final class PlayView: NSView {
             tap = false
             pulse.quicken()
         }
-        if let old, old.call != controls.call {
-            sc_request(engine, Clip.meow.rawValue)
+        if let old, old.call != controls.call || old.volume != controls.volume {
+            sc_volume_level(engine, controls.volume)
             pulse.quicken()
         }
     }
@@ -527,7 +527,7 @@ final class PlayView: NSView {
     override func scrollWheel(with event: NSEvent) { react(event) }
 
     /// Put him on the page. The engine measures from the top left, and views from the bottom.
-    private func show(_ f: SCOutput, dotted: Bool, now: Double) {
+    private func show(_ f: SCOutput, dotted: Bool, now: Double, clicked: Bool = false) {
         let height = bounds.height
         let root = CGPoint(x: f.anchor.x, y: height - f.anchor.y)
         var spot = root
@@ -544,7 +544,7 @@ final class PlayView: NSView {
             model, portrait, f, dotted: dotted, at: spot, now: now, outline: outline || !model.hasPaleLine,
             // Large as he is on a page, a whole round of pictures would take too much memory.
             foresee: portraitStyle == nil ? { [engine] in Desktop.foresee(engine, $0) } : nil,
-            repeatY: border.repeatY
+            repeatY: border.repeatY, clicked: clicked
         ) { CGPoint(x: $0.x, y: height - $0.y) }
     }
 
@@ -709,11 +709,13 @@ final class PlayView: NSView {
             adjusted.size *= stature
             let stageHeight = room == nil ? height : rounds.petHeight(height, elapsed: dt)
             let corner = window.map { $0.convertPoint(toScreen: convert(CGPoint.zero, to: nil)) } ?? .zero
+            var clicked = false
             var f = sample.take(
                 now: now, pointer: p, screen: d, scale: magnification, hold: props?.held ?? SCHoldNothing,
                 place: { SCPoint(x: $0.x - corner.x, y: height + $0.y + corner.y) }
             ) { heard in
                 var input = heard
+                clicked = heard.pressed & 7 != 0
                 // Here a press belongs to whatever is under the pointer first, and only what is left
                 // of them was noted. That can be pulled across the floor.
                 if props != nil { input.pressed = (input.pressed & 7) | (tap ? 1 : 0) }
@@ -743,8 +745,8 @@ final class PlayView: NSView {
                 DesktopAudit.development?.preview(f.clip, f.frame)
             #endif
             announce(Clip(rawValue: f.clip))
-            sound.react(to: f, from: engine, allowed: audible, volume: room?.volume ?? 0.62)
-            show(f, dotted: pointerMode != 0 && inside, now: now)
+            sound.react(to: f, from: engine, allowed: audible, volume: room?.volume ?? sound.level)
+            show(f, dotted: pointerMode != 0 && inside, now: now, clicked: clicked)
             let busy =
                 (props?.isHidden == false && props?.needsFrame == true) || toys.needsFrame || rounds.needsFrames || stature != 1 || returnFrom != nil
                 || now < insistUntil

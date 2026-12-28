@@ -6,6 +6,20 @@
 #include "ShadowCore.h"
 
 namespace win {
+// Peak and RMS limits match PetAudio.swift. Normalize the cached PCM once,
+// before the independent effects gain and the system's playback volume.
+inline void balance(vector<int16_t> &samples, bool soft) {
+    double peak = 0, energy = 0;
+    for (double x : samples) {
+        peak = std::max(peak, std::abs(x));
+        energy += x * x;
+    }
+    if (!peak) return;
+    const double rms = std::sqrt(energy / samples.size());
+    const double gain = std::min({(soft ? 9200. : 12800.) / peak, (soft ? 1960. : 2530.) / rms, soft ? 3.8 : 5.});
+    for (auto &x : samples) x = int16_t(std::lround(x * gain));
+}
+
 enum class Noise {
     None, Paw, Paws, Roll, Spin, Land, Pop, Nibble, Boop, Leap, Stretch,
     HighPing, LowPing, Tonic, Third, Fifth, Sixth, Chord, Sniff,

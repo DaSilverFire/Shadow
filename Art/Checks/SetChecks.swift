@@ -49,19 +49,20 @@ import ShadowCore
                 }
             }
         }
-        precondition(PetMeme.allCases.count == 34 && drawings == 41)
-        print("Rebuilt 34 complete sets, checked \(pieces) individual pieces, \(drawings) separate models and every missing piece")
+        precondition(PetMeme.allCases.count == 54 && drawings == 64 && pieces == 130)
+        print("Rebuilt 54 complete sets, checked \(pieces) individual pieces, \(drawings) separate models and every missing piece")
         mixing(files)
         combinations()
         olderReaders()
         separateTricks(files)
     }
 
-    /// Six sets borrow the motion of a plain Free Roam trick. The outfit
+    /// Some sets borrow the motion of a plain Free Roam trick. The outfit
     /// controls the greeting. It must never gate the plain act or its cues.
     private static func separateTricks(_ files: [URL]) {
         let acts: [(PetMeme, Int32)] = [(.cheer, 17), (.solo, 19), (.diver, 25),
-                                        (.spa, 26), (.disco, 27), (.twist, 28)]
+                                        (.spa, 26), (.disco, 27), (.twist, 28),
+                                        (.scholar, 29), (.ranger, 31), (.ember, 33), (.daisy, 35), (.wire, 37), (.trick, 40), (.float, 41), (.tropics, 43), (.forage, 45), (.relay, 46), (.marshal, 47), (.rose, 48), (.picnic, 49), (.dash, 50), (.cinema, 51), (.parade, 52), (.midnight, 53), (.wayfinder, 54), (.beekeeper, 55), (.snug, 56)]
         for (style, act) in acts {
             let base = CatModel(url: files.first { CatModel.name($0) == style.family.favorite }!)!
             var outfit = PetFinish()
@@ -95,7 +96,7 @@ import ShadowCore
             let bare = motion(base)
             precondition(Set(bare).count > 5 && bare == motion(partial) && bare == motion(full))
         }
-        print("Six plain Free Roam acts kept identical motion and cues with no set, part of a set and a full set")
+        print("\(acts.count) plain Free Roam acts kept identical motion and cues with no set, part of a set and a full set")
     }
 
     /// Simulate a library rewritten by a reader that knows the ordinary
@@ -203,7 +204,7 @@ import ShadowCore
                 precondition(restored == item && restored.meme(for: family) == expected)
             }
         }
-        precondition((count, active, doubles) == (1431, 243, 1))
+        precondition((count, active, doubles) == (2704, 365, 1))
         print("Checked \(count) combinations, \(active) active reactions and \(doubles) pair of distinct full sets")
     }
 
@@ -272,7 +273,7 @@ import ShadowCore
         }
         print("Outfits", outfits, "Active", active)
         print("Coverage", total, "poses. Outside", outside, "minimum margin", minimum)
-        precondition(outfits == 1431 && active == 243 && total == 18252 && outside == 0 && minimum >= 2)
+        precondition(outfits == 2704 && active == 365 && total == 31852 && outside == 0 && minimum >= 2)
     }
 
     private static func mixing(_ files: [URL]) {

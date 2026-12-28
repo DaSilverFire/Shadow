@@ -44,8 +44,11 @@ void Pages::turn(Page p) {
 }
 void Pages::leave() { tidy(); }
 void Pages::tidy() {
+    closeLibrary();
     updatesOpen = help = programs = aiming = edging = zooming = editing = dragging = known = false;
     cursorSheet = 0;
+    accents.stop();
+    previewBeat = -1;
     divider = {};
     split = .38;
     practice = L"Shadow is sleeping.";
@@ -59,7 +62,7 @@ void Pages::tidy() {
     followerPreview.reset();
     edgePreview.reset();
     dragged = -1;
-    playVolume = false;
+    playVolume = effectsOpen = false;
     putAside();
     if (room)
         room->stop();
@@ -76,6 +79,12 @@ wstring Pages::wait(double v) {
 }
 double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark) {
     k = scale, now = t, where = w;
+    // Consume a completed transfer before choosing the page to draw. In
+    // particular there must be no empty frame between the library and Pets.
+    if (browsing && w == Where::Window && !draft) {
+        const auto selected = house.downloads->poll();
+        if (!selected.empty() && prefs.available(selected)) activate(selected);
+    }
     const auto who = cat();
     if (draft && (!who || w != Where::Window || page != Page::Cats || !isFor(prefs.cat)))
         putAside();
@@ -106,7 +115,7 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
             case Page::Play: play(); break;
             case Page::Settings: settings(); break;
             }
-        names();
+        if (removing.empty() && requested.empty()) names();
     }
     if (where == Where::Window)
         frame();
@@ -215,6 +224,15 @@ void Pages::pause(const Box &b, double high) {
 
 // ---- Who is on the desktop, large, and everyone else ---------------------------------------------------------
 void Pages::cats() {
+    if (browsing && where == Where::Window) {
+        collection();
+        return;
+    }
+    if (house.downloads->busy()) {
+        house.downloads->stay();
+        house.downloads->poll();
+        ui.again(.12);
+    }
     const auto family = prefs.family();
     const auto count = prefs.everyone(family).size();
     const bool window = where == Where::Window, twoRows = count > (window ? 11 : 6);
@@ -258,6 +276,18 @@ void Pages::cats() {
         {L"Freckles", {.85, .88}}, {L"Truffle", {.85, .88}}, {L"Thistle", {.85, .88}}, {L"Pip", {.92, .88}},
         {L"Bandit", {.85, 1.065}}, {L"Nutmeg", {.85, 1.065}}, {L"Ash", {.85, 1.065}},
         {L"Jun", {.805, 1.16}}, {L"Cedar", {.805, 1.16}}, {L"Saffron", {.805, 1.16}},
+        {L"Hazel", {.80, 1.10}}, {L"Pecan", {.80, 1.10}}, {L"Soot", {.80, 1.10}},
+        {L"Stripe", {.80, 1.10}}, {L"Petal", {.80, 1.10}}, {L"Mallow", {.80, 1.10}},
+        {L"Timber", {.89, 1.09}}, {L"Tundra", {.89, 1.09}}, {L"Nova", {.89, 1.09}},
+        {L"Reed", {.89, 1.09}}, {L"Ripple", {.89, 1.09}}, {L"Marsh", {.89, 1.09}},
+        {L"Dusk", {.89, 1.09}}, {L"Taffy", {.89, 1.09}}, {L"Smudge", {.89, 1.09}},
+        {L"Sorrel", {.89, 1.09}}, {L"Russet", {.89, 1.09}}, {L"Copper", {.89, 1.09}},
+        {L"Brie", {.89, 1.09}}, {L"Comet", {.89, 1.09}}, {L"Auburn", {.89, 1.09}},
+        {L"Velvet", {.89, 1.09}}, {L"Olive", {.89, 1.09}},
+        {L"Moss", {1., 1.09}}, {L"Pesto", {1., 1.09}}, {L"Honey", {1., 1.09}},
+        {L"Berry", {1., 1.09}}, {L"Bjorn", {1., 1.09}}, {L"Nibbles", {1., 1.09}},
+        {L"Sesame", {1., 1.09}}, {L"Boba", {1., 1.09}}, {L"Crumble", {1., 1.09}},
+        {L"Fudge", {1., 1.09}}, {L"Wisp", {1., 1.09}},
         {L"Biscuit", {1., .78}}};
     const auto &base = prefs.base(prefs.cat);
     const auto it = roomFor.find(base);
@@ -343,56 +373,7 @@ void Pages::cats() {
         if (ui.press(id("customize"), Box::around({all.w - 45, 110}, 44, 44), Press::disc(44), L"", Icon::Sliders, what))
             house.customize(false);
         kinds({(all.w - 344) / 2, 354.5, 344, 65});
-        faces({18, 474., all.w - 36, 0}, twoRows ? 30 : 43, 43, count > 12 ? 4 : 7, twoRows);
-    }
-}
-/// Omit unavailable families in a build with a reduced set of models.
-void Pages::kinds(const Box &b) {
-    vector<wstring> names;
-    vector<SCSpecies> available;
-    int now_ = 0;
-    for (const auto family : families) {
-        if (CatFile::kind(family).empty())
-            continue;
-        if (family == prefs.family())
-            now_ = int(available.size());
-        available.push_back(family);
-        names.emplace_back(speciesInfo(family).title);
-    }
-    if (available.size() < 2)
-        return;
-    const int cols = std::min(4, int(available.size()));
-    const double w = (b.w - 8 - (cols - 1) * 3) / cols, h = (b.h - 11) / 2;
-    vector<Box> cells;
-    for (int i = 0; i < int(available.size()); ++i)
-        cells.push_back({b.x + 4 + (i % cols) * (w + 3), b.y + 4 + (i / cols) * (h + 3), w, h});
-    ui.fill({b.x, b.y, b.w, int(available.size()) > cols ? b.h : h + 8}, ui.look.pale(), 19);
-    const int next = ui.choice(id("kinds"), cells, now_, [&](int i, const Box &cell, bool on, double lit, bool focus) {
-        Colour bg = on ? ui.look.strong() : ui.look.paleLit();
-        if (!on)
-            bg.a *= float(lit);
-        ui.fill(cell, bg, cell.h / 2);
-        const auto &name = names[size_t(i)];
-        const auto *file = CatFile::named(speciesInfo(available[size_t(i)]).favorite);
-        const Art &art = portrait(wstring(L"family-") + name, file ? file->face : Resource{});
-        const bool narrow = b.w < 376;
-        const double icon = b.w < 338 || !art ? 0 : narrow ? 16 : 21;
-        const double lead = icon ? icon + (narrow ? 2 : 4) : 0;
-        const auto type = ui.fitted(name, {narrow ? 12.5 : 13.5, 700}, w - lead - 6, .72);
-        const double x = cell.middle().x - (ui.wide(name, type) + lead) / 2;
-        if (icon) {
-            const Spot center{x + icon / 2, cell.middle().y};
-            ui.disc(center, icon / 2, Colour{1, 1, 1, .87f});
-            ui.place(art, {center.x, center.y + icon * .08}, icon * .84 / art.w);
-        }
-        ui.words(name, {x + lead, cell.y, 0, cell.h}, type, on ? ui.look.onStrong() : ui.look.ink());
-        if (focus)
-            ui.focusRing(cell, cell.h / 2, 1);
-    }, names, cols);
-    if (next != now_ && next >= 0) {
-        prefs.chooseKind(available[size_t(next)]);
-        known = false;
-        changed();
+        faces({18, 474., all.w - 36, 0}, twoRows ? 27 : 43, 43, count > 12 ? 4 : 7, twoRows);
     }
 }
 /// His face, as he was painted or in his own colours.
@@ -462,6 +443,7 @@ void Pages::faces(const Box &whole, double least, double most, double gap, bool 
     }
     const int next = ui.choice(id("cats"), boxes, chosen, [&](int i, const Box &b, bool on, double lit, bool focused) {
         const auto &pet = pets[size_t(i)];
+        ui.describe(Ui::choiceKey(id("cats"), i), b, prefs.label(pet), Ui::Role::Option, on, id("cats"));
         const Spot m = b.middle();
         const auto page_ = prefs.profile(pet).pageDye();
         const auto *file = prefs.file(pet);
@@ -483,6 +465,7 @@ void Pages::faces(const Box &whole, double least, double most, double gap, bool 
     if (more) {
         const Box b{row.right() + gap, row.y - side / 2, side, side};
         const Id one = id("create");
+        ui.describe(one, b, L"Create " + speciesInfo(family).withArticle());
         const bool fired = ui.hit(one, b);
         const double lit = ui.lit(one, ui.over(b));
         ui.disc(b.middle(), side / 2, mix(ui.look.pale(), ui.look.paleLit(), lit));
@@ -564,7 +547,7 @@ void Pages::settings() {
     if (edging)
         return editEdges();
     const Look outer = ui.look;
-    ui.enabled = !programs;
+    ui.enabled = !programs && !effectsOpen;
     const Tone names_ = ui.look.accent();
     if (where == Where::Window) {
         // The rows of both sides are on one line. The largest cat fits between the first of them and
@@ -643,6 +626,21 @@ void Pages::settings() {
     }
     if (programs)
         programCard();
+    if (effectsOpen) {
+        ui.enabled = true;
+        const Box area{12, head + 2, all.w - 24, all.h - head - (where == Where::Window ? 14 : foot + 8)};
+        const auto b = ui.card(L"Effects volume", area, 396, 188, effectsOpen);
+        const auto percentNow = percent(prefs.effectsVolume);
+        ui.words(percentNow, {b.right()-52, b.y+2, 52, 30}, {15, 700}, ui.look.ink(), Side::Right);
+        const Box slider{b.x, b.y+2, b.w-58, 30};
+        const auto change = ui.slide(id("effects volume"), slider, prefs.effectsVolume, 0, 1, .01, 5);
+        if (change.ended) changed();
+        if (change.changed && !prefs.effectsVolume) voice.quiet();
+        ui.paragraph(prefs.sound ? L"Adjusts pet voices, footsteps and Play sounds." :
+                     L"Sounds are off. Turn on Sounds to hear your pet at this volume.",
+                     {b.x, b.y+48, b.w, 54}, {14, 550}, ui.look.soft());
+        ui.level = 0;
+    }
     ui.look = outer;
 }
 /// How he and the pointer go together.
@@ -699,7 +697,17 @@ void Pages::habits(double x, double &y, double w, double h, double gap) {
     any |= ui.tile(id("tricks"), {right, y, half, h}, L"Little tricks", prefs.tricks, L"A yawn, a chase after the tail, a dream or a pounce now and then.");
     y += h + gap;
     any |= ui.tile(id("gestures"), {x, y, half, h}, L"Gestures", prefs.gestures, L"Goes along with your fingers when you pinch, twist or swipe on a touchpad.");
-    any |= ui.tile(id("sounds"), {right, y, half, h}, L"Sounds", prefs.sound, speciesInfo(prefs.movement()).sounds);
+    const double volumeWidth = 54;
+    const Box sound{right, y, half - volumeWidth - 5, h};
+    if (ui.tile(id("sounds"), sound, L"Sounds", prefs.sound, speciesInfo(prefs.movement()).sounds)) {
+        if (!prefs.sound) voice.quiet();
+        any = true;
+    }
+    const Box level{sound.right()+5, y, volumeWidth, h};
+    const auto label = percent(prefs.effectsVolume);
+    ui.describe(id("open effects"), level, L"Effects volume " + label);
+    if (ui.press(id("open effects"), level, Press{Press::Pale, h, 5, 13, 750}, label, Icon::None, L"Adjust effects volume"))
+        effectsOpen = true;
     y += h + gap;
     const Box games{x, y, w, h};
     if (ui.press(id("games"), games, Press::pale(h), [&](const Box &b, Colour c) {

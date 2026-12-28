@@ -502,12 +502,13 @@ struct Bar: View {
 /// A switch that is a whole row. On, it is bright and has its mark.
 struct Tile: ToggleStyle {
     var height = 52.0
+    var tight = false
     func makeBody(configuration: Configuration) -> some View {
         Button {
             configuration.isOn.toggle()
         } label: {
             HStack(spacing: 8) {
-                configuration.label.lineLimit(1)
+                configuration.label.lineLimit(1).minimumScaleFactor(0.77)
                 Spacer(minLength: 0)
                 Image(systemName: "checkmark").font(.system(size: 15, weight: .heavy)).modifier(
                     Mark(on: configuration.isOn))
@@ -515,7 +516,7 @@ struct Tile: ToggleStyle {
         }
         .press(
             Press(
-                height: height, side: 18, size: 16, weight: .semibold, wide: true, on: configuration.isOn,
+                height: height, side: tight ? 11 : 18, size: tight ? 15 : 16, weight: .semibold, wide: true, on: configuration.isOn,
                 corner: min(18, height * 0.45))
         )
         .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }

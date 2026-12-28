@@ -115,39 +115,6 @@ final class RoamArt {
         }
     }
 
-    /// The ball has its own trajectory. Close the last few points of the gap
-    /// with the solved forepaws, including the easing in and out of a swat.
-    static func atPaw(
-        _ ball: CGPoint, root: CGPoint, pose: SCPortrait, elapsed: Double,
-        radius: Double
-    ) -> CGPoint {
-        let gap = min(abs(elapsed - 0.66), abs(elapsed - 2.65))
-        guard gap < 0.24, pose.poolCount >= 6, radius > 0 else { return ball }
-        let u = 1 - gap / 0.24
-        let amount = u * u * (3 - 2 * u)
-        let c = cos(pose.yaw)
-        let s = sin(pose.yaw)
-        return withUnsafeBytes(of: pose.pools) { bytes in
-            let coordinates = bytes.bindMemory(to: Float.self)
-            func paw(_ id: Int) -> CGPoint {
-                let x = Double(coordinates[5 * id])
-                let y = Double(coordinates[5 * id + 1])
-                let z = Double(coordinates[5 * id + 2])
-                let up = (x * s + y * c) * sin(pose.elevation) + z * cos(pose.elevation)
-                return CGPoint(x: root.x + (x * c - y * s) * pose.span, y: root.y + up * pose.span)
-            }
-            let a = paw(3)
-            let b = paw(5)
-            let da = hypot(a.x - ball.x, a.y - ball.y)
-            let db = hypot(b.x - ball.x, b.y - ball.y)
-            let blend = 1 / (1 + exp((db - da) / (radius * 0.2)))
-            let point = CGPoint(x: a.x + (b.x - a.x) * blend, y: a.y + (b.y - a.y) * blend)
-            let reach = hypot(point.x - ball.x, point.y - ball.y)
-            let pull = amount * max(0, 1 - radius * 0.96 / max(0.1, reach))
-            return CGPoint(x: ball.x + (point.x - ball.x) * pull, y: ball.y + (point.y - ball.y) * pull)
-        }
-    }
-
     func paint(_ f: SCRoamFrame, pose: SCPortrait, family: PetSpecies, root: CGPoint, in area: CGRect,
                longEars: Bool = false, covers: [SCDisplay]? = nil, live: Bool = false) {
         for plane in [back, front] {
@@ -190,21 +157,38 @@ final class RoamArt {
         }
         var contact = p
         if f.play > 0, let toy = f.toyKind {
-            var spot = CGPoint(x: p.x + f.toy.x - f.anchor.x, y: p.y - f.toy.y + f.anchor.y)
-            if toy == .ball {
-                spot = Self.atPaw(spot, root: p, pose: pose, elapsed: f.elapsed, radius: 15 * k)
-            } else if toy == .bubbles || toy == .feather {
-                let extra = max(0, 1 - abs(f.toy.x - f.anchor.x) / (0.87 * f.size))
-                spot.x += f.direction * 36 * k * extra
-                spot.y += k * 5 * extra
-            }
+            var solved = pose
+            let prop = sc_roam_prop(f, &solved, 0)
             let border = (toy == .box ? 82.0 : 20.0) * k
-            spot.x = min(area.width - border, max(border, spot.x))
-            spot.y = min(area.height - border, max(min(17 * k, border), spot.y))
-            contact = spot
-            draw(toy, family: family, f, at: spot, scale: k)
+            func point(_ offset: SCPoint) -> CGPoint {
+                let dx = min(area.width * 0.48, border)
+                let dy = min(area.height * 0.48, border)
+                return CGPoint(
+                    x: min(area.width - dx, max(dx, p.x + offset.x)),
+                    y: min(area.height - dy, max(min(17 * k, dy), p.y - offset.y)))
+            }
+            contact = point(prop.offset)
+            if toy == .bubbles {
+                for n: Int32 in 0..<3 {
+                    let bubble = n == 0 ? prop : sc_roam_prop(f, &solved, n)
+                    let spot = point(bubble.offset)
+                    if bubble.opacity > 0 {
+                        front.place(
+                            "soap", of: ToyArt.soap, "soap\(n)", at: spot,
+                            scale: k * (0.78 - Double(n) * 0.11) * bubble.scale,
+                            opacity: bubble.opacity * f.play)
+                    }
+                    if bubble.spark > 0 {
+                        front.place(
+                            "shine", of: ToyArt.twinkle, "shine\(n)", at: spot, scale: 0.68 * k,
+                            opacity: f.play * bubble.spark)
+                    }
+                }
+            } else {
+                draw(toy, family: family, f, prop, at: contact, scale: k)
+            }
         }
-        if f.contact > 0.005 {
+        if f.contact > 0.005, f.toyKind != .bubbles {
             for n in 0..<6 {
                 let angle = Double(n) * .pi / 3 + 0.25
                 let d = f.size * (0.35 - 0.14 * f.contact)
@@ -217,7 +201,7 @@ final class RoamArt {
     }
 
     private func draw(
-        _ toy: PlayItem, family: PetSpecies, _ f: SCRoamFrame, at pt: CGPoint, scale k: Double
+        _ toy: PlayItem, family: PetSpecies, _ f: SCRoamFrame, _ prop: SCRoamProp, at pt: CGPoint, scale k: Double
     ) {
         let a = f.play
         let t = f.elapsed
@@ -239,30 +223,16 @@ final class RoamArt {
                 "food", of: ToyArt.snack(family, part: portion), "food", at: snack,
                 scale: k * 0.92, flipped: right, opacity: a)
         case .bubbles:
-            for n in 0..<3 {
-                let offset = Double(n)
-                let x = pt.x + f.direction * k * (offset * 22 + 5 * sin(t * 4 + offset))
-                let y = pt.y + k * offset * (14 + 8 * cos(3 * t + offset))
-                let pop = max(0, min(1, (4.52 - offset * 0.18 - t) * 12))
-                let spot = CGPoint(x: x, y: y)
-                front.place(
-                    "soap", of: ToyArt.soap, "soap\(n)", at: spot,
-                    scale: k * (0.78 - offset * 0.15) * (1.2 - 0.2 * pop), opacity: pop * a)
-                if pop < 1, t < 4.85 - offset * 0.18 {
-                    front.place(
-                        "shine", of: ToyArt.twinkle, "shine\(n)", at: spot, scale: 0.68 * k,
-                        opacity: a * (1 - pop))
-                }
-            }
+            break // Drawn individually, with three different contact times.
         case .mouse:
             shadow(CGPoint(x: pt.x, y: pt.y - 12 * k), 0.68)
             front.place(
-                "mouse", of: ToyArt.mouse(at: t*1.43), "mouse", at: pt,
-                scale: k * 0.72, flipped: right, turn: 0.035 * sin(t * 23), opacity: a)
+                "mouse", of: ToyArt.mouse(at: f.beat), "mouse", at: pt,
+                scale: k * 0.72, flipped: right, turn: -prop.twist, opacity: a)
         case .feather:
             front.place(
                 "feather", of: ToyArt.plume, "feather", at: pt,
-                scale: k * 0.82, flipped: !right, turn: 0.36 * sin(f.age * 5), opacity: a)
+                scale: k * 0.82, flipped: !right, turn: -prop.twist, opacity: a)
         case .laser:
             back.place(
                 "laser", of: ToyArt.laser, "laser", at: pt, scale: k * (1 + 0.08 * f.beat), opacity: a)

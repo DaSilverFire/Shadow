@@ -6,6 +6,8 @@
 //   customize features christmas outfit hats clothes glasses back personality      where he gets his looks, and which sheet
 //   import=fig | import=acorn | import=glb                                          examples under Art/Creator, draft only
 //   sets newset=0..5 | christmas set=0..5                                        matching outfits
+//   starter library=0..13 shelf=0..4 loved=Jun needed=Jun                         starter applies to the whole invocation
+//   poses=0..5 | styles tipstyle=6,3 trail=3,3 clicks=2                            pose and cursor editors
 //   create looks design=shiba                                                      choose a coat in the new pet creator
 //   fullsets setkey=geeble own=1 regular=1                                        set, own colors, regular greeting
 //   piece=head,cheer piece=clothes,bongo                                          slot and stable source key
@@ -33,6 +35,7 @@
 #include "../../Windows/App/Pages.hpp"
 #include "Encode.hpp"
 #include <psapi.h>
+namespace win { extern bool preloadTestLibrary; }
 using namespace win;
 
 /// What has been taken with `new` and not given back.
@@ -62,6 +65,10 @@ int wmain(int argc, wchar_t **argv) {
     if (argc < 4)
         return 2;
     taking_notes = true;
+    for (int i = 3; i < argc; ++i)
+        for (const auto &part : cut(argv[i], L':'))
+            if (part == L"starter")
+                preloadTestLibrary = false;
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const auto studio = Studio::open();
     if (!studio)
@@ -80,7 +87,7 @@ int wmain(int argc, wchar_t **argv) {
         int sheet = -1, others = 0;
         wstring imported;
         Pages::Rack rack = Pages::Rack::Neck;
-        bool fresh = false, made = false;
+        bool fresh = false, made = false, pose = false;
         const Where where = words[0] == L"panel" ? Where::Panel : Where::Window;
         const Page page = words[1] == L"play" ? Page::Play : words[1] == L"settings" ? Page::Settings : Page::Cats;
         int soak = 0, what_ = 0;
@@ -155,6 +162,14 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"dot") pages.editing = true;
             else if (what == L"arrows") pages.arrowsTab(), prefs.dot.arrows.open = x > 0;
             else if (what == L"arrowlength") prefs.dot.arrows.length = x;
+            else if (what == L"styles") pages.stylesTab();
+            else if (what == L"tipstyle") {
+                prefs.dot.decor.shape = TipShape(std::clamp(int(x), 0, 6));
+                prefs.dot.apply(tipColors[std::clamp(int(y), 0, 7)]);
+            } else if (what == L"trail") {
+                prefs.dot.decor.motion = TipMotion(std::clamp(int(x), 0, 3));
+                prefs.dot.decor.trail = TipTrail(std::clamp(int(y), 0, 3));
+            } else if (what == L"clicks") prefs.dot.decor.click = TipClick(std::clamp(int(x), 0, 3));
             else if (what == L"edges") pages.edging = true, pages.zooming = x > 0;
             else if (what == L"noedges") prefs.edges.enabled = false;
             else if (what == L"reduce") pages.ui.reduced = true;
@@ -198,6 +213,20 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"ratio") prefs.dot.innerPercent = x;
             else if (what == L"excused") excused = true;
             else if (what == L"import") imported = rest == L"fig" ? L"Fig.shadowpet" : rest == L"glb" ? L"Acorn.glb" : L"Acorn.shadowpet";
+            else if (what == L"starter") continue;
+            else if (what == L"library") pages.browse(rest.empty() ? -1 : int(x));
+            else if (what == L"shelf") pages.libraryTab = std::clamp(int(x), 0, 4);
+            else if (what == L"loved") prefs.favoritePets.insert(rest);
+            else if (what == L"needed") prefs.restoreID = rest;
+            else if (what == L"poses") {
+                pose = true;
+                sheet = int(Pages::Sheet::Personality);
+                if (!rest.empty()) {
+                    PoseBook book;
+                    book.example(int(x));
+                    looks.animations = checkedActions(book.takes);
+                }
+            }
             else if (what == L"customize") sheet = std::max(int(Pages::Sheet::Colours), sheet);
             else if (what == L"features") sheet = int(Pages::Sheet::Features);
             else if (what == L"create") fresh = true, sheet = int(Pages::Sheet::Looks);
@@ -332,6 +361,7 @@ int wmain(int argc, wchar_t **argv) {
             }
         } else if (sheet >= 0)
             pages.sketch(Pages::Sheet(sheet), looks, rack, fresh);
+        if (pose) pages.animatePet();
         double t = 100, spent = 0, end = 100 + wait, next = 100.6;
         int pictures = 0, shots = 0;
         vector<uint8_t> px(size_t(size.wide) * size.high * 4);

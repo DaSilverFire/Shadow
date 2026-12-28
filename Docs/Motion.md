@@ -4,6 +4,12 @@ This is what `Sources/ShadowCore` does, and the numbers it goes by. They are for
 
 The behaviour is modelled on [Cat Cursor](https://cat-cursor-xi.vercel.app/) by @bitan_builds. Shadow was compared with it on 37 recorded mouse paths. Typically he is 0.1 points from where that cat would be and faces the same way. The largest difference, 15 points, lasted for a moment after a click interrupted a roll.
 
+## Away from the pointer
+
+On a spare screen, [FreeRoam.cpp](../Sources/ShadowCore/FreeRoam.cpp) plans the path and [RoamMotion.hpp](../Sources/ShadowCore/RoamMotion.hpp) supplies foot contacts and weight transfer. Walking phase follows distance on the projected floor. The eyes lead a change of direction. A ledge jump has a crouch, flight and landing, and a seated pet can move with a dragged window. If the ledge disappears the pet drops away.
+
+The eight toy sequences have independent timings. Forepaw contact controls the ball, laser, wind-up mouse and the knot of the feather. Three bubbles burst on separate strokes. Treats disappear in bites. A butterfly can rest on the nose and the pet moves between the two box flaps. The ordinary Free Roam tricks are independent of clothing. Equipping every piece of a matching set enables its special greeting.
+
 ## The floor
 
 He walks on a floor seen from 22° above, so a step away from you covers less of the screen than a step sideways (sin 22°, or 0.375 of it). The pointer is a thing on that floor. His forepaws belong on it, and his body stands 0.45 of his size behind them.
@@ -31,7 +37,7 @@ He walks on a floor seen from 22° above, so a step away from you covers less of
 | Click | The paw is down after 0.4 of the strike (0.42 s, or 0.52 s for both). A ring spreads from there for half a second. Up to three clicks wait their turn, and later ones come quicker. |
 | Drag | A tap, and once the pointer has gone 4 points with the button down for 0.08 seconds he holds on with both paws until it is let go. It is the same for a window, a file, a slider or the end of a marked text. Only the ball in Play is ever seen in his paws. |
 | Wheel | Rolls, faster with the wheel. He gets up when his head is on top, never part way round. |
-| Gentle shake | Three or more strokes back and forth, each up to 200 points, under 1,100 points a second. He purrs for 2.6 s, unless the pointer goes away. While the strokes go on he adds one breath after the other, each with a rub of either cheek and a paw that lifts, without turning round again. A dog bows once instead. |
+| Gentle shake | Three or more strokes back and forth, each up to 200 points, under 1,100 points a second. A cat purrs for 2.6 seconds, leans into a cheek rub and kneads with alternating paws. Moving the pointer leaves the cat in place until the breath ends. The dot stays at the click point and the cat catches up afterward. Another stroke can start a new breath with the other shoulder leading. Dogs bow to play. |
 | Hard shake | Four strokes within a second that average 55 points or more, at 1,100 points a second or more. He whirls and falls, see below, and is on his feet again in less than 4 s. |
 | One long sweep | Counts as a single stroke at any speed, so he runs. |
 | Menu | He shrinks to 0.58 of his size with a time constant of 0.07 s, for as long as the pointer is on it. |
@@ -132,7 +138,7 @@ A dog goes by the same rules and has the same 59 performances, so everything abo
 | A cat | A dog |
 | --- | --- |
 | Meows | Barks twice, with a WOOF! above his head |
-| Purrs and turns round | Bows to play, with an excited huff |
+| Purrs and kneads | Bows to play, with an excited huff |
 | Makes biscuits | Digs |
 | Washes a paw | Shakes himself |
 | Listens | Tilts his head |
@@ -142,6 +148,10 @@ A dog goes by the same rules and has the same 59 performances, so everything abo
 | Sleeps curled up | Sleeps with his chin on his paws |
 
 Thrown in Play, a cat's ball of yarn is pounced on and batted away. A dog runs after his tennis ball, takes it up, and drops it where the pointer is.
+
+## Choosing a movement family
+
+All 14 movement families are available from a new installation. Downloading a pet adds its body. The movement menu can pair that body with another animal’s gait. A custom pose sequence or imported clip replaces just the chosen action. [Mittens](../Art/Creator/Mittens.shadowpet) replaces the idle with a wave and keeps all the other cat actions. See [the creator guide](../Art/Creator/README.md) for the GLB and pose formats.
 
 ## From one thing to the next
 

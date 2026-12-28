@@ -8,7 +8,9 @@ Open **Pets → Import** or press **Ctrl+O**. Dropping one file on the window wo
 | [Acorn.shadowpet](Acorn.shadowpet) | A chipmunk with a red panda’s rocking walk and branch hug. |
 | [Acorn.glb](Acorn.glb) | The original weighted 3D model. Select **Shadow rig** to retain the joints, then try the walk, run, affection and sleep previews. |
 
-**Moves like** changes the walk, voice, reactions, treats and dreams. Your pet keeps its body. Costumes fit all eight families when body and movement match. Imported models bring their own art. Frankie, Pretzel and Schnitzel keep their stretch-and-spin wait when renamed or given another walk.
+The starter includes six cats and six dogs. For Fig, choose **Get Clover** when prompted. Acorn’s saved recipe needs Jun. Shadow holds the draft while you get its body. You can also open **Pets → Pet library → Choose pack** and pick `Shadow-Pets-0.4.3.shadowpack` to work offline.
+
+**Moves like** changes the walk, voice, reactions, treats and dreams. Your pet keeps its body. All fourteen movements are available offline. Sets fit when body and movement match. Imported models bring their own art. Frankie, Pretzel and Schnitzel keep their stretch-and-spin wait when renamed or given another walk.
 
 Choose a name of up to 18 characters. Joined emoji, flags and combining accents count as one character each. The file limit for a name is 512 UTF-8 bytes.
 
@@ -17,6 +19,38 @@ To set your own pace, add a motion object to your recipe. The two times count se
 ```json
 {"motion":{"speed":1.05,"sensitivity":1.2,"delay":15,"napAfter":60}}
 ```
+
+## Animate your pet
+
+1. Choose **Make a copy** to start a new design from the selected pet, or **Customize** to edit it. Inside Customize, the two overlapping squares copy the current draft. Choose **Animate** beside the preview.
+2. Choose an action above the preview and select **Try a move → Little wave**. Drag the pet to turn it. Use **Compare** to see the original family movement.
+3. Choose a diamond on the timeline or use the previous and next buttons. Adjust the sliders for the head, face, paws, tail, body or turn. **Add pose** inserts a key. **Pose time** moves an interior key between its neighbors. **Smooth**, **Linear** and **Hold** control how a pose leads into the next.
+4. **Speed** changes playback in the editor. **Strength** changes the saved movement. **Undo** and **Redo** also work with Ctrl+Z and Ctrl+Y. The take menu lets you rename a take, switch back to the family action or use a saved take.
+5. **Import clips** reads animations from a GLB or another pet without replacing your model. Unused takes stay with the design. Choose **Apply** to return to the draft, then **Done** or **Create** to save. **Cancel** in the pose editor discards only that editing session.
+
+Try saving this file as `Wave.shadowpet`. It uses a starter body.
+
+```json
+{
+  "format": "shadow.pet",
+  "version": 1,
+  "name": "Wave",
+  "template": "Shadow",
+  "animations": [{
+    "name": "Hello",
+    "slot": "idle",
+    "strength": 0.85,
+    "frames": [
+      {"at": 0, "values": {}},
+      {"at": 0.35, "values": {"pawL": 0.85, "tilt": 0.32}, "curve": "smooth"},
+      {"at": 0.6, "values": {"pawL": 0.66, "reachL": 0.45}},
+      {"at": 1, "values": {}}
+    ]
+  }]
+}
+```
+
+Use each canonical action key at most once. Omit `slot` for a spare take. Each take needs a name and 2–181 increasing keys with endpoints at 0 and 1. Use channel values from −1 to 1, strength from 0 to 1 and an optional curve of `smooth`, `linear` or `hold`. A file can hold 64 takes and 4,096 keys in total. Run `--pet-guide` for channel and slot names.
 
 ## Mix set pieces
 
@@ -34,27 +68,28 @@ The five optional slots in `setPieces` are `head`, `detail`, `back`, `clothes` a
 
 ### Switching versions
 
-Open 0.4.2 build 56 once to protect an existing mix before using an older version. When you come back, a name, greeting or pace change can keep the mixed outfit. Changing the underlying clothes, choosing a whole outfit or deleting the pet takes priority. Export a copy before editing a mixed outfit in an older app, especially if changing the name and clothes together. You can bring the file back as a separate pet using **Import → Create**.
+For new bodies, sets and animations, use Shadow 0.4.3 or later on both computers. Older versions only show the choices they recognize. Export a copy before editing in an older version. You can bring the file back as a separate pet using **Import → Create**.
 
 ## Model controls
 
 - **Auto fit** uses your pet’s standing pose. Start with the family closest to its proportions. Try the up axis, quarter turns and size presets to match the model. Dragging the preview changes only your view.
 - **Shadow rig** is available for a fully weighted model in Shadow’s bind space. It preserves the named joints. A painted eye needs a separate joint to blink.
 - **Solid** keeps a toy in one piece.
-- Use a self-contained GLB 2.0 with triangles, vertex colors or embedded PNG or JPEG base colors. Export the model standing upright and facing +Z with +Y up. Source timelines and external files are ignored.
+- Use a self-contained GLB 2.0 with triangles, vertex colors or embedded PNG or JPEG base colors. Export the model standing upright and facing +Z with +Y up. Shadow can read animation tracks on recognized joints. Dropping a motion-only GLB on the Pets page opens a new draft based on the current pet. To keep only a model’s shape, use **Pet library → Import → Import geometry only**. External files are ignored.
 - For an OBJ, use triangles or convex faces, optional normals and colors on vertex lines. A material name like Paint_C98452 supplies a fallback color. External material files are ignored.
 - The limit is 24 MB per file, 160,000 vertices and 240,000 triangles. Use at most 128 GLB primitives and 16 embedded images, up to 2,048 pixels per side.
 
 ## Share or check a design
 
-Choose **Export** or press **Ctrl+S**. One portable file contains the template or embedded model and the choices that describe this pet. It leaves your Windows settings and local file paths out. Use Shadow 0.4.1 or later on both computers for the otters, ferrets, six new dogs and six new costume reactions. Designs from 3.8 still open.
+Choose **Export** or press **Ctrl+S**. One portable file contains the template name, any embedded model, the appearance, assigned actions and spare takes. It leaves your Windows settings and local paths out.
 
 The question mark in the editor offers instructions for an AI assistant. To check a file yourself, open PowerShell in the folder containing Shadow.exe and run these commands. Use a new output directory each time.
 
 ```powershell
 .\Shadow.exe --pet-guide | Out-Host
-.\Shadow.exe --check-pet .\Creator\Fig.shadowpet | Out-Host
+.\Shadow.exe --check-pet .\Wave.shadowpet --out .\WaveReview | Out-Host
+.\Shadow.exe --check-clips .\Wave.shadowpet --movement wolf --out .\WolfReview | Out-Host
 .\Shadow.exe --check-pet .\Creator\Acorn.glb --movement "red panda" --out .\AcornReview | Out-Host
 ```
 
-The checker samples all 59 clips and reports the result as JSON. Review all eight poses in **Preview.png**. The **Pet.shadowpet** file in the same directory is ready to import. This check works while your regular pet is running.
+The checker samples all 59 clips and reports the result as JSON. Review all eight poses in **Preview.png** and the first assigned action in **Motion.png** when present. The **Pet.shadowpet** file in the same directory is ready to import. These commands work while your regular pet is running. They never install a body automatically.

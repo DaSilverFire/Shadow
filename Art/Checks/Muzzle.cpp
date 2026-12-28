@@ -62,6 +62,17 @@ void check(const SCModel &model, const SCVertex *vertices) {
                 assert(std::isfinite(x));
         return p;
     };
+    SCPortrait back{};
+    back.boneCount = 48;
+    back.skin[5][0] = back.skin[5][5] = back.skin[5][10] = 1;
+    back.yaw = 3.141592653589793;
+    back.face.jaw = .82f;
+    back.face.joy = 1;
+    sc_muzzle_pose(view.fit,&back);
+    const auto hidden = sample(0,0);
+    for (int j=48;j<SCBoneLimit;j++)
+        for(int i=0;i<12;i++) assert(back.skin[j][i]==hidden.skin[j][i]);
+    assert(back.face.jaw == .82f);
     const V3 chinPoint{0, view.fit.tipY+.025, 1.169};
     const auto rest = sample(0, 0), pant = sample(.82f, 0);
     assert(length(at(rest.skin[48], chinPoint) - chinPoint) < 1.e-5);

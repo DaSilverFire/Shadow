@@ -1,6 +1,6 @@
-# Dogs, foxes, rabbits, red pandas, raccoons, otters and ferrets
+# Shadow’s animal workshop
 
-[Open the 39 editable models](../../Blender/Animals) · [New portraits](../../Preview/NewPets041.png) · [Riverside film](../../Preview/Riverside.mp4) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4)
+[Open the 73 editable models](../../Blender/Animals) · [New portraits](../../Preview/NewPets041.png) · [Riverside film](../../Preview/Riverside.mp4) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4)
 
 Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Editor on **Shadow • puppet**. Search for **Bright Eyes** to select a performance. The first 59 takes correspond to the desktop movement slots. The remaining actions include greetings and the costume poses. The Text Editor contains a list of takes with their frame ranges. Keep automatic script execution off.
 
@@ -17,6 +17,29 @@ Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Edi
 | Long and wire coats | [Schnitzel](../../Blender/Animals/Schnitzel.blend) | 83 | Loading, Stretch and spin |
 
 The rigs keep all 48 bone names, the original bind matrices and the paw contacts. Dogs, foxes, red pandas and raccoons have a hinged lower jaw. **Jaw** Y scale opens the mouth. Its **Articulation** property mixes pant, call and lick. Rabbits have nine fitted **Sniff and nibble** shapes and a short tail. The Mac renderer adds fine face shading. For editable props and cloth, open a standalone costume scene.
+
+## The 0.4.3 cast
+
+The [Grove recipes](grove.py) add 34 bodies. The first 16 are new coats and shapes for the original eight families. The other 18 use six new movement families. [Moss](../../Blender/Animals/Moss.blend) and [Copper](../../Blender/Animals/Copper.blend) include the latest cat and dog gestures. Look for `Free Roam` in the Action Editor. [RoamMotion.hpp](../../../Sources/ShadowCore/RoamMotion.hpp) handles the parts that depend on the real path, including contact with moving ledges and the distance covered by a step.
+
+| Family | New bodies |
+| --- | --- |
+| Cat | Moss, Pesto |
+| Dog | Copper, Brie |
+| Fox | Comet, Auburn |
+| Rabbit | Velvet, Olive |
+| Red panda | Russet, Sorrel |
+| Raccoon | Marsh, Dusk |
+| Otter | Reed, Ripple |
+| Ferret | Taffy, Smudge |
+| Squirrel | [Hazel](../../Blender/Animals/Hazel.blend), Pecan, Soot |
+| Skunk | [Stripe](../../Blender/Animals/Stripe.blend), Petal, Mallow |
+| Hamster | [Nibbles](../../Blender/Animals/Nibbles.blend), Sesame, Boba |
+| Guinea pig | [Crumble](../../Blender/Animals/Crumble.blend), Fudge, Wisp |
+| Wolf | [Timber](../../Blender/Animals/Timber.blend), Tundra, Nova |
+| Bear | [Honey](../../Blender/Animals/Honey.blend), Bjorn, Berry |
+
+Use `python3 -B Art/Pipeline/Animals/portable.py staging/portable staging/review` on the packed scenes produced below. It creates copies with relative image hints. Verify the copies with the same tracks before distributing them. The original packed materials, mesh, weights and Actions stay editable.
 
 ## Riverside cast
 
@@ -42,13 +65,13 @@ The visual references for Rowan and Radar were the [National Park Service red fo
 Run these from the project root. Use a fresh destination for each command. The native tools require a Mac with Xcode and Metal. Use Python 3 with NumPy for the model step. The release used NumPy 2.3.5. Set `PYTHON` to the desired interpreter and `BLENDER` to the executable when needed.
 
 ```sh
-# Sculpt three pets with matching menu portraits. Omit the names for all 39.
+# Sculpt three pets with matching menu portraits. Omit the names for all 73.
 Art/Pipeline/Looks/export.sh models staging/designs Jun Bandit Thistle
 
-# Export a mix of original, creator and new Blender files. Omit names for all 88.
+# Export a mix of original, creator and new Blender files. Omit names for the full collection.
 Art/Pipeline/Looks/export.sh scenes staging/review Shadow shiba Yuzu Ember Button Jun Bandit
 
-# Draw the prop and coat checks for all 520 compatible pairings.
+# Draw the prop and coat checks for all 728 compatible pairings.
 Art/Pipeline/Looks/export.sh fittings staging/fittings
 
 # Make the pictures. With FFmpeg on PATH this also makes the short movies.

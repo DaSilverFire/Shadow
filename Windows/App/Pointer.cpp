@@ -54,6 +54,8 @@ vector<uint8_t> Pointer::picture(int side, const DotStyle &s, bool hollow, TextM
     using Phase = TextMouse::Phase;
     // Gold like his eyes, if nobody has chosen something else. The dark line keeps it clear of a
     // pale page and the light one of a dark page, and of him.
+    if (!hollow && phase == Phase::Plain && s.decor.shape != TipShape::Dot)
+        return tipPixels(s, side, side / 32.);
     vector<uint8_t> out(size_t(side) * side * 4);
     if (phase == Phase::Hidden)
         return out;
@@ -137,6 +139,37 @@ bool Pointer::replace(DWORD id, UINT dpi, TextMouse::Phase phase, bool typing) {
         return true;
     DestroyCursor(c);
     return false;
+}
+bool Pointer::decorate(bool allow, double time, UINT dpi) {
+    CURSORINFO c{sizeof(CURSORINFO)};
+    const bool show = allow && taken() && !changedShape && how.decor.animated() &&
+                      GetCursorInfo(&c) && (c.flags & CURSOR_SHOWING) &&
+                      c.hCursor == LoadCursorW(nullptr, IDC_ARROW);
+    if (!show || !how.decor.movesTip()) {
+        // A text role already owns its replacement and must stay hidden or
+        // hollow until readable() restores it.
+        if (movingTip && taken() && !worn() && changedShape != 32512) normal(32512, dpi);
+        movingTip = false;
+        if (tipTick >= 0) dot.clear();
+        tipTick = -1;
+        return show;
+    }
+    const auto tick = int64_t(time * 24);
+    if (tipTick == tick) return true;
+    tipTick = tick;
+    dot.clear();
+    if (worn()) return true;
+    const int side = sideFor(dpi);
+    const auto frame = make(tipPixels(how, side, side / 32., tick / 24.), side, {side/2, side/2}, dpi);
+    if (frame && SetSystemCursor(frame, 32512)) movingTip = true;
+    else {
+        if (frame) DestroyCursor(frame);
+        if (movingTip) normal(32512, dpi);
+        movingTip = false;
+        tipTick = -1;
+        return false;
+    }
+    return true;
 }
 void Pointer::normal(DWORD id, UINT dpi) {
     if (!replace(id, dpi, id == 32513 ? TextMouse::Phase::Hover : TextMouse::Phase::Plain))
@@ -309,6 +342,8 @@ bool Pointer::take(UINT dpi) {
     return active;
 }
 void Pointer::renew(UINT dpi) {
+    tipTick = -1;
+    movingTip = false;
     dot.clear(); // it may have another size now
     wearing.clear();
     if (active)
@@ -381,7 +416,8 @@ bool Pointer::wear(const uint8_t *bits, size_t row, Size size, POINT hand, UINT 
         if (shape == 32513)
             dotSide = textSide(dotSide, how);
         wornRole = shape;
-        dot = forRole(shape, dotSide, how, false,
+        dot = shape == 32512 && tipTick >= 0 ? tipPixels(how, dotSide, dotSide / 32., tipTick / 24.) :
+              forRole(shape, dotSide, how, false,
                       shape == 32513 ? TextMouse::Phase::Hover : TextMouse::Phase::Plain);
     }
     const Worn w = together(bits, row, size, hand, dot, dotSide);
@@ -407,6 +443,9 @@ void Pointer::takeOff(UINT dpi) {
     wearing.clear();
 }
 void Pointer::giveBack() {
+    tipTick = -1;
+    movingTip = false;
+    dot.clear();
     changedShape = 0;
     wearing.clear();
     if (!active)

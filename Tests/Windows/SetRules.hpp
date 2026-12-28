@@ -77,19 +77,20 @@ static void setRules() {
                 }
             }
     }
-    check(single == 77 && combinations == 1431 && ready == 243 && dual == 1 && same == 16, "full combinatorial coverage");
-    std::printf("PASS all %d slot combinations across eight families with %d active combinations, %d distinct double match and %d unique pieces\n",
+    check(single == 130 && combinations == 2704 && ready == 365 && dual == 1 && same == 25, "full combinatorial coverage");
+    std::printf("PASS all %d slot combinations across fourteen families with %d active combinations, %d distinct double match and %d unique pieces\n",
                 combinations, ready, dual, single);
 }
 
 // Called inside the existing redirected HKCU test. Query the stable wire keys
 // so the test catches a reader and writer that would agree on the wrong field.
-static void setStorage(Prefs &p, const wstring &id, const wstring &path) {
+static void setStorage(Prefs &p, const wstring &id, const wstring &legacy) {
     const DotStyle dot = p.dot;
     const auto mode = p.mode();
     const auto roam = p.sight.roam;
     int saved = 0;
     for (const auto &style : costumes) {
+        const auto path = style.kind >= SCFlourishScholar ? legacy.substr(0, legacy.rfind(L"\\Pets\\")) + L"\\Grove.v1\\" + id : legacy;
         Profile pet;
         pet.base = speciesInfo(style.family).favorite;
         pet.nickname = L"Pep";
@@ -125,7 +126,7 @@ static void setStorage(Prefs &p, const wstring &id, const wstring &path) {
         check(!original.finish.hasSet() && original.finish.hat == Hat::crown && original.face.empty() && original.nickname == pet.nickname,
               "discard invalid pieces and cached thumbnail only");
     }
-    check(saved == 77, "all individual registry keys revisited");
+    check(saved == 130, "all individual registry keys revisited");
     std::printf("PASS %d mixed wardrobe saves, original settings, nickname, thumbnail and invalid-piece fallback\n", saved);
 }
 

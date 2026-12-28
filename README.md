@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Riverside.mp4"><strong>31s trailer</strong></a> ·
   <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Tour.mp4">Full tour</a> ·
-  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.4.2">What’s new</a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.4.2"><strong>Current release · 0.4.2</strong></a> ·
   <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Creator-Kit-0.4.2.zip">Creator kit</a>
 </p>
 
@@ -38,7 +38,24 @@ Click the menu-bar or tray pet for **Pets**, **Play** and **Settings**. Right-cl
 
 If you tried the early 0.4.2 builds, use the direct download for **Mac 57** or **Windows 56**. The updater may treat a preview with the same version number as current. Export any mixed pets before editing them in an older app.
 
-[Download checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/SHA256SUMS.txt) · [Windows guide](Windows/Readme.txt)
+[Download checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/SHA256SUMS.txt) · [Windows guide](https://github.com/DaSilverFire/Shadow/blob/v0.4.2/Windows/Readme.txt)
+
+</details>
+
+<details>
+<summary><strong>In development · See what’s changing in Free Roam</strong></summary>
+
+[![A preview of Shadow’s new jump and clap](Art/Preview/Room043.png)](Art/Preview/FreeRoam043.mp4)
+
+**The downloads above are 0.4.2.** The main branch includes work in progress. Shadow plants his paws when he stops, jumps onto moving ledges and can bat at three bubbles in succession. [Watch the 36-second preview](Art/Preview/FreeRoam043.mp4).
+
+[![A squirrel, skunk, hamster, guinea pig, wolf and bear join the collection](Art/Preview/NewPets043.png)](Art/Pipeline/Animals/README.md)
+
+| Mac · Edit a paw pose | Windows · Tilt Crumble’s head |
+| --- | --- |
+| [![Mac pose editor with Shadow](Art/Preview/Animate043.png)](Art/Preview/Animate043.png) | [![Windows pose editor with Crumble](Art/Preview/WindowsAnimate043.png)](Art/Preview/WindowsAnimate043.png) |
+
+[Compare libraries and cursor controls](Art/README.md#on-mac-and-windows) · [Explore the editable models](Art/Blender/Animals) · [Build the development source](Docs/Build.md)
 
 </details>
 
@@ -50,7 +67,7 @@ Open **Pets → Customize → Sets → Pieces**. Give Shadow the **Ribbon bow** 
 
 Mix **77 pieces from 34 sets** across eight pet families. Only a complete set unlocks its special reaction. The regular Free Roam tricks work in any outfit.
 
-[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Wardrobe-0.4.2.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Mixes-0.4.2.zip) · [See the set catalog](Art/Creator/SetCatalog.json)
+[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Wardrobe-0.4.2.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Mixes-0.4.2.zip) · [See the set catalog](https://github.com/DaSilverFire/Shadow/blob/v0.4.2/Art/Creator/SetCatalog.json)
 
 Extract the wardrobe and open **Meet the pets.html**. Watch all 34 reactions, save a piece or an outfit, then open its `.shadowpet` file in Shadow and choose **Create**.
 
@@ -129,14 +146,14 @@ Shadow uses pointer signals and window geometry. It never saves keystrokes. The 
 
 ## Bring your own model
 
-Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Creator-Kit-0.4.2.zip) includes [Acorn](Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](Art/Creator/Fig.shadowpet), a rabbit with fox movement.
+Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.4.2/Shadow-Creator-Kit-0.4.2.zip) includes [Acorn](https://github.com/DaSilverFire/Shadow/blob/v0.4.2/Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](https://github.com/DaSilverFire/Shadow/blob/v0.4.2/Art/Creator/Fig.shadowpet), a rabbit with fox movement.
 
-[Creator guide](Art/Creator/README.md) · [Instructions for AI agents](Art/Creator/AGENTS.md) · [Editable Blender files](Art/Blender)
+[Creator guide](https://github.com/DaSilverFire/Shadow/blob/v0.4.2/Art/Creator/README.md) · [Instructions for AI agents](https://github.com/DaSilverFire/Shadow/blob/v0.4.2/Art/Creator/AGENTS.md) · [Editable Blender files](Art/Blender)
 
 <details>
 <summary><strong>Build Shadow and explore the artwork</strong></summary>
 
-Both apps draw live, rigged pets using the [shared C++ motion engine](Sources/ShadowCore). The [Mac app](Sources/ShadowMac) uses SwiftUI, AppKit and Metal. The [Windows app](Windows) uses Direct3D, Direct2D and DirectWrite.
+For the exact source of the current downloads, see [the 0.4.2 source tree](https://github.com/DaSilverFire/Shadow/tree/v0.4.2). The main branch contains newer work. Both apps draw live, rigged pets using the [shared C++ motion engine](Sources/ShadowCore). The [Mac app](Sources/ShadowMac) uses SwiftUI, AppKit and Metal. The [Windows app](Windows) uses Direct3D, Direct2D and DirectWrite.
 
 [Build and test](Docs/Build.md) · [Art and motion](Art/README.md) · [Tour source](Art/Pipeline/Tour/README.md) · [Page artwork](Art/Pipeline/Showcase/README.md)
 

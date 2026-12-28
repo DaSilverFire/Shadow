@@ -4,7 +4,7 @@
 // same upper allowance as the Mac editor, even without a head piece.
 void backFraming() {
     int checked = 0;
-    for (auto family : {SCSpeciesDog, SCSpeciesFox}) {
+    for (auto family : families) {
         const auto base = CatFile::named(speciesInfo(family).favorite)->open();
         for (const auto &style : costumes) {
             if (style.family != family || !sc_set_piece_name(style.kind, SCSetBack)) continue;
@@ -29,7 +29,7 @@ void backFraming() {
                 }
         }
     }
-    check(checked == 48, "three back accessories in four poses at four angles");
+    check(checked == 96, "six back accessories in four poses at four angles");
     std::printf("PASS %d back-only framing and removal checks\n", checked);
 }
 
@@ -42,7 +42,7 @@ void setDraws(Renderer &renderer, const wchar_t *path) {
     auto canvas = studio.canvas({width, width});
     check(bool(canvas), "piece canvas");
     Pixels data(size_t(width * width) * 4);
-    Sheet gallery(9);
+    Sheet gallery((64 + across - 1) / across);
     int drawn = 0, poses = 0, single = 0;
     for (const auto &set : costumes) {
         label = narrow(set.key);
@@ -76,7 +76,7 @@ void setDraws(Renderer &renderer, const wchar_t *path) {
                     break;
             }
             check(margin >= 9 && wide > 8 && high > 8, "piece missing or cropped");
-            check(drawn < 41, "unexpected extra accessory");
+            check(drawn < 64, "unexpected extra accessory");
             if (path) {
                 Pixels tile(size_t(side * side) * 4);
                 const double scale = double(std::max(wide, high)) / (side - 36);
@@ -104,7 +104,7 @@ void setDraws(Renderer &renderer, const wchar_t *path) {
             ++poses;
         }
     }
-    check(drawn == 41 && single == 77 && poses == 102, "incomplete piece coverage");
+    check(drawn == 64 && single == 130 && poses == 162, "incomplete piece coverage");
     gallery.save(path);
     std::printf("PASS %d pieces, %d isolated accessories and %d complete set renders in both storage forms\n", single, drawn, poses);
 }

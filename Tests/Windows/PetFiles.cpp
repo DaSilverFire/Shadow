@@ -82,7 +82,7 @@ void roundTrip(Studio &studio, bool warp, const char *stage, const Cat &a, const
 // Share the editor and recipe camera. Only faint contact shadows may reach
 // the three-pixel border. Exercise the cached view with glasses on and off.
 void margins(Studio &studio, const fs::path &out) {
-    if (CatFile::all().size() != 56)
+    if (CatFile::all().size() != 90)
         return;
     constexpr int width = 312;
     constexpr struct Shot { int clip; double phase, yaw; } shots[] = {
@@ -97,7 +97,7 @@ void margins(Studio &studio, const fs::path &out) {
         // The microphone sits beyond the tip of the muzzle on the longer
         // dogs. In particular, keep Flynn visible on the last walking shot.
         const bool singing = pass == 2;
-        const int rows = singing ? 17 : 16;
+        const int rows = singing ? 19 : 16;
         sheet.resize(across * width * rows * 4);
         int row = 0;
         const auto inspect = [&](const CatRef &base, const wstring &name, const Finish &f, const Finish &other) {
@@ -164,7 +164,8 @@ void margins(Studio &studio, const fs::path &out) {
 }
 
 void movement(Studio &studio, const fs::path &out) {
-    constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter, SCVoiceWhistle, SCVoiceDook};
+    constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter, SCVoiceWhistle, SCVoiceDook,
+                            SCVoiceChitter, SCVoiceSniff, SCVoiceTwitter, SCVoiceWhistle, SCVoiceHowl, SCVoiceGrunt};
     static_assert(std::size(call) == SCSpeciesCount);
     constexpr auto width = std::size(families) * side;
     vector<uint8_t> sheet(width * width * 4);
@@ -208,8 +209,8 @@ void movement(Studio &studio, const fs::path &out) {
             ++pairs;
         }
     }
-    test(pairs == 64 && encode((out / "Movement.png").wstring(), sheet.data(), width, width), "save all 64 combinations");
-    std::puts("All 64 movement combinations, body and tail, voice and recipe checks passed");
+    test(pairs == 196 && encode((out / "Movement.png").wstring(), sheet.data(), width, width), "save all 196 combinations");
+    std::puts("All 196 movement combinations, body and tail, voice and recipe checks passed");
 }
 #include "SetFiles.hpp"
 
@@ -240,7 +241,7 @@ void wardrobe(const fs::path &out) {
         exchange::write(path, p, {});
         test(exchange::read(path, SCSpeciesCat).profile == p, "wardrobe or greeting lost on export");
     }
-    std::puts("All 34 costume recipes, clothing, colors, saved motion and greetings passed");
+    std::puts("All 54 costume recipes, clothing, colors, saved motion and greetings passed");
     int designs = 0;
     for (const auto &design : PetDesign::all()) {
         Profile p;
@@ -284,7 +285,7 @@ void editor(Studio &studio, const fs::path &source, const fs::path &out) {
     house.changed = [&] { ++writes; };
     house.petFile = [&](bool save) { if (save) ++exports; };
     house.issue = [&](const auto &s) { issue = s; };
-    house.audition = [](const auto &names) { return names.size() == 8 ? 6 : -1; };
+    house.audition = [](const auto &names) { return names.size() == SCClipCount ? int(SCSleep) : -1; };
     Pages view(studio, prefs, house);
     double t = 100;
     auto draw = [&] {
@@ -313,7 +314,7 @@ void editor(Studio &studio, const fs::path &source, const fs::path &out) {
     };
     incoming("Fig.shadowpet");
     click(767, 106);
-    click(570, 409);
+    click(570, 303);
     test(view.portable().profile.movement == SCSpeciesRaccoon, "alternate movement chosen without changing the template");
     click(395, 29);
     test(exports == 1 && !writes, "export leaves the draft and desktop unchanged");
@@ -332,7 +333,7 @@ void editor(Studio &studio, const fs::path &source, const fs::path &out) {
     click(765, 332);
     click(290, 489);
     click(773, 108);
-    click(570, 416);
+    click(570, 303);
     test(view.portable().profile.movement == SCSpeciesRaccoon && !writes, "model can audition another family");
     click(665, 30);
     const auto first = prefs.cat;

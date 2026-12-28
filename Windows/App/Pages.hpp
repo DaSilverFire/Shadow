@@ -6,6 +6,8 @@
 #include "Show.hpp"
 #include "Updates.hpp"
 #include "PetFiles.hpp"
+#include "PetSupply.hpp"
+#include "CursorDecor.hpp"
 
 namespace win {
 enum class Page { Cats, Play, Settings };
@@ -15,6 +17,12 @@ enum class Where { Window, Panel };
 struct House {
     std::function<updates::View()> updateView = [] { return updates::View{}; };
     std::function<void(updates::Action)> update = [](updates::Action) {};
+    std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
+    std::function<void(int)> browse = [](int) {};
+    std::function<void(PetDraft)> resume = [](PetDraft) {};
+    std::function<void(bool)> pick = [](bool) {}; // true for animations, false for a pet pack
+    std::function<void()> copy = [] {};
+    std::function<void()> geometryOnly = [] {};
     std::function<void(bool)> petFile = [](bool) {};
     std::function<void(const wstring &)> issue = [](const wstring &) {};
     std::function<int(const vector<wstring> &)> audition = [](const vector<wstring> &) { return -1; };
@@ -39,7 +47,13 @@ class Pages {
     void turn(Page);
     /// Give him a name, another look and an outfit, or make a new pet that has all of that. Nothing is
     /// kept before Done.
-    void customize(bool fresh = false);
+    void customize(bool fresh = false, bool copy = false);
+    void browse(int family = -1, PetDraft pending = {});
+    void importClips(const wstring &);
+    bool animating() const;
+    void animatePet();
+    bool browsing = false;
+    int libraryTab = 0;
     void imported(PetDraft);
     PetDraft portable() const;
     bool importing = false;
@@ -49,7 +63,7 @@ class Pages {
     /// Nobody can see them any more.
     void leave();
     /// Nothing to press there, in the top row of a window.
-    bool isFree(Spot p) const { return std::none_of(top.begin(), top.end(), [&](const Box &b) { return b.in(-2).has(p); }) && !help && !programs; }
+    bool isFree(Spot p) const { return std::none_of(top.begin(), top.end(), [&](const Box &b) { return b.in(-2).has(p); }) && !help && !programs && !effectsOpen; }
     /// In his room he is the pointer, and has its dot with him.
     bool wantsDot() const { return page == Page::Play && room && room->isIn() && pointerMode() != 0; }
 
@@ -77,6 +91,7 @@ class Pages {
     int previewAct() const { return sparePreview ? sparePreview->plan.frame().meme : 0; }
     void textTab() { editing = true; cursorSheet = 1; }
     void arrowsTab() { editing = true; cursorSheet = 2; }
+    void stylesTab() { editing = true; cursorSheet = 3; }
     bool onDivider(Spot p) const {
         return page == Page::Settings && editing && cursorSheet == 2 && (divider.has(p) || ui.isDown(id("practice divider")));
     }
@@ -96,6 +111,15 @@ class Pages {
     void frame();
     void cats();
     void kinds(const Box &);
+    void collection();
+    void activate(const wstring &name);
+    void closeLibrary();
+    void confirmLibrary();
+    int libraryFamily = -1;
+    wstring query, removing;
+    vector<wstring> requested;
+    PetDraft pendingPet;
+    bool resettingLibrary = true;
     void faces(const Box &room, double least, double most, double gap, bool twoRows);
     const Art &face(const wstring &pet);
     const Art &portrait(const wstring &as, const Resource &picture);
@@ -204,6 +228,13 @@ class Pages {
     wstring practice = L"Shadow is sleeping.";
     Art textPreview;
     DotStyle previewStyle;
+    std::array<Art, 7> shapes;
+    std::array<Art, std::size(tipColors)> palettes;
+    DotStyle tipStyle;
+    CursorEffects accents;
+    int previewBeat = -1;
+    void styles(const Box &, double gap);
+    const Art &sampleTip();
     void dotSample(Spot middle, double scale);
     void dotButton(double right, double y, double height);
 
@@ -222,7 +253,7 @@ class Pages {
     bool gameShelf = false, playVolume = false;
     std::unique_ptr<Room> room;
     std::map<wstring, Art> portraits; // everybody's face
-    double volume = .62;
+    bool effectsOpen = false;
     vector<Box> top; // what there is to press in the top row
     bool known = false, choosing = false;
     // Play

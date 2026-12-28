@@ -289,9 +289,10 @@ struct Reader {
                 walk(integer(child), world, depth + 1, part);
     }
 };
-} // namespace
 
-MeshRef readGlb(const std::string &bytes) {
+#include "GLBMotion.hpp"
+
+MeshRef parseGlb(const std::string &bytes, Animations *clips, bool body) {
     const size_t length = bytes.size();
     const auto *p = bytes.data();
     require(length >= 28 && wordAt(p) == 0x46546c67 && wordAt(p + 4) == 2 && wordAt(p + 8) == length &&
@@ -310,6 +311,8 @@ MeshRef readGlb(const std::string &bytes) {
     const size_t size = integer(buffers.at(0).at("byteLength"));
     require(size && size <= wordAt(p + bin) && wordAt(p + bin) - size < 4);
     Reader reader{scene, {p + bin + 8, size}};
+    if (clips) *clips = readTracks(reader);
+    if (!body) return {};
     if (has(scene, "scenes")) {
         const auto &visible = element(list(scene, "scenes"), field(scene, "scene", 0));
         if (has(visible, "nodes"))
@@ -325,6 +328,17 @@ MeshRef readGlb(const std::string &bytes) {
             if (!children.count(i))
                 reader.walk(i);
     }
+    if (clips && *clips && reader.builder.mesh.triangles.empty()) throw ClipOnly(*clips);
     return reader.builder.finish();
+}
+} // namespace
+MeshRef readGlb(const std::string &bytes, Animations *clips) {
+    return parseGlb(bytes, clips, true);
+}
+Animations glbClips(const std::string &bytes) {
+    Animations clips;
+    try { parseGlb(bytes, &clips, false); }
+    catch (const Json::exception &) { throw std::runtime_error(badTrack); }
+    return clips;
 }
 } // namespace win::exchange

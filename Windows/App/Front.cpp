@@ -146,6 +146,14 @@ bool Front::wake() {
         h.update = [this](updates::Action action) { pendingUpdate = action; };
     }
     h.changed = program.changed;
+    h.downloads = downloads;
+    h.browse = [this](int family) { openShelf = family; };
+    h.copy = [this] { copyPet = true; };
+    h.geometryOnly = [this] { if (window.handle) PostMessageW(window.handle, petDialog, 4, 0); };
+    h.resume = [this](PetDraft pending) { resumePet(std::move(pending)); };
+    h.pick = [this](bool clips) {
+        if (window.handle) PostMessageW(window.handle, petDialog, clips ? 3 : 2, 0);
+    };
     h.quit = program.quit;
     h.status = [this] { return desktop.state().words(); };
     h.cursorAvailable = [this] { return desktop.state().cursorAvailable; };
@@ -318,6 +326,16 @@ void Front::paint(Pane &p, bool hidden) {
         PostMessageW(p.handle, WM_CLOSE, 0, 0);
 }
 double Front::tick() {
+    if (!painting && !busy && (openShelf != -2 || copyPet)) {
+        const int family = std::exchange(openShelf, -2);
+        const bool copy = std::exchange(copyPet, false);
+        if (open() && !pages->isCustomizing()) {
+            page = Page::Cats;
+            if (copy) pages->customize(true, true);
+            else pages->browse(family);
+            window.due = 0;
+        }
+    }
     if (program.updates && !busy && !painting)
         updateTick();
     if (!painting && !busy && importing.valid() && importing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
@@ -581,6 +599,10 @@ void Front::feedMouse(Pane &p, Event::Kind kind, LPARAM b, uint32_t button) {
     e.at = {GET_X_LPARAM(b) / p.k, GET_Y_LPARAM(b) / p.k};
     e.button = button;
     e.clicks = clicks;
+    // Message times count milliseconds and wrap. Take the unsigned difference
+    // before converting to the frame clock so a busy renderer can't stretch a flick.
+    const DWORD sent = static_cast<DWORD>(GetMessageTime());
+    e.time = now() - (GetTickCount() - sent) * .001;
     e.shift = GetKeyState(VK_SHIFT) < 0;
     e.control = GetKeyState(VK_CONTROL) < 0;
     pages->ui.feed(e);
@@ -771,8 +793,11 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         }
         return 0;
     case petDialog:
-        if (isWindow)
-            petFile(a != 0);
+        if (isWindow) {
+            if (a == 4) petFile(false, {}, true);
+            else if (a >= 2) moreFiles(a == 3);
+            else petFile(a != 0);
+        }
         return 0;
     case petIssue:
         if (isWindow && !issue.empty()) {
@@ -790,10 +815,18 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
             path.resize(DragQueryFileW(drop, 0, path.data(), n + 1));
         }
         DragFinish(drop);
-        if (isWindow && !path.empty())
+        if (isWindow && !path.empty() && small(std::filesystem::path(path).extension().wstring()) == L".shadowpack") {
+            try {
+                downloads->choosePack(path);
+                if (!pages->isCustomizing()) pages->browse();
+            } catch (const std::exception &e) {
+                MessageBoxW(w, wide(e.what()).c_str(), L"Choose a pet pack", MB_OK | MB_ICONINFORMATION);
+            }
+            p.due = 0;
+        } else if (isWindow && !path.empty())
             petFile(false, path);
         else if (isWindow)
-            MessageBoxW(w, L"Drop one .shadowpet, .glb or .obj file at a time.", L"Import a pet", MB_OK);
+            MessageBoxW(w, L"Drop one .shadowpet, .glb, .obj or .shadowpack file at a time.", L"Import a pet", MB_OK);
         return 0;
     }
     case WM_KEYDOWN:

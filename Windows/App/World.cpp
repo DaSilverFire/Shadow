@@ -500,11 +500,11 @@ const IID volumeCallbackID = __uuidof(IAudioEndpointVolumeCallback);
 constexpr IID meterID{0xC02216F6, 0x8C67, 0x4B5B, {0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64}};
 struct VolumeListener final : IAudioEndpointVolumeCallback {
     std::atomic<ULONG> count{1};
-    std::atomic<uint32_t> &changes;
+    std::atomic<float> &pending;
     const HANDLE stir;
     float level = -1;
     BOOL muted = FALSE;
-    VolumeListener(std::atomic<uint32_t> &c, HANDLE s) : changes(c), stir(s) {}
+    VolumeListener(std::atomic<float> &v, HANDLE s) : pending(v), stir(s) {}
     ULONG STDMETHODCALLTYPE AddRef() override { return ++count; }
     ULONG STDMETHODCALLTYPE Release() override {
         const ULONG n = --count;
@@ -522,11 +522,11 @@ struct VolumeListener final : IAudioEndpointVolumeCallback {
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA d) override {
-        if (d && (std::abs(d->fMasterVolume - level) > .001f || d->bMuted != muted)) {
+        if (d && std::isfinite(d->fMasterVolume) && (d->fMasterVolume != level || d->bMuted != muted)) {
             const bool first = level < 0;
             level = d->fMasterVolume, muted = d->bMuted;
             if (!first) {
-                changes++;
+                pending = muted ? 0.f : std::clamp(level, 0.f, 1.f);
                 SetEvent(stir);
             }
         }
@@ -622,7 +622,7 @@ DWORD WINAPI Ears::run(void *raw) {
                 name = here;
                 device = current;
                 if (SUCCEEDED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, volume.any()))) {
-                    listener = new VolumeListener(self->volumeChanges, self->stir);
+                    listener = new VolumeListener(self->volume, self->stir);
                     volume->GetMasterVolumeLevelScalar(&listener->level);
                     volume->GetMute(&listener->muted);
                     volume->RegisterControlChangeNotify(listener);

@@ -41,6 +41,7 @@ struct PetProfile: Equatable, Codable {
     var movement: PetSpecies?
     var fit: ModelFit?
     var favorite: Greeting?
+    var animations: [PetAction]?
     var welcome: Greeting {
         get { favorite ?? .surprise }
         set { favorite = newValue == .surprise ? nil:newValue }
@@ -77,6 +78,7 @@ struct PetProfile: Equatable, Codable {
         let name = Self.cleanName(nickname)
         profile.nickname = name == id ? "" : name
         profile.motion = motion?.safe
+        profile.animations = try? PetAction.checked(animations)
         if let fit, !fit.valid { profile.fit = ModelFit() }
         return profile
     }
@@ -95,6 +97,61 @@ struct PetProfileArchive: Codable {
     static let classicKey = "petProfiles.v1"
     static let extraKey = "petProfiles.riverside.v1"
     private static let outfitsKey = "petProfiles.outfits.v1"
+    // 0.4.2 decodes all families together. Protect its two archives from
+    // future enum cases and keep editor tracks through an older app's save.
+    private static let groveKey = "petProfiles.grove.v1"
+    private struct Grove: Codable {
+        var bodies: [String: PetProfile] = [:]
+        var layers: [String: Layer] = [:]
+        struct Layer: Codable {
+            let template: String?
+            let created: Date?
+            var movement: PetSpecies?
+            var animations: [PetAction]?
+            var finish: PetFinish?
+        }
+        mutating func separate(_ value: PetProfile, id: String) -> PetProfile? {
+            if CatModel.grove[value.template ?? id] != nil {
+                bodies[id] = value
+                return nil
+            }
+            var base = value
+            var layer = Layer(template: base.template, created: base.created, animations: base.animations)
+            base.animations = nil
+            switch base.movement {
+            case .squirrel, .skunk, .hamster, .guineaPig, .wolf, .bear:
+                layer.movement = base.movement
+                base.movement = nil
+            default: break
+            }
+            if base.finish.pieceKeys.values.contains(where: {
+                PetMeme(rawValue:$0).map { $0.kind >= PetMeme.scholar.kind } ?? false
+            }) {
+                layer.finish = base.finish
+                base.finish.setPieces = nil
+                base.finish.memeKey = nil
+            }
+            if layer.movement != nil || layer.animations != nil || layer.finish != nil { layers[id] = layer }
+            return base
+        }
+        func restore(into entries: inout [String: PetProfile]) {
+            entries.merge(bodies) { old, _ in old }
+            for (id, layer) in layers {
+                guard var profile = entries[id], layer.template == profile.template,
+                      layer.created == profile.created else { continue }
+                if profile.movement == nil { profile.movement = layer.movement }
+                if profile.animations == nil { profile.animations = layer.animations }
+                if var underlying = layer.finish {
+                    underlying.setPieces = nil
+                    underlying.memeKey = nil
+                    if underlying == profile.finish, let finish = layer.finish,
+                       finish.validSet(for: CatModel.family(named: profile.template ?? id)) { profile.finish = finish }
+                }
+                entries[id] = profile
+            }
+        }
+    }
+
     private var additions: [String: PetProfile] = [:]
     private var moves: [String: PetSpecies] = [:]
 
@@ -144,7 +201,9 @@ struct PetProfileArchive: Codable {
     static func save(_ profiles: [String: PetProfile], to store: UserDefaults) -> Bool {
         var classic = [String: PetProfile]()
         var extra = Self()
-        for (id, var profile) in profiles {
+        var grove = Grove()
+        for (id, original) in profiles {
+            guard var profile = grove.separate(original, id:id) else { continue }
             if newBody(profile.template ?? id) {
                 extra.additions[id] = profile
             } else {
@@ -157,7 +216,10 @@ struct PetProfileArchive: Codable {
         }
         let encoder = JSONEncoder()
         guard let prior = try? encoder.encode(classic), let more = try? encoder.encode(extra),
+              let modern = try? encoder.encode(grove),
               saveOutfits(profiles.compactMapValues(MixedOutfit.init), to: store) else { return false }
+        if grove.bodies.isEmpty && grove.layers.isEmpty { store.removeObject(forKey: groveKey) }
+        else { store.set(modern, forKey: groveKey) }
         if extra.moves.isEmpty && extra.additions.isEmpty {
             store.removeObject(forKey: extraKey)
         } else {
@@ -173,14 +235,16 @@ struct PetProfileArchive: Codable {
             try? decoder.decode([String: PetProfile].self, from: $0)
         } ?? [:]
         let earlyPreview = profiles.contains { newBody($0.value.template ?? $0.key) || newMove($0.value.movement) }
-        if let data = store.data(forKey: extraKey) {
-            guard let extra = try? decoder.decode(Self.self, from: data) else { return profiles }
+        if let data = store.data(forKey: extraKey), let extra = try? decoder.decode(Self.self, from: data) {
             profiles.merge(extra.additions) { visible, _ in visible }
             // If the older app removed a pet, leave it removed. A new,
             // explicit movement choice in that app also takes precedence.
             for (id, family) in extra.moves where profiles[id]?.movement == nil {
                 profiles[id]?.movement = family
             }
+        }
+        if let data = store.data(forKey: groveKey), let grove = try? decoder.decode(Grove.self, from: data) {
+            grove.restore(into:&profiles)
         }
         let stored = store.data(forKey: outfitsKey).flatMap {
             try? decoder.decode([String: MixedOutfit].self, from: $0)

@@ -80,7 +80,10 @@ struct Unlit {
     vector<SCPaint> paints;
     Cat pet;
     explicit Unlit(const Cat &source) : pet(source) {
-        pet.owner = std::make_shared<SCModel>(*source.model);
+        // Keep source alive for the borrowed byte span. Edited actors now
+        // own keyframe tables and cannot be copied as plain mesh structs.
+        pet.owner = {sc_model_load(source.model->data, source.model->size), sc_model_close};
+        require(bool(pet.owner), "reopen the private lighting control");
         pet.model = pet.owner.get();
         pet.serial = pet.body = Cat::another();
         auto &m = pet.model->mesh;
@@ -324,7 +327,7 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     // catalog separately from the renders so missing views still fail.
     const auto &files = CatFile::all();
     const auto &looks = PetDesign::all();
-    require(files.size() == 56 && looks.size() == 32, "incomplete model or coat catalog");
+    require(files.size() == 90 && looks.size() == 32, "incomplete model or coat catalog");
     const int rows = int(files.size() + looks.size());
     int canineRows = 0;
     for (const auto &file : files)

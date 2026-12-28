@@ -58,20 +58,45 @@ void Yarn::aim(Spot p, bool gently) {
     rising = std::max(rising, gently ? 0. : 104.);
     quiet = 0;
 }
-void Yarn::pickUp(Spot p) {
+void Yarn::pickUp(Spot p, Spot press, double time) {
+    flick = {press, {}, time, false};
     held = true;
     heldFor = hop = rising = quiet = 0;
     target = {p.x, p.y - radius * .951};
 }
-void Yarn::drag(Spot p) {
-    if (held)
-        target = {p.x, p.y - radius * .951};
+void Yarn::drag(Spot p, double time) {
+    if (!held || (p.x == flick.at.x && p.y == flick.at.y))
+        return;
+    target = {p.x, p.y - radius * .951};
+    const double dt = std::max(1. / 500, time - flick.time), ease = 1 - std::exp(-dt / .055);
+    flick.velocity.x += ((p.x - flick.at.x) / dt - flick.velocity.x) * ease;
+    flick.velocity.y += ((p.y - flick.at.y) / (tilt * dt) - flick.velocity.y) * ease;
+    flick.at = p;
+    flick.time = time;
+    flick.pending = true;
 }
-void Yarn::release(bool gently) {
+void Yarn::release(bool gently, double time) {
     if (!held)
         return;
     held = false;
-    // Let go of slowly it stays put. Thrown, it goes no faster than a throw.
+    if (time >= 0) {
+        const double rest = std::max(0., time - flick.time);
+        if (flick.pending) {
+            // A press, drag and release can all arrive before the next tick.
+            // Consume the unsampled endpoint once, including the trailing yarn.
+            const Spot end = within(target);
+            angle -= (end.x - spot.x + (end.y - spot.y) * .6) / radius;
+            spot = end;
+            if (!thread.empty())
+                trail();
+            const double coast = std::exp(-rest / .070);
+            pace = {flick.velocity.x * coast, flick.velocity.y * coast};
+        }
+        if (rest >= .14)
+            pace = {};
+    }
+    flick = {};
+    // Leave slow placements still and keep a hand throw within reach.
     const double fast = speed(), keep = gently || fast < 60 ? 0 : std::min(1., 1100 / fast);
     pace = {pace.x * keep, pace.y * keep};
     quiet = 0;
@@ -123,6 +148,7 @@ void Yarn::step(double elapsed) {
         left -= t;
         const Spot before = spot;
         if (held) {
+            flick.pending = false;
             heldFor += t;
             const double take = std::max(1 - std::exp(-t / .035), std::min(1., heldFor / .3));
             spot = within({spot.x + (target.x - spot.x) * take, spot.y + (target.y - spot.y) * take});
@@ -265,11 +291,12 @@ void Ball::take() {
     if (held != SCHoldNothing || !pressing)
         return;
     held = SCHoldBall;
-    yarn.pickUp(pointer);
+    yarn.pickUp(pointer, press, beganAt);
     said = dog ? L"Let go to throw" : L"Yarn";
 }
 Ball::Response Ball::handle(const Input &in, Spot p, bool here, double now, bool gently) {
     pointer = p;
+    const double time = in.mouseTime >= 0 ? in.mouseTime : now;
     if (here && (in.pressed & SCPrimary)) {
         if (carrying() || !yarn.has(p, !dog))
             return Ignored;
@@ -277,25 +304,27 @@ Ball::Response Ball::handle(const Input &in, Spot p, bool here, double now, bool
         pressing = true;
         chaseUntil = 0;
         pressedAt = now;
+        beganAt = time;
         return Taken;
     }
     if (!pressing)
         return Ignored;
+    // Ui may consume the last mouse move and button-up in one frame.
+    if (std::hypot(press.x - p.x, press.y - p.y) > 4)
+        take();
+    if (held == SCHoldBall)
+        yarn.drag(p, in.movedAt >= 0 ? in.movedAt : time);
     if (in.released & SCPrimary) {
         pressing = false;
         if (std::exchange(held, SCHoldNothing) != SCHoldBall)
             return Tapped;
-        yarn.release(gently);
+        yarn.release(gently, time);
         if (yarn.speed() > 60) {
             chaseUntil = now + 9;
             said = dog ? L"Fetch!" : L"Yarn tossed";
         }
         return Ignored;
     }
-    if (std::hypot(press.x - p.x, press.y - p.y) > 4)
-        take();
-    if (held == SCHoldBall)
-        yarn.drag(p);
     return Ignored;
 }
 /// From where he got hold of it back to the hand. It is only seen in front of his face while that is
@@ -388,14 +417,16 @@ void Ball::above(Ui &ui, const Floor &f, const Art &tennis) const {
 Toys::Toys() : dice(std::random_device{}()) {}
 const wchar_t *Toys::name(Toy t, SCSpecies family) {
     static const wchar_t *const names[] = {L"Fish", L"Laser dot", L"Butterfly", L"Cardboard box"};
-    static constexpr const wchar_t *treats[] = {L"Fish", L"Biscuit", L"Strawberry", L"Carrot", L"Bamboo shoot", L"Apple", L"Fish", L"Biscuit"};
+    static constexpr const wchar_t *treats[] = {L"Fish", L"Biscuit", L"Strawberry", L"Carrot", L"Bamboo shoot", L"Apple", L"Fish", L"Biscuit",
+                                               L"Apple", L"Strawberry", L"Apple", L"Carrot", L"Biscuit", L"Fish"};
     static_assert(std::size(treats) == SCSpeciesCount);
     return t == Toy::Fish ? treats[family] : names[int(t)];
 }
 const wchar_t *Toys::help(Toy t, SCSpecies family) {
     static const wchar_t *const words[] = {L"Drop a fish", L"Switch the laser dot on or off", L"Let a butterfly in or out", L"Put a box down, or take it away"};
     static constexpr const wchar_t *treats[] = {L"Give a fish", L"Give a biscuit", L"Give a strawberry", L"Give a carrot", L"Give a bamboo shoot", L"Give an apple",
-                                              L"Give a fish", L"Give a biscuit"};
+                                              L"Give a fish", L"Give a biscuit", L"Give an apple", L"Give a strawberry",
+                                              L"Give an apple", L"Give a carrot", L"Give a biscuit", L"Give a fish"};
     static_assert(std::size(treats) == SCSpeciesCount);
     return t == Toy::Fish ? treats[family] : words[int(t)];
 }
@@ -499,7 +530,8 @@ void Toys::give(Toy t, Spot pointer, const Spot *at, bool gently) {
         f.high = gently ? 0 : at ? 35 : 300;
         fish.push_back(f);
         static constexpr const wchar_t *treats[] = {L"A fish!", L"A biscuit!", L"A strawberry!", L"A carrot!", L"A bamboo shoot!", L"An apple!",
-                                                  L"A fish!", L"A biscuit!"};
+                                                  L"A fish!", L"A biscuit!", L"An apple!", L"A strawberry!", L"An apple!",
+                                                  L"A carrot!", L"A biscuit!", L"A fish!"};
         static_assert(std::size(treats) == SCSpeciesCount);
         said = treats[family];
         return;

@@ -122,7 +122,7 @@ static void tallTextCursors() {
 }
 static void designs() {
     Prefs prefs;
-    constexpr size_t expected[] = {11, 17, 8, 8, 3, 3, 3, 3};
+    constexpr size_t expected[] = {13, 19, 10, 10, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3};
     static_assert(std::size(expected) == std::size(families));
     for (auto family : families) {
         const auto kind = prefs.everyone(family);
@@ -236,7 +236,7 @@ static void creatorDesigns() {
         check(stable, "the styled rest mesh keeps the original joints and weights");
     }
     check(kittens + puppies > 0 && !PetDesign::find(L"unavailable"), "known and missing creator keys");
-    if (CatFile::all().size() == 56)
+    if (CatFile::all().size() == 90)
         check(kittens == 16 && puppies == 16 && keys.size() == 32, "sixteen looks for each creator");
     for (int i = 0; i < 6; ++i) {
         const auto f = freshSets[i].outfit();
@@ -375,8 +375,8 @@ static void costumesAndActions() {
                   && !pending.kind, "expiry, click, wheel, pet and costume change cancel a tray action");
         }
     }
-    check(keys.size() == 34 && !costume(L"future") && !costume(0), "thirty-four costumes and a safe fallback");
-    std::puts("34 costumes, colours, species and tray cancellation checked");
+    check(keys.size() == 54 && !costume(L"future") && !costume(0), "fifty-four costumes and a safe fallback");
+    std::puts("54 costumes, colours, species and tray cancellation checked");
 }
 
 static void gameOptions() {
@@ -862,7 +862,13 @@ static void naps() {
                                     {Dream::Bamboo, Dream::Butterfly, Dream::Ball, Dream::Mouse},
                                     {Dream::Apple, Dream::Yarn, Dream::Disc, Dream::Ball},
                                     {Dream::Fish, Dream::Ball, Dream::Butterfly, Dream::Disc},
-                                    {Dream::Mouse, Dream::Yarn, Dream::Disc, Dream::Butterfly}};
+                                    {Dream::Mouse, Dream::Yarn, Dream::Disc, Dream::Butterfly},
+                                    {Dream::Apple, Dream::Butterfly, Dream::Ball, Dream::Yarn},
+                                    {Dream::Butterfly, Dream::Apple, Dream::Yarn, Dream::Disc},
+                                    {Dream::Apple, Dream::Ball, Dream::Yarn, Dream::Disc},
+                                    {Dream::Carrot, Dream::Apple, Dream::Butterfly, Dream::Ball},
+                                    {Dream::Disc, Dream::Ball, Dream::Mouse, Dream::Fish},
+                                    {Dream::Fish, Dream::Apple, Dream::Butterfly, Dream::Ball}};
     static_assert(std::size(pool) == std::size(families));
     for (auto family : families) {
         std::optional<Dream> prev;
@@ -1263,13 +1269,14 @@ static void settings() {
         p.save();
         auto saved = Prefs::load();
         check(saved.profile() == worn && saved.profile().face == worn.face, "custom costume round trip");
+        const auto outfit = style.kind >= SCFlourishScholar ? wstring(key) + L"\\Grove.v1\\" + id : path;
         wchar_t keyName[48]{};
         DWORD length = sizeof keyName;
-        check(RegGetValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme", RRF_RT_REG_SZ, nullptr, keyName, &length) == ERROR_SUCCESS
+        check(RegGetValueW(HKEY_CURRENT_USER, outfit.c_str(), L"Meme", RRF_RT_REG_SZ, nullptr, keyName, &length) == ERROR_SUCCESS
               && wstring(keyName) == style.key, "costume uses its stable key");
         for (const auto *unknown : {L"unavailable", style.family == SCSpeciesCat ? L"snoop" : L"gnarp"}) {
             const DWORD bytes = DWORD((std::wcslen(unknown) + 1) * sizeof(wchar_t));
-            check(RegSetKeyValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme", REG_SZ, unknown, bytes) == ERROR_SUCCESS,
+            check(RegSetKeyValueW(HKEY_CURRENT_USER, outfit.c_str(), L"Meme", REG_SZ, unknown, bytes) == ERROR_SUCCESS,
                   "stage unavailable or wrong species costume");
             const auto fallback = Prefs::load();
             check(fallback.profile() == regular && fallback.profile().face.empty(), "unknown costume restores the regular look and drops old face");
@@ -1281,10 +1288,10 @@ static void settings() {
         removed.face = {};
         p.keep(id, removed);
         p.save();
-        check(Prefs::load().profile() == regular && RegGetValueW(HKEY_CURRENT_USER, path.c_str(), L"Meme",
+        check(Prefs::load().profile() == regular && RegGetValueW(HKEY_CURRENT_USER, outfit.c_str(), L"Meme",
               RRF_RT_REG_SZ, nullptr, nullptr, &length) == ERROR_FILE_NOT_FOUND, "taking off clears the key after relaunch");
     }
-    std::puts("34 saved costumes, unavailable keys, species mismatch and removal passed");
+    std::puts("54 saved costumes, unavailable keys, species mismatch and removal passed");
     setStorage(p, id, path);
     outfitRecovery(p, id, path);
 }
@@ -1328,7 +1335,7 @@ static void comparisonLimits() {
 // A profile view catches the prints on the fabric. From behind, the bag is no longer
 // obscured by the head. Check that each of the 24 pieces takes its own dye on the GPU.
 static void renderOutfits(Studio &studio, const wstring &out) {
-    if (CatFile::all().size() != 56)
+    if (CatFile::all().size() != 90)
         return;
     constexpr int side = 320;
     constexpr double angles[] = {-.3, 1.45, -2.75};

@@ -15,6 +15,7 @@ struct CompanionSettings: View {
     @State private var editingEdges = false
     @State private var editingUpdates = false
     @State private var editingGames = false
+    @State private var adjustingOutput = false
     private var editing: Bool { editingDot || editingSight || editingEdges || editingUpdates || editingGames }
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -278,8 +279,30 @@ struct CompanionSettings: View {
                     .help(
                         "Goes along with your fingers when you pinch, twist or swipe on the trackpad."
                     )
-                Toggle("Sounds", isOn: $prefs.sound).help(
-                    prefs.movement.sounds)
+                HStack(spacing: 4) {
+                    Toggle("Sounds", isOn: $prefs.sound).toggleStyle(Tile(height:height,tight:true)).help(prefs.movement.sounds)
+                    Button { adjustingOutput = true } label: {
+                        Image(systemName: prefs.effectVolume > 0 ? "speaker.wave.2.fill" : "speaker.slash")
+                    }
+                    .press(.disc(min(height, 36), size: 15))
+                    .accessibilityLabel("Effects volume")
+                    .accessibilityValue(prefs.effectVolume.formatted(.percent.precision(.fractionLength(0))))
+                    .help("Adjust sound effects and pet voices in Play and on the desktop")
+                    .popover(isPresented: $adjustingOutput) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text("Effects volume").font(.round(17, .bold))
+                                Spacer()
+                                Text(prefs.effectVolume.formatted(.percent.precision(.fractionLength(0))))
+                                    .monospacedDigit()
+                            }
+                            Slider(value: $prefs.effectVolume, in: 0...1) { Text("Effects volume") }
+                                .labelsHidden()
+                            Toggle("Sounds in Play and on the desktop", isOn: $prefs.sound)
+                                .toggleStyle(.switch).controlSize(.small)
+                        }.padding(18).frame(width: 292)
+                    }
+                }
             }
             Button { editingGames = true } label: {
                 HStack(spacing: 8) {

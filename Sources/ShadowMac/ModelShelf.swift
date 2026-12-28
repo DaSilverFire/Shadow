@@ -39,7 +39,9 @@ struct MovementGrid: View {
             Text("Changes the walk, reactions, sounds and treats. Your design stays the same.")
                 .font(.round(13)).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true)
             GeometryReader { space in
-                let diameter = max(28, min(68, (space.size.height - 104) / 2))
+                let rows = Double((families.count+3)/4)
+                let height = max(48, (space.size.height-(rows-1)*7)/rows)
+                let diameter = max(20, min(52, height-43))
                 Choice(
                     name: "Movement style", items: families, chosen: Binding(get: { selected }, set: pick),
                     gap: 7,
@@ -54,10 +56,10 @@ struct MovementGrid: View {
                                 .clipShape(Circle())
                         }
                         Text(family.rawValue.capitalized).font(.round(14, .bold))
-                        Text(family.greeting.capitalized).font(.round(11, .medium))
+                        if height >= 72 { Text(family.greeting.capitalized).font(.round(11, .medium)) }
                     }
                     .lineLimit(1).minimumScaleFactor(0.78).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .frame(height: max(64, (space.size.height - 7) / 2))
+                    .frame(height:height)
                     .foregroundStyle(on ? look.onStrong : look.ink)
                     .background(
                         RoundedRectangle(cornerRadius: 18).fill(
@@ -191,22 +193,26 @@ struct PetGuide: View {
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Make a pet").font(.round(26, .heavy))
             GuideLine(
                 icon: "plus.circle", title: "Start with a pet",
                 text:
-                    "Use + in Pets to design a companion. Choose Moves like to try any family’s walk, sounds and reactions."
+                    "Use + in Pets, or Make a copy in Customize. Pick a family in Moves like."
             )
             GuideLine(
                 icon: "cube", title: "Bring your own model",
                 text:
-                    "Drop a GLB or OBJ onto Shadow. A standing pose works best. GLB can carry images and joint names. For OBJ, use vertex colors."
+                    "Drop a standing GLB or OBJ into Pets. GLB can include textures, joints and clips. Use vertex colors for OBJ."
+            )
+            GuideLine(
+                icon: "timeline.selection", title: "Animate a single action",
+                text: "Choose Animate, then try a move or drop in a GLB. Select a time and move a slider to add a pose. Other actions keep their usual movement."
             )
             GuideLine(
                 icon: "square.and.arrow.up", title: "Share your design",
                 text:
-                    "Export a .shadowpet file from Customize. It includes the look and motion, plus any imported model. The other person can preview it before saving."
+                    "Export a .shadowpet from Customize. It includes your edits, poses and any imported mesh."
             )
             HStack {
                 Button {

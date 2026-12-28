@@ -1,4 +1,5 @@
 #include "Prefs.hpp"
+#include "PetSupply.hpp"
 #include <objbase.h>
 
 namespace win {
@@ -8,6 +9,8 @@ constexpr auto home = L"Software\\ShadowCat\\Companion",
                games = L"Software\\ShadowCat\\Companion\\SightGames",
                following = L"Software\\ShadowCat\\Companion\\FollowApps",
                pound = L"Software\\ShadowCat\\Companion\\Pets",
+               grove = L"Software\\ShadowCat\\Companion\\Grove.v1",
+               hearts = L"Software\\ShadowCat\\Companion\\FavoritePets.v1",
                outfits = L"Software\\ShadowCat\\Companion\\MixedOutfits.v1";
 std::optional<uint32_t> ask(const wstring &key, const wchar_t *name) {
     DWORD v = 0, size = sizeof v;
@@ -250,21 +253,73 @@ void readOutfit(const wstring &key, const wstring &id, Profile &p) {
     // Retire a discarded mix, or record the new baseline for another rollback.
     rememberOutfit(id, p);
 }
-void forgetDeletedOutfits() {
-    for (const auto &id : within(outfits)) {
+// 0.4.2 rewrites an edited pet's whole key. Give it a compatible outfit
+// and keep new pieces, movement guides and keyframes independently. The
+// template and creation stamp prevent a recycled ID inheriting old edits.
+wstring groveKey(const wstring &id) { return wstring(grove) + L"\\" + id; }
+bool newSet(const Finish &f) {
+    return f.meme >= SCFlourishScholar || std::any_of(f.pieces.begin(), f.pieces.end(),
+                                                      [](int k) { return k >= SCFlourishScholar; });
+}
+Profile compatible(Profile p) {
+    p.animations.reset();
+    if (p.movement && *p.movement >= SCSpeciesSquirrel) p.movement.reset();
+    if (newSet(p.finish)) {
+        p.finish.wearMeme(nullptr);
+        p.face.clear();
+    }
+    return p;
+}
+void saveGrove(const wstring &id, const Profile &p) {
+    const auto key = groveKey(id);
+    const auto removed = RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
+    if (removed != ERROR_SUCCESS && removed != ERROR_FILE_NOT_FOUND) return;
+    if (!p.animations && !newSet(p.finish) && (!p.movement || *p.movement < SCSpeciesSquirrel)) return;
+    write(key, p);
+    if (p.animations) {
+        const auto bytes = encodeActions(p.animations);
+        if (RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Animations", REG_BINARY,
+                            bytes.data(), DWORD(bytes.size())) != ERROR_SUCCESS) return;
+    }
+    write(key, L"Complete", 1u);
+}
+void readGrove(const wstring &id, Profile &p) {
+    const auto key = groveKey(id);
+    if (ask(key, L"Complete") != 1) return;
+    auto from = profile(key, id);
+    if (from.base != p.base || from.made != p.made || bool(p.fit) != bool(from.fit)) return;
+    if (!p.movement && from.movement && *from.movement >= SCSpeciesSquirrel) p.movement = from.movement;
+    if (newSet(from.finish) && p.finish == compatible(from).finish) {
+        p.finish = from.finish;
+        if (p.movement == from.movement) p.face = std::move(from.face);
+    }
+    DWORD length = 0;
+    if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Animations", RRF_RT_REG_BINARY, nullptr,
+                     nullptr, &length) == ERROR_SUCCESS && length && length <= (5u << 20)) {
+        std::string data(length, '\0');
+        if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Animations", RRF_RT_REG_BINARY,
+                         nullptr, data.data(), &length) == ERROR_SUCCESS && length == data.size()) {
+            try { p.animations = decodeActions(data); }
+            catch (const std::exception &) { note("Ignoring an invalid saved animation"); }
+        }
+    }
+}
+void forgetDeletedOutfits(const wchar_t *parent) {
+    for (const auto &id : within(parent)) {
         HKEY pet{};
         const auto key = wstring(pound) + L"\\" + id;
         const auto status = RegOpenKeyExW(HKEY_CURRENT_USER, key.c_str(), 0, KEY_READ, &pet);
         if (status == ERROR_SUCCESS)
             RegCloseKey(pet);
         else if (status == ERROR_FILE_NOT_FOUND)
-            RegDeleteTreeW(HKEY_CURRENT_USER, outfitKey(id).c_str());
+            RegDeleteTreeW(HKEY_CURRENT_USER, (wstring(parent) + L"\\" + id).c_str());
     }
 }
 /// What there is in the registry now, so that only what has changed is written again.
 struct {
     bool known = false;
     std::map<wstring, Profile> pets;
+    std::set<wstring> favorites;
     std::map<wstring, wstring> excluded, marked;
     FollowList followed;
 } kept;
@@ -337,7 +392,7 @@ vector<wstring> Prefs::everyone(SCSpecies species) const {
     for (const auto *f : CatFile::kind(species))
         ids.push_back(f->name);
     for (auto &id : made())
-        if (file(id)->family == species)
+        if (file(id)->family == species && available(id))
             ids.push_back(std::move(id));
     return ids;
 }
@@ -361,8 +416,8 @@ void Prefs::remove(const wstring &id) {
     const Profile p = profile(id);
     if (!p.isMade())
         return;
-    if (cat == id)
-        choose(p.base);
+    if (cat == id) choose(available(p.base) ? p.base : L"Shadow");
+    if (restoreID == id) restoreID.clear();
     for (auto &last : lastPet)
         if (last == id)
             last = p.base;
@@ -383,9 +438,30 @@ wstring Prefs::label(const wstring &id) const {
         return name + L" · " + f->breed;
     return name == id ? id : name + L" · " + id;
 }
+bool Prefs::available(const wstring &id) const {
+    const auto *f = file(id);
+    return f && f->name == base(id) && f->available();
+}
+wstring Prefs::libraryReason(const wstring &name) const {
+    const auto *entry = PetSupply::shared().find(name);
+    if (!entry || entry->included) return L"Included";
+    if (base(cat) == name) return L"In use";
+    if (favoritePets.contains(name)) return L"Favorite";
+    for (const auto &[id, p] : pets)
+        if (p.isMade() && p.base == name) return L"Saved design";
+    return {};
+}
+void Prefs::useInstalled(const wstring &name) {
+    choose(!restoreID.empty() && base(restoreID) == name ? restoreID : name);
+}
 void Prefs::choose(const wstring &id) {
+    if (const auto *f = file(id); f && f->name == base(id) && !f->available()) {
+        restoreID = id;
+        return;
+    }
     cat = id;
-    lastPet[family()] = id;
+    lastPet[family()] = cat;
+    if (restoreID == cat) restoreID.clear();
 }
 void Prefs::chooseKind(SCSpecies next) {
     const auto some = everyone(next);
@@ -422,6 +498,7 @@ Prefs Prefs::load() {
                       double(read(L"SleepAfter", 60))}.safe();
     p.enabled = read(L"Enabled", 1), p.cursorOnly = read(L"CatCursor", 1), p.pinned = read(L"Pin", 0);
     p.sound = read(L"Audio", 0);
+    p.effectsVolume = std::min<DWORD>(read(L"EffectsVolume", 84), 100) / 100.;
     p.playScene = int(std::min<DWORD>(2, read(L"PlayScene", 0)));
     p.independentPlay = read(L"SoloPlay", 1);
     p.playInverted = read(L"PlayInverted", 0);
@@ -434,6 +511,10 @@ Prefs Prefs::load() {
     p.dot.outer = dye(L"DotOuter"), p.dot.outline = dye(L"DotOutline"), p.dot.inner = dye(L"DotInner");
     p.dot.diameter = std::clamp(double(read(L"DotSize", 9)), DotStyle::least, DotStyle::most);
     p.dot.innerPercent = std::clamp(double(read(L"DotInnerSize", 80)), DotStyle::leastInner, DotStyle::mostInner);
+    p.dot.decor.shape = TipShape(std::min<DWORD>(read(L"DotShape", 0), DWORD(TipShape::Paw)));
+    p.dot.decor.motion = TipMotion(std::min<DWORD>(read(L"DotMotion", 0), DWORD(TipMotion::Spin)));
+    p.dot.decor.trail = TipTrail(std::min<DWORD>(read(L"DotTrail", 0), DWORD(TipTrail::Tracks)));
+    p.dot.decor.click = TipClick(std::min<DWORD>(read(L"DotClick", 0), DWORD(TipClick::Hearts)));
     p.dot.arrows.length = std::clamp(double(read(L"ArrowLength", 24)), 20., 28.);
     p.dot.arrows.open = read(L"ArrowOpen", 0) != 0;
     p.dot.arrows.titleBars = read(L"TitleBarArrows", 1) != 0;
@@ -488,13 +569,24 @@ Prefs Prefs::load() {
     p.cat = words(home, L"Cat", p.cat);
     for (auto family : families)
         p.lastPet[family] = words(home, speciesInfo(family).lastKey, speciesInfo(family).favorite);
-    forgetDeletedOutfits();
+    forgetDeletedOutfits(outfits);
+    forgetDeletedOutfits(grove);
     for (const auto &id : within(pound)) {
         const auto key = wstring(pound) + L"\\" + id;
         auto one = win::profile(key, id);
         readOutfit(key, id, one);
+        readGrove(id, one);
         if (!(one == Profile{}))
             p.pets[id] = std::move(one);
+    }
+    for (const auto &e : PetSupply::shared().entries())
+        if (ask(hearts, e.name.c_str()).value_or(0)) p.favoritePets.insert(e.name);
+    kept.favorites = p.favoritePets;
+    p.restoreID = words(home, L"RestorePet.v1", {});
+    if (!p.restoreID.empty() && !PetSupply::shared().find(p.base(p.restoreID))) p.restoreID.clear();
+    if (const auto *f = p.file(); f && f->name == p.base(p.cat) && !f->available()) {
+        p.restoreID = p.cat;
+        p.cat = L"Shadow";
     }
     const auto apps = [](const wchar_t *path, std::map<wstring, wstring> &out) {
         HKEY key{};
@@ -541,11 +633,21 @@ void Prefs::save() const {
     write(L"Audio", sound), write(L"Tricks", tricks), write(L"Typing", typing);
     write(L"Music", music), write(L"Power", power), write(L"Gestures", gestures), write(L"Told", told);
     write(home, L"Cat", cat);
+    write(home, L"RestorePet.v1", restoreID);
+    write(L"EffectsVolume", std::clamp(effectsVolume, 0., 1.) * 100);
+    if (!kept.known || kept.favorites != favoritePets) {
+        for (const auto &id : kept.favorites)
+            if (!favoritePets.contains(id)) RegDeleteKeyValueW(HKEY_CURRENT_USER, hearts, id.c_str());
+        for (const auto &id : favoritePets) write(hearts, id.c_str(), 1u);
+        kept.favorites = favoritePets;
+    }
     for (auto family : families)
         write(home, speciesInfo(family).lastKey, lastPet[family]);
     for (const auto &[name, dye] : {std::pair{L"DotOuter", dot.outer}, {L"DotOutline", dot.outline}, {L"DotInner", dot.inner}, {L"TextInk", dot.text.color}, {L"SightColor", sight.color}})
         dye ? write(home, name, *dye) : void(RegDeleteKeyValueW(HKEY_CURRENT_USER, home, name));
     write(L"TextCursor", dot.text.kind), write(L"TextHeight", dot.text.length()), write(L"TextWeight", dot.text.width() * 2);
+    write(L"DotShape", int(dot.decor.shape)), write(L"DotMotion", int(dot.decor.motion));
+    write(L"DotTrail", int(dot.decor.trail)), write(L"DotClick", int(dot.decor.click));
     write(L"DotSize", dot.diameter), write(L"DotInnerSize", dot.innerPercent);
     write(L"ArrowLength", dot.arrows.span()), write(L"ArrowOpen", dot.arrows.open), write(L"TitleBarArrows", dot.arrows.titleBars);
     write(L"EdgePlay", edges.enabled), write(L"EdgeBottom", edges.bottom), write(L"EdgeGame", edges.game);
@@ -569,6 +671,7 @@ void Prefs::save() const {
     for (const auto &[id, was] : kept.pets)
         if (!pets.count(id)) {
             RegDeleteTreeW(HKEY_CURRENT_USER, outfitKey(id).c_str());
+            RegDeleteTreeW(HKEY_CURRENT_USER, groveKey(id).c_str());
             RegDeleteTreeW(HKEY_CURRENT_USER, (wstring(pound) + L"\\" + id).c_str());
         }
     for (const auto &[id, p] : pets) {
@@ -577,8 +680,10 @@ void Prefs::save() const {
             continue;
         const wstring key = wstring(pound) + L"\\" + id;
         RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
-        write(key, p);
-        if (outfitMask(p.finish)) {
+        const auto legacy = compatible(p);
+        write(key, legacy);
+        saveGrove(id, p);
+        if (outfitMask(legacy.finish)) {
             // Snapshot the values as stored. For example, a free-form pace
             // is persisted to hundredths, even when the draft has more digits.
             rememberOutfit(id, win::profile(key, id));

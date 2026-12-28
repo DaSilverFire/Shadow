@@ -213,6 +213,7 @@ final class Desktop: NSObject {
         album = CatAlbum(chosen)
         self.preferences = preferences
         self.sounds = sounds
+        sounds.level = preferences.effectVolume
         sounds.match(chosen, speed: preferences.activeSpeed)
         guard CatRenderer.shared != nil, let instance = sc_create(UInt64.random(in: 1...UInt64.max)) else {
             return nil
@@ -286,7 +287,11 @@ final class Desktop: NSObject {
         wasLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         Overview.changed = { [weak self] in self?.expectOverview() }
         _ = Overview.isHeard
-        volume = VolumeWatch { [weak self] in self?.request(.meow) }
+        volume = VolumeWatch { [weak self] level in
+            guard let self, self.reason == .active || self.outing == .watching else { return }
+            sc_volume_level(self.engine, level)
+            self.expedite()
+        }
         power = PowerWatch { [weak self] in self?.powerChanged($0) }
         rebuildDisplays()
     }
@@ -455,7 +460,8 @@ final class Desktop: NSObject {
     private func change() {
         let changed = preferences.base != CatModel.name(model.url)
         let finish = preferences.profile.finish
-        let changedActor = model.movement != preferences.movement
+        let changedActor = model.movement != preferences.movement ||
+            model.actor?.keyedActions != preferences.profile.assignedActions
         let changedDesign = designID != preferences.cat
         guard changed || changedActor || changedDesign || finish != model.finish ||
             model.imported?.fit != preferences.profile.fit else { return }
@@ -492,6 +498,7 @@ final class Desktop: NSObject {
     }
     func refresh(foreground: NSRunningApplication? = nil) {
         change()
+        sounds.level = preferences.effectVolume
         sounds.match(model, speed: preferences.activeSpeed)
         sc_nap_after(engine, preferences.activeNap)
         let front = foreground ?? NSWorkspace.shared.frontmostApplication
@@ -764,7 +771,8 @@ final class Desktop: NSObject {
                 buttons: buttons)
             panel.surface.pointerMark = cursorMark(at: mouse, now: now, buttons: buttons,
                 text: panel.surface.textCursor, home: home, enabled: !transition.active(at: now))
-            panel.surface.showDot(at: CGPoint(x: mouse.x - displays[index].frame.minX, y: mouse.y - displays[index].frame.minY))
+            panel.surface.showDot(at: CGPoint(x: mouse.x - displays[index].frame.minX, y: mouse.y - displays[index].frame.minY),
+                                  held: buttons, now: now)
         }
         if !panel.isVisible {
             panel.orderFrontRegardless()
@@ -1023,7 +1031,7 @@ final class Desktop: NSObject {
                 preferences.reportRoaming(scene.status)
                 if scene.ledge != 0, before != scene.ledge { survey.lookAgain() }
                 let frame = sc_roam_pose(engine, scene, preferences.options, now, &portrait)
-                sounds.react(to: frame, from: engine, allowed: preferences.sound, volume: 0.26)
+                sounds.react(to: frame, from: engine, allowed: preferences.sound, volume: preferences.effectVolume * 0.82)
                 _ = present(frame, dotted: false, home: nil, now: now, only: seat, roaming: scene)
                 pulse.follow(screen(of: seat))
                 pulse.next(after: scene.resting ? (scene.asleep ? 1.0/15 : 1.0/30) : 0, moving: false)
@@ -1072,7 +1080,7 @@ final class Desktop: NSObject {
     /// dot needs his window on its own display, even while he is still on another.
     private func present(_ frame: SCOutput, dotted: Bool, home: Int?, now: Double,
                          only: Int? = nil, repeatY: Double? = nil, text: TextMouse.Phase = .plain,
-                         mark: CursorGlyph? = nil, roaming: SCRoamFrame? = nil)
+                         mark: CursorGlyph? = nil, roaming: SCRoamFrame? = nil, clicked: Bool = false)
         -> (any: Bool, first: Int?, onSpace: Bool, playing: Bool)
     {
         let room = CatView.room(tile: frame.tile)
@@ -1114,7 +1122,7 @@ final class Desktop: NSObject {
                 foresee: { [engine] in Self.foresee(engine, $0) }, repeatY:repeatY,
                 chase:chase.active && !route.inGame ? chase:nil, roaming: roaming,
                 work: roaming == nil ? nil : display.open,
-                covers: roaming == nil ? nil : explorer.covers, place: display.local)
+                covers: roaming == nil ? nil : explorer.covers, clicked: clicked && i == home, place: display.local)
             if !panel.isVisible || relayer {
                 panel.orderFrontRegardless()
                 panel.lookAgain()
@@ -1300,7 +1308,7 @@ final class Desktop: NSObject {
         let hint = cursorMark(at: mouse, now: now, buttons: input.held, text: text, home: home,
                          enabled: cursorMode && !transitioning && !covered && !route.inGame && route.follower == nil)
         let seen = present(frame, dotted:cursorMode, home:index, now:now,
-                           only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text,mark:hint)
+                           only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text,mark:hint,clicked:input.pressed & 7 != 0)
         if let here = panels[index], surroundings.overDialog {
             surroundings.confirmDialogOrder(here, now: now)
         }

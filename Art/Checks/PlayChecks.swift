@@ -49,11 +49,66 @@ import ShadowCore
                 CGSize(width: 380, height: 402), CGSize(width: 732, height: 362),
                 CGSize(width: 862, height: 409), CGSize(width: 1810, height: 924),
             ][i % 4]
+            flick(pet, size)
             rehearse(pet, size)
         }
         print(
             "Play • \(PetSpecies.allCases.count) families, all toys, direct hits, misses, assists, wins, replay, resize, solo play and reset"
         )
+    }
+
+    /// Deliver a whole gesture between two display ticks, including a
+    /// later mouse-up position. There must be one throw from the last
+    /// position, even if the intermediate frames never got to draw.
+    private static func flick(_ pet: CatModel, _ size: CGSize) {
+        let props = PlayProps(frame: .zero)
+        props.fit(pet)
+        var now = 120.0
+        func send(_ kind: NSEvent.EventType, _ p: CGPoint) -> PlayProps.Response {
+            let e = NSEvent.mouseEvent(
+                with: kind, location: p, modifierFlags: [], timestamp: now,
+                windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            return props.handle(e, at: p, now: 140)
+        }
+        for n in [1, 4, 12, 32] {
+            for mode in 0..<3 {
+                props.setArea(size, reset: true)
+                props.reduceMotion = mode == 1
+                var throwsMade = 0
+                props.didPlay = { if $0 == "Fetch!" || $0 == "Yarn tossed" { throwsMade += 1 } }
+                let a = props.center
+                let b = CGPoint(x: a.x - min(134, size.width * 0.30), y: a.y + 33)
+                precondition(send(.leftMouseDown, a) == .taken)
+                for j in 1...n {
+                    now += 0.061 / Double(n)
+                    let t = Double(j) / (Double(n) + 0.5)
+                    _ = send(.leftMouseDragged, CGPoint(x: a.x+(b.x-a.x)*t, y: a.y+(b.y-a.y)*t))
+                }
+                precondition(props.held == SCHoldBall)
+                now += 0.002
+                if n % 2 == 0 {
+                    // This sample is also the up position. Waiting to let
+                    // go is a deliberate placement, even during a stall.
+                    _ = send(.leftMouseDragged, b)
+                }
+                let resting = mode == 2 && n % 2 == 0
+                if resting { now += 0.24 }
+                _ = send(.leftMouseUp,b)
+                precondition(props.held == SCHoldNothing)
+                let cast = mode != 1 && !resting
+                precondition(hypot(props.center.x-b.x,props.center.y-b.y)<0.01)
+                precondition(props.fetching == cast && throwsMade == (cast ? 1 : 0))
+                precondition(send(.leftMouseUp,b) == .ignored)
+                precondition(throwsMade == (cast ? 1 : 0))
+                now += 0.2
+            }
+        }
+        props.stop()
+        props.setArea(size,reset:true)
+        let spot = props.center
+        precondition(send(.leftMouseDown,spot) == .taken)
+        precondition(send(.leftMouseUp,spot) == .tapped)
+        precondition(send(.leftMouseUp,spot) == .ignored && !props.fetching)
     }
 
     private static func rehearse(_ pet: CatModel, _ size: CGSize) {

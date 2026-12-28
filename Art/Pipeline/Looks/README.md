@@ -1,17 +1,32 @@
-# Shadow Studio 0.4.2
+# Shadow Studio 0.4.3
+
+## Room to roam
+
+[Play the 36-second film](../../Preview/FreeRoam043.mp4) or rebuild it on a Mac with Metal, Xcode and FFmpeg. [Grove.swift](Grove.swift) advances the live route through the window jump, toy interactions and family performances. The props use the solved paws. The last demonstration loads [Mittens](../../Creator/Mittens.shadowpet) from disk. The short sounds use the same effects as the desktop app. The camera sees only the staged artwork.
+
+```sh
+Art/Pipeline/Looks/export.sh grove staging/poses --proof
+Art/Pipeline/Looks/export.sh grove staging/movie
+```
+
+The proof command draws selected frames. The movie uses all 2,133 frames at 60 Hz. To repeat the toy and movement checks independently, run `Art/Checks/check.sh` in the repository root.
 
 ## Record the set reactions
 
-The [wardrobe](../../Preview/Sets042.png) has 34 full sets. To record a reaction, the exporter builds the set from its individual pieces, checks which gesture the pet earned, then uses the editor’s camera, pose solver and sound cues. Each recording starts with a quarter second at rest and ends with the return to idle. The desktop app draws these pets live. The H.264 recordings are for the offline gallery.
+The [wardrobe](../../Creator/SetCatalog.json) has 54 full sets and 130 pieces. To record a reaction, the exporter builds the set from its individual pieces, checks which gesture the pet earned, then uses the editor’s camera, pose solver and sound cues. Each recording starts with a quarter second at rest and ends with the return to idle. The desktop app draws these pets live. The H.264 recordings are for the offline gallery.
 
 With Xcode and FFmpeg installed, run either command in the project root. Use a fresh destination each time.
 
 ```sh
-Art/Pipeline/Looks/export.sh sets staging/replays042
-Art/Pipeline/Looks/export.sh sets staging/favorites042 cheer solo diver disco
+Art/Pipeline/Looks/export.sh sets staging/replays043
+Art/Pipeline/Looks/export.sh sets staging/favorites043 scholar forage rose snug
 ```
 
 The optional keys match [SetCatalog.json](../../Creator/SetCatalog.json). Each movie is 1280 × 640 at 60 frames per second with mono sound. The [eight mixes](../../Creator/Mixes) stay on their ordinary greeting until the missing pieces are worn.
+
+## Create the wardrobe files
+
+Run `Art/Pipeline/Looks/export.sh wardrobe staging/wardrobe043` in a Mac graphical session to render the 54 complete sets and every individual piece. [Wardrobe.swift](Wardrobe.swift) builds each recipe from the catalog, reopens it, checks the available reaction and renders the assembled outfit or the isolated piece from multiple angles. Use the matching filenames in `Full` and `Pieces` for a gallery. The `sets` mode above supplies the corresponding replays. Preview movies have no role in desktop playback.
 
 ## Happy Claps and the long dogs
 

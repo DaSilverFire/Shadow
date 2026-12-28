@@ -67,6 +67,56 @@ extension MenuBar {
                 start(10, 5.2)
                 line(10, 2)
                 c.strokePath()
+            case .squirrel, .hamster, .guineaPig, .skunk, .bear:
+                let tall = family == .squirrel
+                let tiny = family == .guineaPig
+                let large = family == .bear
+                let striped = family == .skunk
+                let ex = tall ? 5.65 : large ? 4.3 : tiny ? 3.5 : 4.79
+                pair {
+                    dot(ex, tall ? 13.18 : tiny ? 10.6 : 12.45, large ? 6.75 : 5, tall ? 8.5 : 6)
+                    c.setBlendMode(.clear)
+                    dot(ex, tall ? 13.07 : tiny ? 10.7 : 12.45, large ? 3.3 : 2.28, tall ? 5.6 : 3.3)
+                }
+                dot(10, 7.87, tiny ? 16.1 : 15.35, large ? 13.41 : 12.21)
+                if !large && !striped {
+                    pair { dot(5.36, 5.7, tiny ? 7.3 : 8.1, 7.12) }
+                }
+                c.setBlendMode(.clear)
+                pair { dot(6.55, 8.16, tall ? 2.9 : 2.1, tall ? 3.14 : 2.36) }
+                if striped || tiny {
+                    start(tiny ? 6.5 : 7.95, 14)
+                    curve(10, 8, 9, 12.45, 9.22, 8.15)
+                    curve(12.05, 14, 10.82, 8.42, 11, 12.4)
+                    c.fillPath()
+                }
+                if large {
+                    dot(10, 5.75, 7.35, 5.37)
+                    c.setBlendMode(.normal)
+                    dot(10, 6.5, 3.62, 2.24)
+                    c.setLineWidth(1.2)
+                    start(10, 6.5); line(10, 3.5); c.strokePath()
+                } else {
+                    dot(10, 5.8, striped ? 3.4 : 2.2, 1.7)
+                    if family == .hamster || tall { dot(10, 3.2, 1.82, 1.63) }
+                }
+            case .wolf:
+                pair {
+                    start(1.55, 16.9)
+                    curve(9.95, 13.6, 5.35, 16.7, 6.35, 13.4)
+                    line(10.1, 1.06)
+                    line(1.4, 6.13)
+                    line(3, 6.55)
+                    line(0.6, 9.02)
+                    line(2.2, 9.34)
+                    c.fillPath()
+                    c.setBlendMode(.clear)
+                    start(3.2, 14.9); line(6.2, 13.08); line(3.7, 11.4); c.fillPath()
+                    start(4.7, 9.65); curve(8.44, 8, 5.77, 9.67, 7.54, 8.54)
+                    curve(4.7, 9.65, 7.31, 6.26, 5.29, 7.73); c.fillPath()
+                }
+                c.setBlendMode(.clear)
+                dot(10, 4.01, 3.45, 1.98)
             case .fox:
                 // High straight ears and a narrow white wedge on each cheek.
                 dot(10, 8.35, 14.9, 11.35)

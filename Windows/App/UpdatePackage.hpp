@@ -82,6 +82,14 @@ struct Result {
 Result check(const Work &, const Transport &, const Key &);
 void get(const string &, uint64_t, const Work &, const Sink &);
 bool unmetered();
+string bytesDigest(string_view);
+struct PetRange {
+    uint64_t offset, count, total;
+    bool valid() const;
+    wstring bytes() const;
+    bool accepts(DWORD status, const wstring &range, std::optional<uint64_t> length) const;
+};
+void getPet(const PetRange &, const Work &, const Sink &);
 string digest(const Path &, uint64_t expected = 0, const Work *work = nullptr);
 string readText(const Path &, size_t limit);
 void writeText(const Path &, string_view);

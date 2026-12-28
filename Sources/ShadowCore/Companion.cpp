@@ -4,9 +4,11 @@
 #include "Follow.hpp"
 #include "Flourishes.hpp"
 #include "LongDog.hpp"
+#include "IdleVariations.hpp"
 #include "Model.hpp"
 #include "Purr.hpp"
 #include "RoamActs.hpp"
+#include "RoamMotion.hpp"
 #include "Sprint.hpp"
 #include "Transitions.hpp"
 #include "WindowClosures.hpp"
@@ -29,6 +31,14 @@ bool asleepOrSettling(Mode m) {
 // Time the lip shape to the raised muzzle in both the live act and its preview.
 Expression roamingFace(const Pose &p, const SCModel &model, int kind, double phase, double idle) {
     auto face = Expression::take(p, model.dog, SCIdle, idle);
+    if (kind == 52 || kind == 53 || kind == 55) {
+        const auto pulse = [&](double a,double b,double c,double d) {
+            return ramp(a,b,phase)*(1.-ramp(c,d,phase));
+        };
+        if (kind == 52) face.articulation = .92*(pulse(.209,.266,.319,.374)+pulse(.555,.613,.688,.736));
+        if (kind == 53) face.articulation = .91*(pulse(.174,.25,.311,.37)+pulse(.386,.448,.694,.786));
+        if (kind == 55) face.articulation = -pulse(.397,.458,.619,.681);
+    }
     if (kind == 19 || kind == 21) {
         const auto note = [&](double a,double b,double c,double d) {
             return ramp(a,b,phase)*(1-ramp(c,d,phase));
@@ -82,6 +92,12 @@ struct SCCompanion {
     bool dog() const { return model && model->dog; }
     bool wild() const { return model && model->species != SCSpeciesCat && model->species != SCSpeciesDog; }
     int affection() const {
+        if (model && model->species == SCSpeciesSquirrel) return SCVoiceTwitter;
+        if (model && model->species == SCSpeciesSkunk) return SCVoiceRustle;
+        if (model && model->species == SCSpeciesHamster) return SCVoicePeep;
+        if (model && model->species == SCSpeciesGuineaPig) return SCVoiceTrill;
+        if (model && model->species == SCSpeciesWolf) return SCVoiceHuff;
+        if (model && model->species == SCSpeciesBear) return SCVoiceHum;
         if (model && model->species == SCSpeciesOtter) return SCVoicePeep;
         if (model && model->species == SCSpeciesFerret) return SCVoiceRustle;
         if (model && model->species == SCSpeciesRedPanda) return SCVoiceTrill;
@@ -215,6 +231,10 @@ struct SCCompanion {
         double side = 1, target = 1, phase = 0;
         SCPoint from{};
     } greeting;
+    struct IdleBeat {
+        double phase = -1, side = 1;
+        SCPoint from{};
+    } idleBeat;
     Expression expression;
     EarFollow earFollow;
     unsigned littleTricks = 0;
@@ -258,6 +278,19 @@ struct SCCompanion {
     bool afterDash = false; // clicks are waiting for a sprint to finish
     std::array<SCRing, SCRingCount> rings{};
     double meow = -1;
+    bool volumeVoice = false;
+    // One continuous size envelope per volume gesture, on the desktop
+    // clock. Playback speed changes only the vocal pose.
+    struct VolumeCall {
+        double next = -1, last = -10, size = 0, target = 0;
+        bool showing = false;
+        void approach(double dt, double now) {
+            if (!showing) return;
+            const double goal = now-last < .79 ? target : 0;
+            size += (goal-size)*closing(dt, goal>0 ? .070 : .089);
+            if (goal==0 && size<.009) *this = {};
+        }
+    } volumeCall;
 
     enum { Still, Walking, Running };
     int gait = Still;
@@ -268,6 +301,7 @@ struct SCCompanion {
     Easing easing;
     Weight weight;
     Feet feet;
+    RoamMotion traveller;
     Vec leaning{}; // how far his chest goes along with a paw that reaches
     Pose drawn;
     Bones bones{};
@@ -318,6 +352,7 @@ struct SCCompanion {
             }
         }
         mode = next;
+        idleBeat = {};
         greeting.active = 0;
         if (next != Mode::Purr) {
             petting = 0;
@@ -545,6 +580,20 @@ struct SCCompanion {
             wheelWay = in.scroll > 0 ? 1 : -1;
             wheelUntil = now + .16;
         }
+        if (volumeCall.next >= 0) {
+            auto &v = volumeCall;
+            const auto level = std::exchange(v.next, -1.);
+            if (mode != Mode::Fall && !balloon.playing()) {
+                if (!v.showing || now-v.last > 1.22) {
+                    say();
+                    volumeVoice = true;
+                    v.size = .01;
+                }
+                v.last = now;
+                v.showing = true;
+                v.target = .27 + .73 * level;
+            }
+        }
         if (request >= 0) {
             const int what = request;
             request = -1;
@@ -572,6 +621,7 @@ struct SCCompanion {
                 loadUntil = now + 4.;
                 break;
             case SCMeow:
+                volumeCall = {};
                 say();
                 break;
             case SCListen:
@@ -626,11 +676,18 @@ struct SCCompanion {
             return;
         if (mode == Mode::Lie || sleeping(mode) || mode == Mode::Wake)
             play(Mode::Stand, .16);
+        volumeVoice = false;
         quietVoice = spontaneous;
         if (!quietVoice)
             still();
         meow = 0;
-        if (model && model->species == SCSpeciesOtter) cue = SCVoiceWhistle;
+        if (model && model->species == SCSpeciesSquirrel) cue = SCVoiceChitter;
+        else if (model && model->species == SCSpeciesSkunk) cue = SCVoiceSniff;
+        else if (model && model->species == SCSpeciesHamster) cue = SCVoiceTwitter;
+        else if (model && model->species == SCSpeciesGuineaPig) cue = SCVoiceWhistle;
+        else if (model && model->species == SCSpeciesWolf) cue = SCVoiceHowl;
+        else if (model && model->species == SCSpeciesBear) cue = SCVoiceGrunt;
+        else if (model && model->species == SCSpeciesOtter) cue = SCVoiceWhistle;
         else if (model && model->species == SCSpeciesFerret) cue = SCVoiceDook;
         else if (model && model->species == SCSpeciesRedPanda) cue = SCVoiceTwitter;
         else if (model && model->species == SCSpeciesRaccoon) cue = SCVoiceChitter;
@@ -1881,8 +1938,15 @@ struct SCCompanion {
         }
     }
     void settle(double dt, const SCOptions &opt) {
-        if (meow >= 0 && (meow += dt * opt.speed / sc_clip(SCMeow).seconds) >= 1)
-            meow = -1;
+        volumeCall.approach(dt, now);
+        if (meow >= 0) {
+            const double next = meow + dt * opt.speed / sc_clip(SCMeow).seconds;
+            // The first call can hold its vowel. A late repeat never seeks
+            // a jaw animation backwards or starts a second sound.
+            meow = volumeCall.showing && now-volumeCall.last < .36 && meow <= .34
+                ? std::min(next, .34) : next;
+            if (meow >= 1) meow = -1;
+        }
         const bool near = length(floorOf({pointer.x, pointer.y + handLift}) - body.root) <
                           body.reach(size) + 40. * unit;
         grasp += ((holding && mode == Mode::Stand && near ? 1. : 0.) - grasp) * closing(dt, .075);
@@ -1956,7 +2020,11 @@ struct SCCompanion {
                 asideAt = first + 2.2 + 1.9 * chance();
             else if (quiet > std::max(first, asideAt) && opt.idleDelay - quiet > reserve) {
                 asided = true;
-                if (const double r = chance(); r < .55)
+                const double r=chance();
+                if (r<.33 && scheduled() && model && !writing.away && !greeting.request &&
+                    opt.idleDelay-quiet>idle_act::duration(*model)/opt.speed+.32) {
+                    idleBeat={0.,r<.165?-1.:1.,pointer};
+                } else if (r < .55)
                     begin(SCListen, Mode::Stand);
                 else if (r < .70)
                     say(scheduled());
@@ -2094,7 +2162,7 @@ struct SCCompanion {
         const double at = (now - wobbleAt) / sc_clip(SCWobble).seconds;
         if (at <= 0 || at >= 1 || strike.on || holding || body.dash.active)
             return;
-        const Pose m = model->at(SCWobble, at), start = model->at(SCWobble, 0);
+        const Pose m = model->at(SCWobble, at, false), start = model->at(SCWobble, 0, false);
         const double f = .61 * (1 - ramp(.61, 1., at));
         p.shiftChest((m.chest - start.chest) * f);
         p.shiftHip((m.hip - start.hip) * f);
@@ -2102,6 +2170,7 @@ struct SCCompanion {
         lean(p.face, m.face, start.face, f);
         for (int i = 0; i < 2; ++i)
             lean(p.ears[i], m.ears[i], start.ears[i], f);
+        if (model->edits) model->edits->apply(p, SCWobble, at, false);
     }
     void nuzzle(Pose &p, double dt) {
         // A nearby hand can guide the cheek. Fade that pressure to neutral
@@ -2116,6 +2185,7 @@ struct SCCompanion {
         chin += (y - chin) * closing(dt, .112);
         p = model->standing;
         purrPose(p, *model, phase, cheek, chin, stroke.active ? stroke.pressure.z : 0., petting);
+        if (model->edits) model->edits->apply(p, SCPurr, phase, model->clips[SCPurr].loops);
     }
     void scritch(Pose &p, double dt) {
         stroke.pressure = stroke.pressure + (stroke.point - stroke.pressure) * closing(dt, .082);
@@ -2140,6 +2210,7 @@ struct SCCompanion {
                 p.blink[i] = std::max(p.blink[i], .98 - .65 * peek);
                 p.ears[i] = p.ears[i] + V3{7 * sway, (i ? -1. : 1.) * (15 + 6 * breath), 7 * side};
             }
+            if (model->edits) model->edits->apply(p, SCPurr, phase, model->clips[SCPurr].loops);
         } else {
             nuzzle(p, dt);
             return;
@@ -2245,7 +2316,9 @@ struct SCCompanion {
                 holdOver(p);
         }
         if (meow >= 0) {
-            const Pose m = model->at(SCMeow, meow), d = model->at(SCMeow, 0);
+            // Natural calls are layered on top of locomotion. Apply a saved
+            // take after composing them so its paws, gaze and jumps survive.
+            const Pose m = model->at(SCMeow, meow, false), d = model->at(SCMeow, 0, false);
             p.shiftHip(m.hip - d.hip);
             p.shiftChest(m.chest - d.chest);
             lean(p.head, m.head, d.head, 1);
@@ -2258,6 +2331,7 @@ struct SCCompanion {
             }
             for (int i = 0; i < tailJoints; i++)
                 lean(p.tail[i], m.tail[i], d.tail[i], 1);
+            if (model->edits) model->edits->apply(p, SCMeow, meow, false);
         }
         if (std::abs(gazing) > .01) { // up at something with wings, or down at a display below
             p.face.x -= 17 * gazing;
@@ -2267,6 +2341,8 @@ struct SCCompanion {
         }
         for (double &b : p.blink) // half asleep on his feet
             b = std::max(b, .44 * droop);
+        if (idleBeat.phase>=0)
+            idle_act::play(p,*model,idleBeat.phase,idleBeat.side);
         if (greeting.active)
             flourish(p, *model, greeting.active, greeting.phase, greeting.side);
         const auto thought = Expression::take(p, dog(), clip, at, greeting.active, greeting.phase,
@@ -2288,6 +2364,8 @@ struct SCCompanion {
         s.grounded = hop < 1.4 && release < .65 && (mode == Mode::Stand || mode == Mode::Sit || mode == Mode::Watch ||
                                    mode == Mode::Load || mode == Mode::Held);
         s.lifted = mode == Mode::Stand ? striking() | (grasp > .02 ? 3u : 0u) : 0u;
+        if (idleBeat.phase>=0)
+            s.lifted |= idle_act::lifted(*model,idleBeat.phase,idleBeat.side);
         if (greeting.active)
             s.lifted |= flourishLifted(greeting.active, greeting.phase, greeting.side);
         if (mode == Mode::Purr && !dog() && !wild())
@@ -2312,7 +2390,8 @@ struct SCCompanion {
         if (easing.busy() && mode != Mode::Fall)
             Feet::keepAbove(p);
         if (balloon.playing())
-            balloon.pose(p, model->standing, model->speciesVersion && model->tailLength >= 10);
+            balloon.pose(p, model->standing, model->speciesVersion && model->tailLength >= 10,
+                         model->species == SCSpeciesWolf, model->species == SCSpeciesDog && !std::strcmp(model->name,"Brie"));
         drawn = p;
         solve(model->rig, drawn, bones);
         expression.finish(model->rig, drawn, bones);
@@ -2446,7 +2525,9 @@ struct SCCompanion {
         out.lift = hop * unit;
         out.holding = holding || grasp > 0 ? carrying : SCHoldNothing; // until his paws let go
         out.grasp = grasp;
-        if (meow >= 0 && !wild()) {
+        if (volumeCall.showing && (!dog() || dogBubbles)) {
+            out.speech = volumeCall.size;
+        } else if (!volumeVoice && meow >= 0 && !wild()) {
             if (!dog())
                 out.speech = ramp(.06, .15, meow) * (1 - ramp(.80, .93, meow));
             else if (dogBubbles) {
@@ -2512,7 +2593,7 @@ struct SCCompanion {
     }
     /// Something about him is still on the move, whatever he is doing.
     bool stirring() const {
-        return greeting.active || balloon.busy() || writing.walking() || writing.returning || easing.busy() || posture.active() ||
+        return idleBeat.phase>=0 || volumeCall.showing || greeting.active || balloon.busy() || writing.walking() || writing.returning || easing.busy() || posture.active() ||
                std::any_of(rings.begin(), rings.end(), [](const auto &r) { return r.age >= 0; }) ||
                feet.stepping() || body.orbit.active || holding || grasp > 0 || meow >= 0 || buttons || held > 0 ||
                body.dash.active || now - movedAt < .25 || weight.restlessness() > 1.5 || effort > 1. ||
@@ -2625,6 +2706,7 @@ struct SCCompanion {
         last = now;
         cue = -1;
         acting = -1;
+        traveller.known = false;
         actingMeme = 0;
         breathe(std::clamp(dt, 0., .05));
         resize(opt.size * scale * std::exp(swell));
@@ -2713,6 +2795,17 @@ struct SCCompanion {
         if (greeting.active || greeting.request)
             greet(motion, opt, in);
         const bool touched = in.pressed || in.held || in.scroll || touch.live;
+        if (idleBeat.phase>=0) {
+            if (!model || !world.tricks || !scheduled() || touched || strike.on || holding ||
+                mode!=Mode::Stand || gait!=Still || meow>=0 || loadingNow() || greeting.active ||
+                balloon.busy() || writing.away || distance(in.pointer,idleBeat.from)>3.5*scale) {
+                idleBeat={};
+                if (mode==Mode::Stand) easing.begin(.14);
+            } else {
+                idleBeat.phase+=motion*opt.speed/idle_act::duration(*model);
+                if (idleBeat.phase>=1.) idleBeat={};
+            }
+        }
         const bool runningWait = liveWait == SCWaitLongDog && !touched &&
             !balloon.playing() && !greeting.active && !stroke.active && !strike.on &&
             (mode == Mode::Stand || mode == Mode::Load || mode == Mode::Sit);
@@ -2730,7 +2823,7 @@ struct SCCompanion {
     }
 
     SCOutput perform(SCOptions options, int clip, double at, SCPoint anchor, double yaw, double when,
-                     int meme = 0, double progress = 0, double side = 1) {
+                     int meme = 0, double progress = 0, double side = 1, const SCRoamFrame *route = nullptr) {
         desktopTick = rehearsePop = false;
         windows.forget();
         balloon = {};
@@ -2743,8 +2836,11 @@ struct SCCompanion {
         size = sane(options.size, 8., 2000., standardSize); // the settings show him large
         unit = size / standardSize;
         cue = -1;
-        if (clip != acting || meme != actingMeme)
-            easing.begin(.18);
+        if (!route) traveller.known = false;
+        if (clip != acting || meme != actingMeme) {
+            const double over = route ? RoamMotion::bridge(acting,clip) : .18;
+            if (over>0) easing.begin(over);
+        }
         acting = clip;
         actingMeme = meme;
         actingMemeAt = meme ? progress : 0.;
@@ -2761,13 +2857,15 @@ struct SCCompanion {
         snooze += dt / snoreSeconds;
         snoozing += ((clip == SCSleep ? 1. : 0.) - snoozing) * closing(dt, .06);
         shownAt = anchor;
-        if (model) {
-            Pose p = model->at(clip, at);
+        if (model && (!route || !traveller.holding(*route))) {
+            Pose p = route ? traveller.sample(*model,*route,dt,easing) : model->at(clip, at);
+            if (route) traveller.act(p,*model,*route);
             if (meme) roamAct(p, *model, meme, progress, side);
             expression = meme ? roamingFace(p, *model, meme, progress, at)
                               : Expression::take(p, dog(), clip, at);
             expression.perform(p, *model);
-            easing.apply(p, dt);
+            easing.apply(p, route ? traveller.dt : dt);
+            if (route) traveller.finish(p,*model,*route,easing.busy());
             drawn = p;
             solve(model->rig, drawn, bones);
             expression.finish(model->rig, drawn, bones);
@@ -3094,6 +3192,71 @@ void roamingMarks(SCPortrait &out, const SCModel &model, const Bones &bones,
         pop(shift(head,-.55*s,-.21),SCMarkQuestion,.348,.211,-.304*s,-.41,.33);
         for(double dir : {-1.,1.})
             pop(shift(head,.45*dir,-.23),SCMarkStar,.684,.178,.52*dir,-.37,.318,1.25*dir);
+        break;
+    case 29:
+        pop(hand(s>0?0:1),SCMarkStreak,.46,.127,.41*s,.18,.244,-.8*s);
+        question(.79);break;
+    case 30:
+        for(double at:{.38,.50,.62})
+            pop(hand(s>0?0:1),SCMarkPuff,at,.13,.57*s,-.34,.173,.6*s);
+        break;
+    case 31: case 38:
+        for(double at:{.33,.49,.63})
+            pop(shift(head,.46*s,.11),SCMarkStreak,at,.13,.364*s,-.096,.229,-.5*s);
+        break;
+    case 32: case 33: case 56:
+        pop(shift(head,.49*s,-.06),SCMarkHeart,act==56?.42:.49,.305,.31*s,-.463,.291,.64*s);
+        break;
+    case 34: case 52:
+        for(double at:{.29,.65})
+            pop(shift(head,-.39*s,-.08),SCMarkNote,at,.213,-.51*s,-.334,.28,.5*s);
+        break;
+    case 35: landing(.436); break;
+    case 36: case 42:
+        for(int j=0;j<4;++j) {
+            double dir=(j%2)?1.:-1.;
+            pop(hand(j%2),SCMarkPuff,(act==42?.517:.291)+j*.063,.178,dir*.472,-.44,.176);
+        }
+        break;
+    case 37: case 43:
+        pop(hand(0),SCMarkStar,.717,.17,.441,-.378,.247,.7);break;
+    case 39: question(.756); break;
+    case 40:
+        pop(shift(head,.459*s,-.315),SCMarkStar,.775,.18,.23*s,-.213,.302,.78*s);break;
+    case 41:
+        for(int j=0;j<3;++j)
+            pop(shift(point(rig.pelvis),0,.28),SCMarkRipple,.273+.126*j,.239,.15*s,.1,.69);
+        break;
+    case 44:
+        pop(shift(head,.372*s,-.13),SCMarkSnooze,.412,.25,.26*s,-.422,.34,-.21*s);
+        pop(shift(head,-.52*s,-.17),SCMarkBolt,.74,.155,-.38*s,-.211,.312,.39*s);
+        break;
+    case 45:
+        for(double at:{.21,.32,.43}) pop(hand(s>0?0:1),SCMarkStar,at,.115,s*.288,-.25,.168,-s);
+        break;
+    case 46: landing(.774); break;
+    case 47:
+        for(double at:{.25,.39,.62}) landing(at);
+        break;
+    case 48:
+        pop(shift(head,-s*.58,-.08),SCMarkStar,.581,.21,-.24*s,-.331,.25,-s);break;
+    case 49: case 55:
+        for(int j=0;j<3;++j)
+            pop(point(rig.jaw),SCMarkStar,(act==49?.29:.431)+.095*j,.135,s*(j%2?.25:-.27),.13,.159,.9*s);
+        break;
+    case 50:
+        for(int j=0;j<6;++j)
+            pop(hand(j%2),SCMarkStreak,.254+.076*j,.104,.604*s,.114,.272,.71*s);
+        landing(.775);break;
+    case 51:
+        for(double at:{.30,.47,.75}) landing(at);
+        break;
+    case 53:
+        for(int j=0;j<3;++j)
+            pop(shift(point(rig.jaw),.394,-.312),SCMarkNote,.265+.184*j,.19,.337,-.459,.32,.436);
+        break;
+    case 54:
+        pop(shift(head,-s*.52,-.11),SCMarkStreak,.547,.208,-.38*s,-.119,.336);
         break;
     }
 }
@@ -3647,14 +3810,17 @@ void sc_use_model(SCCompanion *c, const SCModel *model) {
     if (!c || c->model == model)
         return;
     c->greeting = {};
+    c->idleBeat = {};
     c->expression = {};
     c->earFollow = {};
+    c->traveller.known = false;
     c->longDog = {};
     const bool newSpecies = c->model && model && c->model->species != model->species;
     if (newSpecies) {
         // Keep the route and the clock while dropping gestures, sound and
         // pose history that belonged to the previous animal.
         c->meow = -1;
+        c->volumeCall = {};
         c->cue = c->request = c->acting = -1;
         c->answer = Shake::None;
         c->strokes.clear();
@@ -3697,6 +3863,10 @@ void sc_loading(SCCompanion *c, int32_t style) {
     if (c->liveWait == SCWaitChase || c->liveWait == SCWaitLongDog) c->waiting = c->waitTurn = 0;
     if (next == SCWaitSpinner || next == SCWaitChase) c->longDog = {};
     c->liveWait = next;
+}
+void sc_volume_level(SCCompanion *c, double level) {
+    if (c && std::isfinite(level))
+        c->volumeCall.next = std::clamp(level, 0., 1.);
 }
 void sc_request(SCCompanion *c, int32_t id) {
     if (c && (id == SCLoading || id == SCPurr || id == SCMeow || id == SCListen || id == SCRoll ||
@@ -3887,7 +4057,9 @@ SCOutput sc_roam_pose(SCCompanion *engine, SCRoamFrame f, SCOptions opt, double 
     f.memeSide = sane(f.memeSide, -1., 1., 1.);
     const int act = f.move == SCRoamWatch && f.clip == SCIdle && !f.item && engine->model &&
                     roamActSpecies(f.meme) == int(engine->model->species) ? f.meme : 0;
-    auto out = engine->perform(opt, f.clip, f.phase, f.anchor, f.yaw, t, act, f.memePhase, f.memeSide);
+    f.meme = act;
+    if (!act) f.memePhase = 0;
+    auto out = engine->perform(opt, f.clip, f.phase, f.anchor, f.yaw, t, act, f.memePhase, f.memeSide, &f);
     out.velocity = f.pace;
     sc_portrait(engine, picture);
     if (act) {

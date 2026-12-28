@@ -791,6 +791,23 @@ struct Woodland : Greeting {
             display();
             break;
         }
+        if (grove::active(m)) {
+            const double a=arc(t,.043,.224,.439), b=arc(t,.387,.661,.94);
+            const auto k=grove::style(m.species);
+            const double sway=sign*(a-b);
+            p.face.z+=(4.+k.ear)*sway;
+            p.head.x+=k.sway*sway;
+            p.ears[hand].y+=k.ear*1.34*b;
+            p.ears[1-hand].z-=k.ear*1.58*a;
+            if (m.species==SCSpeciesBear) p.bodyTwist+=9.7*sway;
+            if (m.species==SCSpeciesGuineaPig && kind==SCFlourishHop)
+                p.face.x-=7.1*arc(t,.3,.45,.691);
+            if (m.species==SCSpeciesSkunk || m.species==SCSpeciesSquirrel) {
+                const auto roll=matrix(turnBy(0.,7.*sway,-11.*sway));
+                for(auto &point:p.tail) point=roll*point;
+            }
+            if (m.species==SCSpeciesWolf) p.gaze.x+=.21*sway;
+        }
         if (river::active(m)) {
             const bool otter = m.species == SCSpeciesOtter;
             const double arcLeft = arc(t,.131,.321,.546);
@@ -821,7 +838,7 @@ struct Woodland : Greeting {
 // True when this species owns the whole greeting. Leave costume acts,
 // sprint finishes and the original cat and dog reactions to their callers.
 inline bool wildGreeting(Pose &p, const SCModel &m, int kind, double t, double side) {
-    if ((!forest::active(m) && !river::active(m) && m.species != SCSpeciesFox && m.species != SCSpeciesRabbit) ||
+    if ((!forest::active(m) && !river::active(m) && !grove::active(m) && m.species != SCSpeciesFox && m.species != SCSpeciesRabbit) ||
         !(t > 0 && t < 1) || !std::isfinite(side) ||
         !((kind >= SCFlourishPeek && kind <= SCFlourishPlay) ||
           (kind >= SCFlourishSneeze && kind <= SCFlourishShow)))
@@ -829,7 +846,7 @@ inline bool wildGreeting(Pose &p, const SCModel &m, int kind, double t, double s
     const double aim = std::clamp(side, -1., 1.);
     wild_greeting::Greeting a{p, m,   m.species == SCSpeciesFox, aim < 0 ? 1 : 0,
                               t, aim, aim < 0 ? -1. : 1.,        wild_detail::hold(t, 0, .184, .818, 1)};
-    if (forest::active(m) || river::active(m)) {
+    if (forest::active(m) || river::active(m) || grove::active(m)) {
         wild_greeting::Woodland{a}.perform(kind);
         return true;
     }

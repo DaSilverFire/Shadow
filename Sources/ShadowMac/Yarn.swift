@@ -20,6 +20,26 @@ struct Yarn {
     private var prior = [CGPoint]()
     private var target = CGPoint.zero
     private var heldFor = 0.0
+    // A flick can begin and end between two display ticks. Keep a single
+    // filtered estimate from the local drag events until the ball is let go.
+    // The spring remains in charge whenever it has seen the last sample.
+    private struct Flick {
+        var point: CGPoint
+        var time: Double
+        var speed = CGVector.zero
+        var pending = false
+
+        mutating func move(_ next: CGPoint, at t: Double) {
+            let dt = max(1.0 / 500, t - time)
+            let ease = 1 - exp(-dt / 0.055)
+            speed.dx += ((next.x - point.x) / dt - speed.dx) * ease
+            speed.dy += ((next.y - point.y) / (Yarn.tilt * dt) - speed.dy) * ease
+            pending = pending || point != next
+            point = next
+            time = t
+        }
+    }
+    private var flick: Flick?
     private var quiet = 0.0
 
     var center: CGPoint { CGPoint(x: spot.x, y: spot.y + (radius + hop) * 0.951) }
@@ -68,7 +88,8 @@ struct Yarn {
         quiet = 0
     }
     /// `p` is where the pointer has hold of it, at its middle.
-    mutating func pickUp(_ p: CGPoint) {
+    mutating func pickUp(_ p: CGPoint, from press: CGPoint? = nil, at time: Double = 0) {
+        flick = press.map { Flick(point: $0, time: time) }
         held = true
         heldFor = 0
         hop = 0
@@ -76,13 +97,29 @@ struct Yarn {
         target = CGPoint(x: p.x, y: p.y - radius * 0.951)
         quiet = 0
     }
-    mutating func drag(_ p: CGPoint) {
+    mutating func drag(_ p: CGPoint, at time: Double? = nil) {
         guard held else { return }
         target = CGPoint(x: p.x, y: p.y - radius * 0.951)
+        if let time { flick?.move(p, at: time) }
     }
-    mutating func release(gently: Bool = false) {
+    mutating func release(gently: Bool = false, at time: Double? = nil) {
         guard held else { return }
         held = false
+        defer { flick = nil }
+        if let flick, let time {
+            let rest = max(0, time - flick.time)
+            if flick.pending {
+                // Consume the last unsampled position just once. In the
+                // usual frame-by-frame case the spring has already done so.
+                let end = inRoom(target)
+                angle -= (end.x - spot.x + (end.y - spot.y) * 0.60) / radius
+                spot = end
+                if !thread.isEmpty { trail() }
+                let coast = exp(-rest / 0.070)
+                velocity = CGVector(dx: flick.speed.dx * coast, dy: flick.speed.dy * coast)
+            }
+            if rest >= 0.14 { velocity = .zero }
+        }
         // Let go of slowly it stays put. Thrown, it goes no faster than a throw.
         let fast = speed
         let keep = gently || fast < 60 ? 0 : min(1, 1100 / fast)
@@ -170,6 +207,7 @@ struct Yarn {
     }
     mutating func step(elapsed: Double) {
         guard moving, !thread.isEmpty, elapsed > 0 else { return }
+        if held { flick?.pending = false }
         var left = min(0.08, elapsed)
         while left > 1e-7 {
             let h = min(1.0 / 120.0, left)

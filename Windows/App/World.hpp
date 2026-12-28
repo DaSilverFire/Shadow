@@ -92,7 +92,9 @@ class Ears {
     ~Ears();
     void listen(bool music) { wanted = music; }
     std::atomic<bool> playing{false};
-    std::atomic<uint32_t> volumeChanges{0};
+    // Negative marks an empty mailbox. A fast slider sweep may coalesce
+    // notifications, but never creates a queue of separate voice requests.
+    std::atomic<float> volume{-1.f};
 
   private:
     static DWORD WINAPI run(void *);

@@ -19,6 +19,12 @@ Dream DreamPicker::next(SCSpecies species, std::mt19937 &rng) {
         case SCSpeciesRaccoon: bag = {Dream::Apple, Dream::Yarn, Dream::Disc, Dream::Ball}; break;
         case SCSpeciesOtter: bag = {Dream::Fish, Dream::Ball, Dream::Butterfly, Dream::Disc}; break;
         case SCSpeciesFerret: bag = {Dream::Mouse, Dream::Yarn, Dream::Disc, Dream::Butterfly}; break;
+        case SCSpeciesSquirrel: bag = {Dream::Apple, Dream::Butterfly, Dream::Ball, Dream::Yarn}; break;
+        case SCSpeciesSkunk: bag = {Dream::Butterfly, Dream::Apple, Dream::Yarn, Dream::Disc}; break;
+        case SCSpeciesHamster: bag = {Dream::Apple, Dream::Ball, Dream::Yarn, Dream::Disc}; break;
+        case SCSpeciesGuineaPig: bag = {Dream::Carrot, Dream::Apple, Dream::Butterfly, Dream::Ball}; break;
+        case SCSpeciesWolf: bag = {Dream::Disc, Dream::Ball, Dream::Mouse, Dream::Fish}; break;
+        case SCSpeciesBear: bag = {Dream::Fish, Dream::Apple, Dream::Butterfly, Dream::Ball}; break;
         case SCSpeciesRabbit: bag = {Dream::Carrot, Dream::Butterfly, Dream::Yarn, Dream::Ball}; break;
         }
         std::shuffle(bag.begin(), bag.end(), rng);

@@ -415,5 +415,258 @@
     "species": "ferret",
     "template": "Noodle",
     "title": "Pretzel Twist"
+  },
+  {
+    "action": "Gravity Check",
+    "kind": 48,
+    "set": "scholar",
+    "slots": {
+      "clothes": "Midnight blazer",
+      "head": "Mortarboard",
+      "neck": "Harvest bow"
+    },
+    "species": "cat",
+    "template": "Moss",
+    "title": "Physics Club"
+  },
+  {
+    "action": "Scratch Spot",
+    "kind": 49,
+    "set": "ranger",
+    "slots": {
+      "clothes": "Camp uniform",
+      "head": "Trail hat",
+      "neck": "Scout neckerchief"
+    },
+    "species": "dog",
+    "template": "Copper",
+    "title": "Camp Counselor"
+  },
+  {
+    "action": "Brush Blanket",
+    "kind": 50,
+    "set": "ember",
+    "slots": {
+      "clothes": "Ember knit",
+      "head": "Toasted marshmallow",
+      "neck": "Blue check scarf"
+    },
+    "species": "fox",
+    "template": "Comet",
+    "title": "Campfire Curl"
+  },
+  {
+    "action": "Bunny Flop",
+    "kind": 51,
+    "set": "daisy",
+    "slots": {
+      "clothes": "Daisy vest",
+      "head": "Daisy chain"
+    },
+    "species": "rabbit",
+    "template": "Velvet",
+    "title": "Daisy Dream"
+  },
+  {
+    "action": "Tightrope",
+    "kind": 52,
+    "set": "wire",
+    "slots": {
+      "clothes": "Scarlet tuxedo",
+      "head": "Ringmaster hat",
+      "neck": "Satin bow"
+    },
+    "species": "red panda",
+    "template": "Russet",
+    "title": "Big Top"
+  },
+  {
+    "action": "Sleight of Paw",
+    "kind": 53,
+    "set": "trick",
+    "slots": {
+      "clothes": "Illusionist suit",
+      "head": "Ace of hearts",
+      "neck": "Silk bow"
+    },
+    "species": "raccoon",
+    "template": "Marsh",
+    "title": "Card Trick"
+  },
+  {
+    "action": "Back Float",
+    "kind": 54,
+    "set": "float",
+    "slots": {
+      "clothes": "Navy sailor",
+      "head": "Captain cap"
+    },
+    "species": "otter",
+    "template": "Ripple",
+    "title": "Lazy River"
+  },
+  {
+    "action": "Limbo",
+    "kind": 55,
+    "set": "tropics",
+    "slots": {
+      "clothes": "Beach flowers",
+      "head": "Hibiscus pair"
+    },
+    "species": "ferret",
+    "template": "Smudge",
+    "title": "Island Time"
+  },
+  {
+    "action": "Acorn Count",
+    "kind": 56,
+    "set": "forage",
+    "slots": {
+      "clothes": "Oak overalls",
+      "head": "Acorn cap",
+      "neck": "Berry kerchief"
+    },
+    "species": "squirrel",
+    "template": "Hazel",
+    "title": "Nut Collector"
+  },
+  {
+    "action": "Flag Tail",
+    "kind": 57,
+    "set": "relay",
+    "slots": {
+      "back": "Pennant bag",
+      "clothes": "Relay jacket",
+      "head": "Racing visor"
+    },
+    "species": "squirrel",
+    "template": "Pecan",
+    "title": "Autumn Relay"
+  },
+  {
+    "action": "Warning Stomp",
+    "kind": 58,
+    "set": "marshal",
+    "slots": {
+      "clothes": "Desert jacket",
+      "head": "Sheriff hat",
+      "neck": "Crimson kerchief"
+    },
+    "species": "skunk",
+    "template": "Stripe",
+    "title": "Trail Patrol"
+  },
+  {
+    "action": "Plume Parade",
+    "kind": 59,
+    "set": "rose",
+    "slots": {
+      "clothes": "Garden coat",
+      "head": "Rose fascinator"
+    },
+    "species": "skunk",
+    "template": "Petal",
+    "title": "Rose Parade"
+  },
+  {
+    "action": "Pocket Picnic",
+    "kind": 60,
+    "set": "picnic",
+    "slots": {
+      "back": "Picnic basket",
+      "clothes": "Forest apron",
+      "head": "Buttercup beret"
+    },
+    "species": "hamster",
+    "template": "Nibbles",
+    "title": "Sunflower Café"
+  },
+  {
+    "action": "Wheel Sprint",
+    "kind": 61,
+    "set": "dash",
+    "slots": {
+      "clothes": "Track jersey",
+      "head": "Checkered cap"
+    },
+    "species": "hamster",
+    "template": "Boba",
+    "title": "Fast Lane"
+  },
+  {
+    "action": "Popcorn",
+    "kind": 62,
+    "set": "cinema",
+    "slots": {
+      "clothes": "Cinema stripes",
+      "head": "Popcorn carton"
+    },
+    "species": "guinea pig",
+    "template": "Crumble",
+    "title": "Movie Night"
+  },
+  {
+    "action": "Wheek Parade",
+    "kind": 63,
+    "set": "parade",
+    "slots": {
+      "clothes": "Marching uniform",
+      "head": "Parade shako",
+      "neck": "Gold bow"
+    },
+    "species": "guinea pig",
+    "template": "Wisp",
+    "title": "Brass Band"
+  },
+  {
+    "action": "Moon Call",
+    "kind": 64,
+    "set": "midnight",
+    "slots": {
+      "clothes": "Night sky",
+      "head": "Eclipse halo",
+      "neck": "Sapphire scarf"
+    },
+    "species": "wolf",
+    "template": "Timber",
+    "title": "Lunar Eclipse"
+  },
+  {
+    "action": "Trail Scout",
+    "kind": 65,
+    "set": "wayfinder",
+    "slots": {
+      "back": "Hiking roll",
+      "clothes": "Pine parka",
+      "head": "Compass cap"
+    },
+    "species": "wolf",
+    "template": "Tundra",
+    "title": "Northbound"
+  },
+  {
+    "action": "Honey Dip",
+    "kind": 66,
+    "set": "beekeeper",
+    "slots": {
+      "clothes": "Apiary sweater",
+      "head": "Honeycomb hat"
+    },
+    "species": "bear",
+    "template": "Honey",
+    "title": "Honey Harvest"
+  },
+  {
+    "action": "Big Hug",
+    "kind": 67,
+    "set": "snug",
+    "slots": {
+      "clothes": "Fireside knit",
+      "head": "Knitted cap",
+      "neck": "Juniper scarf"
+    },
+    "species": "bear",
+    "template": "Berry",
+    "title": "Cozy Cabin"
   }
 ]

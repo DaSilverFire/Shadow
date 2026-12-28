@@ -2,20 +2,40 @@
 
 Run everything from the folder with `Package.swift`. For a ready-to-run copy, use the [release downloads](https://github.com/DaSilverFire/Shadow/releases/latest).
 
-## Sets and file exchange in 0.4.2
+## Development builds
 
-The desktop apps draw 56 pets. Mac build 57 and Windows build 56 use the [same set definitions](../Art/Creator/SetCatalog.json). The [creator guide](../Art/Creator/README.md) explains the five slots. A selection is saved in `finish.setPieces`. Original whole outfits can still use `finish.memeKey`. A file cannot provide both. The engine derives the reaction from the items on the pet. Free Roam performs its own actions independently.
+This source includes features under development. The [0.4.2 source](https://github.com/DaSilverFire/Shadow/tree/v0.4.2) matches the current downloads. When testing the upcoming starter library, build the optional pack below and select it locally. The public updater continues to serve the published builds.
 
-Use a new output path for each run. Set `APP` to the Mac application bundle or to the Windows executable on its own platform.
+## Build the 0.4.3 collection
+
+Both desktop apps share the same pet catalog, body data and pose channels. A source build can use the full set. Distribution builds include twelve bodies, all fourteen families of movement and a catalog of optional models. The starter Mac app is checked against a 100 MB limit.
+
+```sh
+python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats staging/pets 0.4.3
+python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats staging/pets 0.4.3
+Art/Checks/check-studio.sh staging/pets staging/studio
+```
+
+The studio check requires macOS. It exercises the starter install, downloads from a local file, cancellation, invalid data, restoration, the pose editor, cursor effects and audio without changing your pet. For distribution, follow [Mac updates](../Art/Pipeline/Updates/README.md) and the [Windows guide](../Windows/Readme.txt). Distribute `Shadow-Pets-0.4.3.shadowpack` as its own asset. Read each model from its declared byte range and verify the digest in the bundled catalog before opening it.
+
+## Sets and file exchange in 0.4.3
+
+The development builds can draw 90 pets. Mac build 60 and Windows build 59 use the [same set definitions](../Art/Creator/SetCatalog.json). The [creator guide](../Art/Creator/README.md) explains the five slots. A selection is saved in `finish.setPieces`. Original whole outfits can still use `finish.memeKey`. A file cannot provide both. The engine derives the reaction from the items on the pet. Free Roam performs its own actions independently.
+
+Use a full test collection with all 90 bodies available and a fresh output path. Set `APP` to the Mac application bundle or to the Windows executable on its own platform.
 
 ```sh
 python3 -B Art/Checks/PortableSets042.py "$APP" --out staging/sets
 python3 -B Art/Checks/PortablePets041.py "$APP" --out staging/legacy
 ```
 
-The first command checks 77 individual items, 34 assembled outfits, eight mixed designs and 45 invalid selections. The second checks 448 pairings of a body and movement, 12 names and six earlier outfits. Use `--compare` with the other platform's `Sets.json` or `Checks.json` to check the results.
+The first command checks 130 individual items, 54 assembled outfits, eight mixed designs and 65 invalid selections. The second checks 1,260 pairings of a body and movement, 12 names and six earlier outfits. Use `--compare` with the other platform's `Sets.json` or `Checks.json` to check the results.
 
-On Mac, `bash Art/Checks/check-mac.sh --set-frames` measures 18,252 poses in 1,431 slot combinations. Run it in a graphical session. To record the offline reaction videos, follow the [export guide](../Art/Pipeline/Looks/README.md). Use [the Mac update guide](../Art/Pipeline/Updates/README.md) and [the Windows update guide](../Windows/Updates/README.md) when preparing signed update feeds.
+On Mac, `bash Art/Checks/check-mac.sh --set-frames` measures the fit of complete sets and mixed pieces across all fourteen families. Run it in a graphical session. To record the offline reaction videos, follow the [export guide](../Art/Pipeline/Looks/README.md). Use [the Mac update guide](../Art/Pipeline/Updates/README.md) and [the Windows update guide](../Windows/Updates/README.md) when preparing signed update feeds.
+
+## Shared Free Roam
+
+Run `Art/Checks/check.sh` for both sides of every trick, pose bounds, collision and continuity checks. The renderers use `sc_roam_advance` and `sc_roam_pose`. Ask `sc_roam_prop` for the position of a toy relative to the anchor, with indices 0 through 2 for the three bubbles. Use `sc_roam_resting` before slowing the refresh rate. The live film uses the same entry points. [Rebuild the film and wardrobe](../Art/Pipeline/Looks/README.md).
 
 ## Play and Free Roam on Mac
 
@@ -107,13 +127,7 @@ It also works by hand. Copy a Blender file, and change the shape and the colours
 
 What the scripts above make is only signed for the computer they ran on. Elsewhere macOS and Windows warn about it.
 
-**Mac.** With a membership in Apple's developer program, this signs the finished app, has Apple check it and makes the disk image. Then it opens anywhere without a warning. The Mac App Store isn't an option, as he uses functions of the system that Apple doesn't allow there.
-
-```sh
-./script/notarize.sh dist/Shadow.app ~/Desktop/signed
-```
-
-All of the app is sent to Apple, about 60 MB. An upload that breaks off can't be continued, so on a phone's hotspot it is worth keeping it small.
+**Mac.** For a starter edition with updates, follow the [Mac release guide](../Art/Pipeline/Updates/README.md). Use a Developer ID certificate, submit the signed application to Apple and validate the stapled ticket in the finished disk image. Verify both the appcast and the exact disk image with the public key that the previous version trusts. A local development build uses its own signing configuration.
 
 **Windows.** Only a signature from a company that Windows trusts helps. One made at home doesn't, and Smart App Control ignores it. There are two ways:
 
@@ -136,16 +150,18 @@ They are drawn by the app's own engine and renderer.
 
 ## Windows
 
-The MinGW-w64 build embeds the pets in `Shadow.exe`. The portable folder adds two command files, a readme, eight license files and four creator files. `script/pack.py` compresses the models. `script/pack.py check` unpacks them and compares them with `Assets/Cats` for both apps.
+The Windows build uses MinGW-w64. [PetResources.py](../Windows/PetResources.py) embeds twelve starter pets, movement tracks for all fourteen families and a catalog in `Shadow.exe`. The portable folder also contains two command files, a readme, eight licenses and four creator files. Set `SHADOW_PETS_BUNDLE` to the directory containing `Cats` and the matching optional pack to reuse a collection. The pack stays outside the portable folder.
+
+Follow the [Windows test guide](../Tests/Windows/Grove.md) to check profiles from 0.4.2, the editor, the whole collection, offline installs, interruptions and movement on a second monitor. Run the [shared core tests](../script/test_core.sh) on the same sources.
 
 ```sh
 brew install mingw-w64 && brew install --cask wine-stable    # Wine only to try it
 ./script/windows.sh                    # dist/Shadow for Windows, after running the engine tests as a Windows program
 ./script/windows_art.sh                # his icons, signs and toys, only after they have changed
-make -C Windows OUT=/tmp/few PETS=/a/folder    # with only the pets in that folder, for a small one to try
+make -C Windows OUT="$SHADOW_WINDOWS_AREA" tools   # after setting the path as in the Windows test guide
 ```
 
-What is in `Windows/App`:
+### Windows app source
 
 | File | |
 | --- | --- |
@@ -200,7 +216,7 @@ The offline cursor tool constructs its own handles. For additional compatibility
 
 **Six families in 3.8.** See the [art guide](../Art/README.md). `script/pack.py` reads the idle clip’s family word for all 44 originals. Prefixes separate 11 cats, 11 dogs, eight foxes, eight rabbits, three red pandas and three raccoons. Use `sc_model_species` on the loaded model. The canine flag selects geometry and also applies to foxes, red pandas and raccoons. `script/windows_art.sh` rebuilds the light and dark tray icons, app icon, signs and toys on a Mac.
 
-**Making a pet.** Keep the visible template and movement actor separate. The actor drives the walk, voice, treats and dreams. A custom model stores its mesh separately in `%LOCALAPPDATA%\Shadow\Models`. Each saved copy has its own ID. The import and export dialogs work on a draft. File commands are processed before the app singleton, profile and pointer guard. Use a new path with `--out`. See the [Windows creator guide](../Windows/Creator.md) for examples, limits and model options. The single-header JSON library is pinned in `Windows/ThirdParty`, with its license in `Windows/Licenses`.
+**Making a pet.** Keep the visible template and movement actor separate. The actor drives the walk, voice, treats and dreams. A custom model stores its mesh separately in `%LOCALAPPDATA%\Shadow\Models`. Each saved copy has its own ID. The import and export dialogs work on a draft. File commands are processed before the app singleton, profile and pointer guard. Use a new path with `--out`. See the [creator guide and sample files](../Art/Creator/README.md) for examples, limits and model options. The Windows build copies `Windows/Creator.md` to `Creator/README.md` alongside [Fig](../Art/Creator/Fig.shadowpet), [Acorn](../Art/Creator/Acorn.shadowpet) and [the GLB model](../Art/Creator/Acorn.glb). The three relative links in the template resolve in that extracted folder. The single-header JSON library is pinned in `Windows/ThirdParty`, with its license in `Windows/Licenses`.
 
 Run `PetFiles.exe` with the extracted `Creator` folder and an empty output directory. It compares the supplied GLB with the Mac recipe, fits OBJ data, rehearses cancel, export, create, reopen and removal, and checks the 36 combinations of template family and movement. It writes to a private library under the test output. Use a fresh directory for each run. Open the exported recipes with the Mac checker as a compatibility test.
 
@@ -216,7 +232,7 @@ Run `PetFiles.exe` with the extracted `Creator` folder and an empty output direc
 
 **Eye turns in 3.7.1.** Run `Mouths.exe` and `Mouths.exe --warp` on Windows. They draw Shadow turning in both directions while idle, sitting and running. They then replay the Pets and desktop pointer paths with the shared engine, without moving the real pointer. Every open-eye frame through a 58° turn must show gold at both projected sockets. The separate fixed poses cover 60° and rear views. Run `Art/Checks/check-mac.sh` for the Metal counterpart. Keep the turn and pitch adjustments in `Studio.cpp` and `CatRenderer.swift` aligned. The canine rig, used by dogs, foxes, red pandas and raccoons, has different eyelids.
 
-**Mouth checks.** Run `Mouths.exe` with all 56 pets embedded. The two optional PNG paths save close-ups and poses on private render targets. Check the cat smile and the rabbit's split lip separately from the lighting on the fur. The dog check measures the tongue beyond the lip in profile, its retraction during a bark and its disappearance in rear views. `--warp` repeats the checks with Windows software rendering and also measures full-colour connectivity for cats and rabbits. The interruption test checks the squeeze, burst, puddle and return against a control at 30, 60 and 120 Hz. A click starts immediately and the remaining splash fades over 85 milliseconds.
+**Mouth checks.** Run `Mouths.exe` with all 90 pets available. The two optional PNG paths save close-ups and poses on private render targets. Check the cat smile and the rabbit's split lip separately from the lighting on the fur. The dog check measures the tongue beyond the lip in profile, its retraction during a bark and its disappearance in rear views. `--warp` repeats the checks with Windows software rendering and also measures full-colour connectivity for cats and rabbits. The interruption test checks the squeeze, burst, puddle and return against a control at 30, 60 and 120 Hz. A click starts immediately and the remaining splash fades over 85 milliseconds.
 
 **Costumes.** `Reactions.exe` renders all 316 valid pairs of designs and costumes. There are 60 designs including the 16 extra Looks. Each cat or dog can wear six costumes and each fox, rabbit, red panda or raccoon can wear four. It checks clipping at a simulated screen edge, custom colours, animation progress, the shared rig and the splash tints. The first optional PNG shows the costumes from five angles. The second shows a cat and dog before, during and after the splash. `Creator.exe` exercises both Pets surfaces, draft isolation, pointer and keyboard selection, saved outfits, taking a costume off and the regular greeting switch. `Features.exe --settings` tests the stable keys and older profiles in a private registry. Run the separate `costume` chapter of `Trial.exe` on an idle PC to check the named Play action in the native tray menu.
 

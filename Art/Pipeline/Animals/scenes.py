@@ -192,12 +192,18 @@ def one(source, live, tracks, dest, name, readback):
     design=BOOK[name]
     base,_,dog,_,_,takes=bake.read_model(folder)
     roaming = [label for code, _, label in takes if 201 <= int(code) < 300]
-    assert len(roaming) in (0, 6 if design.species == "dog" else 2 if design.species in ("ferret","otter") else 3)
-    assert len(set(roaming)) == len(roaming) and all(x.startswith("Free Roam | ") for x in roaming)
-    count=76 if design.species=="dog" else 71 if design.species in ("otter","ferret") else 73
-    spins = [label for code, _, label in takes if int(code) == 301]
-    assert len(spins) == int(design.base == "Frankie")
-    assert base==name and len(takes)-len(roaming)-len(spins)==count
+    pawed = design.species in ("cat","dog")
+    lake = design.species in ("otter","ferret")
+    woods = design.species in ("fox","rabbit","redPanda","raccoon")
+    assert len(roaming)==(8 if pawed else 4 if lake else 5 if woods else 2)
+    assert len(set(roaming))==len(roaming) and all(x.startswith("Free Roam | ") for x in roaming)
+    slots=[int(code) for code,_,_ in takes]
+    assert len(set(slots))==len(takes)
+    assert len({title for _,_,title in takes})==len(takes), (name,"duplicate action titles")
+    assert sorted(c for c in slots if 100<=c<200)==list(range(100,159))
+    assert len([c for c in slots if 14<=c<100])==(8 if pawed else 3 if lake else 5 if woods else 2)
+    assert (301 in slots)==(design.base=="Frankie") and 302 in slots
+    assert len([c for c in slots if c<14])==10 and base==name
     target=dest/(name+".blend")
     if target.exists() and not readback: raise FileExistsError(target)
     if readback:

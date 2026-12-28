@@ -371,6 +371,16 @@ struct Expression {
                 g.pupil = .63+.29*g.widen;
                 g.shine = .83;
                 break;
+            case SCFlourishMidnight:
+                g.articulation = .91*(beat(.174,.25,.311,.37)+beat(.386,.448,.694,.786));
+                g.squint = .44*g.articulation;
+                break;
+            case SCFlourishParade:
+                g.articulation = .92*(beat(.209,.266,.319,.374)+beat(.555,.613,.688,.736));
+                break;
+            case SCFlourishBeekeeper:
+                g.articulation = -beat(.397,.458,.619,.681);
+                break;
             case SCFlourishPeek:
             case SCFlourishHook:
                 g.widen = .91;

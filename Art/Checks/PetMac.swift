@@ -282,7 +282,8 @@ import SwiftUI
         let board = Soundboard()
         let cues = [SCVoicePurr, SCVoiceMeow, SCVoiceBark, SCVoicePant, SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump,
                     SCVoiceTwitter, SCVoiceTrill, SCVoiceChitter, SCVoicePatter,
-                    SCVoiceWhistle, SCVoicePeep, SCVoiceDook, SCVoiceRustle]
+                    SCVoiceWhistle, SCVoicePeep, SCVoiceDook, SCVoiceRustle,
+                    SCVoiceHowl, SCVoiceHuff, SCVoiceGrunt, SCVoiceHum]
         for file in files + files.reversed() {
             let pet = CatModel(url: file)!
             let dog = pet.family.canine
@@ -298,7 +299,13 @@ import SwiftUI
                     .redPanda: ([.twitter,.trill], "Branch hug", "Twitter"),
                     .raccoon: ([.chitter,.patter], "Paw wash", "Chitter"),
                     .otter: ([.whistle,.peep], "Paw cuddle", "Whistle"),
-                    .ferret: ([.dook,.rustle], "Forehead rub", "Dook")
+                    .ferret: ([.dook,.rustle], "Forehead rub", "Dook"),
+                    .squirrel: ([.twitter,.chitter], "Snack stash", "Chitter"),
+                    .skunk: ([.sniff,.rustle], "Nose lean", "Sniff"),
+                    .hamster: ([.twitter,.peep], "Cheek rub", "Peep"),
+                    .guineaPig: ([.trill,.whistle], "Chin scritch", "Wheek"),
+                    .wolf: ([.howl,.huff], "Pack greeting", "Howl"),
+                    .bear: ([.grunt,.hum], "Bear hug", "Grunt")
                 ]
                 let goal = expected[pet.family]!
                 precondition(accepted == goal.0)
@@ -514,11 +521,24 @@ import SwiftUI
             let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
                                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-            w.sendEvent(e)
+            // Offscreen NSWindows do not dispatch tracking-area moves.
+            // Send just the move to its view, as in testGestures.
+            if type == .mouseMoved { view.mouseMoved(with: e) }
+            else { w.sendEvent(e) }
             spin(0.022)
         }
         mouse(.mouseMoved, 0)
         spin(0.25)
+        // A press during the initial dash is queued until the pet reaches
+        // the ball. Measure the swat separately from the approach. Heavy
+        // rendering can leave this offscreen window several frames behind.
+        let stage = view.subviews.compactMap { $0 as? StageView }.first!
+        let arrival = ProcessInfo.processInfo.systemUptime + 2
+        while hypot(stage.root.x - ball.x, stage.root.y - ball.y) > sc_defaults().size * 0.89 {
+            precondition(ProcessInfo.processInfo.systemUptime < arrival, "Pet did not approach the ball")
+            spin(0.012)
+        }
+        precondition(hypot(props.center.x - ball.x, props.center.y - ball.y) < 1)
         mouse(.leftMouseDown, 0)
         mouse(.leftMouseUp, 0)
         spin(0.48)
@@ -542,6 +562,11 @@ import SwiftUI
 
     static func main() {
         NSApplication.shared.setActivationPolicy(.prohibited)
+        setbuf(stdout,nil)
+        if CommandLine.arguments.contains("--paper") {
+            PaperChecks.check()
+            return
+        }
         if CommandLine.arguments.contains("--set-frames") {
             SetChecks.framing(CatModel.files())
             return
@@ -552,7 +577,7 @@ import SwiftUI
         testDot()
         print("Dot colors, sizes, exact center, typing, persistence and reset checked")
         let files = CatModel.files()
-        precondition(files.count == 56)
+        precondition(files.count == 90)
         SpaceChecks.check(CatModel(url: files[0])!)
         EdgeChecks.check(files)
         ZoomChecks.check(files)
@@ -570,7 +595,7 @@ import SwiftUI
         FamilyChecks.check(files)
         try! ExchangeChecks.check(files)
         LoadingChecks.check(files)
-        let totals = [11, 17, 8, 8, 3, 3, 3, 3]
+        let totals = [13, 19, 10, 10, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3]
         precondition(totals.count == PetSpecies.allCases.count)
         for (family, total) in zip(PetSpecies.allCases, totals) {
             precondition(files.filter { CatModel.family(named: CatModel.name($0)) == family }.count == total)

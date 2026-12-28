@@ -17,7 +17,7 @@ class Voice {
     void match(const CatRef &, double speed);
     /// After every step of an engine. Says what it has to say, lets one hear what he does, and lets a
     /// purr fade as soon as he stops. While he is still saying something there is nothing new.
-    void react(const SCOutput &, const SCCompanion *, bool allowed, double volume = .62);
+    void react(const SCOutput &, const SCCompanion *, bool allowed, double volume = .84);
     void quiet();
 
     static Sound puppy(bool bark, const wstring &name, double speed);

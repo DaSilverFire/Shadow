@@ -35,6 +35,18 @@ inline vector<wstring> greetings(SCSpecies family) {
         return {L"Surprise", L"Paddle wave", L"River leap", L"Cheek pats", L"Paddle", L"Sneeze", L"Pebble catch", L"Nose kiss", L"Float pose"};
     if (family == SCSpeciesFerret)
         return {L"Surprise", L"Paw hello", L"Side hop", L"Head rub", L"Dig", L"Snuffle", L"Quick grab", L"Whisker kiss", L"Lookout"};
+    if (family == SCSpeciesSquirrel)
+        return {L"Surprise", L"Tail hello", L"Branch leap", L"Paw nibble", L"Quick dig", L"Chirp", L"Acorn catch", L"Cheek kiss", L"Tail flag"};
+    if (family == SCSpeciesSkunk)
+        return {L"Surprise", L"Gentle wave", L"Side step", L"Cheek lean", L"Leaf dig", L"Snuffle", L"Berry catch", L"Heart puff", L"Plume pose"};
+    if (family == SCSpeciesHamster)
+        return {L"Surprise", L"Paw hello", L"Scamper", L"Cheek rub", L"Dig", L"Squeak", L"Seed catch", L"Kiss", L"Pocket pose"};
+    if (family == SCSpeciesGuineaPig)
+        return {L"Surprise", L"Paw hello", L"Popcorn", L"Chin scritch", L"Root about", L"Sniff", L"Carrot catch", L"Little kiss", L"Whistle"};
+    if (family == SCSpeciesWolf)
+        return {L"Surprise", L"Salute", L"Long jump", L"Pack greeting", L"Snow dig", L"Huff", L"Air catch", L"Nose kiss", L"Moon pose"};
+    if (family == SCSpeciesBear)
+        return {L"Surprise", L"Paw wave", L"Bounce", L"Bear hug", L"Scoop", L"Grumble", L"Honey catch", L"Big kiss", L"Bear stand"};
     const bool dog = family == SCSpeciesDog;
     return {L"Surprise", L"Wave", L"Hop", dog ? L"Tilt" : L"Nuzzle", dog ? L"Bow" : L"Pounce",
             L"Sneeze", dog ? L"Air catch" : L"Flycatcher", dog ? L"Kisses" : L"Kiss", dog ? L"Howl" : L"Arch"};

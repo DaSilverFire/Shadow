@@ -30,7 +30,7 @@ class Wander {
     struct Frame : SCRoamFrame {
         std::shared_ptr<const vector<SCDisplay>> cover;
         Frame() : SCRoamFrame{} { direction = 1; }
-        bool resting() const { return !meme && (move == Watch || move == Perch || move == Nap); }
+        bool resting() const { return sc_roam_resting(*this) != 0; }
         bool underground() const { return move == Dive || move == Under || move == Emerge; }
     };
     explicit Wander(uint32_t seed = GetTickCount())

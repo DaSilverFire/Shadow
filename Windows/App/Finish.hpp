@@ -196,6 +196,46 @@ struct Finish {
             f.clothes = Clothes::comet; f.clothDye = 0x483898; f.wear = Wear::none; break;
         case SCFlourishTwist:
             f.clothes = Clothes::none; f.wear = Wear::bandana; f.pattern = Pattern::plaid; f.fabric = 0xd33938; break;
+        case SCFlourishScholar:
+            f.clothes = Clothes::varsity; f.clothDye = 0x29395b; f.wear = Wear::bow; f.fabric = 0xe9a130; f.pattern = Pattern::plain; break;
+        case SCFlourishRanger:
+            f.clothes = Clothes::explorer; f.clothDye = 0x699246; f.wear = Wear::bandana; f.fabric = 0xe05531; f.pattern = Pattern::edge; break;
+        case SCFlourishEmber:
+            f.clothes = Clothes::knit; f.clothDye = 0xb5492c; f.wear = Wear::scarf; f.fabric = 0x39747c; f.pattern = Pattern::plaid; break;
+        case SCFlourishDaisy:
+            f.clothes = Clothes::meadow; f.clothDye = 0x5eb5a6; f.wear = Wear::none; break;
+        case SCFlourishWire:
+            f.clothes = Clothes::tux; f.clothDye = 0xbe3044; f.wear = Wear::bow; f.fabric = 0xf3b527; f.pattern = Pattern::plain; break;
+        case SCFlourishTrick:
+            f.clothes = Clothes::tux; f.clothDye = 0x543675; f.wear = Wear::bow; f.fabric = 0xdb2364; f.pattern = Pattern::plain; break;
+        case SCFlourishFloat:
+            f.clothes = Clothes::sailor; f.clothDye = 0x1e537f; f.wear = Wear::none; break;
+        case SCFlourishTropics:
+            f.clothes = Clothes::meadow; f.clothDye = 0x319a85; f.wear = Wear::none; break;
+        case SCFlourishForage:
+            f.clothes = Clothes::overalls; f.clothDye = 0x407459; f.wear = Wear::bandana; f.fabric = 0xaa3a39; f.pattern = Pattern::edge; break;
+        case SCFlourishRelay:
+            f.clothes = Clothes::varsity; f.clothDye = 0xc53e30; f.wear = Wear::none; f.back = Back::none; break;
+        case SCFlourishMarshal:
+            f.clothes = Clothes::explorer; f.clothDye = 0xa96135; f.wear = Wear::bandana; f.fabric = 0xce3843; f.pattern = Pattern::edge; break;
+        case SCFlourishRose:
+            f.clothes = Clothes::meadow; f.clothDye = 0xc13b65; f.wear = Wear::none; break;
+        case SCFlourishPicnic:
+            f.clothes = Clothes::cafe; f.clothDye = 0x26785a; f.wear = Wear::none; f.back = Back::none; break;
+        case SCFlourishDash:
+            f.clothes = Clothes::varsity; f.clothDye = 0x139598; f.wear = Wear::none; break;
+        case SCFlourishCinema:
+            f.clothes = Clothes::sailor; f.clothDye = 0xd63c3a; f.wear = Wear::none; break;
+        case SCFlourishParade:
+            f.clothes = Clothes::varsity; f.clothDye = 0x264b85; f.wear = Wear::bow; f.fabric = 0xffc549; f.pattern = Pattern::plain; break;
+        case SCFlourishMidnight:
+            f.clothes = Clothes::stars; f.clothDye = 0x332865; f.wear = Wear::scarf; f.fabric = 0x3670a2; f.pattern = Pattern::plaid; break;
+        case SCFlourishWayfinder:
+            f.clothes = Clothes::quilt; f.clothDye = 0x2e7367; f.wear = Wear::none; f.back = Back::none; break;
+        case SCFlourishBeekeeper:
+            f.clothes = Clothes::bee; f.clothDye = 0xf5bc3e; f.wear = Wear::none; break;
+        case SCFlourishSnug:
+            f.clothes = Clothes::nordic; f.clothDye = 0xb54145; f.wear = Wear::scarf; f.fabric = 0x1b7868; f.pattern = Pattern::plaid; break;
         case SCFlourishMoon:
             f.clothes = Clothes::stars; f.clothDye = 0x4f5ca6; f.wear = Wear::none; break;
         }

@@ -53,7 +53,7 @@ final class StageView: NSView {
         at spot: CGPoint? = nil, now: Double = 0, outline: Bool = true, foresee: Reel.Foresight? = nil,
         repeatY: Double? = nil, chase: LoadingChase? = nil,
         roaming: SCRoamFrame? = nil, work: SCDisplay? = nil,
-        covers: [SCDisplay]? = nil,
+        covers: [SCDisplay]? = nil, clicked: Bool = false,
         place: (SCPoint) -> CGPoint
     ) {
         alone = false
@@ -109,17 +109,21 @@ final class StageView: NSView {
         }
         let typing = f.clip == Clip.type.rawValue && f.marker > 0.8
         dot.show(at: dotted ? place(f.hotspot) : nil, away: f.marker, typing: typing, style: dotStyle,
-                 textCursor: typing && textCursor == .plain ? .hover : textCursor, mark: pointerMark)
-        bubble.isDog = model.movement == .dog
+                 textCursor: typing && textCursor == .plain ? .hover : textCursor, mark: pointerMark,
+                 clicked: clicked, time: now)
+        bubble.family = model.movement
         bubble.say(f, aloud: speaks && f.speech > 0.01, within: bounds, place: place)
     }
     /// He is at home in a window of ours, and the dot by itself is the pointer.
-    func showDot(at p: CGPoint) {
+    private var lastHeld: UInt32 = 0
+    func showDot(at p: CGPoint, held: UInt32 = 0, now: Double = 0) {
         let fresh = !alone
         if fresh { clear() }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        dot.show(at: p, away: 1.6, style: dotStyle, textCursor: textCursor, mark: pointerMark)
+        dot.show(at: p, away: 1.6, style: dotStyle, textCursor: textCursor, mark: pointerMark,
+                 clicked: !fresh && (held & ~lastHeld & 7) != 0, time: now)
+        lastHeld = held
         if fresh && textCursor == .plain && pointerMark == nil { dot.bloom() }
         CATransaction.commit()
         alone = true

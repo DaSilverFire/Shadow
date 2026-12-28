@@ -106,6 +106,7 @@ struct DotStyle: Equatable, Codable {
     // The optional record keeps dot preferences from 3.2 readable.
     var text: TextPointer?
     var arrowSettings: ArrowStyle?
+    var ornaments: CursorDetails?
     var arrows: ArrowStyle {
         get { arrowSettings ?? ArrowStyle() }
         set { arrowSettings = newValue == ArrowStyle() ? nil : newValue }
@@ -216,6 +217,10 @@ final class PointerDot: NSView {
     private let handle = CALayer()
     private var lastHandle: (CursorGlyph, DotStyle, Double)?
     private var spinning = false
+    private let shape = CALayer()
+    private var custom: (CursorShape, Double)?
+    private var animation = CursorDetails.Motion.still
+    private(set) var accents: CursorAccents?
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -224,6 +229,9 @@ final class PointerDot: NSView {
         wantsLayer = true
         paint()
         edge.addSublayer(core)
+        shape.isHidden = true
+        shape.actions = ["contents":NSNull(), "position":NSNull(), "bounds":NSNull(), "hidden":NSNull()]
+        edge.addSublayer(shape)
         edge.isHidden = true
         layer?.addSublayer(edge)
         beam.isHidden = true
@@ -257,8 +265,60 @@ final class PointerDot: NSView {
         core.borderWidth = reading ? 0.7 : style.lineWidth
     }
 
+    private func tip(_ style: DotStyle, at point: CGPoint?, density: Double, normal: Bool,
+                     click: Bool, time: Double) {
+        let details = style.details
+        let moving = normal && details.animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let next = moving ? details.animation : .still
+        let kind: CursorShape = normal ? details.shape : .circle
+        let changed = custom?.0 != kind || custom?.1 != density || self.style != style
+        if changed || animation != next {
+            custom = (kind,density)
+            animation = next
+            shape.removeAllAnimations()
+            core.removeAnimation(forKey:"breathing")
+            let original = kind == .circle
+            shape.isHidden = original
+            core.isHidden = !original
+            if !original {
+                let d = 2*style.radius
+                shape.position = CGPoint(x:style.radius,y:style.radius)
+                shape.bounds = CGRect(x:0,y:0,width:d,height:d)
+                shape.contentsScale = density
+                shape.contents = kind.image(style,pixels:Int(ceil(d*density*2)))
+            } else { shape.contents = nil }
+            if next == .pulse {
+                let a = CABasicAnimation(keyPath:"transform.scale")
+                a.fromValue = 1
+                a.toValue = 0.78
+                a.duration = 1.24
+                a.autoreverses = true
+                a.repeatCount = .infinity
+                a.timingFunction = CAMediaTimingFunction(name:.easeInEaseOut)
+                (original ? core : shape).add(a,forKey:"breathing")
+            } else if next == .spin && !original {
+                let a = CABasicAnimation(keyPath:"transform.rotation.z")
+                a.fromValue = 0
+                a.toValue = -Double.pi*2
+                a.duration = 4.9
+                a.repeatCount = .infinity
+                shape.add(a,forKey:"rotate")
+            }
+        }
+        if moving, let point, next == .orbit || (next == .spin && kind == .circle)
+            || details.click != .off || details.trail != .off {
+            if accents == nil {
+                let fx = CursorAccents()
+                layer?.insertSublayer(fx.root,below:beam)
+                accents = fx
+            }
+            accents?.visit(point,style:style,click:click,scale:density,time:time)
+        } else { accents?.stop() }
+    }
+
     /// Out of nothing much, to the size it has just been given.
     func bloom() {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return }
         let grow = CABasicAnimation(keyPath: "transform.scale")
         grow.fromValue = 0.6
         grow.duration = 0.16
@@ -268,7 +328,16 @@ final class PointerDot: NSView {
     /// It grows a little while he is `away` from it, as there is nothing else to find
     /// the pointer by.
     func show(at point: CGPoint?, away: Double, typing: Bool = false, style: DotStyle = DotStyle(),
-              textCursor: TextMouse.Phase = .plain, mark: CursorGlyph? = nil) {
+              textCursor: TextMouse.Phase = .plain, mark: CursorGlyph? = nil,
+              clicked: Bool = false, time: Double = 0) {
+        let normal = point != nil && textCursor == .plain && !typing && (mark == nil || mark == .tool(.link))
+        let scale = window?.backingScaleFactor ?? 2
+        if style.ornaments != nil || custom != nil {
+            tip(style,at:point,density:scale,normal:normal,click:clicked,time:time)
+            if !normal || style.details.shape == .circle {
+                if self.style == style && !reading && edge.backgroundColor == nil { paint() }
+            }
+        }
         let busy = point != nil && mark == .tool(.busy)
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if busy != spinning {
@@ -336,6 +405,10 @@ final class PointerDot: NSView {
             self.style = style
             paint()
         }
+        if normal && style.details.shape != .circle {
+            edge.backgroundColor = nil
+            edge.borderWidth = 0
+        }
         if overText && writing.kind == .dot {
             // Never snap to a letter boundary or offset the hotspot at 1×.
             edge.removeAnimation(forKey: "bloom")
@@ -345,7 +418,7 @@ final class PointerDot: NSView {
             return
         }
         // On whole pixels, so that it is as sharp as the arrow was.
-        edge.position = CGPoint(
+        edge.position = normal && style.details.shape != .circle ? point : CGPoint(
             x: ((point.x - style.radius) * k).rounded() / k + style.radius,
             y: ((point.y - style.radius) * k).rounded() / k + style.radius)
         let size = hollow ? 1 : 1 + 0.5 * away
@@ -365,8 +438,29 @@ final class PointerDot: NSView {
 
 /// The pet's call. Drawn above the head to leave room for the ears.
 final class SpeechBubble: NSView {
-    var isDog = false { didSet { if oldValue != isDog { needsDisplay = true } } }
-    var word: String { isDog ? "WOOF!" : "MEOW!" }
+    var family = PetSpecies.cat { didSet { if oldValue != family { needsDisplay = true } } }
+    var isDog: Bool {
+        get { family == .dog }
+        set { family = newValue ? .dog : .cat }
+    }
+    var word: String {
+        switch family {
+        case .cat: return "MEOW!"
+        case .dog: return "WOOF!"
+        case .fox: return "YIP!"
+        case .rabbit: return "SNIFF!"
+        case .redPanda: return "CHIRP!"
+        case .raccoon: return "CHIT!"
+        case .otter: return "TWEE!"
+        case .ferret: return "DOOK!"
+        case .squirrel: return "CHIK!"
+        case .skunk: return "SNUFF!"
+        case .hamster: return "PEEP!"
+        case .guineaPig: return "WHEEK!"
+        case .wolf: return "AROO!"
+        case .bear: return "GRR!"
+        }
+    }
     static let size = NSSize(width: 104, height: 58)
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -400,9 +494,10 @@ final class SpeechBubble: NSView {
         c.setStrokeColor(NSColor(white: 0.07, alpha: 1).cgColor)
         c.setLineWidth(2.3)
         c.drawPath(using: .fillStroke)
-        let base = NSFont.systemFont(ofSize: 19, weight: .black)
+        let size: Double = word.count > 5 ? 16 : 19
+        let base = NSFont.systemFont(ofSize: size, weight: .black)
         let font =
-            NSFont(descriptor: base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor, size: 19)
+            NSFont(descriptor: base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor, size: size)
             ?? base
         let text = NSAttributedString(
             string: word,
@@ -424,7 +519,7 @@ final class SpeechBubble: NSView {
             x: min(max(crown.x - width * 0.45, area.minX + 4), area.maxX - width - 4),
             y: min(crown.y, area.maxY - height - 2), width: width, height: height
         ).integral
-        alphaValue = min(1, f.speech * 1.6)
+        alphaValue = min(1, f.speech * 3.85)
         guard frame != box else { return }
         let resized = frame.size != box.size
         frame = box

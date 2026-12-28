@@ -279,7 +279,30 @@ import ShadowCore
     static func replay(_ look: PetMeme) throws {
         var finish = PetFinish()
         for part in look.pieces { finish.equip(part, from: look) }
-        let model = pet(look.family.favorite).wearing(finish)
+        // Each new outfit uses the same pet as its portable recipe.
+        let cast: [PetMeme: String] = [
+            .scholar: "Moss",
+            .ranger: "Copper",
+            .ember: "Comet",
+            .daisy: "Velvet",
+            .wire: "Russet",
+            .trick: "Marsh",
+            .float: "Ripple",
+            .tropics: "Smudge",
+            .forage: "Hazel",
+            .relay: "Pecan",
+            .marshal: "Stripe",
+            .rose: "Petal",
+            .picnic: "Nibbles",
+            .dash: "Boba",
+            .cinema: "Crumble",
+            .parade: "Wisp",
+            .midnight: "Timber",
+            .wayfinder: "Tundra",
+            .beekeeper: "Honey",
+            .snug: "Berry"
+        ]
+        let model = pet(cast[look] ?? look.family.favorite).wearing(finish)
         precondition(model.meme == look)
         let hue: UInt32
         switch look.family {
@@ -291,6 +314,12 @@ import ShadowCore
         case .raccoon: hue = 0xcac3fa
         case .otter: hue = 0x94e0d7
         case .ferret: hue = 0xf6c88f
+        case .squirrel: hue = 0xffcf82
+        case .skunk: hue = 0xc0d8f9
+        case .hamster: hue = 0xfaacc0
+        case .guineaPig: hue = 0xa9dfca
+        case .wolf: hue = 0xb6b6ff
+        case .bear: hue = 0xffb782
         }
         let area = CGRect(x: 0, y: 0, width: 1280, height: 640)
         let sheet = page(1280, 640)

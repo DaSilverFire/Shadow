@@ -32,6 +32,30 @@ def space_coat(dog, fur):
     return tint(green, rgb(0xb8ffbd), .56 * ramp(.69, .98, level))
 
 
+GROVE={
+    48: ("varsity",0x29395B,0xE9A130),
+    49: ("explorer",0x699246,0xE05531),
+    50: ("knit",0xB5492C,0x39747C),
+    51: ("meadow",0x5EB5A6,0x000000),
+    52: ("tux",0xBE3044,0xF3B527),
+    53: ("tux",0x543675,0xDB2364),
+    54: ("sailor",0x1E537F,0x000000),
+    55: ("meadow",0x319A85,0x000000),
+    56: ("overalls",0x407459,0xAA3A39),
+    57: ("varsity",0xC53E30,0x000000),
+    58: ("explorer",0xA96135,0xCE3843),
+    59: ("meadow",0xC13B65,0x000000),
+    60: ("cafe",0x26785A,0x000000),
+    61: ("varsity",0x139598,0x000000),
+    62: ("sailor",0xD63C3A,0x000000),
+    63: ("varsity",0x264B85,0xFFC549),
+    64: ("stars",0x332865,0x3670A2),
+    65: ("quilt",0x2E7367,0x000000),
+    66: ("bee",0xF5BC3E,0x000000),
+    67: ("nordic",0xB54145,0x1B7868),
+}
+
+
 def costume(code, points, fur):
     if code == 17:  # Toast is a frame. The bib can show through.
         return fur
@@ -62,7 +86,31 @@ def costume(code, points, fur):
         neck = .146 - slope
         edge = np.minimum(hem, neck)
         front = ramp(.60, .87, -y)
-        if code in (14,33,37):
+        if code in GROVE:
+            kind,tone,scarf=GROVE[code]
+            thread=rgb(0x32243b) if kind=="bee" else cream
+            color=rgb(tone)
+            u,v=5.7*(y-.42*z),5.13*(z+.52*x)
+            if kind in ("bee","knit","sailor"):
+                accent=ramp(.23,.52,np.cos(22.*(-y+z*.52)))
+            elif kind=="varsity":
+                accent=np.maximum(ramp(.832,.651,z)*front,stripe(x,.026)*front)
+            elif kind in ("explorer","quilt"):
+                accent=.49*stripe((1.3*v)%1-.5,.056)
+            elif kind in ("meadow","stars","nordic"):
+                a=(u*.69+.5*np.floor(v*.71))%1-.5
+                b=(v*.71)%1-.5
+                radius=.2+.086*np.cos((6 if kind=="meadow" else 5)*np.arctan2(a,b))
+                accent=ramp(radius+.056,radius-.034,np.hypot(a,b))
+            elif kind=="tux":
+                accent=front*ramp(.01,-.044,x-.62*(z-.548))
+            else:
+                accent=np.maximum(stripe(x-.276,.027)*front,stripe(hem-.076,.022))
+            fabric=tint(color,thread,.91*accent)
+            seam=np.maximum(stripe(hem-.049,.022),stripe(neck-.041,.021))
+            fabric=tint(fabric,cream,.84*seam)
+            if scarf: fabric=tint(fabric,rgb(scarf),ramp(.138,.103,neck))
+        elif code in (14,33,37):
             # Alternating rows of warm and ivory five-point stars.
             v = (z + .81 * x) * 3.21
             u = (y - .28 * z) * 3.38 + .5 * np.floor(v)

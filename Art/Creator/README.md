@@ -2,7 +2,24 @@
 
 On Mac, open **Pets** and press **+** at the end of a family. Start with a face you like, give your pet a name, and use **Moves like** to choose a different walk, run, voice, greeting, treat and dream rotation. Drag the pet to see the other side. **Create** saves your copy. **Cancel** leaves the desktop as it was.
 
-## Mix pieces in 0.4.2
+## Give your pet a move
+
+1. Start with [Mittens](Mittens.shadowpet). This small file uses Shadow’s body and adds one wave. All the other movements come from the cat family.
+2. Open **Pets → Customize → Animate**. Pick an action and drag the playhead. Press **Add pose**, move one ear and tilt the head. Drag the preview to check the silhouette from either side.
+3. Play it slowly and use **Compare** to see the family animation. For a loop, match the first and last poses. **Apply** keeps the take in your draft. Finish saving the pet before exporting.
+4. Choose **Import clips** to bring in [Hello.glb](Hello.glb). It contains motion only. The editor converts supported joint tracks to pose controls. Choose which action to replace and keep unused takes under **Saved takes**. Choose **Use family animation** to restore a slot.
+
+A `.shadowpet` file can contain a few poses, a fitted model, or both. You can edit [MakeMotion.py](MakeMotion.py) and run `python3 MakeMotion.py NewExamples` to produce both examples. The [agent guide](AGENTS.md) covers limits and validation.
+
+[See the wave from different angles](Mittens.png)
+
+## Using the starter collection
+
+Version 0.4.3 ships with six cats and six dogs. All fourteen movement families are available offline, even without their matching bodies. In **Pets → Pet library**, use **Get** to install a body. The heart marks favorites. The library tells you which downloads are in use before removal.
+
+A template recipe, including [Fig](Fig.shadowpet), needs its named body on the receiving computer. For Fig, get Clover first. The optional `Shadow-Pets-0.4.3.shadowpack` contains the 78 additional bodies. If you already have the file, open the options menu in the library and choose **Use a local pack…**. You can install a single pet from that file. A pet with imported geometry includes its model in the export.
+
+## Mix pieces
 
 Open [Pep](Mixes/Pep.shadowpet) in Shadow and choose **Create**. In **Pets → Customize → Sets → Pieces**, the checkmark on **Ribbon bow** shows what came from Clap Club. Pep wears a teal jacket from Bongo Beat, so **Happy Claps** shows a lock and **1/2**.
 
@@ -21,7 +38,7 @@ Choose **Red varsity** to complete Clap Club. Try **Replay**, then pick **Teal v
 
 Switch between sets with the arrows or the set name. Tap a piece again to take it off. **Remove** clears just the displayed set’s pieces. **Wear all** fills its slots. If two fox sets are complete at once, the headpiece chooses the reaction. Use **Use set** to switch to the other full outfit. **Full sets → Take off** returns to the regular wardrobe. **Outfit → Presets** holds the everyday and holiday outfits.
 
-Share the exported `.shadowpet` file with someone using 0.4.2 or later. If you tried an earlier 0.4.2 preview, open Mac build 57 or Windows build 56 once before using an older version. Export a copy before editing the same pet in an older app, which may discard the pieces on save. The [set catalog](SetCatalog.json) lists every slot for each family. For file authors, see [the creator instructions](AGENTS.md).
+Share new designs with someone using 0.4.3 or later. Export a copy before editing a pet in an older app, which may omit newer actions, bodies or clothes.
 
 ## Try a full set with its own reaction
 
@@ -36,7 +53,7 @@ Drop one of the files below onto Shadow and choose **Create**. Double-click the 
 | [Cadence](Riverside/Disco%20Dook.shadowpet) | Noodle | War Dance |
 | [Cruller](Riverside/Pretzel%20Twist.shadowpet) | Churro | Pretzel Mode |
 
-Use the receiving app’s `--pet-guide` to check which templates and movements it knows. Version 0.4.0 predates these six outfits. On Mac, names can contain up to 18 visible characters, including joined emoji. The file limit for a name is 512 UTF-8 bytes.
+Use the receiving app’s `--pet-guide` to check which templates and movements it knows. On Mac, names can contain up to 18 visible characters, including joined emoji. The file limit for a name is 512 UTF-8 bytes.
 
 ## Try two examples
 
@@ -44,7 +61,7 @@ Use the receiving app’s `--pet-guide` to check which templates and movements i
 | --- | --- |
 | [Fig.shadowpet](Fig.shadowpet) | Drop this tiny text recipe onto the window. Fig looks like a cinnamon rabbit, has green eyes and moves like a fox. |
 | [Acorn.shadowpet](Acorn.shadowpet) | Import this self-contained chipmunk with a red panda’s rocking walk and branch hug. |
-| [Acorn.glb](Acorn.glb) | Open the weighted model exported from Blender and switch between the eight families. Choose **Shadow rig** to preserve the authored joints. |
+| [Acorn.glb](Acorn.glb) | Open the weighted model exported from Blender and try all fourteen movement families. Choose **Shadow rig** to preserve the authored joints. |
 | [Acorn.blend](Acorn.blend) | Edit the chipmunk, paint the coat and rehearse six sample actions on the full Shadow armature. Export a GLB for the app. |
 
 Press **Import** beside Customize, choose **File → Import Pet**, use **⌘O**, or drop a single file into the window. A new draft opens first. **Motion** controls pace, sensitivity and the time before sitting and sleeping. A natural hop can look quite different on a long-tailed animal, so try a walk, a run, a reaction and a nap before saving.
@@ -56,7 +73,7 @@ Press **Import** beside Customize, choose **File → Import Pet**, use **⌘O**,
 - Use a four-legged animal in a standing pose. In a GLB or OBJ, face +Z with +Y up. OBJ also has a **Z up** option. Rotate the model in 90° steps on the Model page. Rotating the preview with a drag just changes your view.
 - **Auto fit** keeps the proportions, places the feet on the ground and transfers joint weights from the guide pet. Start the import in the family most similar to your model. Automatic fitting is approximate. Painted features cannot blink independently, and some poses need hand weights. Use **Solid** for a single rigid toy.
 - **Shadow rig** appears when the model provides complete named joints inside Shadow’s bind volume. It preserves joint assignments, authored proportions and the position of each paw. Name OBJ objects or GLB nodes after a joint, for instance `Head:freckles` and `Ear.L`. For continuous deformations prefer GLB with up to four weights per point.
-- The GLB reader accepts ordinary glTF 2.0 triangle primitives, node transforms, indices, normals, vertex colors and embedded PNG/JPEG base colors. It reads the default scene in its rest pose. Source timelines, custom shaders, lights and cameras do not run. Bake other materials into the mesh colors or an atlas. Use standard embedded buffer views without external files, sparse accessors, compression extensions or required extensions. Transparency uses a cutout. The [Khronos glTF specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) describes the underlying file format.
+- The GLB reader accepts ordinary glTF 2.0 triangle primitives, node transforms, indices, normals, vertex colors and embedded PNG/JPEG base colors. It reads the default scene in its rest pose. Shadow converts compatible named joint animations to editable takes. The geometry-only option skips them. Source shaders, lights and cameras do not run. Bake other materials into the mesh colors or an atlas. Use standard embedded buffer views without external files, sparse accessors, compression extensions or required extensions. Transparency uses a cutout. The [Khronos glTF specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) describes the underlying file format.
 - For OBJ, use triangles or convex polygons, `vn` normals and optional `v x y z red green blue` colors. Components may be 0–1 or 0–255. A six-digit material name like `Paint_C98452` supplies a flat fallback. External MTL files and linked textures are ignored.
 - Keep the file under 24 MB, with up to 160,000 vertices after splits, 240,000 triangles, 128 GLB primitives and 16 embedded images. Each source image can be up to 2,048 pixels per side. Shadow downscales to 1,024 pixels per side and allows a combined 1,572,864 stored pixels. For a desktop pet, a single small atlas and a few thousand triangles often work well.
 
@@ -85,12 +102,13 @@ The question mark in the editor opens a short guide with **Copy instructions for
 ```sh
 shadow="/Applications/Shadow.app/Contents/MacOS/Shadow"
 "$shadow" --pet-guide
-"$shadow" --check-pet Fig.shadowpet
+"$shadow" --check-clips Hello.glb --out HelloReview
+"$shadow" --check-pet Mittens.shadowpet --out MittensReview
 "$shadow" --check-pet Acorn.glb --movement "red panda" --out AcornReview
 ```
 
-Use a new folder for each export. The last command writes `Preview.png` and `Pet.shadowpet`. It checks the mesh, takes four samples of every clip and prints a JSON summary. It exits with status 0 on success, 1 for an invalid file and 2 for a command or destination error. It does not open the overlay or install the pet.
+Use a fresh folder for each export. The app writes `Preview.png` and `Pet.shadowpet`. The preview for an assigned action also includes `Motion.png`. It checks the mesh, takes four samples of every clip and prints a JSON summary. It exits with status 0 on success, 1 for an invalid file and 2 for a command or destination error. It does not open the overlay or install the pet.
 
 [MakeExample.py](MakeExample.py) creates the original Acorn mesh from scratch using Python’s standard library. Run `python3 MakeExample.py Sample --obj` for a minimal GLB with the weighted joints and a readable OBJ using named groups. The supplied `Acorn.glb` comes from the full Blender armature. Review changes from multiple angles before sharing.
 
-This workflow is available in the Mac app beginning with 3.8. The Windows adapter is maintained separately.
+The command examples use the Mac app. Use 0.4.3 or later to preserve saved takes and new family choices when sharing.

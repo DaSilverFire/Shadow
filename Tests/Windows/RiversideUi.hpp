@@ -8,29 +8,28 @@ void riversideUI(Studio &studio) {
         s.frame();
         for (int i = 0; i < SCSpeciesCount; ++i) {
             const auto family = SCSpecies(i);
-            s.click({(panel ? 62. : 86.) + (panel ? 85. : 96.) * (i % 4),
-                     (panel ? 372. : 375.) + (panel ? 30. : 33.) * (i / 4)});
-            expect(s.prefs.family() == family && s.prefs.cat == speciesInfo(family).favorite,
-                   "all eight family selectors have distinct targets");
+            s.selectedAct = i;
+            s.click(s.center(id("kinds")));
+            expect(s.acts.size() == SCSpeciesCount && s.prefs.family() == family && s.prefs.cat == speciesInfo(family).favorite,
+                   "all fourteen family choices have distinct targets");
         }
-        s.key(VK_UP);
-        expect(s.prefs.family() == SCSpeciesRabbit, "up one row from ferrets");
-        s.key(VK_LEFT);
-        s.key(VK_LEFT);
+        s.selectedAct = int(SCSpeciesDog);
+        s.pages.ui.focusKey(id("kinds"));
+        s.key(VK_RETURN);
         expect(s.prefs.family() == SCSpeciesDog, "keyboard returns to dogs");
         const auto dogs = s.prefs.everyone(SCSpeciesDog);
-        expect(dogs.size() == 17, "all dog targets present");
-        for (int j = 0; j < 17; ++j) {
-            const double step = panel ? 34.8 : 43.;
-            s.click({(panel ? 33.5 : 54.) + step * (j % 9 + (j >= 9 ? .5 : 0.)),
-                     (panel ? 474. : 479.) + (j >= 9 ? .5 : -.5) * step});
-            expect(s.prefs.cat == dogs[size_t(j)], "distinct dog portrait and no scrolling");
+        expect(dogs.size() == 19, "all dog targets present");
+        for (int j = 0; j < 19; ++j) {
+            const auto at = s.center(Ui::choiceKey(id("cats"), j));
+            expect(at.x > 18 && at.x < (panel ? 334. : 460.), "full roster fits beside the create button");
+            s.click(at);
+            expect(s.prefs.cat == dogs[size_t(j)], "distinct dog portrait");
         }
         s.key(VK_UP);
-        expect(s.prefs.cat == dogs[7], "keyboard moves to corresponding top-row dog");
+        expect(s.prefs.cat == dogs[8], "keyboard moves to corresponding top-row dog");
         s.key(VK_DOWN);
-        expect(s.prefs.cat == dogs[16], "keyboard reaches last dog");
-        s.click({panel ? 346. : 442., panel ? 474. : 479.});
+        expect(s.prefs.cat == dogs[18], "keyboard reaches last dog");
+        s.click(s.center(id("create")));
         // The tray asks Front to open a separate window. A panel frame
         // cannot host the draft itself.
         expect(s.createRequests == 1 && (panel || s.pages.isCustomizing()), "plus stays fixed beside two rows");
@@ -40,12 +39,12 @@ void riversideUI(Studio &studio) {
         s.pages.customize(true);
         s.frame();
         const auto dogs = s.prefs.everyone(SCSpeciesDog);
-        for (int i = 0; i < 17; ++i) {
-            s.click({482. + (i % 9) * 36 + (i >= 9 ? 18. : 0.), i >= 9 ? 476. : 440.});
+        for (int i = 0; i < 19; ++i) {
+            s.click(s.center(Ui::choiceKey(id("base"), i)));
             expect(s.pages.portable().profile.base == dogs[size_t(i)], "every original dog in Creator");
         }
         s.key(VK_UP);
-        expect(s.pages.portable().profile.base == dogs[7], "Creator navigates two rows of dogs");
+        expect(s.pages.portable().profile.base == dogs[8], "Creator navigates two rows of dogs");
         s.click({537, 104}, 2);
         const wstring who = L"abcdefghijklmnopq", cat = L"\U0001f408\u200d\u2b1b";
         s.type(who + cat + L"!");
@@ -61,10 +60,10 @@ void riversideUI(Studio &studio) {
         expect(s.pages.portable().profile.nickname == who, "Backspace removes a complete accent");
         s.type(cat);
         s.click({770, 106});
-        s.click({674, 407});
+        s.click(s.center(Ui::choiceKey(id("move like"), int(SCSpeciesOtter))));
         expect(s.pages.portable().profile.movement == SCSpeciesOtter, "otter movement selection");
         s.click({770, 106});
-        s.click({777, 409});
+        s.click(s.center(Ui::choiceKey(id("move like"), int(SCSpeciesFerret))));
         expect(s.pages.portable().profile.movement == SCSpeciesFerret, "ferret movement selection");
         s.click({665, 30});
         expect(s.prefs.movement() == SCSpeciesFerret && s.prefs.family() == SCSpeciesDog && s.prefs.called() == who + cat,

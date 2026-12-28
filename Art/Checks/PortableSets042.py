@@ -1,6 +1,6 @@
 """Exercise single pieces and complete, mixed and malformed .shadowpet files.
 
-Run with the packaged Shadow.app or Shadow.exe and a fresh output directory.
+Run with Shadow.app or Shadow.exe, all 90 local bodies and a fresh output directory.
 The second platform may use --compare to check the first platform's report.
 The individual render checks and native greeting checks live in SetChecks.swift.
 """
@@ -23,7 +23,7 @@ def recipe(name, template, family, pieces):
 
 def cases(creator):
     sets = json.loads((creator / "SetCatalog.json").read_bytes())
-    check(len(sets) == 34 and sum(len(s["slots"]) for s in sets) == 77, "set catalog")
+    check(len(sets) == 54 and sum(len(s["slots"]) for s in sets) == 130, "set catalog")
     for item in sets:
         key = item["set"]
         all_slots = dict.fromkeys(item["slots"], key)
@@ -60,7 +60,7 @@ def main():
     sources.mkdir()
     creator = Path(__file__).resolve().parents[1] / "Creator"
     jobs = list(cases(creator))
-    check(len(jobs) == 164 and len({key for key, _, _ in jobs}) == 164, "fixture count")
+    check(len(jobs) == 257 and len({key for key, _, _ in jobs}) == 257, "fixture count")
     results = {}
 
     def run(job):
@@ -91,13 +91,13 @@ def main():
             results[job[0]] = answer
     (work / "Sets.json").write_text(json.dumps(results, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
                                    encoding="utf-8")
-    print("77 pieces, 34 full sets and eight mixed designs exported and reopened. 45 invalid combinations rejected.")
+    print("130 pieces, 54 full sets and eight mixed designs exported and reopened. 65 invalid combinations rejected.")
     if args.compare:
         other = json.loads(args.compare.read_bytes())
         check(other.keys() == results.keys(), "fixture list")
         for key, answer in results.items():
             check(answer == other[key], (key, "cross-platform difference"))
-        print("Both applications agree on all 164 cases.")
+        print("Both applications agree on all 257 cases.")
 
 
 if __name__ == "__main__":

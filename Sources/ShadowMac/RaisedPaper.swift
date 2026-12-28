@@ -99,7 +99,13 @@ final class RaisedPaper {
         case .rabbit: return SIMD4(longEars ? 0.353 : 0.192, 0.10, 0, 0.35)
         case .fox: return SIMD4(longEars ? 0.31 : 0.225, 0.093, 0.075, 1.36)
         case .redPanda, .raccoon: return SIMD4(0.155, 0.122, 0, 1.37)
+        case .squirrel: return SIMD4(0.147, 0.086, 0.019, 1.49)
+        case .skunk: return SIMD4(0.089, 0.086, 0.061, 1.55)
+        case .bear: return SIMD4(0.138, 0.14, 0.069, 0.23)
         case .otter: return SIMD4(0.088, 0.089, 0.045, 1.08)
+        case .wolf: return SIMD4(0.212, 0.107, 0.114, 1.23)
+        case .hamster: return SIMD4(0.118, 0.08, 0.026, 0.14)
+        case .guineaPig: return SIMD4(0.073, 0.104, 0.043, 0)
         case .ferret: return SIMD4(0.12, 0.1, 0.065, 0.92)
         }
     }
@@ -242,7 +248,8 @@ final class RaisedPaper {
             // Overlapping cushions make one continuous, tapering tail impression.
             for(int i=0;i<7;i++){
                 float t=i/6.;
-                float2 at=float2(-.301-.519*t,-.016-t*(.234+.061*sin(center.w*4.1-2.3*t))+.078*sin(4.8*t)*t);
+                float span=features.w < .3 ? .36 : 1.;
+                float2 at=float2(-.301-.519*t*span,-.016-(t*(.234+.061*sin(center.w*4.1-2.3*t))-.078*sin(4.8*t)*t)*span);
                 h+=.034*(1.-t*.39)*features.w*pad(p-at,float2(.182,.193-.041*t)*(.63+.37*features.w));
             }
             return h;

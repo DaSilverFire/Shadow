@@ -15,6 +15,26 @@ inline int encore(int kind) {
     case SCFlourishSpa:   return 26;
     case SCFlourishDisco: return 27;
     case SCFlourishTwist: return 28;
+    case SCFlourishScholar: return 29;
+    case SCFlourishRanger: return 31;
+    case SCFlourishEmber: return 33;
+    case SCFlourishDaisy: return 35;
+    case SCFlourishWire: return 37;
+    case SCFlourishTrick: return 40;
+    case SCFlourishFloat: return 41;
+    case SCFlourishTropics: return 43;
+    case SCFlourishForage: return 45;
+    case SCFlourishRelay: return 46;
+    case SCFlourishMarshal: return 47;
+    case SCFlourishRose: return 48;
+    case SCFlourishPicnic: return 49;
+    case SCFlourishDash: return 50;
+    case SCFlourishCinema: return 51;
+    case SCFlourishParade: return 52;
+    case SCFlourishMidnight: return 53;
+    case SCFlourishWayfinder: return 54;
+    case SCFlourishBeekeeper: return 55;
+    case SCFlourishSnug: return 56;
     default: return 0;
     }
 }
@@ -23,7 +43,7 @@ inline int encore(int kind) {
 // follow the same paw and prop contacts even when no costume is worn.
 inline int encoreSound(int act) {
     if (act > 0)
-        for (int kind=SCFlourishCheer; kind<=SCFlourishTwist; ++kind)
+        for (int kind=SCFlourishCheer; kind<SCFlourishCount; ++kind)
             if (encore(kind)==act) return kind;
     return 0;
 }
@@ -1078,6 +1098,7 @@ inline unsigned memeLifted(int kind, double phase, double side) {
         return 0;
     // Let the act place the pads during its contacts. Otherwise the
     // desktop foot locks can pull a clap or landing back into the floor.
+    if (kind>=SCFlourishScholar && kind<SCFlourishCount) return 15u;
     if (kind==SCFlourishCheer || kind==SCFlourishDisco || kind==SCFlourishTwist) return 15u;
     if (kind==SCFlourishDiver || kind==SCFlourishSpa) return 3u;
     const bool first = meme_detail::lift(kind, phase, true) > 0;

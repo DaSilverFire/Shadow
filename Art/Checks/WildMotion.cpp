@@ -100,6 +100,96 @@ void stride(const SCModel &m, bool run, double shortStep, double middle, int hz)
     if (run && bunny)
         assert(flight >= n / 5 && flight < n / 2);
 }
+// A small pet can stand lower while sharing the walk/run contact clock.
+// Check the actual packed contact points, not just their height.
+void groveStride(const SCModel &m) {
+    for (int clip : {SCWalk, SCRun, SCTiptoe, SCTrot, SCCanter}) {
+        const auto &track = m.clips[clip];
+        int swinging[4]{}, planted[4]{};
+        for (int i = 0; i < track.frames - 1; ++i) {
+            Pose raw;
+            std::copy_n(m.tracks + (track.first + i) * Pose::channels, Pose::channels, raw.values());
+            const auto p = m.at(clip, double(i) / (track.frames - 1));
+            for (int j = 0; j < 4; ++j) {
+                const auto &from = raw.legs[j], &to = p.legs[j];
+                if (from.paw.z < (j < 2 ? .17 : .165)) {
+                    ++planted[j];
+                    assert(length(to.paw - from.paw) < 1.e-6 && length(to.toe - from.toe) < 1.e-6);
+                } else if (to.paw.z > from.paw.z + .001)
+                    ++swinging[j];
+            }
+        }
+        for (int j = 0; j < 4; ++j) {
+            assert(swinging[j] > 0);
+            if (clip == SCWalk || clip == SCRun || clip == SCTiptoe)
+                assert(planted[j] > 0);
+        }
+    }
+}
+void groveAct(const SCModel &m) {
+    const auto at = [&](double t) { return m.at(SCPurr, t); };
+    const auto voice = [&](double t) { return m.at(SCMeow, t); };
+    const auto a = at(.338), b = at(.663);
+    assert(a.blink[0] > .96 && b.blink[1] > .96);
+    for (int k = 0; k <= 120; ++k) {
+        const double t = k / 120.;
+        const auto p = at(t);
+        for (int c : {SCIdle, SCWalk, SCSit, SCListen, SCPurr})
+            assert(m.at(c, t).jaw == 0.);
+        assert(length(p.legs[0].paw - p.legs[1].paw) > .37);
+        assert(length(p.head - p.chest) < .76);
+        for (const auto &q : {p, voice(t)}) {
+            Bones b{};
+            solve(m.rig, q, b);
+            for (int bone : {m.rig.arm[0], m.rig.arm[1], m.rig.forearm[0], m.rig.forearm[1],
+                             m.rig.shin[0], m.rig.shin[1], m.rig.thigh[0], m.rig.thigh[1]})
+                assert(b[bone].stretch.y > .59 && b[bone].stretch.y < 1.17);
+        }
+    }
+    switch (m.species) {
+    case SCSpeciesSquirrel:
+        assert(a.legs[0].paw.z > 1.12 && b.legs[1].paw.z > 1.12);
+        assert(voice(.218).jaw > .49 && voice(.422).jaw > .42 && voice(.728).jaw > .35);
+        assert(voice(.307).jaw == 0 && voice(.58).jaw == 0);
+        break;
+    case SCSpeciesSkunk:
+        assert(a.head.x - b.head.x > .37 && a.head.y < m.standing.head.y - .11);
+        assert(voice(.301).head.z < m.standing.head.z - .069 && voice(.55).jaw < .08);
+        break;
+    case SCSpeciesHamster:
+        assert(a.legs[0].paw.z - a.legs[1].paw.z > .192);
+        assert(b.legs[1].paw.z - b.legs[0].paw.z > .192);
+        assert(voice(.247).jaw > .46 && voice(.521).jaw > .41);
+        assert(voice(.119).squeeze > voice(.247).squeeze + .091);
+        break;
+    case SCSpeciesGuineaPig:
+        assert(a.face.x < -19 && b.face.x < -19 && b.head.z - m.standing.head.z > .095);
+        assert(voice(.36).jaw > .48 && voice(.465).face.x < -20 && voice(.731).jaw > .38);
+        break;
+    case SCSpeciesWolf:
+        assert(a.ears[0].x < m.standing.ears[0].x - 30 && a.head.x - b.head.x > .21);
+        for (double t : {.32, .48, .67}) {
+            const auto note = voice(t);
+            assert(note.jaw > .69 && note.face.x < -32 && note.blink[1] > .96);
+        }
+        break;
+    case SCSpeciesBear:
+        assert(at(.234).legs[0].paw.x > .72 && at(.49).legs[0].paw.x < .29);
+        assert(voice(.449).chest.z < m.standing.chest.z - .05);
+        assert(voice(.34).jaw > .49 && voice(.62).jaw > .23);
+        break;
+    default:
+        assert(false);
+    }
+    // These actions begin and end sitting. They cannot apply the
+    // short-legged correction a second time on the way in or out.
+    for (int c : {SCGroom, SCKnead, SCTailChase, SCYawn, SCScratch, SCStretch, SCYum}) {
+        joined(m, c, 0, SCSit, 0, .002);
+        joined(m, c, 1, SCSit, 0, .002);
+    }
+    groveStride(m);
+}
+
 void acting(const SCModel &m) {
     const bool fox = m.species == SCSpeciesFox;
     for (int c : {SCMeow, SCPurr}) {
@@ -109,24 +199,31 @@ void acting(const SCModel &m) {
         for (int k = 0; k <= 180; ++k) {
             const Pose p = m.at(c, k / 180.);
             assert(length(p.turn) < 1e-6);
-            const int first = (forest::active(m) || m.species==SCSpeciesOtter) && c == SCPurr ? 2 : 0;
+            const bool hands = forest::active(m) || m.species == SCSpeciesOtter ||
+                               m.species == SCSpeciesHamster || m.species == SCSpeciesSquirrel ||
+                               m.species == SCSpeciesBear;
+            const int first = hands && c == SCPurr ? 2 : 0;
             for (int i = first; i < 4; ++i)
                 assert(length(p.legs[i].paw - m.standing.legs[i].paw) < 1e-7);
         }
     }
+    if (grove::active(m)) {
+        groveAct(m);
+        return;
+    }
     if (river::active(m)) {
-        const bool otter=m.species==SCSpeciesOtter;
-        for (double t : {.08,.26,.52,.88})
-            for (int c : {SCIdle,SCSit,SCWalk,SCRun,SCLoading,SCPurr})
-                assert(m.at(c,t).jaw==0);
-        assert(m.at(SCMeow,otter ? .31 : .176).jaw>.43);
-        const auto a=m.at(SCPurr,.315), b=m.at(SCPurr,.641);
-        assert(a.blink[0]>.96 && b.blink[1]>.96);
+        const bool otter = m.species == SCSpeciesOtter;
+        for (double t : {.08, .26, .52, .88})
+            for (int c : {SCIdle, SCSit, SCWalk, SCRun, SCLoading, SCPurr})
+                assert(m.at(c, t).jaw == 0);
+        assert(m.at(SCMeow, otter ? .31 : .176).jaw > .43);
+        const auto a = m.at(SCPurr, .315), b = m.at(SCPurr, .641);
+        assert(a.blink[0] > .96 && b.blink[1] > .96);
         if (otter) {
-            assert(a.legs[0].paw.z>.88 && a.legs[1].paw.z>.88);
-            assert(length(a.legs[0].paw-a.legs[1].paw)>.315);
+            assert(a.legs[0].paw.z > .88 && a.legs[1].paw.z > .88);
+            assert(length(a.legs[0].paw - a.legs[1].paw) > .315);
         } else {
-            assert(a.head.x-b.head.x>.32 && a.back.z>.09);
+            assert(a.head.x - b.head.x > .32 && a.back.z > .09);
         }
         return;
     }
@@ -217,7 +314,8 @@ void envelope(const SCModel &m, int clip, double t) {
     }
 }
 void check(const SCModel &m, const SCModel *shadow) {
-    const bool wild = river::active(m) || forest::active(m) || m.species == SCSpeciesRabbit || m.species == SCSpeciesFox;
+    const bool wild = grove::active(m) || river::active(m) || forest::active(m) ||
+                      m.species == SCSpeciesRabbit || m.species == SCSpeciesFox;
     const bool original = !wild && !(m.speciesVersion && m.species == SCSpeciesDog);
     const Pose base = m.at(SCIdle, .04);
     for (int c = 0; c < SCClipCount; ++c) {
@@ -230,7 +328,7 @@ void check(const SCModel &m, const SCModel *shadow) {
             assert(wildTitle(m, c) == nullptr);
             continue;
         }
-        if (forest::active(m)) {
+        if (forest::active(m) || grove::active(m)) {
             // A different coat or tail alone should not count as a new
             // performance. Check the trunk, face and ears against the
             // underlying rig at its original sample positions.
@@ -267,6 +365,22 @@ void check(const SCModel &m, const SCModel *shadow) {
                 stride(m, true, 0, blend, hz);
             }
     }
+    if (grove::active(m) || !std::strcmp(m.name, "Brie")) {
+        // Check support at the brief contacts between even sample times,
+        // then follow the sweep of the fur through each whole action.
+        envelope(m, SCHuddle, .363);
+        envelope(m, SCTeeter, .743);
+        envelope(m, SCTeeter, .871);
+        envelope(m, SCBelly, .068);
+        envelope(m, SCBelly, .104);
+        envelope(m, SCRoll, .31);
+        for (int c :
+             {SCSpin,  SCTeeter,  SCTrip, SCRoll, SCBelly,     SCTimber, SCCoin,   SCCopter, SCGroom,
+              SCKnead, SCLoading, SCYawn, SCRun,  SCCanter,    SCMeow,   SCPurr,   SCStar,   SCStretch,
+              SCStalk, SCPounce,  SCLeap, SCGrip, SCTailChase, SCDuck,   SCHuddle, SCPuff,   SCEat})
+            for (int n = 0; n <= 17; ++n)
+                envelope(m, c, n / 17.);
+    }
     for (double t : {.51, .548, .74, .856})
         envelope(m, SCSpin, t);
     for (double t : {.08, .32, .615, .71})
@@ -280,7 +394,7 @@ void check(const SCModel &m, const SCModel *shadow) {
     envelope(m, SCTrip, .588);
     envelope(m, SCLeap, .4);
     envelope(m, SCTailChase, .294);
-    if (forest::active(m) || river::active(m))
+    if (forest::active(m) || river::active(m) || grove::active(m))
         for (int c : {SCPurr, SCRear, SCListen, SCGroom, SCKnead})
             for (double t : {.18, .32, .49, .66, .81})
                 envelope(m, c, t);

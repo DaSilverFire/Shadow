@@ -27,7 +27,21 @@ void catalog() {
                               SCSpeciesRedPanda, SCSpeciesRedPanda, SCSpeciesRaccoon, SCSpeciesRaccoon,
                               SCSpeciesCat, SCSpeciesCat, SCSpeciesDog, SCSpeciesDog,
                               SCSpeciesFox, SCSpeciesRabbit, SCSpeciesRedPanda, SCSpeciesRaccoon,
-                              SCSpeciesOtter, SCSpeciesOtter, SCSpeciesFerret, SCSpeciesFerret};
+                              SCSpeciesOtter, SCSpeciesOtter, SCSpeciesFerret, SCSpeciesFerret,
+                              SCSpeciesCat, SCSpeciesCat,
+                              SCSpeciesDog, SCSpeciesDog,
+                              SCSpeciesFox, SCSpeciesFox,
+                              SCSpeciesRabbit, SCSpeciesRabbit,
+                              SCSpeciesRedPanda, SCSpeciesRedPanda,
+                              SCSpeciesRaccoon, SCSpeciesRaccoon,
+                              SCSpeciesOtter, SCSpeciesOtter,
+                              SCSpeciesFerret, SCSpeciesFerret,
+                              SCSpeciesSquirrel, SCSpeciesSquirrel,
+                              SCSpeciesSkunk, SCSpeciesSkunk,
+                              SCSpeciesHamster, SCSpeciesHamster,
+                              SCSpeciesGuineaPig, SCSpeciesGuineaPig,
+                              SCSpeciesWolf, SCSpeciesWolf,
+                              SCSpeciesBear, SCSpeciesBear};
     assert(roamActCount() == int(std::size(owners)));
     for (int i = 1; i <= roamActCount(); ++i) {
         assert(roamActSpecies(i) == owners[i - 1]);
@@ -241,8 +255,9 @@ void check(const SCModel &m) {
                 bounds(m, kind, t, side);
         }
     }
-    assert(owned == ((m.species == SCSpeciesCat || m.species == SCSpeciesDog) ? 6 :
-                     (m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) ? 2 : 3));
+    assert(owned == ((m.species == SCSpeciesCat || m.species == SCSpeciesDog) ? 8 :
+                     (m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) ? 4 :
+                     m.species >= SCSpeciesSquirrel ? 2 : 5));
 }
 } // namespace
 

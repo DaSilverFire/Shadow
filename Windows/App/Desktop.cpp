@@ -393,7 +393,7 @@ void Desktop::hear() {
         if (cat)
             voice.match(cat, prefs.motion().speed);
         sc_nap_after(engine, prefs.motion().sleep);
-        if (!prefs.sound)
+        if (!prefs.sound || prefs.effectsVolume <= 0)
             voice.quiet();
         pointer.style(prefs.dot, dpiAt(display));
         retryAt = 0;
@@ -416,10 +416,9 @@ void Desktop::hear() {
         if (reduced || reason != Active)
             pendingCostume = {};
     }
-    if (const uint32_t v = ears->volumeChanges; v != volume) {
-        volume = v;
-        pending = SCMeow;
-    }
+    if (const auto level = ears->volume.exchange(-1.f);
+        level >= 0 && (reason == Active || outing == Outing::Watching))
+        sc_volume_level(engine, level);
     const uint32_t f = senses->front;
     if (f != front || (what & Displays)) {
         writing->clear();
@@ -522,6 +521,8 @@ void Desktop::enter(Route proposed, const Program &p) {
     if (other) {
         arrowSensor.reset();
         stage->clearGrip();
+        stage->clearDecor();
+        pointer.decorate(false, 0, dpiAt(display));
         edges.stop(engine);
         leaveSpare();
         spare.reset(engine);
@@ -826,7 +827,7 @@ double Desktop::roam() {
             senses->take();
             const auto f = poseWander(engine, frame, prefs.options(), t, portrait);
             noted(f);
-            voice.react(f, engine, prefs.sound, .26);
+            voice.react(f, engine, prefs.sound, prefs.effectsVolume * .82);
             stage->dreams.update(*cat, portrait, f, work, scale, t, prefs.tricks && frame.move == Wander::Nap);
             const bool ok = stage->show(*cat, portrait, f, scale, work, false, true, 0, &frame);
             failed = ok ? 0 : failed + 1;
@@ -859,7 +860,7 @@ double Desktop::roam() {
     const SCOutput f = sc_step(engine, o, in);
     sc_portrait(engine, &portrait);
     noted(f);
-    voice.react(f, engine, prefs.sound);
+    voice.react(f, engine, prefs.sound, prefs.effectsVolume);
     stage->show(*cat, portrait, f, scale, displays[size_t(seat)].limits, false, spare.busy(), spare.repeatY());
     stage->raise();
     hand->shown(*stage, f, t);
@@ -1016,6 +1017,14 @@ double Desktop::tick() {
                               : ArrowHint{};
     if (!canMark)
         arrowSensor.reset();
+    auto decorate = [&](bool normal, bool pressed) {
+        if (!pointer.decorate(normal && canMark && hint.shape == Arrow::None && !reduced &&
+                              !route.inGame && prefs.dot.decor.animated(), t, dpiAt(index))) {
+            stage->clearDecor();
+            return false;
+        }
+        return stage->decorate(mouse, dpiAt(index), prefs.dot, pressed, t) || prefs.dot.decor.movesTip();
+    };
     if (home_ && (suppressed || stature <= nearlyGone)) {
         if (!suppressed) {
             suppressed = true;
@@ -1023,15 +1032,15 @@ double Desktop::tick() {
             pointer.takeOff(dpiAt(index));
         }
         const auto events = senses->take();
-        if (dotted) {
-            const bool over = !route.follows() && hand->overText();
-            pointer.readable(textMouse.sample(mouse, over, over && prefs.typing ? std::optional(senses->keys.load()) : std::nullopt,
-                                              hand->held(), events.pressed, events.scroll != 0 || !events.trail.empty()), false, dpiAt(index));
-        }
+        const bool over = dotted && !route.follows() && hand->overText();
+        const auto phase = textMouse.sample(mouse, over, over && prefs.typing ? std::optional(senses->keys.load()) : std::nullopt,
+                                             hand->held(), events.pressed, events.scroll != 0 || !events.trail.empty());
+        if (dotted) pointer.readable(phase, false, dpiAt(index));
+        const bool animated = decorate(phase == TextMouse::Phase::Plain, events.pressed != 0);
         stage->showGrip(hint, mouse, dpiAt(index), prefs.dot);
         reports = senses->reports;
         last = mouse;
-        return .1;
+        return animated ? 1./60 : .1;
     }
     if (mind(mouse, moved, home_ ? 0 : elapsed)) {
         last = mouse;
@@ -1112,13 +1121,14 @@ double Desktop::tick() {
         note("edge step %d", int(edges.step()));
     sc_portrait(engine, &portrait);
     noted(f);
-    voice.react(f, engine, prefs.sound);
+    voice.react(f, engine, prefs.sound, prefs.effectsVolume);
     stage->dreams.update(*cat, portrait, f, limits[size_t(index)], scale, t, prefs.tricks && !home_ && !riding && !reduced);
     const bool overText = !riding && dotted && reading;
     const auto phase = textMouse.sample(mouse, overText, prefs.typing ? std::optional(about.typed) : std::nullopt,
                                         in.held, in.pressed, in.scroll != 0 || in.trailCount > 0);
     const bool plain = riding || hint.shape != Arrow::None;
     pointer.readable(plain ? TextMouse::Phase::Plain : phase, f.clip == SCType && f.marker > .8 && !plain, dpiAt(index));
+    const bool animated = decorate(!reading && phase == TextMouse::Phase::Plain && f.clip != SCType, in.pressed != 0);
     stage->showGrip(riding ? ArrowHint{} : hint, mouse, dpiAt(index), prefs.dot);
     // In the pointer the two never miss each other. A new picture is only for what he does, and
     // 125 of them a second are plenty.
@@ -1150,7 +1160,7 @@ double Desktop::tick() {
         delay = 0;
     if (menus.isOpen() || menus.expecting(t) || riding)
         delay = std::min(delay, .05);
-    if (loads.pending() || stage->chase.active())
+    if (animated || loads.pending() || stage->chase.active())
         delay = std::min(delay, 1. / 60);
     if (pendingCostume.kind)
         delay = std::min(delay, 1. / 30);

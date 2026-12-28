@@ -71,6 +71,26 @@ struct SetShelf: View {
         case .spa: frame = 0.64
         case .disco: frame = 0.44
         case .twist: frame = 0.51
+        case .scholar: frame = 0.44
+        case .ranger: frame = 0.41
+        case .ember: frame = 0.48
+        case .daisy: frame = 0.5
+        case .wire: frame = 0.49
+        case .trick: frame = 0.51
+        case .float: frame = 0.5
+        case .tropics: frame = 0.53
+        case .forage: frame = 0.3
+        case .relay: frame = 0.58
+        case .marshal: frame = 0.42
+        case .rose: frame = 0.51
+        case .picnic: frame = 0.41
+        case .dash: frame = 0.45
+        case .cinema: frame = 0.65
+        case .parade: frame = 0.38
+        case .midnight: frame = 0.58
+        case .wayfinder: frame = 0.67
+        case .beekeeper: frame = 0.55
+        case .snug: frame = 0.54
         }
         let n = 348
         let bounds = StudioPreview.Framing(pet, .idle, style.heading, replay: style.kind)

@@ -87,7 +87,8 @@ enum PetGLB {
         let scene: Int?
         let scenes: [Scene]?
         let nodes: [Node]
-        let meshes: [Mesh]
+        let meshes: [Mesh]?
+        let animations: [GLBTake]?
         let buffers: [Buffer]
         let bufferViews: [View]
         let accessors: [Accessor]
@@ -165,6 +166,92 @@ enum PetGLB {
             return Stream(
                 bytes: bin, rows: a.count, columns: columns, type: a.componentType,
                 base: base + start, step: step, size: size, normalized: a.normalized ?? false)
+        }
+
+        func motion() throws -> [PetAction] {
+            guard let takes = scene.animations, !takes.isEmpty else { return [] }
+            guard takes.count <= 64 else { throw PetFileError.motionLimit }
+            var parent = [Int:Int]()
+            for (index,node) in scene.nodes.enumerated() {
+                for child in node.children ?? [] {
+                    guard scene.nodes.indices.contains(child),
+                          parent.updateValue(index, forKey:child) == nil else { throw PetFileError.animation }
+                }
+            }
+            var worlds = [Int:simd_float4x4]()
+            func world(_ id: Int?, depth: Int = 0) throws -> simd_float4x4 {
+                guard let id else { return matrix_identity_float4x4 }
+                if let past = worlds[id] { return past }
+                guard depth <= 64 else { throw PetFileError.animation }
+                let global = try world(parent[id],depth:depth+1) * scene.nodes[id].local
+                worlds[id] = global
+                return global
+            }
+            var used = Set<String>()
+            var result: [PetAction] = []
+            var budget = 750_000
+            for (i, take) in takes.enumerated() {
+                guard take.channels.count <= 1024, take.samplers.count <= 1024
+                else { throw PetFileError.motionLimit }
+                var tracks: [GLBCurve] = []
+                var targets = Set<String>()
+                for item in take.channels {
+                    guard let index = item.target.node,
+                          let path = GLBCurve.Path(rawValue:item.target.path) else { continue }
+                    let node = try at(scene.nodes, index)
+                    guard let bone = GLBCurve.part(node.name) else { continue }
+                    guard node.matrix == nil, targets.insert("\(index).\(path.rawValue)").inserted
+                    else { throw PetFileError.animation }
+                    let sampler = try at(take.samplers,item.sampler)
+                    guard let mode = GLBCurve.Mode(rawValue:sampler.interpolation ?? "LINEAR")
+                    else { throw PetFileError.animation }
+                    let input = try stream(sampler.input, ["SCALAR"], [5126])
+                    let output = try stream(sampler.output, [path == .rotation ? "VEC4" : "VEC3"], [5126],
+                                            rows:input.rows * (mode == .cubic ? 3 : 1))
+                    guard input.rows <= 40_000, output.rows <= budget,
+                          !input.normalized, !output.normalized else { throw PetFileError.motionLimit }
+                    budget -= output.rows
+                    let times = (0..<input.rows).map { input.scalar($0,0) }
+                    guard times.allSatisfy({ (0...86_400).contains($0) }),
+                          zip(times,times.dropFirst()).allSatisfy({ $0 < $1 })
+                    else { throw PetFileError.animation }
+                    var data = [SIMD4<Float>]()
+                    data.reserveCapacity(output.rows)
+                    for j in 0..<output.rows {
+                        var row = SIMD4<Float>(output.vector(j), path == .rotation ? output.scalar(j,3) : 0)
+                        let length = simd_length_squared(row)
+                        guard length < 1e14 else { throw PetFileError.animation }
+                        if path == .rotation && (mode != .cubic || j%3 == 1) {
+                            guard (0.98...1.02).contains(length) else { throw PetFileError.animation }
+                            row = simd_normalize(row)
+                        }
+                        data.append(row)
+                    }
+                    _ = try node.local
+                    let d: [Float]
+                    switch path {
+                    case .translation: d = node.translation ?? [0,0,0]
+                    case .rotation: d = node.rotation ?? [0,0,0,1]
+                    case .scale: d = node.scale ?? [1,1,1]
+                    }
+                    let rest = SIMD4<Float>(d[0],d[1],d[2],path == .rotation ? d[3] : 0)
+                    let w = try world(parent[index])
+                    let basis = simd_float3x3(columns:(w[0].xyz,w[1].xyz,w[2].xyz))
+                    let x = simd_normalize(basis[0])
+                    let z = simd_normalize(simd_cross(x,basis[1]))
+                    let y = simd_cross(z,x)
+                    guard abs(simd_determinant(basis)) > 1e-12,
+                          (0.99...1.01).contains(simd_length_squared(y)) else { throw PetFileError.animation }
+                    let frame = simd_quatf(simd_float3x3(columns:(x,y,z)))
+                    tracks.append(GLBCurve(bone:bone,path:path,mode:mode,times:times,samples:data,
+                                           rest:rest,parent:basis,basis:frame))
+                }
+                if var action = try GLBCurve.convert(tracks, name:take.name, number:i+1, cap:min(181,4096/takes.count)) {
+                    if let slot = action.slot, !used.insert(slot).inserted { action.slot = nil }
+                    result.append(action)
+                }
+            }
+            return try PetAction.checked(result) ?? []
         }
 
         mutating func raster(_ index: Int) throws -> Int {
@@ -342,6 +429,19 @@ enum PetGLB {
     }
 
     static func read(_ data: Data) throws -> PetMeshSource {
+        try parse(data) { reader in try body(&reader) }
+    }
+    static func character(_ data: Data) throws -> (body: PetMeshSource, actions: [PetAction]) {
+        try parse(data) { reader in
+            guard reader.scene.meshes?.isEmpty == false else { throw PetFileError.empty }
+            let mesh = try body(&reader)
+            return (mesh,try reader.motion())
+        }
+    }
+    static func actions(_ data: Data) throws -> [PetAction] {
+        try parse(data) { reader in try reader.motion() }
+    }
+    private static func parse<T>(_ data: Data, _ consume: (inout Reader) throws -> T) throws -> T {
         try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             func word(_ p: Int) -> Int { Int(raw.loadUnaligned(fromByteOffset: p, as: UInt32.self)) }
             guard raw.count >= 28, word(0) == 0x4654_6c67, word(4) == 2, word(8) == raw.count,
@@ -361,6 +461,12 @@ enum PetGLB {
             guard size > 0, size <= word(bin), word(bin) - size < 4 else { throw PetFileError.geometry }
             var reader = Reader(
                 scene: scene, bin: UnsafeRawBufferPointer(rebasing: raw[bin + 8..<bin + 8 + size]))
+            return try consume(&reader)
+        }
+    }
+
+    private static func body(_ reader: inout Reader) throws -> PetMeshSource {
+            let scene = reader.scene
             let roots: [Int]
             if let scenes = scene.scenes {
                 roots = try at(scenes, scene.scene ?? 0).nodes ?? []
@@ -370,7 +476,6 @@ enum PetGLB {
             }
             for root in roots { try reader.walk(root, matrix_identity_float4x4) }
             return try reader.builder.finish()
-        }
     }
 }
 

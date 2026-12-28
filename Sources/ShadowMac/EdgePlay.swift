@@ -42,6 +42,12 @@ enum Greeting: String, CaseIterable, Codable {
                                     "Tail parade", "Branch hop", "Achoo", "Leaf pat"][index]
             case .raccoon: return ["Finger wave", "Send a kiss", "Star grab", "Nose rub",
                                    "Lookout", "Skitter", "Dust sneeze", "Treasure hunt"][index]
+            case .squirrel: return ["Tail hello", "Cheek kiss", "Acorn catch", "Paw nibble", "Tail flag", "Branch leap", "Chirp", "Quick dig"][index]
+            case .skunk: return ["Gentle wave", "Heart puff", "Berry catch", "Cheek lean", "Plume pose", "Side step", "Snuffle", "Leaf dig"][index]
+            case .hamster: return ["Paw hello", "Kiss", "Seed catch", "Cheek rub", "Pocket pose", "Scamper", "Squeak", "Dig"][index]
+            case .guineaPig: return ["Paw hello", "Little kiss", "Carrot catch", "Chin scritch", "Whistle", "Popcorn", "Sniff", "Root about"][index]
+            case .wolf: return ["Salute", "Nose kiss", "Air catch", "Pack greeting", "Moon pose", "Long jump", "Huff", "Snow dig"][index]
+            case .bear: return ["Paw wave", "Big kiss", "Honey catch", "Bear hug", "Bear stand", "Bounce", "Grumble", "Scoop"][index]
             case .otter: return ["Paddle wave", "Nose kiss", "Pebble catch", "Cheek pats",
                                  "Float pose", "River leap", "Sneeze", "Paddle"][index]
             case .ferret: return ["Paw hello", "Whisker kiss", "Quick grab", "Head rub",

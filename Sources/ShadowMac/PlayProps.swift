@@ -15,6 +15,7 @@ final class PlayProps: NSView {
     private var press: CGPoint?
     private var lastRoot: SCPoint?
     private var pressedAt = 0.0
+    private var beganAt = 0.0
     private var pointer = CGPoint.zero
     private var ready = false
     var reduceMotion = false
@@ -141,6 +142,8 @@ final class PlayProps: NSView {
 
     /// A quick tap bats the ball. Hold or drag to pick it up, then flick to throw it.
     @discardableResult func handle(_ event: NSEvent, at p: CGPoint, now: Double) -> Response {
+        let timestamp = event.timestamp > 0 ? event.timestamp : now
+        let previous = pointer
         pointer = p
         switch event.type {
         case .leftMouseDown:
@@ -149,17 +152,25 @@ final class PlayProps: NSView {
             press = p
             chaseUntil = 0
             pressedAt = now
+            beganAt = timestamp
             return .taken
         case .leftMouseDragged:
             guard let press else { return .ignored }
             if hypot(press.x - p.x, press.y - p.y) > 4 { take() }
-            if held == SCHoldBall { yarn.drag(p) }
+            if held == SCHoldBall { yarn.drag(p, at: timestamp) }
         case .leftMouseUp:
             guard press != nil else { return .ignored }
             press = nil
             guard held == SCHoldBall else { return .tapped }
             held = SCHoldNothing
-            yarn.release(gently: reduceMotion)
+            // The last mouse-up may be delivered in the same batch as
+            // every drag. The next draw still needs to see that release.
+            setNeedsDisplay(yarnRegion())
+            if hypot(previous.x - p.x, previous.y - p.y) > 1 {
+                yarn.drag(p, at: timestamp)
+            }
+            yarn.release(gently: reduceMotion, at: timestamp)
+            setNeedsDisplay(yarnRegion())
             if yarn.speed > 60 {
                 chaseUntil = now + 9
                 didPlay?(dog ? "Fetch!" : "Yarn tossed")
@@ -174,7 +185,7 @@ final class PlayProps: NSView {
     private func take() {
         guard press != nil, held == SCHoldNothing else { return }
         held = SCHoldBall
-        yarn.pickUp(pointer)
+        yarn.pickUp(pointer, from: press, at: beganAt)
         didPlay?(dog ? "Let go to throw" : "Yarn")
         #if SHADOW_AUDIT
             DesktopAudit.development?.toy("grab")

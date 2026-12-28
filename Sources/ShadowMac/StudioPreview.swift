@@ -13,6 +13,8 @@ struct StudioPreview: NSViewRepresentable {
     var reaction: Int32 = 0
     var take = 0
     var audible = false
+    var sample: Double?
+    var progress: ((Double) -> Void)?
 
     func makeNSView(context: Context) -> SpinView { SpinView(frame: .zero) }
     func updateNSView(_ view: SpinView, context: Context) { view.update(self) }
@@ -28,7 +30,7 @@ struct StudioPreview: NSViewRepresentable {
         init(_ model: CatModel, _ clip: Clip, _ yaw: Double, replay: Int32 = 0) {
             let reaction = clip == .idle ? replay : 0
             self.reaction = reaction
-            let samples = clip == .both || clip == .duck ? 1 : 24
+            let samples = (clip == .both || clip == .duck) && model.actor?.keyedActions == nil ? 1 : 24
             let takes = reaction == 0 ? 0 : 36
             // Small effects have a minimum screen size. Sample a real preview
             // for replays and keep ordinary thumbnails at their original scale.
@@ -182,6 +184,7 @@ struct StudioPreview: NSViewRepresentable {
             }
             if !next.play || !next.audible { accents.quiet() }
             if showing?.clip != next.clip { phase = StudioPreview.first(next.clip) }
+            if let at = next.sample, !next.play || showing?.play != true || showing?.clip != next.clip { phase = at }
             if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.motionHandle != next.model.motionHandle
                 || showing?.reaction != next.reaction
                 || showing?.model.imported !== next.model.imported || showing?.model.meme != next.model.meme
@@ -213,6 +216,7 @@ struct StudioPreview: NSViewRepresentable {
             let dt = min(0.08, max(0, now - stamp))
             stamp = now
             phase = (phase + dt * showing.speed / showing.clip.seconds).truncatingRemainder(dividingBy: 1)
+            showing.progress?(phase)
             if gesturePhase < 1 {
                 gesturePhase = min(1,gesturePhase+dt*showing.speed/max(0.01,sc_flourish_seconds(showing.reaction)))
                 if let cue = beats.accent(showing.reaction, at: gesturePhase), showing.audible {

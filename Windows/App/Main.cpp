@@ -492,7 +492,7 @@ int start(int count, wchar_t **words) {
     };
     if (count > 1 && !std::wcscmp(words[1], L"--apply-shadow-update"))
         return updates::apply(count, words);
-    if (count > 1 && (!std::wcscmp(words[1], L"--pet-guide") || !std::wcscmp(words[1], L"--check-pet")))
+    if (count > 1 && (!std::wcscmp(words[1], L"--pet-guide") || !std::wcscmp(words[1], L"--check-pet") || !std::wcscmp(words[1], L"--check-clips")))
         return exchange::command(count - 1, words + 1);
     if (const int i = has(L"--guard"); i && i + 1 < count)
         return Pointer::guard(DWORD(_wtoi(words[i + 1])), has(L"--stay") != 0);

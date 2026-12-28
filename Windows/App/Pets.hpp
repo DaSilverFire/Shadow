@@ -1,5 +1,5 @@
 #pragma once
-// Who there is. Every pet is a file inside of the .exe, and is opened when he is wanted. The
+// Who there is. The catalog and portraits live in the app. Optional bodies live in the local library. The
 // counterpart of CatModel on the Mac.
 #include "Finish.hpp"
 #include "Species.hpp"
@@ -11,9 +11,12 @@ struct Cat {
     std::shared_ptr<SCModel> owner; // the same for all who only wear something else
     SCModel *model = nullptr;
     std::shared_ptr<SCModel> actor;
+    // The authored actor borrows its guide. Destroy it before releasing either source.
+    Animations animations;
+    std::shared_ptr<SCModel> authored;
     std::shared_ptr<const BoundMesh> imported;
     wstring modelId;
-    SCModel *motion() const { return actor ? actor.get() : model; }
+    SCModel *motion() const { return authored ? authored.get() : actor ? actor.get() : model; }
     SCSpecies movement() const { return actor ? sc_model_species(actor.get()) : family; }
     bool costumesAllowed() const { return !imported && movement() == family; }
     wstring name; // of his file. What he is called is up to whoever has him
@@ -30,7 +33,7 @@ struct Cat {
         return sc_wait_style(imported ? nullptr : model, request, reduced);
     }
     bool dachshund() const { return waitStyle(SCWaitChase, false) == SCWaitLongDog; }
-    bool longEars() const { return (family == SCSpeciesRabbit && name != L"Maple" && name != L"Pip") || name == L"Dune" || name == L"Radar"; }
+    bool longEars() const { return (family == SCSpeciesRabbit && name != L"Maple" && name != L"Pip") || name == L"Dune" || name == L"Radar" || family == SCSpeciesSquirrel; }
     std::array<double, 4> nose{0, -1.244, 1.322, 1};
     Finish finish;
     Trim trim;
@@ -65,6 +68,8 @@ struct CatFile {
     CatRef fetch() const;
     /// False once it is known that his file can't be read.
     bool opens() const;
+    bool available() const;
+    static void invalidate(const wstring &);
     static const vector<CatFile> &all(); // Shadow first, then the others by name
     static const CatFile *named(const wstring &); // or Shadow
     static vector<const CatFile *> kind(SCSpecies);

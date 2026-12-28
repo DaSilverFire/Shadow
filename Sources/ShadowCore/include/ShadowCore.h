@@ -82,7 +82,8 @@ enum SCVoiceCue {
     SCVoicePurr = SCPurr, SCVoiceMeow = SCMeow, SCVoiceBark = 256, SCVoicePant,
     SCVoiceYip, SCVoiceChuckle, SCVoiceSniff, SCVoiceThump,
     SCVoiceTwitter, SCVoiceTrill, SCVoiceChitter, SCVoicePatter,
-    SCVoiceWhistle, SCVoicePeep, SCVoiceDook, SCVoiceRustle
+    SCVoiceWhistle, SCVoicePeep, SCVoiceDook, SCVoiceRustle,
+    SCVoiceHowl, SCVoiceHuff, SCVoiceGrunt, SCVoiceHum
 };
 
 typedef struct {
@@ -245,6 +246,9 @@ void sc_cursor_mode(SCCompanion *, int mode);
 // Change while visible, preserving the current gesture, facing and ground anchor.
 void sc_retarget(SCCompanion *, int mode, double size);
 void sc_request(SCCompanion *, int32_t clip);
+// Normalized output level after a hardware volume event (mute = 0).
+// Consecutive events resize the current bubble without replaying the call.
+void sc_volume_level(SCCompanion *, double level);
 // Live activity is level-triggered. End it as soon as the last load finishes.
 // A chase uses the same seated pose but supplies its own orbiting miniatures.
 enum SCWaitStyle { SCWaitOff, SCWaitSpinner, SCWaitChase, SCWaitLongDog };
@@ -289,12 +293,18 @@ enum SCFlourish {
     SCFlourishBamboo, SCFlourishBee, SCFlourishSushi, SCFlourishLantern,
     SCFlourishBin, SCFlourishCookie, SCFlourishSplash, SCFlourishSleuth,
     SCFlourishCheer, SCFlourishSolo, SCFlourishDiver, SCFlourishSpa,
-    SCFlourishDisco, SCFlourishTwist, SCFlourishCount
+    SCFlourishDisco, SCFlourishTwist,
+    SCFlourishScholar, SCFlourishRanger, SCFlourishEmber, SCFlourishDaisy,
+    SCFlourishWire, SCFlourishTrick, SCFlourishFloat, SCFlourishTropics,
+    SCFlourishForage, SCFlourishRelay, SCFlourishMarshal, SCFlourishRose,
+    SCFlourishPicnic, SCFlourishDash, SCFlourishCinema, SCFlourishParade,
+    SCFlourishMidnight, SCFlourishWayfinder, SCFlourishBeekeeper, SCFlourishSnug,
+    SCFlourishCount
 };
 double sc_flourish_seconds(int32_t kind);
 void sc_flourish(SCCompanion *, int32_t kind, double side);
 int32_t sc_flourish_active(const SCCompanion *);
-// Progress for optional sound accents. Values 1–6 and 10–47 are SCFlourish.
+// Progress for optional sound accents. Values 1–6 and 10–67 are SCFlourish.
 // Free Roam reports the equivalent wearable cue and its performance phase
 // only when the act has a sound track. It never equips the wearable.
 enum { SCBrakeFinish = 7, SCSlideFinish, SCBounceFinish };
@@ -339,7 +349,9 @@ SCPoint sc_tile_origin(SCPoint anchor, double tile);
 // a rabbit uses the round face, each with its own sounds and acting.
 enum SCSpecies {
     SCSpeciesCat, SCSpeciesDog, SCSpeciesFox, SCSpeciesRabbit,
-    SCSpeciesRedPanda, SCSpeciesRaccoon, SCSpeciesOtter, SCSpeciesFerret, SCSpeciesCount
+    SCSpeciesRedPanda, SCSpeciesRaccoon, SCSpeciesOtter, SCSpeciesFerret,
+    SCSpeciesSquirrel, SCSpeciesSkunk, SCSpeciesHamster, SCSpeciesGuineaPig,
+    SCSpeciesWolf, SCSpeciesBear, SCSpeciesCount
 };
 // A model file holds one cat: his shape, bones, paint and movements. The engine
 // poses him from it on every step, and an adapter draws the result with nothing
@@ -375,6 +387,26 @@ SCModel *sc_model_open(const char *utf8path);
 // An independent animation guide. A short-tailed actor can animate a body
 // with a full brush without changing any shared template.
 SCModel *sc_model_actor(const char *utf8path, int32_t tailJoints);
+// Authored poses are bounded additions to a family gesture. They never
+// change the cursor anchor, rig, clip timing or event priorities.
+// 0 = smooth, 1 = linear, 2 = hold. All values are normalized to [-1, 1].
+enum SCMotionChannel {
+    SCMotionNod, SCMotionTilt, SCMotionLook, SCMotionEarL, SCMotionEarR,
+    SCMotionBlink, SCMotionJaw, SCMotionGazeX, SCMotionGazeY, SCMotionTail,
+    SCMotionCurl, SCMotionRaise, SCMotionPawL, SCMotionPawR, SCMotionReachL,
+    SCMotionReachR, SCMotionFootL, SCMotionFootR, SCMotionBow, SCMotionSway,
+    SCMotionRise, SCMotionHop, SCMotionTwist, SCMotionRoll, SCMotionPitch,
+    SCMotionSquash, SCMotionChannelCount
+};
+typedef struct {
+    int32_t clip, curve;
+    float phase;
+    float channel[SCMotionChannelCount];
+} SCMotionKey;
+// Creates a private, immutable actor and copies the given keys. As with
+// sc_model_load, the owner of the source buffer must outlive this actor.
+SCModel *sc_motion_actor(const SCModel *source, const SCMotionKey *keys, int32_t count);
+int32_t sc_motion_key_count(const SCModel *, int32_t clip);
 enum SCSpecies sc_model_species(const SCModel *);
 // Choose by body, independent of the selected animation family or nickname.
 // A null body preserves the generic behavior for an imported mesh.
@@ -402,6 +434,9 @@ int32_t sc_model_purr(const SCModel *, double speed, int16_t *pcm, int32_t capac
 SCClipInfo sc_model_clip(const SCModel *, int32_t clip);
 // The same from memory, which has to stay there until the model is closed.
 SCModel *sc_model_load(const void *file, uint64_t size);
+// A verified packed file is decompressed into storage owned by the model.
+// -1 retains its own tail, otherwise the tail follows the visible template.
+SCModel *sc_model_load_actor(const void *file, uint64_t size, int32_t tailJoints);
 void sc_model_close(SCModel *);
 SCMesh sc_model_mesh(const SCModel *); // valid until the model is closed
 uint32_t sc_model_ink(const SCModel *); // 0xRRGGBB, dominant coat for the pop, before creator dye
@@ -579,6 +614,14 @@ typedef struct {
     int32_t meme;
     double memePhase, memeSide;
 } SCRoamFrame;
+// Offsets are in display points relative to the pet anchor, y down. Twist
+// is clockwise, in radians. Opacity and spark multiply the scene fade.
+typedef struct {
+    SCPoint offset;
+    double scale, opacity, twist, spark;
+} SCRoamProp;
+SCRoamProp sc_roam_prop(SCRoamFrame, const SCPortrait *, int32_t index);
+int sc_roam_resting(SCRoamFrame);
 SCRoam *sc_roam_create(uint32_t seed);
 void sc_roam_destroy(SCRoam *);
 double sc_roam_fit(SCDisplay work, double size);

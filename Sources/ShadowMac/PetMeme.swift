@@ -7,6 +7,9 @@ enum PetMeme: String, CaseIterable {
     case bongo, huh, fine, bonk, sing, dive, phone, leaves, pancake, tax, magic, moon
     case buffet, fierce, sushi, lantern, bin, heist, suds, sleuth
     case cheer, solo, diver, spa, disco, twist
+    case scholar, ranger, ember, daisy, wire, trick, float
+    case tropics, forage, relay, marshal, rose, picnic, dash
+    case cinema, parade, midnight, wayfinder, beekeeper, snug
 
     var family: PetSpecies {
         PetSpecies(SCSpecies(rawValue: UInt32(sc_meme_species(kind))))
@@ -48,6 +51,26 @@ enum PetMeme: String, CaseIterable {
         case .spa: gesture = SCFlourishSpa
         case .disco: gesture = SCFlourishDisco
         case .twist: gesture = SCFlourishTwist
+        case .scholar: gesture = SCFlourishScholar
+        case .ranger: gesture = SCFlourishRanger
+        case .ember: gesture = SCFlourishEmber
+        case .daisy: gesture = SCFlourishDaisy
+        case .wire: gesture = SCFlourishWire
+        case .trick: gesture = SCFlourishTrick
+        case .float: gesture = SCFlourishFloat
+        case .tropics: gesture = SCFlourishTropics
+        case .forage: gesture = SCFlourishForage
+        case .relay: gesture = SCFlourishRelay
+        case .marshal: gesture = SCFlourishMarshal
+        case .rose: gesture = SCFlourishRose
+        case .picnic: gesture = SCFlourishPicnic
+        case .dash: gesture = SCFlourishDash
+        case .cinema: gesture = SCFlourishCinema
+        case .parade: gesture = SCFlourishParade
+        case .midnight: gesture = SCFlourishMidnight
+        case .wayfinder: gesture = SCFlourishWayfinder
+        case .beekeeper: gesture = SCFlourishBeekeeper
+        case .snug: gesture = SCFlourishSnug
         }
         return Int32(gesture.rawValue)
     }
@@ -87,6 +110,26 @@ enum PetMeme: String, CaseIterable {
         case .spa: return "Spa Otter"
         case .disco: return "Disco Dook"
         case .twist: return "Pretzel Twist"
+        case .scholar: return "Physics Club"
+        case .ranger: return "Camp Counselor"
+        case .ember: return "Campfire Curl"
+        case .daisy: return "Daisy Dream"
+        case .wire: return "Big Top"
+        case .trick: return "Card Trick"
+        case .float: return "Lazy River"
+        case .tropics: return "Island Time"
+        case .forage: return "Nut Collector"
+        case .relay: return "Autumn Relay"
+        case .marshal: return "Trail Patrol"
+        case .rose: return "Rose Parade"
+        case .picnic: return "Sunflower Café"
+        case .dash: return "Fast Lane"
+        case .cinema: return "Movie Night"
+        case .parade: return "Brass Band"
+        case .midnight: return "Lunar Eclipse"
+        case .wayfinder: return "Northbound"
+        case .beekeeper: return "Honey Harvest"
+        case .snug: return "Cozy Cabin"
         }
     }
     var action: String {
@@ -125,6 +168,26 @@ enum PetMeme: String, CaseIterable {
         case .spa: return "Spa Day"
         case .disco: return "War Dance"
         case .twist: return "Pretzel Mode"
+        case .scholar: return "Gravity Check"
+        case .ranger: return "Scratch Spot"
+        case .ember: return "Brush Blanket"
+        case .daisy: return "Bunny Flop"
+        case .wire: return "Tightrope"
+        case .trick: return "Sleight of Paw"
+        case .float: return "Back Float"
+        case .tropics: return "Limbo"
+        case .forage: return "Acorn Count"
+        case .relay: return "Flag Tail"
+        case .marshal: return "Warning Stomp"
+        case .rose: return "Plume Parade"
+        case .picnic: return "Pocket Picnic"
+        case .dash: return "Wheel Sprint"
+        case .cinema: return "Popcorn"
+        case .parade: return "Wheek Parade"
+        case .midnight: return "Moon Call"
+        case .wayfinder: return "Trail Scout"
+        case .beekeeper: return "Honey Dip"
+        case .snug: return "Big Hug"
         }
     }
     var heading: Double {
@@ -159,6 +222,26 @@ enum PetMeme: String, CaseIterable {
         case .spa: return -0.15
         case .disco: return -0.50
         case .twist: return 1.15
+        case .scholar: return -0.21
+        case .ranger: return 0.79
+        case .ember: return 1.04
+        case .daisy: return -0.62
+        case .wire: return -0.17
+        case .trick: return -0.2
+        case .float: return -0.82
+        case .tropics: return -0.88
+        case .forage: return -0.78
+        case .relay: return -0.93
+        case .marshal: return 0.73
+        case .rose: return 0.84
+        case .picnic: return -0.14
+        case .dash: return 0.7
+        case .cinema: return -0.4
+        case .parade: return 0.52
+        case .midnight: return -0.76
+        case .wayfinder: return -0.94
+        case .beekeeper: return 0.17
+        case .snug: return -0.19
         default: return -0.26
         }
     }
@@ -169,8 +252,112 @@ enum PetMeme: String, CaseIterable {
         var w = item.wardrobe
         w.hat = .none
         w.glasses = .none
+
         if self == .geeble || self == .snoop || self == .banana { w.back = .none }
         switch self {
+        case .scholar:
+            w.clothes = .varsity
+            w.clothTint = 0x29395b
+            item.wear = .bow
+            item.fabric = 0xe9a130
+            item.pattern = .plain
+        case .ranger:
+            w.clothes = .explorer
+            w.clothTint = 0x699246
+            item.wear = .bandana
+            item.fabric = 0xe05531
+            item.pattern = .edge
+        case .ember:
+            w.clothes = .knit
+            w.clothTint = 0xb5492c
+            item.wear = .scarf
+            item.fabric = 0x39747c
+            item.pattern = .plaid
+        case .daisy:
+            w.clothes = .meadow
+            w.clothTint = 0x5eb5a6
+            item.wear = .none
+        case .wire:
+            w.clothes = .tux
+            w.clothTint = 0xbe3044
+            item.wear = .bow
+            item.fabric = 0xf3b527
+            item.pattern = .plain
+        case .trick:
+            w.clothes = .tux
+            w.clothTint = 0x543675
+            item.wear = .bow
+            item.fabric = 0xdb2364
+            item.pattern = .plain
+        case .float:
+            w.clothes = .sailor
+            w.clothTint = 0x1e537f
+            item.wear = .none
+        case .tropics:
+            w.clothes = .meadow
+            w.clothTint = 0x319a85
+            item.wear = .none
+        case .forage:
+            w.clothes = .overalls
+            w.clothTint = 0x407459
+            item.wear = .bandana
+            item.fabric = 0xaa3a39
+            item.pattern = .edge
+        case .relay:
+            w.clothes = .varsity
+            w.clothTint = 0xc53e30
+            item.wear = .none
+            w.back = .none
+        case .marshal:
+            w.clothes = .explorer
+            w.clothTint = 0xa96135
+            item.wear = .bandana
+            item.fabric = 0xce3843
+            item.pattern = .edge
+        case .rose:
+            w.clothes = .meadow
+            w.clothTint = 0xc13b65
+            item.wear = .none
+        case .picnic:
+            w.clothes = .cafe
+            w.clothTint = 0x26785a
+            item.wear = .none
+            w.back = .none
+        case .dash:
+            w.clothes = .varsity
+            w.clothTint = 0x139598
+            item.wear = .none
+        case .cinema:
+            w.clothes = .sailor
+            w.clothTint = 0xd63c3a
+            item.wear = .none
+        case .parade:
+            w.clothes = .varsity
+            w.clothTint = 0x264b85
+            item.wear = .bow
+            item.fabric = 0xffc549
+            item.pattern = .plain
+        case .midnight:
+            w.clothes = .stars
+            w.clothTint = 0x332865
+            item.wear = .scarf
+            item.fabric = 0x3670a2
+            item.pattern = .plaid
+        case .wayfinder:
+            w.clothes = .quilt
+            w.clothTint = 0x2e7367
+            item.wear = .none
+            w.back = .none
+        case .beekeeper:
+            w.clothes = .bee
+            w.clothTint = 0xf5bc3e
+            item.wear = .none
+        case .snug:
+            w.clothes = .nordic
+            w.clothTint = 0xb54145
+            item.wear = .scarf
+            item.fabric = 0x1b7868
+            item.pattern = .plaid
         case .cheer:
             w.clothes = .varsity
             w.clothTint = 0xc41e48
@@ -337,7 +524,11 @@ enum PetMeme: String, CaseIterable {
             case .magic: item.coat = 0x985b95
             case .moon: item.coat = 0xaeccf4
             case .buffet, .fierce, .sushi, .lantern, .bin, .heist, .suds, .sleuth,
-                 .cheer, .solo, .diver, .spa, .disco, .twist:
+                 .cheer, .solo, .diver, .spa, .disco, .twist,
+                 .scholar, .ranger, .ember, .daisy, .wire, .trick,
+                 .float, .tropics, .forage, .relay, .marshal, .rose,
+                 .picnic, .dash, .cinema, .parade, .midnight, .wayfinder,
+                 .beekeeper, .snug:
                 // Keep the markings that identify this particular animal.
                 item.coat = nil
             }

@@ -70,13 +70,16 @@ struct PetStudio: View {
     @State private var audition: Clip = .walk
     @State private var guideVisible = false
     @State private var choosingMovement = false
+    @State private var editingPoses = false
     private let creating: Bool
     private let customID: String?
-    private static let templates = CatModel.files()
+    private static var templates: [URL] { CatModel.files() }
     private var templates: [URL] {
         Self.templates.filter { CatModel.family(named: CatModel.name($0)) == model.family }
     }
-    private static let faces = Dictionary(uniqueKeysWithValues: templates.map { ($0, CatModel.face($0)) })
+    private var faces: [URL:NSImage?] {
+        Dictionary(uniqueKeysWithValues:templates.map { ($0, CatModel.face($0)) })
+    }
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.stillCat) private var still
@@ -91,6 +94,7 @@ struct PetStudio: View {
         let chosen = prefs.creating && prefs.incoming == nil
             ? ((try? original.customized(current)) ?? original) : original
         _model = State(initialValue: chosen)
+        _editingPoses = State(initialValue:prefs.incoming?.origin == .clips)
         self.running = running
         _page = State(initialValue: current.fit != nil ? .model : prefs.incoming != nil ? .motion : prefs.creating ? .looks : .colors)
         _draft = State(initialValue: current)
@@ -160,8 +164,28 @@ struct PetStudio: View {
             let side = min(w - form - 22, h - 114)
             ZStack {
                 theme.page
+                if editingPoses {
+                    PoseStudio(model: dressed, profile: draft, name: name, running: running) { result in
+                        if let result {
+                            do {
+                                var edited = draft
+                                edited.animations = try PetAction.checked(result.actions)
+                                dressed = try dressed.customized(edited)
+                                draft = edited
+                                audition = result.slot
+                                page = .motion
+                                choosingMovement = false
+                                reaction = 0
+                            } catch {
+                                prefs.fileIssue = error.localizedDescription
+                                return
+                            }
+                        }
+                        editingPoses = false
+                    }
+                } else {
                 VStack(spacing: 0) {
-                    header.frame(height: 60)
+                    header(compact:g.size.width<860).frame(height: 60)
                     Spacer(minLength: 0)
                     HStack(spacing: 22) {
                         preview(side).frame(width: w - form - 22)
@@ -172,6 +196,7 @@ struct PetStudio: View {
                     Spacer(minLength: 0)
                 }
                 .frame(width: g.size.width).padding(.bottom, 22)
+                }
             }
         }
         .environment(\.look, theme)
@@ -205,11 +230,17 @@ struct PetStudio: View {
         } message: { Text("The original pet and your other designs will stay in Pets.") }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text(prefs.incoming != nil ? "Import pet" : creating ? prefs.makeTitle : "Customize")
+    private func header(compact:Bool) -> some View {
+        HStack(spacing: compact ? 6:8) {
+            Text(prefs.incoming?.origin == .file ? "Import pet" : prefs.incoming != nil ? "New copy" : creating ? prefs.makeTitle : "Customize")
                 .font(.round(19, .heavy)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
             Spacer()
+            Button { editingPoses = true } label: {
+                if compact { Text("Animate") }
+                else { Label("Animate",systemImage:"timeline.selection") }
+            }.press(Press(kind: .pale,height:36,side:12,size:14))
+                .help("Add poses or bring in an animation from a GLB or another pet")
+                .accessibilityIdentifier("pet.animate")
             Button { guideVisible = true } label: { Image(systemName:"questionmark.circle") }
                 .press(.disc(36,size:16)).accessibilityLabel("Pet creator guide").help("Making models and instructions for AI")
             Button {
@@ -217,16 +248,24 @@ struct PetStudio: View {
             } label: { Image(systemName:"square.and.arrow.up") }
                 .press(.disc(36,size:15)).accessibilityLabel("Export pet").help("Save this design as a Shadow pet")
                 .keyboardShortcut("s",modifiers:[.command,.shift])
+            if !creating {
+                Button {
+                    do { try prefs.duplicate(dressed, edit:draft) }
+                    catch { prefs.fileIssue = error.localizedDescription }
+                } label: { Image(systemName:"plus.square.on.square") }
+                    .press(.disc(36,size:15)).accessibilityLabel("Make a copy")
+                    .help("Start a new pet with this appearance, movement and poses")
+            }
             if customID != nil {
                 Button { confirmingRemoval = true } label: { Image(systemName: "trash") }
                     .press(.disc(36, size: 14)).accessibilityLabel("Remove " + model.family.rawValue)
                     .help("Remove this custom pet")
             }
-            Button("Reset", action: reset).press(Press(kind: .bare, height: 38, side: 14, size: 15))
+            Button("Reset", action: reset).press(Press(kind: .bare, height: 38, side: compact ? 8:14, size: 15))
                 .help("Restore the original name, appearance and shared motion")
             Button("Cancel") { prefs.customizing = false }
-                .press(.pale(38)).keyboardShortcut(.cancelAction)
-            Button(creating ? "Create" : "Done", action: save).press(.strong(38)).keyboardShortcut(.defaultAction)
+                .press(compact ? Press(height:36,side:13,size:14) : .pale(38)).keyboardShortcut(.cancelAction)
+            Button(creating ? "Create" : "Done", action: save).press(compact ? Press(kind:.strong,height:36,side:15,size:14):.strong(38)).keyboardShortcut(.defaultAction)
         }.padding(.leading, 98).padding(.trailing, 24)
     }
 
@@ -315,7 +354,7 @@ struct PetStudio: View {
                                    audition:audition, play: { audition = $0; paused = reduced; reaction = 0 })
                     }
                 case .looks:
-                    LookShelf(files: templates, faces: Self.faces, model: model, selected: draft.finish.look,
+                    LookShelf(files: templates, faces: faces, model: model, selected: draft.finish.look,
                               choose: useTemplate)
                 case .features: features
                 case .colors: colors

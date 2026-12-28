@@ -27,6 +27,18 @@ enum Suspension: String, Equatable {
 final class Preferences: ObservableObject {
     private let store: UserDefaults
     let library: PetLibrary
+    let downloads: PetDownloads
+    @Published var favoritePets: Set<String> {
+        didSet { store.set(favoritePets.sorted(),forKey:"favoritePets.v1") }
+    }
+    @Published var collectionOpen = false {
+        didSet { if !collectionOpen { pendingPet = nil } }
+    }
+    @Published var collectionFamily: PetSpecies?
+    @Published var pendingPet: PetFile?
+    @Published var restoreID: String? {
+        didSet { store.set(restoreID,forKey:"restorePetID.v1") }
+    }
     @Published private(set) var incoming: PetDraft?
     @Published var importing = false
     @Published var fileIssue: String?
@@ -70,6 +82,9 @@ final class Preferences: ObservableObject {
     @Published var sensitivity: Double { didSet { write(sensitivity, "sensitivity") } }
     @Published var delay: Double { didSet { write(delay, "sitAfter") } }
     @Published private var napAfter: Double { didSet { write(napAfter, "napAfter") } }
+    @Published var effectVolume: Double {
+        didSet { if effectVolume != oldValue { write(effectVolume, "effectsLevel") } }
+    }
     @Published var sound: Bool { didSet { write(sound, "sound") } }
     var gamePause: Bool { followedApps.isEmpty }
     @Published private(set) var followedApps: [String: FollowedApp] = [:] {
@@ -125,7 +140,7 @@ final class Preferences: ObservableObject {
             write(cat, "cat")
         }
     }
-    @Published var page = WindowPage.cats { didSet { if page != .cats { customizing = false } } }
+    @Published var page = WindowPage.cats { didSet { if page != .cats { customizing = false; collectionOpen=false } } }
     @Published var customizing = false { didSet {
         if !customizing { creating = false; incoming = nil; starter = nil }
     } }
@@ -175,12 +190,17 @@ final class Preferences: ObservableObject {
     }
     func choose(_ next: PetSpecies) {
         guard next != family else { return }
-        let group = CatModel.files().map(CatModel.name).filter { CatModel.family(named: $0) == next }
-            + designs(in: next)
+        let files = downloads.supply.files().map(CatModel.name)
+        let group = files.filter { CatModel.family(named: $0) == next } + designs(in:next)
         let last = store.string(forKey: next.lastKey) ?? next.favorite
-        if let id = group.first(where: { $0 == last }) ?? group.first { cat = id }
+        if let id = group.first(where: { $0 == last }) ?? group.first {
+            let template = profile(for:id).template ?? id
+            if files.contains(template) { cat = id }
+            else { restoreID=id; collectionFamily=CatModel.family(named:template); collectionOpen=true }
+        } else { collectionFamily=next; collectionOpen=true }
     }
     func customize() {
+        collectionOpen=false
         incoming = nil
         starter = nil
         creating = false
@@ -189,17 +209,45 @@ final class Preferences: ObservableObject {
         customizing = true
     }
     func createPet() {
+        collectionOpen=false
         incoming = nil
         starter = nil
-        if profile.fit != nil, let file = CatModel.files().first(where:{ CatModel.name($0) == family.favorite }) {
-            starter = CatModel(url:file)
+        if profile.fit != nil {
+            let installed = downloads.supply.files().filter { CatModel.family(named:CatModel.name($0)) == family }
+            if let url = installed.first(where:{ CatModel.name($0) == family.favorite }) ?? installed.first {
+                starter = CatModel(url:url)
+            } else {
+                // A pet may use the gait of a family with no local bodies.
+                // Start from its own geometry instead of dropping its mesh.
+                do { try duplicate() } catch { fileIssue = error.localizedDescription }
+                return
+            }
         }
         page = .cats
         openEditor?()
         creating = true
         customizing = true
     }
+    func duplicate(_ visible: CatModel? = nil, edit: PetProfile? = nil, clips: [PetAction]? = nil) throws {
+        let model: CatModel
+        if let visible { model = visible }
+        else {
+            guard let url = downloads.supply.file(base), let body = CatModel(url:url) else { throw PetFileError.missing }
+            model = try resolve(body)
+        }
+        var recipe = edit ?? profile
+        recipe.nickname = newName()
+        recipe.created = nil
+        recipe.template = CatModel.name(model.url)
+        if let clips {
+            var book = PoseBook(actions:recipe.animations ?? [])
+            book.append(clips)
+            recipe.animations = try PetAction.checked(book.actions)
+        }
+        preview(PetDraft(model:try model.customized(recipe), profile:recipe, origin:clips == nil ? .copy : .clips))
+    }
     func preview(_ draft: PetDraft) {
+        collectionOpen=false
         page = .cats
         starter = nil
         incoming = draft
@@ -303,7 +351,10 @@ final class Preferences: ObservableObject {
     }
     var onChange: (() -> Void)?
 
-    init(store: UserDefaults = .standard, library: PetLibrary = PetLibrary()) {
+    init(store: UserDefaults = .standard, library: PetLibrary = PetLibrary(), supply: PetSupply = .shared) {
+        downloads = PetDownloads(supply:supply)
+        favoritePets = Set(store.stringArray(forKey:"favoritePets.v1") ?? [])
+        restoreID = store.string(forKey:"restorePetID.v1")
         self.store = store
         self.library = library
         playScene = PlayScene(rawValue: store.string(forKey: "playScene") ?? "") ?? .sunroom
@@ -339,6 +390,8 @@ final class Preferences: ObservableObject {
         delay = o.idleDelay
         napAfter = store.double(forKey: "napAfter")
         sound = store.bool(forKey: "sound")
+        let level = store.object(forKey: "effectsLevel") as? Double ?? 0.84
+        effectVolume = level.isFinite ? min(1, max(0, level)) : 0.84
         edges = store.data(forKey:"edges.v1").flatMap { try? JSONDecoder().decode(EdgeHabits.self, from:$0) } ?? EdgeHabits()
         // Older records contain global follow flags. A previous global
         // choice is not a selection of any particular app.
@@ -412,9 +465,17 @@ final class Preferences: ObservableObject {
 }
 
 final class Soundboard {
-    enum Voice { case meow, purr, bark, pant, yip, chuckle, sniff, thump, twitter, trill, chitter, patter, whistle, peep, dook, rustle }
+    enum Voice { case meow, purr, bark, pant, yip, chuckle, sniff, thump, twitter, trill, chitter, patter, whistle, peep, dook, rustle, howl, huff, grunt, hum }
     private var effects: [Voice: NSSound] = [:]
     private let motion = AnimationSounds()
+    var level = 0.84 {
+        didSet {
+            guard oldValue != level else { return }
+            for player in effects.values where player.isPlaying {
+                player.volume = Float(min(1, max(0, level)))
+            }
+        }
+    }
     private var pet: CatModel?
     private var family: PetSpecies { pet?.movement ?? .cat }
     private var purring: OpaquePointer?
@@ -429,6 +490,24 @@ final class Soundboard {
     /// Reject a delayed cue from a pet that has just left the page.
     func voice(for cue: Int32) -> Voice? {
         switch family {
+        case .squirrel:
+            if cue == Int32(SCVoiceChitter.rawValue) { return .chitter }
+            if cue == Int32(SCVoiceTwitter.rawValue) { return .twitter }
+        case .skunk:
+            if cue == Int32(SCVoiceSniff.rawValue) { return .sniff }
+            if cue == Int32(SCVoiceRustle.rawValue) { return .rustle }
+        case .hamster:
+            if cue == Int32(SCVoiceTwitter.rawValue) { return .twitter }
+            if cue == Int32(SCVoicePeep.rawValue) { return .peep }
+        case .guineaPig:
+            if cue == Int32(SCVoiceWhistle.rawValue) { return .whistle }
+            if cue == Int32(SCVoiceTrill.rawValue) { return .trill }
+        case .wolf:
+            if cue == Int32(SCVoiceHowl.rawValue) { return .howl }
+            if cue == Int32(SCVoiceHuff.rawValue) { return .huff }
+        case .bear:
+            if cue == Int32(SCVoiceGrunt.rawValue) { return .grunt }
+            if cue == Int32(SCVoiceHum.rawValue) { return .hum }
         case .otter:
             if cue == Int32(SCVoiceWhistle.rawValue) { return .whistle }
             if cue == Int32(SCVoicePeep.rawValue) { return .peep }
@@ -460,6 +539,12 @@ final class Soundboard {
         guard clip == .purr || clip == .meow else { return }
         let cue: SCVoiceCue
         switch family {
+        case .squirrel: cue = clip == .meow ? SCVoiceChitter : SCVoiceTwitter
+        case .skunk: cue = clip == .meow ? SCVoiceSniff : SCVoiceRustle
+        case .hamster: cue = clip == .meow ? SCVoiceTwitter : SCVoicePeep
+        case .guineaPig: cue = clip == .meow ? SCVoiceWhistle : SCVoiceTrill
+        case .wolf: cue = clip == .meow ? SCVoiceHowl : SCVoiceHuff
+        case .bear: cue = clip == .meow ? SCVoiceGrunt : SCVoiceHum
         case .otter: cue = clip == .meow ? SCVoiceWhistle : SCVoicePeep
         case .ferret: cue = clip == .meow ? SCVoiceDook : SCVoiceRustle
         case .fox: cue = clip == .meow ? SCVoiceYip : SCVoiceChuckle
@@ -472,9 +557,10 @@ final class Soundboard {
         play(cue: Int32(cue.rawValue), allowed: allowed)
     }
     func playRoom(_ cue: PetEffect, volume: Double) {
-        motion.play(cue, kind: 0, volume: volume * 0.68)
+        motion.play(cue, kind: 0, volume: volume * 0.9)
     }
-    func react(to frame: SCOutput, from engine: OpaquePointer, allowed: Bool, volume: Double = 0.62) {
+    func react(to frame: SCOutput, from engine: OpaquePointer, allowed: Bool, volume levelOverride: Double? = nil) {
+        let volume = levelOverride ?? level
         if allowed { motion.react(frame, from: engine, volume: volume) }
         if purring == engine && (frame.clip != Clip.purr.rawValue || !allowed) {
             purring = nil
@@ -495,19 +581,23 @@ final class Soundboard {
         if frame.cue == Int32(SCVoicePurr.rawValue) { purring = engine }
         play(cue: frame.cue, allowed: true, volume: volume)
     }
-    private func play(cue: Int32, allowed: Bool, volume: Double = 0.62) {
+    private func play(cue: Int32, allowed: Bool, volume levelOverride: Double? = nil) {
+        let volume = levelOverride ?? level
         guard allowed, cue >= 0, let voice = voice(for: cue) else { return }
         if effects[voice] == nil, let pet, family.woodland {
             guard let data = WildVoice.wav(voice, pet: pet.actor?.name ?? pet.name, speed: speed) else { return }
-            effects[voice] = NSSound(data: data)
+            effects[voice] = NSSound(data: PetAudio.playback(data, soft: voice == .purr) ?? data)
         } else if effects[voice] == nil, family == .dog, let dog = pet?.actor?.name ?? pet?.name {
-            effects[voice] = NSSound(data: PuppyVoice.wav(bark: voice == .bark, dog: dog, speed: speed))
+            let data = PuppyVoice.wav(bark: voice == .bark, dog: dog, speed: speed)
+            effects[voice] = NSSound(data: PetAudio.playback(data) ?? data)
         } else if effects[voice] == nil, voice == .purr, let pet, let data = PetAudio.purr(pet, speed: speed) {
-            effects[voice] = NSSound(data: data)
+            effects[voice] = NSSound(data: PetAudio.playback(data, soft: voice == .purr) ?? data)
         } else if effects[voice] == nil {
             let name = voice == .meow ? "meow" : "purr"
             if let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds") {
-                effects[voice] = NSSound(contentsOf: url, byReference: false)
+                if let data = try? Data(contentsOf: url) {
+                    effects[voice] = NSSound(data: PetAudio.playback(data, soft: voice == .purr) ?? data)
+                }
             }
         }
         guard let sound = effects[voice] else { return }

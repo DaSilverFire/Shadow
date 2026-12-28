@@ -200,7 +200,7 @@ class Desktop {
     double stature = 1, lastTick = 0, lastMoved = -10, considered = -10, setOutAt = 0, foundGameAt = 0, arrowMovedAt = -10, retryAt = 0;
     double lifted = 0; // how long the hand has been off, for the battery
     POINT last{LONG_MIN, LONG_MIN};
-    uint32_t reports = 0, volume = 0, front = 0;
+    uint32_t reports = 0, front = 0;
     CostumeRequest pendingCostume;
     int pending = -1, display = 0, mode = -1, failed = 0, saidClip = -1;
     bool saidMenu = false;

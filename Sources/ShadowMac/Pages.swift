@@ -32,7 +32,6 @@ struct AppPages: View {
     var quit: () -> Void = { NSApp.terminate(nil) }
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var volume = 0.62
     /// The pointer is on the names of the pages, or beside them.
     @State private var atHead = false
 
@@ -64,7 +63,9 @@ struct AppPages: View {
                 switch place {
                 case .window:
                     Group {
-                        if prefs.customizing {
+                        if prefs.collectionOpen {
+                            PetCollection(prefs:prefs,shelf:prefs.downloads,compact:false)
+                        } else if prefs.customizing {
                             PetStudio(prefs: prefs, model: album.model, running: running)
                                 .id(prefs.incoming?.id.uuidString ?? prefs.cat + (prefs.creating ? "/new":"/edit"))
                         } else {
@@ -72,7 +73,11 @@ struct AppPages: View {
                         }
                     }
                     .modifier(FileDropArea(prefs:prefs))
-                case .panel: panel
+                case .panel:
+                    if prefs.collectionOpen {
+                        PetCollection(prefs:prefs,shelf:prefs.downloads,compact:true)
+                            .frame(width:Self.panelWidth,height:Self.height(.cats))
+                    } else { panel }
                 }
             }
             .onContinuousHover { at in
@@ -91,7 +96,7 @@ struct AppPages: View {
         case .play:
             PlayField(
                 place: place, prefs: prefs, album: album, sounds: sounds, running: running,
-                atHead: atHead, switched: $prefs.playInverted, volume: $volume)
+                atHead: atHead, switched: $prefs.playInverted, volume: $prefs.effectVolume)
         case .settings:
             CompanionSettings(place: place, prefs: prefs, album: album, sounds: sounds, running: running)
         #if DEBUG || SHADOW_AUDIT
@@ -254,6 +259,9 @@ struct CatsPage: View {
             var room: Double
             switch id {
             case "Imported": room = 0.72
+            case "Hazel", "Pecan", "Soot", "Stripe", "Petal", "Mallow": room = 0.80
+            case "Timber", "Tundra", "Nova", "Reed", "Ripple", "Marsh", "Dusk", "Taffy", "Smudge",
+                 "Sorrel", "Russet", "Copper", "Brie", "Comet", "Auburn", "Velvet", "Olive": room = 0.89
             case "Frankie", "Pretzel", "Schnitzel": room = 0.82
             case "Brook", "Kelp", "Skipper", "Flynn", "Onyx", "Kodiak": room = 0.84
             case "Noodle", "Pearl", "Churro": room = 0.79
@@ -297,7 +305,8 @@ struct CatsPage: View {
             case "Biscuit", "Skye": reach = 0.84
             case "Brook", "Kelp", "Skipper", "Flynn", "Onyx", "Kodiak": reach = 1.02
             case "Noodle", "Pearl", "Churro": reach = 1.11
-            default: reach = 0.88
+            case "Hazel", "Pecan", "Soot", "Stripe", "Petal", "Mallow": reach = 1.10
+            default: reach = CatModel.grove[id] != nil ? 1.09 : 0.88
             }
             let extra = outfit.tail == .plume || outfit.tail == .brush ? 0.041 : 0
             plan.paws.x = min(plan.paws.x, size.width - 10 * grown - (reach + extra) * plan.cat)
@@ -412,31 +421,34 @@ struct CatsPage: View {
             ? 28...((twoRows ? 39 : 58) * plan.grown)
             : twoRows ? 30...43 : 43...58
         let room = room(plan, y: y, gap: gap, sides: sides)
-        if Faces.families.count > 1 {
-            let width = min(window ? min(404.0, max(plan.words, 312)) : 344.0, room)
-            let narrow = width < 376
-            let icon: Double = narrow ? 16 : 21
-            Choice(name: "Pet family", items: Faces.families,
-                   chosen: Binding(get: { prefs.family }, set: { prefs.choose($0) }),
-                   gap: 3, columns: 4, words: { $0.title }) { family, on, lit, focused in
-                HStack(spacing: narrow ? 2 : 4) {
-                    if width >= 338, let face = Faces.example(family) {
-                        Image(nsImage: face).resizable().scaledToFit().frame(width: icon, height: icon)
-                            .background(Circle().fill(Color.white.opacity(0.86)))
-                            .clipShape(Circle()).accessibilityHidden(true)
+        let width = min(window ? min(399.0, max(plan.words, 300)) : 344.0, room)
+        HStack(spacing:7) {
+            Menu {
+                ForEach(PetSpecies.allCases,id:\.self) { family in
+                    Button {
+                        if Faces.count(in:family)>0 || !prefs.designs(in:family).isEmpty { prefs.choose(family) }
+                        else { prefs.browse(family) }
+                    } label: {
+                        if prefs.family==family { Label(family.title,systemImage:"checkmark") }
+                        else if Faces.count(in:family)==0 {Label(family.title,systemImage:"arrow.down.circle")}
+                        else {Text(family.title)}
                     }
-                    Text(family.title).font(.round(narrow ? 12.5 : 13.5, .bold)).lineLimit(1).minimumScaleFactor(0.82)
                 }
-                .padding(.horizontal, narrow ? 1 : 3).frame(maxWidth: .infinity).frame(height: window ? 30 : 27)
-                .foregroundStyle(on ? look.onStrong : look.ink)
-                .background(Capsule().fill(on ? look.strong : lit ? look.paleLit : .clear))
-                .overlay(FocusRing(on: focused, gap: 1))
+            } label: {
+                Text(prefs.family.title).font(.round(15,.bold)).lineLimit(1)
             }
-            .padding(4).background(RoundedRectangle(cornerRadius: 19, style: .continuous).fill(look.pale))
-            .frame(width: width)
-            .position(x: window ? plan.left + width / 2 : plan.size.width / 2,
-                      y: window ? y - 87 * max(1, plan.type / 104) : 387)
-        }
+            .menuStyle(.borderlessButton)
+            .foregroundStyle(look.ink).padding(.horizontal,14).frame(maxWidth:.infinity)
+            .frame(height:40).background(look.pale,in:Capsule())
+            .accessibilityLabel("Pet family").accessibilityValue(prefs.family.title)
+            Button {prefs.browse()} label:{
+                Label(prefs.restoreID == nil ? "Pet library" : "Restore pet",systemImage:"square.grid.2x2.fill")
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }.press(Press(height:40,side:12,size:15,weight:.bold,wide:true))
+             .help("Browse pets, install new companions and manage favorites")
+        }.frame(width:width)
+            .position(x:window ? plan.left+width/2 : plan.size.width/2,
+                      y:window ? y-(twoRows ? 82:72)*max(1,plan.type/104) : 389)
         Faces(
             prefs: prefs, sides: sides, gap: gap, room: room, twoRows: twoRows
         )
@@ -461,12 +473,19 @@ struct Faces: View {
         let face: NSImage?
         let eye: SIMD3<Double>
     }
-    private static let catalog = CatModel.files().map {
-        Cat(name: CatModel.name($0), face: CatModel.face($0), eye: Look.eye(of: $0))
+    private static var catalog: [Cat] {
+        let models = CatModel.files()
+        if cachedFiles != models {
+            cachedFiles = models
+            cachedCatalog = models.map { Cat(name:CatModel.name($0),face:CatModel.face($0),eye:Look.eye(of:$0)) }
+        }
+        return cachedCatalog
     }
-    static let families = PetSpecies.allCases.filter { count(in: $0) > 0 }
+    private static var cachedFiles: [URL] = []
+    private static var cachedCatalog: [Cat] = []
+    static var families: [PetSpecies] { PetSpecies.allCases.filter { count(in: $0) > 0 } }
     static func example(_ family: PetSpecies) -> NSImage? {
-        catalog.first { $0.name == family.favorite }?.face
+        catalog.first { $0.name == family.favorite }?.face ?? PetSupply.shared.face(family.favorite)
     }
     static func count(in family: PetSpecies) -> Int {
         catalog.filter { CatModel.family(named: $0.name) == family }.count

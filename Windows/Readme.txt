@@ -1,4 +1,4 @@
-SHADOW FOR WINDOWS 0.4.2 (BUILD 56)
+SHADOW FOR WINDOWS 0.4.3 (BUILD 59)
 ===================================
 
 START HIM
@@ -18,20 +18,33 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Version 0.4.2 follows 0.4.1. Your pets and settings carry over.
-  To switch from preview 54, extract this folder separately and quit the
-  other copy before starting this one. Both versions show 0.4.2.
-  Only a verified release with a newer version and higher build can install.
+  Version 0.4.3 follows 0.4.2. Only a verified release with a newer version
+  and higher build can install. Keep the entire folder together. The optional
+  pet pack can stay outside it.
 
-  Open build 56 once to protect mixed outfits made in build 54. If an older
-  app drops those pieces while renaming your pet or changing its pace, 56
-  can restore them when the pet and original wardrobe still match. Removing
-  a set or changing the underlying clothes takes priority. Export a copy
-  before editing the same outfit in an older version.
+PET LIBRARY
+  Six cats and six dogs come with Shadow. Choose Pets > Pet library to see
+  all 90 pets. Search by name, breed or family. Choose Get to bring home a
+  pet or filter the list and use the button at the bottom to get a group.
+  The library shows how much data you need before you confirm a group.
+
+  Shadow reads just the selected pets from GitHub or an offline pack. To use
+  the pack, select Choose pack, drop the file on Shadow or put the matching
+  Shadow-Pets-0.4.3.shadowpack next to Shadow.exe. The pack contains the 78
+  additional bodies. Each pet is verified before being added. All 14 ways
+  of moving are built in, even when the matching bodies are still available
+  to download.
+
+  Use the heart to keep a favorite. On this PC shows the pets you have.
+  Choose the bin on a downloaded pet to remove it. Included pets, favorites,
+  your active pet and bodies that support saved designs stay protected.
+  Choose Mine for designs you created. If a design needs a body after an
+  update, choose Restore to get it back. Your saved designs stay in place.
+  Export a copy before editing the same design in an older version.
 
 WHAT YOU SHOULD SEE
-  Pick from 56 pets in eight families. There are 11 cats, 17 dogs, eight foxes,
-  eight rabbits, three red pandas, three raccoons, three otters and three ferrets.
+  Pick a cat, dog, fox, rabbit, red panda, raccoon, otter, ferret, squirrel,
+  skunk, hamster, guinea pig, wolf or bear.
   Each family remembers your last choice. Your arrow turns into a small gold dot that marks the
   exact place you click. Your pet runs along with it.
   Stroke your pet on the Pets page or give it a pat. Cats purr, dogs wag, foxes nuzzle,
@@ -48,8 +61,9 @@ WHAT YOU SHOULD SEE
   Customize > Details changes eye highlights, tail paint and the greeting for a double-click.
   Choose Try it to watch a preview. Cats catch flies and arch their backs. Dogs catch things
   in the air and howl. Foxes dig in snow and rabbits do a binky hop. Surprise rotates all eight.
-  Customize > Sets has 34 full sets. Cats and dogs have seven each,
-  otters and ferrets have two each, and the other families have four each.
+  Customize > Sets has 54 full sets with 130 individual pieces. Cats and dogs
+  have eight sets each. Foxes, rabbits, red pandas and raccoons have five
+  each. Otters and ferrets have three each. The six new families have two each.
   Full sets dresses your pet in one click. In Pieces, use the arrows or the set
   name to browse without changing clothes. Click any piece to put it on or take
   it off. You can also use Tab, the arrow keys and Space. Wear all completes
@@ -70,6 +84,9 @@ WHAT YOU SHOULD SEE
   In Settings, Cursor dot changes the colours and size of the dot. Open its Text cursor tab
   to try five different marks. My dot gets smaller when you select text. With Typing on, the
   mark disappears when you type and comes back when you use the mouse.
+  In Cursor dot > Styles, pick a shape and palette, then try a motion, a
+  trail and a click effect. Click the preview to test it. Reduce motion keeps
+  your choices but pauses the effects. Text and cursor tools stay precise.
   In Cursor dot > Arrows, choose solid or open tips and change their size. The arrows
   use your dot colours. Drag the example divider to try them. Look for horizontal
   or vertical arrows on edges, diagonals on corners and four points for moving.
@@ -83,6 +100,9 @@ WHAT YOU SHOULD SEE
   stay unchanged. Choose Beside arrow to keep the ordinary Windows pointer.
   Right-click the tray icon for Pet size and Dot size presets. The sliders in Settings
   keep your exact values between presets. Sounds are off until you enable them.
+  The percentage button beside Sounds opens Effects volume. This starts
+  at 84% and also controls sounds in Play. Your system volume stays separate.
+  When you change it, watch the speech bubble grow or shrink in one motion.
   On longer waits, Frankie, Pretzel and Schnitzel stretch and spin as a single dog.
   Silver dapple does too. The other pets alternate between five runners and a spinner.
   A click, drag or scroll brings your pet back. Reduced motion keeps the spinner.
@@ -94,8 +114,14 @@ WHAT YOU SHOULD SEE
 
 MAKE OR SHARE A PET
   In Pets, choose Import, press Ctrl+O or drop a .shadowpet, .glb or .obj into the window.
+  Make a copy opens a new draft with the same look and animations.
+  In Customize, choose Animate. Pick an action, then Try a move or use the
+  sliders. Diamonds mark poses on the timeline. Import clips accepts motion
+  from a .glb or .shadowpet. Apply returns to the draft. Create or Done saves.
   Try Fig.shadowpet in Creator. Fig looks like a rabbit and moves like a fox.
   Or open Acorn.shadowpet for a chipmunk that moves like a red panda.
+  The library offers Clover for Fig and Jun for Acorn. The draft opens once
+  you get the matching pet.
   Choose Moves like to change the walk, voice, greetings, treats and dreams.
   Names can contain up to 18 characters, including joined emoji and accents.
   Only Create saves a new pet. Cancel leaves the original and your desktop alone.
@@ -131,7 +157,7 @@ WHAT TO TRY
     your windows. With no free screen, your pet waits offscreen.
   - Click Toy for a random preview. Right-click Toy or press Shift+F10 while
     it has focus to choose one of the eight toys from Play.
-  - In Free Roam, turn on Play Free Roam acts to try 28 performances across the eight families.
+  - In Free Roam, turn on Play Free Roam acts to try 56 performances across 14 families.
     Click Act to cycle through your pet's acts, or use its arrow or right-click
     to choose one. These follow Moves like. Little tricks must be on.
     Reduced motion keeps your pet watching quietly.
@@ -176,6 +202,7 @@ GOOD TO KNOW
     and downloads use GitHub. His settings are in the registry
     under HKCU\Software\ShadowCat\Companion. Imported model data is stored separately
     in %LOCALAPPDATA%\Shadow\Models. The source file is left alone.
+    Downloaded pets live in %LOCALAPPDATA%\Shadow\Companions.
   - Use Ctrl+1 to Ctrl+3 for the pages, Tab and the arrow keys to move around,
     and Ctrl+W to close the window.
 

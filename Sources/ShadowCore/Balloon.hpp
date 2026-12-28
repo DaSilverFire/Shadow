@@ -68,7 +68,7 @@ struct Balloon {
         return 1 - .99999 * ramp(burst, burst+.012, time) * (1 - ramp(back, .892, time)) * strength();
     }
 
-    void pose(Pose &p, const Pose &standing, bool longBrush = false) const {
+    void pose(Pose &p, const Pose &standing, bool longBrush = false, bool wolf = false, bool collie = false) const {
         // Gather the stride into a little crouch. The real feet keep their
         // place in the solver, ready for a soft handoff after the landing.
         const double gather = ramp(.08, .293, time) * (1 - ramp(.913, 1.222, time)) * strength();
@@ -116,6 +116,15 @@ struct Balloon {
                                         u*(.13*land - .22*full) + .12*jump*u*u,
                                         -u*u*(.901*full + .61*jump + .46*lag)};
             if (longBrush) p.tail[i].y -= .088 * u*u * beat(1.037, 1.212, 1.349);
+            // Their full tails are already swept sideways. Fold the end
+            // in toward the hip as the cheeks inflate. The wolf carries
+            // its tip low, so let it float above the floor on landing.
+            if (wolf || collie) p.tail[i].x -= .165*u*u*full;
+            if (wolf) {
+                const double tuck = beat(1.002, 1.175, 1.381);
+                p.tail[i].x -= u*u*(.249*tuck+.098*lag);
+                p.tail[i].z += u*u*(.746*full+.54*lag+.13*jump);
+            }
         }
     }
 

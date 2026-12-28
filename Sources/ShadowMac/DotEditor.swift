@@ -1,12 +1,18 @@
 import SwiftUI
 
-/// The same three concentric circles in the Settings button and the close-up.
+/// Native-size and enlarged samples use the same outline as the desktop.
 struct DotSample: View {
     let style: DotStyle
     let scale: Double
 
     var body: some View {
         let size = 2 * style.innerRadius * scale
+        let width = 2 * style.radius * scale
+        if style.details.shape != .circle,
+           let icon = style.details.shape.image(style, pixels:Int(ceil(width*3))) {
+            Image(decorative:icon,scale:3).resizable().interpolation(.high).frame(width:width,height:width)
+                .accessibilityHidden(true)
+        } else {
         ZStack {
             Circle().fill(Color(cgColor: style.rim))
             Circle().fill(Color(cgColor: style.center))
@@ -17,6 +23,7 @@ struct DotSample: View {
         }
         .frame(width: 2 * style.radius * scale, height: 2 * style.radius * scale)
         .accessibilityHidden(true)
+        }
     }
 }
 
@@ -28,7 +35,8 @@ struct DotEditor: View {
     @Environment(\.look) private var look
     private enum Tab: String, CaseIterable {
         case dot = "Dot"
-        case text = "Text cursor"
+        case style = "Styles"
+        case text = "Text"
         case arrows = "Arrows"
     }
     @State private var tab = Tab.dot
@@ -44,23 +52,29 @@ struct DotEditor: View {
                     switch tab {
                     case .text: prefs.dotStyle.writing = TextPointer()
                     case .arrows: prefs.dotStyle.arrows = ArrowStyle()
+                    case .style:
+                        prefs.dotStyle = prefs.dotStyle.shaped(.circle).colored(.honey)
+                        prefs.dotStyle.ornaments = nil
                     case .dot:
                         prefs.dotStyle = DotStyle(
-                            text: prefs.dotStyle.text, arrowSettings: prefs.dotStyle.arrowSettings)
+                            text: prefs.dotStyle.text, arrowSettings: prefs.dotStyle.arrowSettings,
+                            ornaments:prefs.dotStyle.ornaments)
                     }
                 }
                 .press(Press(kind: .bare, height: 36, side: 12, size: 15))
                 .help(
                     tab == .arrows
                         ? "Restore the original arrows"
-                        : editingText ? "Restore the original text cursor" : "Restore the original gold dot"
+                        : tab == .style ? "Reset the shape, effects and palette" : editingText ? "Restore the original text cursor" : "Restore the original gold dot"
                 )
                 Button("Done", action: close).press(.strong(36)).keyboardShortcut(.defaultAction)
             }
             PetSegments(
                 title: "Cursor appearance", items: Tab.allCases, selection: $tab,
                 label: \.rawValue, height: 29)
-            if tab == .arrows {
+            if tab == .style {
+                CursorStyles(style:$prefs.dotStyle,panel:panel)
+            } else if tab == .arrows {
                 ArrowControls(prefs: prefs, panel: panel)
             } else {
                 appearance
@@ -174,7 +188,7 @@ struct DotEditor: View {
         let style = prefs.dotStyle
         let pen = style.writing
         if pen.kind == .dot {
-            DotSample(style: style, scale: zoom * style.textScale(selecting: false))
+            DotSample(style: style.shaped(.circle), scale: zoom * style.textScale(selecting: false))
         } else {
             Canvas { c, size in
                 c.translateBy(x: size.width / 2, y: size.height / 2)

@@ -259,6 +259,28 @@ final class CatModel {
     let actor: CatModel?
     let imported: PetMesh?
     private let original: CatModel?
+    private(set) var motionSource: CatModel?
+    private(set) var keyedActions: [PetAction]?
+    var bareBody: CatModel { original ?? self }
+
+    /// The core borrows immutable track and mesh bytes from one owner.
+    /// A new drag on a slider never retains a chain of previous edits.
+    init(animating base: CatModel, actions: [PetAction]) throws {
+        let source = base.motionSource ?? base.bareBody
+        let keys = try PetAction.native(actions)
+        guard let h = keys.withUnsafeBufferPointer({ sc_motion_actor(source.handle, $0.baseAddress, Int32($0.count)) })
+        else { throw PetFileError.animation }
+        original = nil
+        motionSource = source
+        actor = nil
+        imported = nil
+        trim = nil
+        finish = PetFinish()
+        handle = h
+        name = source.name
+        url = source.url
+        keyedActions = actions
+    }
 
     /// Keep one owner of the file and the engine pointer, including when
     /// comparing an edited pet to its original in the same window.
@@ -274,7 +296,7 @@ final class CatModel {
     }
 
     init?(url: URL, followingTail: Int32? = nil) {
-        let loaded = followingTail.map { sc_model_actor(url.path,$0) } ?? sc_model_open(url.path)
+        let loaded = PetSupply.shared.open(url,links:followingTail)
         guard let model = loaded else { return nil }
         original = nil
         actor = nil
@@ -304,18 +326,19 @@ final class CatModel {
     ]) { original, _ in original }.merging(foxes) { a, _ in a }.merging(rabbits) { a, _ in a }
         .merging(redPandas) { a, _ in a }.merging(raccoons) { a, _ in a }
         .merging(otters) { a, _ in a }.merging(ferrets) { a, _ in a }
+        .merging(grove.mapValues { $0.breed }) { a, _ in a }
     // Read just the species flag once per bundled file. The picker, toys and
     // settings should agree with the rig even if a new file has an unknown name.
     private static let species: [String: Bool] = {
         var pets: [String: Bool] = [:]
-        for url in files() {
+        for url in bundledFiles(.main) {
             let flag = sc_model_file_is_dog(url.path)
             if flag >= 0 { pets[name(url)] = flag != 0 }
         }
         return pets
     }()
     static func isDog(named id: String) -> Bool {
-        species[id] ?? (dogs[id] != nil || foxes[id] != nil || redPandas[id] != nil || raccoons[id] != nil
+        species[id] ?? grove[id]?.family.canine ?? (dogs[id] != nil || foxes[id] != nil || redPandas[id] != nil || raccoons[id] != nil
             || otters[id] != nil || ferrets[id] != nil)
     }
     var isDog: Bool { sc_model_is_dog(handle) != 0 }
@@ -326,6 +349,9 @@ final class CatModel {
     var faceCenter: Double {
         switch name {
         case "Frankie", "Pretzel", "Schnitzel": return 0.482
+        case "Nibbles", "Sesame", "Boba", "Crumble", "Fudge", "Wisp",
+             "Marsh", "Dusk", "Reed", "Ripple", "Taffy", "Smudge": return 0.51
+        case "Honey", "Berry", "Bjorn", "Stripe", "Petal", "Mallow", "Copper": return 0.56
         case "Brook", "Kelp", "Skipper", "Noodle", "Pearl", "Churro": return 0.512
         case "Onyx", "Skye", "Flynn", "Kodiak": return 0.543
         case "Sunny", "Pepper", "Dumpling", "Maple", "Dash": return 0.526
@@ -339,6 +365,9 @@ final class CatModel {
 
     /// Every pet that came with the app, by name, and Shadow before all others.
     static func files(in bundle: Bundle = .main) -> [URL] {
+        bundle === Bundle.main ? PetSupply.shared.files() : bundledFiles(bundle)
+    }
+    static func bundledFiles(_ bundle:Bundle) -> [URL] {
         (bundle.urls(forResourcesWithExtension: "cat", subdirectory: "Cats") ?? [])
             .sorted { a, b in
                 let (x, y) = (name(a), name(b))
@@ -348,7 +377,7 @@ final class CatModel {
     static func name(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
     /// The picture of his face that lies next to his file.
     static func face(_ url: URL) -> NSImage? {
-        NSImage(contentsOf: url.deletingPathExtension().appendingPathExtension("png"))
+        PetSupply.shared.face(name(url)) ?? NSImage(contentsOf:url.deletingPathExtension().appendingPathExtension("png"))
     }
     /// What a page of his is painted in, red, green and blue from 0 to 1. It goes with his
     /// eyes. One who brings no colour gets Shadow's gold.

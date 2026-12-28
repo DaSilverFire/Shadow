@@ -38,7 +38,7 @@ void beats(const SCModel &m, double side) {
     const auto sneeze = at(SCFlourishSneeze, .452);
     const auto later = at(SCFlourishSneeze, .671);
     assert(at(SCFlourishSneeze, .343).head.z - sneeze.head.z > .42);
-    if (forest::active(m) || river::active(m)) {
+    if (forest::active(m) || river::active(m) || grove::active(m)) {
         const bool panda = m.species == SCSpeciesRedPanda;
         assert(sneeze.blink[0] > .96 && sneeze.blink[1] > .96 && sneeze.jaw > .61);
         assert(later.blink[0] > .91 && later.legs[lead].paw.z > .62);
@@ -135,7 +135,7 @@ void sample(const SCModel &m, int kind, int hz, double side) {
 }
 
 void check(const SCModel &m) {
-    const bool wild = river::active(m) || forest::active(m) || m.species == SCSpeciesFox || m.species == SCSpeciesRabbit;
+    const bool wild = grove::active(m) || river::active(m) || forest::active(m) || m.species == SCSpeciesFox || m.species == SCSpeciesRabbit;
     const auto ignore = [&](int kind, double t, double side) {
         auto p = m.standing;
         assert(!wildGreeting(p, m, kind, t, side));

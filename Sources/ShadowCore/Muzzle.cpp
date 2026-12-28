@@ -244,7 +244,16 @@ void sc_muzzle_free(SCMuzzle *m) { delete m; }
 void sc_muzzle_pose(SCSnout fit, SCPortrait *p) {
     if (!p || p->boneCount != mandible || !(fit.reach > .168f))
         return;
-    const auto &face = p->face;
+    auto face = p->face;
+    // A long muzzle tilted upward can just clear the back of the head.
+    // Taper the articulation over the last portion of the turn. Preserve
+    // the side profile and the underlying expression for the next frame.
+    const double vx = p->skin[head][1], vy = p->skin[head][5];
+    const double facing = (vx * std::sin(p->yaw) + vy * std::cos(p->yaw)) / std::max(.0001,std::hypot(vx,vy));
+    const double visible = ease(-.89,-.44,facing);
+    face.jaw *= float(visible);
+    face.articulation *= float(visible);
+    face.joy *= float(visible);
     const double open = ease(.11, .97, face.jaw);
     const double lick = std::clamp(-double(face.articulation), 0., 1.) * ease(.47, .74, face.jaw);
     const double voice = ease(.04, .47, face.articulation);

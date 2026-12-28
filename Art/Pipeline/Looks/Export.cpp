@@ -1,6 +1,7 @@
 // Offline bridge. Use the very same surface colours and poses as the live app.
 // The staging files are local to one build, not a second runtime asset format.
 #include "Model.hpp"
+#include "IdleVariations.hpp"
 #include "Follow.hpp"
 #include <algorithm>
 #include <cmath>
@@ -61,7 +62,8 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
     auto m = SCModel::open(file.string().c_str());
     if (!m)
         throw std::runtime_error("Invalid source " + file.string());
-    if (!extended && m->speciesVersion) return; // retain the 3.6 export recipe
+    const bool native = m->speciesVersion || std::string(m->name) == "Moss" || std::string(m->name) == "Pesto";
+    if (!extended && native) return; // retain the 3.6 export recipe
     const auto look = sc_look_info(index);
     const std::string key = index ? look.key : m->name;
     auto dir = destination / key;
@@ -104,8 +106,9 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
     const char *dog[] = {"Double sneeze", "Air catch", "Puppy kisses", "Howl"};
     const auto action = [&](int code, const char *name, int clip = -1) {
         const bool spin = code == 301;
-        const int roam = !spin && code >= 201 ? code - 200 : 0;
-        const double span = spin ? 3.25 : roam ? sc_roam_meme_seconds(roam) :
+        const bool variation = code == 302;
+        const int roam = code >= 201 && code < 300 ? code - 200 : 0;
+        const double span = variation ? shadow::idle_act::duration(*m) : spin ? 3.25 : roam ? sc_roam_meme_seconds(roam) :
                             clip < 0 ? sc_flourish_seconds(code) : m->clips[clip].seconds;
         const int ticks = int(std::lround(60 * span));
         metadata << code << ' ' << ticks << ' ' << name << '\n';
@@ -158,6 +161,14 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
                     p.skin[j][k]=float(x*std::cos(a)-y*std::sin(a));
                     p.skin[j][k+4]=float(y*std::cos(a)+x*std::sin(a));
                 }
+            } else if (variation) {
+                auto idle = m->at(SCIdle, .085+t*span/m->clips[SCIdle].seconds);
+                shadow::idle_act::play(idle,*m,t,-1);
+                shadow::Bones solved{};
+                shadow::solve(m->rig,idle,solved);
+                shadow::skin(m->rig,solved,p.skin);
+                p.boneCount=m->rig.count;
+                p.face.jaw=float(idle.jaw);
             } else if (roam)
                 sc_model_roam_meme(m.get(), roam, t, -1, .085 + .9*t*span/m->clips[SCIdle].seconds, 0, 108, &p);
             else if (clip < 0)
@@ -166,7 +177,7 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
                 sc_model_portrait(m.get(), clip, t, 0, 108, &p);
             if (p.boneCount != 48)
                 throw std::runtime_error("Unexpected rig");
-            if (m->dog || m->species == SCSpeciesRabbit)
+            if (m->dog || native)
                 voice.push_back(m->dog ? p.face.articulation : p.face.jaw);
             if (costume)
                 bridge.push_back(sc_meme_pose(gear.fit,&p));
@@ -175,7 +186,7 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
                     values.push_back(v);
         }
         write(dir / (std::to_string(code) + ".f32"), values.data(), values.size() * sizeof(float));
-        if (m->dog || m->species == SCSpeciesRabbit)
+        if (m->dog || native)
             write(dir / (std::to_string(code) + ".voice"), voice.data(), voice.size() * sizeof(float));
         if (code == SCFlourishSnoop) {
             bridge.push_back(gear.fit.tipY);
@@ -184,7 +195,7 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
     };
     // New puppets get every clip sampled from the finished actor, without
     // borrowing any of the old cat or dog Actions from the underlying rig.
-    if (extended && m->speciesVersion) {
+    if (extended && native) {
         for (int slot = 0; slot < SCClipCount; ++slot) {
             auto label = std::to_string(slot + 1) + " · " + sc_model_clip(m.get(),slot).title;
             if (slot < 9) label = "0" + label;
@@ -204,7 +215,17 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
     const char *ferret[] = {"Paw hello", "Side hop", "Head rub", "Dig",
                             "Snuffle", "Quick grab", "Whisker kiss", "Lookout"};
     const bool wild = m->species != SCSpeciesCat && m->species != SCSpeciesDog;
-    const auto greetings = m->species == SCSpeciesFox ? fox :
+    const char *grove[][8] = {
+        {"Tail hello", "Branch leap", "Paw nibble", "Quick dig", "Chirp", "Acorn catch", "Cheek kiss", "Tail flag"},
+        {"Gentle wave", "Side step", "Cheek lean", "Leaf dig", "Snuffle", "Berry catch", "Heart puff", "Plume pose"},
+        {"Paw hello", "Scamper", "Cheek rub", "Dig", "Squeak", "Seed catch", "Kiss", "Pocket pose"},
+        {"Paw hello", "Greeting hop", "Chin scritch", "Root about", "Sniff", "Carrot catch", "Little kiss", "Whistle"},
+        {"Salute", "Long jump", "Pack greeting", "Snow dig", "Huff", "Air catch", "Nose kiss", "Moon pose"},
+        {"Paw wave", "Bounce", "Bear hug", "Scoop", "Grumble", "Honey catch", "Big kiss", "Bear stand"},
+    };
+    static_assert(std::size(grove) == SCSpeciesCount-SCSpeciesSquirrel);
+    const auto greetings = m->species>=SCSpeciesSquirrel ? grove[m->species-SCSpeciesSquirrel] :
+                           m->species == SCSpeciesFox ? fox :
                            m->species == SCSpeciesOtter ? otter :
                            m->species == SCSpeciesFerret ? ferret :
                            m->species == SCSpeciesRedPanda ? panda :
@@ -223,7 +244,7 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
         action(kind, wild ? greetings[4+slot] : (m->dog ? dog : cat)[slot]);
     }
     // The IDs above 100 are local to this exporter, never new clip slots.
-    if (!m->speciesVersion) {
+    if (!native) {
         action(100+SCPurr, m->dog ? "Play bow" : "Purr and knead", SCPurr);
         action(100+SCIdle, "At rest", SCIdle);
         action(100+SCListen, "Listen", SCListen);
@@ -248,7 +269,12 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
             "Butter flip", "Three bites", "Ta-da!", "Mochi bounce",
             "Snap and chew", "Bee surprise", "Sushi balance", "Firefly dance",
             "Peekaboo", "Cookie catch", "Bubble bath", "Clue hunt",
-            "Happy Claps", "Power Howl", "Pebble Toss", "Spa Day", "War Dance", "Pretzel Mode"
+            "Happy Claps", "Power Howl", "Pebble Toss", "Spa Day", "War Dance", "Pretzel Mode",
+            "Gravity Check", "Scratch Spot", "Brush Blanket", "Bunny Flop",
+            "Tightrope", "Sleight of Paw", "Back Float", "Limbo",
+            "Acorn Count", "Flag Tail", "Warning Stomp", "Plume Parade",
+            "Pocket Picnic", "Wheel Sprint", "Popcorn", "Wheek Parade",
+            "Moon Call", "Trail Scout", "Honey Dip", "Big Hug"
         };
         static_assert(sizeof(acts) / sizeof(*acts) == SCFlourishCount-SCFlourishBongo);
         for (int kind = SCFlourishBongo; kind < SCFlourishCount; ++kind)
@@ -259,6 +285,7 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
                 auto title = std::string("Free Roam | ") + sc_roam_meme_name(kind);
                 action(200 + kind, title.c_str());
             }
+        if (native) action(302,"Idle | A moment to myself");
         if (sc_wait_style(m.get(),SCWaitChase,0)==SCWaitLongDog)
             action(301,"Loading | Stretch and spin");
     }

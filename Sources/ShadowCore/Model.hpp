@@ -35,7 +35,13 @@ struct SCModel {
     double riseAt = .36;                               // how far through waking he is on his feet
     std::array<std::array<double, 4>, 2> strideMiddle; // walk and run, along his body
 
-    shadow::Pose at(int clip, double phase) const;
+    struct Motions {
+        std::array<std::vector<SCMotionKey>, SCClipCount> frames;
+        double upper[2]{}, lower[2]{};
+        void apply(shadow::Pose &,int slot,double phase,bool looping) const;
+    };
+    std::unique_ptr<const Motions> edits;
+    shadow::Pose at(int clip, double phase, bool edited = true) const;
     static std::unique_ptr<SCModel> open(const char *path);
     static std::unique_ptr<SCModel> load(const void *file, uint64_t size);
 

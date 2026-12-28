@@ -258,7 +258,7 @@ bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double 
         pen->BeginDraw();
         dreams.draw(studio, place);
         if (aloud)
-            marks.bubble(f, {words.left - float(corner.x), words.top - float(corner.y), words.right - float(corner.x), words.bottom - float(corner.y)}, canine(cat.movement()));
+            marks.bubble(f, {words.left - float(corner.x), words.top - float(corner.y), words.right - float(corner.x), words.bottom - float(corner.y)}, cat.movement());
         pen->EndDraw();
         pen->SetTarget(nullptr);
     }
@@ -321,7 +321,7 @@ void Stage::raise() {
     for (HWND w = GetWindow(him.window, GW_HWNDPREV); w && !over; w = GetWindow(w, GW_HWNDPREV)) {
         RECT box{}, both{};
         DWORD cloaked = 0;
-        if (IsWindowVisible(w) && GetWindowRect(w, &box) && IntersectRect(&both, &box, &mine) &&
+        if ((!accents || w != accents->window) && IsWindowVisible(w) && GetWindowRect(w, &box) && IntersectRect(&both, &box, &mine) &&
             !(SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked))
             over = w;
     }
@@ -393,7 +393,53 @@ void Stage::showGrip(ArrowHint hint, POINT p, UINT dpi, const DotStyle &style) {
     if (!glass.put(1))
         clearGrip();
 }
+void Stage::clearDecor() {
+    effects.stop();
+    if (accents) accents->hide();
+    accentTime = -1;
+}
+bool Stage::decorate(POINT p, UINT dpi, const DotStyle &s, bool click, double now) {
+    // A small click-through area follows the pointer. Never allocate a
+    // monitor-sized surface or keep a timer going for an empty trail.
+    const double scale = Pointer::cursorSide(dpi)/32.;
+    if (scale != accentScale) {
+        clearDecor();
+        accentScale = scale;
+    }
+    const Spot center{p.x/scale, p.y/scale};
+    if (!effects.visit(center, s, click, now)) {
+        if (accents) accents->hide();
+        return false;
+    }
+    const int half = int(std::ceil((effects.tracks() || effects.clicks() ? 134 : 27)*scale));
+    const POINT at{p.x-half, p.y-half};
+    const Size size{half*2, half*2};
+    if (protectedArea({at.x, at.y, at.x+size.wide, at.y+size.high})) {
+        clearDecor();
+        return false;
+    }
+    if (!accents) {
+        accents = std::make_unique<Glass>(studio, L"ShadowAccents");
+        accentInk = std::make_unique<Ui>(studio);
+    }
+    auto &glass = *accents;
+    if (!click && glass.shown && now-accentTime < 1./65 && at.x == glass.at.x && at.y == glass.at.y) return true;
+    if (!glass.window || !glass.prepare(size) || !glass.bits) {
+        clearDecor();
+        return false;
+    }
+    studio.clear(*glass.canvas);
+    accentInk->begin(*glass.canvas, scale, now, {});
+    effects.draw(*accentInk, {at.x/scale, at.y/scale}, center, now);
+    if (!accentInk->end() || !glass.fetch(size, at) || !glass.put(1)) {
+        clearDecor();
+        return false;
+    }
+    accentTime = now;
+    return true;
+}
 void Stage::hide() {
+    clearDecor();
     clearGrip();
     dreams.stop();
     chase = {};

@@ -1,5 +1,6 @@
 #pragma once
 #include "Base.hpp"
+#include "PetActions.hpp"
 #include <optional>
 #include <stdexcept>
 #include <memory>
@@ -61,7 +62,11 @@ inline void require(bool ok, const char *error = geometry) {
     if (!ok)
         throw std::runtime_error(error);
 }
+struct ClipOnly : std::runtime_error {
+    Animations actions;
+    explicit ClipOnly(Animations clips) : std::runtime_error("This GLB contains animations only. Use --check-clips to preview them."), actions(std::move(clips)) {}
+};
 MeshRef readObj(const std::string &);
-MeshRef readGlb(const std::string &);
+MeshRef readGlb(const std::string &, Animations *clips = nullptr);
 } // namespace exchange
 } // namespace win

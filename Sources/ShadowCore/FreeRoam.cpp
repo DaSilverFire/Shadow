@@ -27,7 +27,7 @@ struct Surface {
 };
 struct Ledge {
     uintptr_t key;
-    double left, right, y;
+    double left, right, y, origin;
 };
 // Topmost first. Only temporary frame bounds and opaque handles are used.
 vector<Ledge> ledges(const vector<Surface> &, SCDisplay work, double size);
@@ -107,6 +107,11 @@ class Wander {
     std::optional<Move> request;
     double elapsed = 0, length = 0, nextScan = 0, time = 0, size = 108, heading = 0, stride = 0, lift = 0;
     double turn = 1, lastGlance = -1;
+    double turning = 0, anticipation = 0, brake = .25;
+    double jumpPush = .21, jumpCatch = .22;
+    bool slipped = false;
+    SCPoint catchPoint{};
+    std::array<double,17> arcLength{};
     uintptr_t platform = 0;
     int visits = 0, activity = 0, hops = 0, turnIndex = 0, rest = SCIdle;
     std::array<int, 12> cells{};
@@ -148,7 +153,7 @@ vector<Ledge> ledges(const vector<Surface> &windows, SCDisplay room, double size
             spans = std::move(exposed);
         }
         for (const auto &[a, z] : spans)
-            result.push_back({w.key, a, z, b.top - size * .095});
+            result.push_back({w.key, a, z, b.top - size * .095, b.left});
     }
     return result;
 }
@@ -159,8 +164,24 @@ double ease(double t) { t = std::clamp(t, 0., 1.); return t * t * (3 - 2 * t); }
 double distance(SCPoint a, SCPoint b) { return std::hypot(a.x - b.x, a.y - b.y); }
 SCPoint between(SCPoint a, SCPoint b, double t) { return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}; }
 double facing(SCPoint a, SCPoint b) { return std::atan2(b.x - a.x, (b.y - a.y) / .375); }
-double atMost(double angle, double limit) { return std::clamp(std::remainder(angle, tau), -limit, limit); }
 double wrap(double x) { return x - std::floor(x); }
+constexpr double foreshorten = .374606593415912;
+double onGround(SCPoint a,SCPoint b) {return std::hypot(b.x-a.x,(b.y-a.y)/foreshorten);}
+double interval(double t,double a,double b){return ease((t-a)/(b-a));}
+double pulse(double t,double a,double middle,double b){
+    return interval(t,a,middle)*(1-interval(t,middle,b));
+}
+// Integrate smooth acceleration and braking. A long crossing has a real
+// cruising speed, and covers a reproducible distance at any refresh rate.
+double journey(double time,double start,double stop,double ramp) {
+    const double d=stop-start;
+    const double t=std::clamp(time-start,0.,d);
+    const double w=std::min(.49*d,ramp);
+    const auto travel=[&](double s) { const double u=s/w; return w*u*u*u*(1.-.5*u); };
+    if (t<=w) return travel(t)/(d-w);
+    if (t>=d-w) return 1.-travel(d-t)/(d-w);
+    return (t-.5*w)/(d-w);
+}
 // Fraction of a curl that fits on exposed paper. A new covering window
 // can shorten the fold even when the pet has started crawling underneath.
 double paperRoom(SCPoint p, const SCDisplay &area, double size, const vector<SCDisplay> &covered) {
@@ -214,7 +235,8 @@ void Wander::start(SCDisplay room, double height, SCPoint origin, double yaw) {
     hops = activity = visits = 0;
     turnIndex = int(cells.size());
     std::iota(cells.begin(), cells.end(), 0);
-    heading = yaw;
+    heading = std::isfinite(yaw) ? std::remainder(yaw,tau) : 0.;
+    turning=0;
     result = {};
     result.anchor = result.ground = safe(origin);
     result.size = size;
@@ -226,6 +248,14 @@ bool Wander::asks(double now) const { return live && now >= nextScan; }
 void Wander::observe(const vector<Surface> &view, double now) {
     if (!live)
         return;
+    // Keep hold of the same part of a window when it slides sideways.
+    // Use the window edge rather than the exposed span, which changes
+    // when a different window crosses in front of it.
+    std::optional<double> oldLeft;
+    if (platform) for (const auto &s : shelves) if (s.key == platform) {
+        oldLeft = s.origin;
+        break;
+    }
     shelves = ledges(view, area, size);
     covered.clear();
     for (const auto &item : view)
@@ -235,17 +265,20 @@ void Wander::observe(const vector<Surface> &view, double now) {
         return;
     // Sliding a window a little moves its landing point. Closing, moving
     // it far away or covering the ledge releases the pet without a teleport.
-    const Ledge *support = nullptr;
+    std::optional<SCPoint> support;
     double closest = 1.45 * size;
     for (const auto &s : shelves) {
         if (s.key != platform)
             continue;
-        const double gap = std::hypot(last.x - std::clamp(last.x, s.left, s.right), last.y - s.y);
-        if (gap < closest)
-            support = &s, closest = gap;
+        const double dx = s.origin - oldLeft.value_or(s.origin);
+        const double aim = catchPoint.x + dx;
+        const double x = std::clamp(aim, s.left, s.right);
+        const double gap = std::hypot(aim - x, catchPoint.y - s.y);
+        if (gap < closest && std::hypot(last.x-x,last.y-s.y)<1.45*size)
+            support = SCPoint{x,s.y}, closest = gap;
     }
     if (support)
-        last = {std::clamp(last.x, support->left, support->right), support->y};
+        catchPoint = *support;
     else
         depart();
 }
@@ -287,19 +320,48 @@ void Wander::begin(Move next, double seconds, SCPoint destination, uintptr_t key
         nextScan = 0;
     turn = last.x != first.x ? (last.x < first.x ? -1. : 1.) :
            (first.x > area.left + area.width * .5 ? -1. : 1.);
+    slipped = false;
+    catchPoint = last;
     if (next == Jump) {
+        const double face=std::abs(std::remainder(facing(first,last)-heading,tau));
+        jumpPush=.235+.115*face;
+        jumpCatch=.242;
+        // A cat facing the other way needs a preparatory step before it
+        // can launch. Do not shorten the airborne portion to buy that time.
+        length = std::min(2.78,length+jumpPush+jumpCatch-.365);
         const double room = std::min(first.y, last.y) - area.top - 1.16 * size;
         lift = std::clamp(size * .65 + .095 * std::abs(last.x - first.x), .16 * size, 1.9 * size);
         lift = std::max(.0, std::min(room, lift));
     }
 }
 void Wander::walk(std::optional<SCPoint> chosen) {
-    const auto target = chosen ? *chosen : point();
-    const auto pace = random(4.1, 6.8);
-    begin(Walk, std::clamp(distance(result.anchor, target) / (pace * size) + .46, .95, 6.5), target);
+    auto target = chosen ? *chosen : point();
+    const double energy = random(.84,1.12);
+    // Alternate a short, curious stroll with a longer run. Measure on
+    // the projected floor, so a step away is as long as a step across.
+    if (!chosen && activity%4==1) {
+        const double gap=onGround(result.anchor,target);
+        target=between(result.anchor,target,std::min(1.,2.43*energy*size/std::max(1.,gap)));
+    }
+    begin(Walk,1.,target);
     const auto middle = between(first, last, .5);
-    const auto curl = random(-.28, .28);
-    bend = safe({middle.x - curl * (last.y - first.y), middle.y + curl * (last.x - first.x)});
+    const auto curl = random(-.175, .175);
+    const double dx=last.x-first.x,dy=(last.y-first.y)/foreshorten;
+    bend=safe({middle.x-curl*dy,middle.y+curl*dx*foreshorten});
+    arcLength[0]=0.;
+    SCPoint previous=first;
+    for(int i=1;i<int(arcLength.size());++i) {
+        const double t=i/double(arcLength.size()-1);
+        const auto p=between(between(first,bend,t),between(bend,last,t),t);
+        arcLength[i]=arcLength[i-1]+onGround(previous,p);
+        previous=p;
+    }
+    const double gap=arcLength.back()/size;
+    const double angle=std::abs(std::remainder(facing(first,bend)-heading,tau));
+    anticipation=.064+.152*std::max(0.,angle-.36);
+    brake=std::min(.54,.27+.043*gap);
+    const double pace=energy*(gap<3.05 ? 1.09 : gap<5.4 ? 2.34 : 3.95);
+    length=anticipation+std::clamp(gap/pace+brake,.70,11.);
 }
 void Wander::land() {
     const auto target = point();
@@ -312,6 +374,10 @@ void Wander::depart() {
     // No invisible platform after a window disappears.
     const auto p = result.anchor;
     begin(Jump, .73, {p.x + turn * .87 * size, std::min(p.y + 2.3 * size, area.top + area.height - .4 * size)});
+    slipped=true;
+    jumpPush=.066;
+    lift=std::min(lift,.066*size);
+    length=.704;
 }
 bool Wander::leap() {
     double best = -1;
@@ -342,7 +408,9 @@ void Wander::play(bool ball) {
     const double direction = result.anchor.x > area.left + area.width * .5 ? -1 : 1;
     const double dy = result.anchor.y > area.top + area.height * .53 ? -1. : 1.;
     const auto at = result.anchor;
-    begin(ball ? Toss : Chase, ball ? 4.8 : 5.1, {at.x + direction * size * 3.35, at.y + dy * size * .87});
+    const double depth = item == SCRoamBox ? .42 : item == SCRoamLaser ? .61 : .264;
+    const double wide = item == SCRoamFood ? 2.28 : item == SCRoamBox ? 2.72 : 3.15;
+    begin(ball ? Toss : Chase, ball ? 4.8 : 5.1, {at.x + direction * size * wide, at.y + dy * size * depth});
 }
 // Walk right up to an edge before lifting the paper. Prefer exposed
 // wallpaper on the way in, and a different edge on the way back out.
@@ -434,6 +502,8 @@ void Wander::perform(int kind) {
     const double side = actorRandom() % 2 ? 1. : -1.;
     const bool profile = kind == 4 || kind == 7 || kind == 11;
     stageYaw = side * (kind == 7 ? -.95 : profile ? .862 : .334);
+    if (kind == 5) stageYaw = -.20 * side;
+    if (kind == 13 || kind == 14) stageYaw = .11 * side;
     if (kind == 17 || kind == 18 || kind == 21 || kind == 24)
         stageYaw = side * (kind == 24 ? .16 : .10);
     if (kind == 19) stageYaw = side * .524;
@@ -441,12 +511,24 @@ void Wander::perform(int kind) {
     if (kind == 26) stageYaw = side * .15;
     if (kind == 27) stageYaw = -.50;
     if (kind == 28) stageYaw = side * -1.15;
+    // Face the action. A profile shows the neck, the sweep of a tail or
+    // the hind-paw scratch. Short mugging beats are best seen head-on.
+    static constexpr double taking[] = {
+        .20,.20,-.88,.12, -1.06,-.56,.62,.13, .17,.17,.10,.10,
+        .82,.15,-.88,-.67, .78,.93,-.73,-.84, .14,-.70,.40,-.52,
+        -.76,-.94,-.17,.19
+    };
+    if (kind>=29 && kind<29+int(std::size(taking))) {
+        const bool fixed = kind==34 || kind==43 || kind==44 || kind==53 || kind==54;
+        stageYaw = taking[kind-29]*(fixed?1.:side);
+    }
     // Allow enough time for a rear-facing animal to turn toward the viewer.
-    lead = .18 + std::abs(std::remainder(stageYaw-firstYaw, tau)) * .191;
+    lead = .22 + std::abs(std::remainder(stageYaw-firstYaw, tau)) * .183;
+    turning=0;
     begin(Watch, lead + duration + .14, result.anchor);
     act = kind;
     actSide = side;
-    nextAct = time + length + std::uniform_real_distribution<>(13., 23.)(actorRandom);
+    nextAct = time + length + std::uniform_real_distribution<>(11.4, 19.6)(actorRandom);
 }
 void Wander::tryMove(Move next) {
     invite = 0;
@@ -505,6 +587,7 @@ Wander::Frame Wander::advance(double dt, double tempo, SCPoint attention, const 
     if (!live)
         return {};
     double left = std::clamp(dt, .0, .15) * std::clamp(std::sqrt(std::max(.1, tempo)), .72, 1.42);
+    if (left==0 && elapsed>0) return result;
     do {
         const auto delta = std::min(left, 1. / 60);
         left -= delta;
@@ -538,7 +621,8 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
         const auto idle = [&] {
             const int choices[]{SCIdle, SCSit, SCListen, SCGroom, SCScratch, SCStretch, SCTailChase, SCPerk};
             rest = choices[rng() % ((tricks && rng() % 2) ? std::size(choices) : 3)];
-            begin(Watch, random(1.7, 3.8), result.anchor);
+            const double linger = random(1.7, 3.8);
+            begin(Watch, std::max(linger, !sc_clip(rest).loops ? sc_clip(rest).seconds+.25 : 0.), result.anchor);
         };
         if (move == Walk && std::exchange(findingPaper, false) && settings.wallpaper && tricks &&
             paperRoom(last, area, size, covered) >= .22) {
@@ -554,7 +638,8 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
         } else if (move == Under)
             begin(Emerge, 1.44, last);
         else if (move == Jump && platform) {
-            begin(Perch, random(1.55, 2.8), last, platform);
+            const auto target=catchPoint;
+            begin(Perch, random(2.05, 3.1), target, platform);
         } else if (move == Perch) {
             if (!settings.windows || hops-- <= 0 || !leap())
                 land();
@@ -573,18 +658,67 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
     f.ledge = platform;
     f.anchor = first;
     const auto curve = [&](double k) { return between(between(first, bend, k), between(bend, last, k), k); };
+    const auto turnToward = [&](double goal,double limit) {
+        if (!std::isfinite(goal) || dt<=0) return;
+        double delta = std::remainder(goal-heading,tau);
+        if (std::abs(delta)>3.02 && std::abs(turning)>.5 && delta*turning<0)
+            delta=std::copysign(tau-std::abs(delta),turning);
+        const double desired=delta;
+        const double aim=std::clamp(9.2*desired,-limit,limit);
+        const double next=turning+(aim-turning)*(1.-std::exp(-dt*19));
+        double step=.5*(turning+next)*dt;
+        if (step*delta>0 && std::abs(step)>std::abs(delta)) {
+            step=delta;
+            turning=0;
+        } else turning=next;
+        heading=std::remainder(heading+step,tau);
+    };
     const auto turnTo = [&](SCPoint look, double speed, bool watch = false) {
+        if (onGround(f.anchor,look)<.04*size) { turnToward(heading,speed); return; }
         const double a = facing(f.anchor, look);
-        const double to = watch ? std::clamp(a * .68, -1.33, 1.33) : a;
-        heading = std::remainder(heading + atMost(to - heading, dt * speed), tau);
+        // Looking behind a seated pet should not spin him around whenever
+        // the cursor crosses the vertical centre of the other display.
+        const double to = watch ? (std::abs(a)>2.68 && std::abs(heading)>.12 ?
+            std::copysign(1.18,heading) : std::clamp(a * .68, -1.33, 1.33)) : a;
+        turnToward(to,speed);
     };
-    auto loop = [&](int clip, double pace = 1.) {
+    auto loop = [&](int clip, double pace = 1., double start=0.) {
         f.clip = clip;
-        f.phase = wrap(time * pace / std::max(sc_clip(clip).seconds, .1));
+        const auto info=sc_clip(clip);
+        const double phase=std::max(0.,elapsed-start)*pace/std::max(info.seconds,.1);
+        f.phase=info.loops ? wrap(phase) : std::min(1.,phase);
     };
+    // Keep a real support pattern under all three gait labels. Phase
+    // advances with distance, even when the person changes playback speed.
+    const auto feet = [&] {
+        const double d=onGround(f.anchor,previous);
+        f.pace=dt>0 ? d/dt : 0.;
+        const double velocity=f.pace/size;
+        const bool wasRunning=result.clip==SCRun;
+        const bool running=velocity>(wasRunning?1.54:1.87);
+        const double shortStep=1.-interval(velocity,.23,.72);
+        const double step=running ? 1.077*(1.+.08*interval(velocity,3.,4.5))
+                                  : .4296*(1.-.51*shortStep);
+        // At very high speeds take longer bounds instead of flickering
+        // between support feet on successive frames.
+        const double advance=std::min(dt*(running?4.6:4.25),d/(size*step));
+        if (velocity<.076 || (velocity<.12 && result.clip==SCIdle)) {
+            loop(SCIdle);
+            return;
+        }
+        f.clip = running ? SCRun : velocity>1.02 ? SCTrot : SCWalk;
+        stride=wrap(stride+advance);
+        f.phase=stride;
+    };
+    if (platform && (f.move==Perch || f.move==Jump)) {
+        // Smooth survey updates before evaluating the parabola. A window
+        // move halfway through the jump must not displace the pet at once.
+        const double rate=f.move==Perch ? 21. : 13.;
+        last=between(last,catchPoint,1-std::exp(-rate*dt));
+    }
     switch (f.move) {
     case Watch:
-    case Perch:
+    case Perch: {
         if (act) {
             actPhase = std::clamp((elapsed-lead) / sc_roam_meme_seconds(act), 0., 1.);
             heading = std::remainder(firstYaw + std::remainder(stageYaw-firstYaw,tau) *
@@ -593,187 +727,254 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
             break;
         }
         if (f.move == Perch)
-            f.anchor = between(previous, last, 1. - std::exp(-dt * 12.));
-        turnTo(attention, 2.8, true);
-        loop(f.move == Perch ? SCSit : rest, .90);
-        if (f.move == Watch && !sc_clip(rest).loops && elapsed > sc_clip(rest).seconds)
-            loop(SCIdle);
-        else if (f.move == Watch && !sc_clip(rest).loops)
-            f.phase = std::clamp(elapsed / sc_clip(rest).seconds, 0., .999);
+            f.anchor = between(previous, last, 1. - std::exp(-dt * 14.));
+        const bool perched=f.move==Perch;
+        if (perched && dt>0) f.pace=distance(f.anchor,previous)/dt;
+        const int action=perched ? SCSit:rest;
+        // The pet settles its hindquarters before sitting. Start a clean
+        // departure while the last part of the perch is still supported.
+        if (action==SCSit) {
+            const double down=perched?.55:.65,up=perched?.42:.39;
+            if (elapsed<down) { f.clip=SCLower; f.phase=elapsed/down; }
+            else if (elapsed>length-up) { f.clip=SCRise; f.phase=(elapsed-length+up)/up; }
+            else loop(SCSit,.91,down);
+        } else if (!sc_clip(action).loops && elapsed > sc_clip(action).seconds) {
+            loop(SCIdle,1.,sc_clip(action).seconds);
+        } else loop(action,sc_clip(action).loops ? .90:1.);
+        turnTo(attention,perched ? 2.55 : 3.35,true);
         break;
+    }
     case Walk: {
-        const double k = ease(u);
-        f.anchor = curve(k);
-        turnTo(curve(std::min(1., k + .065)), 6.8);
-        const double d = std::hypot(f.anchor.x - previous.x, (f.anchor.y - previous.y) * 1.75);
-        f.pace = dt > 0 ? d / dt : 0;
-        stride += d / (size * std::clamp(1.28 + f.pace / size * .155, 1.28, 3.15));
-        f.clip = f.pace > 6.8 * size ? SCRun : f.pace > 3.4 * size ? SCTrot : SCWalk;
-        f.phase = wrap(stride);
+        const double travelled=journey(elapsed,anticipation,length,brake);
+        const double d=travelled*arcLength.back();
+        const int to=std::clamp(int(std::upper_bound(arcLength.begin(),arcLength.end(),d)-arcLength.begin()),
+                                1,int(arcLength.size()-1));
+        const double along=(d-arcLength[to-1])/std::max(.00001,arcLength[to]-arcLength[to-1]);
+        const double k=std::clamp((to-1+along)/(arcLength.size()-1),0.,1.);
+        f.anchor=curve(k);
+        const double forecast=std::min(1.,k+.073);
+        const auto left=between(first,bend,forecast),right=between(bend,last,forecast);
+        if (onGround(left,right)>.001) turnToward(facing(left,right),6.5);
+        feet();
         break;
     }
     case Jump: {
-        // Crouch, push off, ballistic flight, then land with bent legs.
-        const double k = std::clamp((elapsed - .15) / (length - .32), .0, 1.);
-        f.ground = between(first, last, k);
-        f.anchor = f.ground;
-        // The higher ledge determines the apex. Up and down take
-        // different fractions of the flight when the bar heights differ.
-        const double apex = std::min(first.y, last.y) - lift;
-        const double up = std::sqrt(std::max(.0, first.y - apex));
-        const double down = std::sqrt(std::max(.0, last.y - apex));
-        const double vertical = (up + down) * k - up;
-        f.anchor.y = apex + vertical * vertical;
-        f.air = std::max(.0, f.ground.y - f.anchor.y);
-        f.clip = SCPounce;
-        f.phase = k == 0 ? .22 * elapsed / .15 : k < 1 ? .22 + k * .46 : .68 + .319 * (elapsed - length + .17) / .17;
-        f.contact = k >= 1 ? 1 - ease((elapsed - length + .17) / .17) : 0;
-        f.pace = k > 0 && k < 1 ? distance(first, last) / (length - .32) : 0;
-        turnTo(last, 10);
+        const double duration=length-jumpPush-jumpCatch;
+        const double k=std::clamp((elapsed-jumpPush)/duration,0.,1.);
+        f.ground=between(first,last,k);
+        f.anchor=f.ground;
+        const double apex=std::min(first.y,last.y)-lift;
+        const double up=std::sqrt(std::max(0.,first.y-apex));
+        const double down=std::sqrt(std::max(0.,last.y-apex));
+        const double vertical=(up+down)*k-up;
+        if (k>0 && k<1) f.anchor.y=apex+vertical*vertical;
+        f.air=std::max(0.,f.ground.y-f.anchor.y);
+        f.clip=SCPounce;
+        const double settle=std::max(0.,elapsed-length+jumpCatch)/jumpCatch;
+        if (k==0) {
+            const double crouch=elapsed/jumpPush;
+            f.phase=slipped ? .151+.069*crouch : .22*(.54*crouch+.46*crouch*crouch);
+        } else if(k<1) f.phase=.22+k*.46;
+        else f.phase=.68+.319*settle;
+        f.contact=k>=1 ? 1-ease(settle) : 0.;
+        f.pace = k>0 && k<1 ? distance(first,last)/duration:0.;
+        // Keep facing the landing through the shoulder compression. The
+        // old zero-length target on touchdown abruptly pointed straight out.
+        turnToward(facing(first,last),slipped ? 4.1:7.5);
         break;
     }
-    case Chase: {
-        if (item == SCRoamFood || item == SCRoamBox) {
-            // Footfalls lead to a specific landing spot. A box stays put
-            // as the pet hops into it, peeks out, then bounds clear.
-            const double t = elapsed;
-            const bool box = item == SCRoamBox;
-            const double entry = ease((t - .36) / (box ? 1.19 : 1.40));
-            const double exit = box ? ease((t - 3.63) / 1.14) : 0;
-            const auto back = between(last, first, .5);
-            f.anchor = exit > 0 ? between(last, back, exit) : between(first, last, entry);
-            f.toy = last;
-            f.play = ease(t * 4.) * ease((length - t) * 4.);
-            if (box) {
-                const double hop = entry * (1 - entry) + exit * (1 - exit);
-                f.anchor.y -= std::min(2.5 * size, std::max(0., (f.anchor.y - area.top - 1.17 * size) * 4)) * hop;
-                f.contact = std::max(.0, 1 - std::abs(t - 1.51) / .28);
-                f.beat = exit;
-                turnTo({last.x + turn * size * .27, last.y + size * .4}, 6.);
-                if (t < .36)
-                    loop(SCStalk);
-                else if (t < 1.55)
-                    f.clip = SCPounce, f.phase = (t - .36) / 1.19;
-                else if (t < 3.63)
-                    f.clip = SCPeek, f.phase = (t - 1.55) / 2.08;
-                else if (t < 4.77)
-                    f.clip = SCLeap, f.phase = (t - 3.63) / 1.14;
-                else
-                    loop(SCIdle);
-            } else {
-                f.toy = {last.x + turn * size * .37, last.y + size * .095};
-                f.beat = ease((t - 1.86) / 2.4);
-                f.play *= 1 - ease((t - 4.07) / .24);
-                turnTo({f.toy.x, f.toy.y + size * .08}, 6.4);
-                if (t < .36)
-                    loop(SCListen);
-                else if (t < 1.76)
-                    loop(SCTrot, 1.14);
-                else if (t < 4.26)
-                    f.clip = SCEat, f.phase = wrap((t - 1.76) * 3 / 2.5);
-                else
-                    f.clip = SCYum, f.phase = (t - 4.26) / .84;
-            }
-            break;
-        }
-        if (item == SCRoamMouse || item == SCRoamLaser) {
-            // A wind-up mouse winds down before the second dash. The laser
-            // changes direction much faster and vanishes under the paw.
-            const double t = elapsed;
-            const bool light = item == SCRoamLaser;
-            const double dash = light ? .25 : .6;
-            const double toy = .46 * ease((t - .42) / dash) + .54 * ease((t - 1.94) / dash);
-            const double follow = .46 * ease((t - .72) / .94) + .54 * ease((t - 2.24) / 1.03);
-            f.anchor = between(first, last, follow);
-            const auto lead = between(first, last, toy);
-            const auto wiggle = std::sin((light ? 14. : 9.) * t) * (.06 + .13 * std::sin(toy * tau));
-            f.toy = {lead.x + turn * size * (.42 - .22 * ease((t - 3.25) / .34)),
-                     std::clamp(lead.y + size * (.025 + wiggle), area.top + .2 * size, area.top + area.height - .2 * size)};
-            f.beat = wiggle;
-            f.play = ease(t * 6) * ease((length - t) * 4);
-            if (light)
-                f.play *= 1 - ease((t - 3.55) / .16);
-            f.contact = std::max(.0, 1 - std::abs(t - 3.54) / .17);
-            turnTo({f.toy.x, f.toy.y + size * .14}, 8);
-            if (t < .72)
-                loop(SCStalk);
-            else if (t < 1.66)
-                loop(SCRun);
-            else if (t < 2.24)
-                loop(SCListen);
-            else if (t < 3.27)
-                f.clip = SCPounce, f.phase = (t - 2.24) / 1.03;
-            else if (t < 3.86)
-                f.clip = SCBoth, f.phase = (t - 3.27) / .59;
-            else
-                loop(SCPerk);
-            break;
-        }
-        // An airborne toy pauses by a paw, dodges twice and lands on the nose.
-        const double t = elapsed;
-        const double travel = .56 * ease((t - .96) / .88) + .44 * ease((t - 2.35) / .85);
-        f.anchor = between(first, last, travel);
-        f.play = ease(t * 6) * ease((length - t) * 4);
-        f.beat = std::cos(46 * time);
-        const double off = .49 + .57 * ease((t - .44) / .36) - .57 * ease((t - 1.07) / .76) +
-                           .62 * ease((t - 1.92) / .34) - .62 * ease((t - 2.50) / .73);
-        const double dodge = .78 * std::pow(std::sin(std::clamp((t - 1.78) / 1.54, .0, 1.) * tau * .5), 2);
-        const double height = .29 + .13 * std::sin(6.2 * t) + dodge + .5 * ease((t - 3.22) / .64);
-        const auto a = f.anchor;
-        f.toy = {std::clamp(a.x + turn * size * off, area.left + .19 * size, area.left + area.width - .19 * size),
-                 std::clamp(a.y - size * height, area.top + .18 * size, area.top + area.height - .18 * size)};
-        turnTo({f.toy.x, a.y + .16 * size}, 7);
-        if (t < .52)
-            loop(SCStalk);
-        else if (t < .96)
-            f.clip = turn > 0 ? SCLeft : SCRight, f.phase = (t - .52) / .44;
-        else if (t < 1.84)
-            f.clip = SCPounce, f.phase = (t - .96) / .88;
-        else if (t < 2.35)
-            loop(SCListen);
-        else if (t < 3.20)
-            f.clip = SCLeap, f.phase = (t - 2.35) / .85;
-        else
-            loop(t < 3.74 ? SCPerk : SCIdle);
-        f.contact = std::max(0., 1. - std::abs(t - .73) / .16);
-        break;
-    }
+    case Chase:
     case Toss: {
-        // The first paw gives the ball a short kick. Three progressively
-        // shorter flights lead to a pounce and a second tap back toward him.
-        const double t = elapsed, flight = t - .66;
-        f.play = ease(t * 6) * ease((length - t) * 3);
-        f.anchor = between(first, last, ease((t - .93) / 1.32));
-        // Place the centre of the ball at the forepaws, below the muzzle.
-        const auto start = SCPoint{first.x + turn * size * .55, first.y + .16 * size};
-        const auto end = SCPoint{last.x + turn * size * .53, last.y + .16 * size};
-        SCPoint ball = between(start, end, 1 - std::pow(1 - std::clamp(flight / 1.51, 0., 1.), 1.55));
-        double bounce = 0;
-        for (const auto &[at, duration] : {std::pair{.0, .66}, {.66, .4125}, {1.0725, .2578125}, {1.3303125, .1611328125}}) {
-            const double x = std::clamp(flight - at, 0., duration);
-            bounce += 3.8 * x * (duration - x);
+        const double t = elapsed;
+        const auto paw = turn > 0 ? SCLeft : SCRight;
+        const auto other = turn > 0 ? SCRight : SCLeft;
+        f.play = interval(t,0,.21) * (1.-interval(t,length-.33,length));
+        const auto pose = [&](int clip,double start,double end) {
+            f.clip = clip;
+            f.phase = (t-start)/(end-start);
+        };
+        const auto travel = [&](double start,double end,double from,double to,double ramp) {
+            f.anchor = between(first,last,mix(from,to,journey(t,start,end,ramp)));
+            feet();
+        };
+        const auto bound = [&](double start,double launch,double land,double end,
+                               double from,double to,double apex,int clip = SCPounce) {
+            const double k = std::clamp((t-launch)/(land-launch),0.,1.);
+            f.ground = between(first,last,mix(from,to,k));
+            const double clearance = std::max(0., f.ground.y-area.top-(clip == SCLeap ? 1.24:1.02)*size);
+            f.air = std::min(apex*size,clearance)*4*k*(1-k);
+            f.anchor = {f.ground.x, f.ground.y-f.air};
+            const double liftOff = clip == SCLeap ? .185:.22;
+            const double strike = clip == SCLeap ? .655:.68;
+            f.clip = clip;
+            if (t < launch) f.phase = liftOff*(t-start)/(launch-start);
+            else if (t < land) f.phase = mix(liftOff,strike,k);
+            else f.phase = mix(strike,1.,(t-land)/(end-land));
+            f.pace = k>0 && k<1 ? onGround(first,last)*std::abs(to-from)/(land-launch) : 0.;
+        };
+        const auto prop = [&](SCPoint base,double across,double height) {
+            f.toy = {base.x+turn*size*across, base.y-size*height};
+        };
+        const auto hit = [&](double when) {
+            return pulse(t,when-.035,when+.012,when+.216);
+        };
+        const double line = facing(first,last);
+        // Steering in the travel direction and looking at a toy are separate
+        // jobs. Looking up at a bubble should not spin the pet away from it.
+        const auto lookAhead = [&](double close, double facingSide = 1.22) {
+            turnToward(mix(line,turn*facingSide,close),6.7);
+        };
+        if (item == SCRoamBox) {
+            // The box stays put. Launch from a low stalk, disappear behind
+            // its front panel, inspect the rim and vault out the other way.
+            f.toy = last;
+            if (t<.36) loop(SCStalk,.74);
+            else if (t<1.62) bound(.36,.61,1.38,1.62,0.,1.,.74);
+            else if (t<3.59) {
+                f.anchor = last;
+                pose(SCPeek,1.62,3.59);
+            } else if (t<4.84) bound(3.59,3.83,4.50,4.84,1.,.47,.43,SCLeap);
+            else { f.anchor = between(first,last,.47); loop(SCIdle,1.,4.84); }
+            f.contact = std::max(hit(1.38),.61*hit(3.83));
+            f.beat = interval(t,3.83,4.50);
+            double aim = mix(line,turn*.12,interval(t,1.38,1.99));
+            aim -= turn*.41*pulse(t,2.13,2.49,2.98);
+            aim = mix(aim,-turn*1.47,interval(t,3.09,3.68));
+            turnToward(aim,6.3);
+        } else if (item == SCRoamFood) {
+            // Take a moment to smell the treat. Three real bites remove
+            // three portions, with a small hold before the lip lick.
+            prop(last,.371,-.085);
+            if (t<.39) loop(SCListen);
+            else if (t<1.76) travel(.39,1.76,0.,1.,.31);
+            else {
+                f.anchor = last;
+                if (t<2.05) loop(SCStalk,.72,1.76);
+                else if (t<4.26) { f.clip = SCEat; f.phase = wrap((t-2.05)*3/2.21); }
+                else pose(SCYum,4.26,5.10);
+            }
+            f.beat = .345*interval(t,2.26,2.48)+.337*interval(t,3.01,3.23)+.318*interval(t,3.72,3.98);
+            f.play *= 1.-interval(t,3.90,4.17);
+            lookAhead(interval(t,1.40,1.86),1.21-.47*interval(t,4.17,4.94));
+        } else if (item == SCRoamMouse) {
+            // The key turns before the mouse runs. It coasts, pauses to
+            // wind back up, then darts out of reach until the low pounce.
+            const double roll = .43*journey(t,.45,1.31,.155)+.57*journey(t,1.97,2.94,.16);
+            const double wiggle = (.057*std::sin(11*t)+.035*std::sin(17*t))*
+                                  (pulse(t,.38,.75,1.51)+pulse(t,1.92,2.40,3.10));
+            prop(between(first,last,roll),.45-.092*interval(t,2.93,3.33),-.035+wiggle);
+            f.beat = .83*interval(t,0.,.49)+1.56*roll+.24*interval(t,1.61,1.95);
+            if (t<.76) loop(SCStalk,.93);
+            else if (t<1.71) travel(.76,1.71,0.,.43,.22);
+            else if (t<2.38) { f.anchor = between(first,last,.43); loop(SCListen,.91,1.71); }
+            else if (t<3.58) bound(2.38,2.63,3.34,3.58,.43,1.,.32);
+            else { f.anchor = last; loop(SCPerk,.93,3.58); }
+            f.contact = hit(3.34);
+            f.play *= 1.-interval(t,3.70,4.26);
+            lookAhead(interval(t,2.97,3.42),1.36-.54*interval(t,3.74,4.63));
+        } else if (item == SCRoamLaser) {
+            // Flick, freeze, evade the first paw and disappear under both.
+            const double spot = .4*interval(t,.36,.57) + .22*interval(t,1.66,1.84) -
+                                .11*interval(t,1.96,2.10) + .49*interval(t,2.19,2.48);
+            const double swerve = .165*pulse(t,.45,.71,1.15) - .18*pulse(t,1.64,1.87,2.12) +
+                                  .137*pulse(t,2.16,2.50,3.12);
+            prop(between(first,last,spot),.414+.025*std::sin(9.*t),-.028+swerve);
+            f.beat = std::sin(19*t);
+            if (t<.60) loop(SCStalk);
+            else if (t<1.31) travel(.60,1.31,0.,.4,.17);
+            else if (t<1.87) { f.anchor = between(first,last,.4); pose(paw,1.31,1.87); }
+            else if (t<2.18) { f.anchor = between(first,last,.4); loop(SCStalk,.9,1.87); }
+            else if (t<3.37) travel(2.18,3.37,.4,1.,.26);
+            else {
+                f.anchor = last;
+                if (t<4.02) pose(SCBoth,3.37,4.02);
+                else loop(SCListen,1.,4.02);
+            }
+            f.contact = std::max(.69*hit(1.56),hit(3.68));
+            f.play *= 1.-interval(t,3.67,3.85);
+            lookAhead(pulse(t,1.04,1.53,2.13)+interval(t,3.08,3.56),1.29-.51*interval(t,4.,4.95));
+        } else if (item == SCRoamBubbles) {
+            // A light high swat, a two-paw pop after a dash and one final
+            // catch. Each pop time corresponds to the peak of its own paw.
+            const double drift = .47*journey(t,.90,1.86,.24)+.53*journey(t,2.48,3.61,.31);
+            const double up = .207+.058*std::cos(4.6*t)+.222*pulse(t,.94,1.38,2.30)
+                              +.36*pulse(t,2.50,3.07,4.14);
+            prop(between(first,last,drift),.504+.029*std::sin(3.18*t),up);
+            if (t<.70) loop(SCListen,.87);
+            else if (t<1.27) pose(paw,.70,1.27);
+            else if (t<2.19) travel(1.27,2.19,0.,.47,.21);
+            else if (t<2.92) { f.anchor = between(first,last,.47); pose(SCBoth,2.19,2.92); }
+            else if (t<3.96) travel(2.92,3.96,.47,1.,.25);
+            else {
+                f.anchor = last;
+                if (t<4.61) pose(other,3.96,4.61);
+                else loop(SCPerk,.8,4.61);
+            }
+            f.contact = std::max({hit(.86),hit(2.39),hit(4.14)});
+            lookAhead(1.-pulse(t,1.,1.61,2.23)-pulse(t,2.61,3.39,3.97),1.035+.286*interval(t,3.30,4.02));
+        } else if (item == SCRoamFeather) {
+            // The shaft arcs up from each stroke and flutters back to earth.
+            const double glide = .49*journey(t,.81,1.43,.25)+.51*journey(t,1.45,2.83,.39);
+            const double fan = pulse(t,.78,1.22,3.22)+.78*pulse(t,3.23,3.72,4.91);
+            const double drop = 1.-interval(t,.06,.78);
+            const double up = .273+.28*drop+.61*fan+
+                              .046*std::sin(8*t)*fan-.218*interval(t,4.27,4.92);
+            prop(between(first,last,glide),.56+.19*drop+fan*(.222+.173*std::sin(5.2*t)),up);
+            if (t<.61) loop(SCIdle);
+            else if (t<1.22) pose(paw,.61,1.22);
+            else if (t<2.98) travel(1.22,2.98,0.,1.,.41);
+            else {
+                f.anchor = last;
+                if (t<3.81) pose(SCBoth,3.00,3.81);
+                else loop(SCListen,.81,3.81);
+            }
+            f.contact = .62*std::max(hit(.78),hit(3.23));
+            lookAhead(1.-pulse(t,1.08,1.89,3.12),.967);
+        } else if (item == SCRoamButterfly) {
+            // A high miss and a gentle landing on the nose. The wings
+            // slow down during the pause, then open as it lifts away.
+            const double flutter = .51*journey(t,.54,1.46,.35)+.49*journey(t,1.89,2.84,.27);
+            const double rest = interval(t,3.05,3.82)-interval(t,4.43,5.02);
+            const double escape = interval(t,4.46,5.08);
+            const double high = pulse(t,1.76,2.59,3.88);
+            const double up = .52 + .51*high + (.089*std::sin(6*t)+.069*std::sin(3*t))*(1.-rest)
+                              +.44*escape-.14*rest;
+            prop(between(first,last,flutter),.645+.075*std::sin(4.7*t)*(1.-rest)-.193*rest+.52*escape,up);
+            f.beat = mix(std::cos(17.4*t+.71*std::sin(4.1*t)), .33+.18*std::sin(5*t), rest);
+            if (t<.79) loop(SCListen,.96);
+            else if (t<1.87) travel(.79,1.87,0.,.51,.27);
+            else if (t<2.07) { f.anchor = between(first,last,.51); loop(SCStalk,.8,1.87); }
+            else if (t<3.42) bound(2.07,2.36,3.06,3.42,.51,1.,.33,SCLeap);
+            else { f.anchor = last; loop(SCIdle,.78,3.42); }
+            lookAhead(interval(t,2.72,3.62),.97);
+        } else {
+            // A firm kick, three diminishing rebounds and a pounce. Keep
+            // the ball's angular velocity proportional to its ground travel.
+            const double flight = t-.66;
+            const double coast = 1.-std::pow(1.-std::clamp(flight/1.52,0.,1.),1.47);
+            const double tap = 1.-std::pow(1.-std::clamp((t-2.65)/1.23,0.,1.),1.79);
+            double bounce = 0;
+            for (const auto &[at, span] : {std::pair{.0,.66}, {.66,.4125}, {1.0725,.2578125}, {1.3303125,.1611328125}}) {
+                const double x = std::clamp(flight-at,0.,span);
+                bounce += 3.8*x*(span-x);
+            }
+            f.arc = size*(bounce+.77*tap*(1.-tap));
+            prop(between(first,last,coast),.516-.48*tap,f.arc/size-.024-.148*tap);
+            f.beat = turn*(distance(first,last)/size*coast*6.32-tap*3.4);
+            f.contact = std::max(hit(.66),hit(2.65));
+            if (t<.39) loop(SCStalk,.8);
+            else if (t<.95) pose(paw,.39,.95);
+            else if (t<1.61) travel(.95,1.61,0.,.52,.155);
+            else if (t<2.34) bound(1.61,1.76,2.16,2.34,.52,1.,.26);
+            else {
+                f.anchor = last;
+                if (t<2.97) pose(SCBoth,2.34,2.97);
+                else loop(SCListen,.88,2.97);
+            }
+            lookAhead(1.-pulse(t,.64,1.29,2.44),1.23-.92*interval(t,2.72,3.90));
         }
-        const double tap = ease((t - 2.65) / 1.08);
-        ball.x -= turn * size * .48 * tap;
-        ball.y += size * .17 * tap;
-        f.arc = size * (bounce + .77 * tap * (1 - tap));
-        f.toy = {std::clamp(ball.x, area.left + .18 * size, area.left + area.width - .18 * size),
-                 std::clamp(ball.y - size * .12 - f.arc, area.top + .16 * size, area.top + area.height - .16 * size)};
-        f.beat = turn * (distance(start, ball) / size * 5.8 - tap * 3.2);
-        f.contact = std::max(.0, 1 - std::min(std::abs(t - .66), std::abs(t - 2.65)) / .145);
-        turnTo({f.toy.x, f.toy.y + f.arc + .26 * size}, 7);
-        if (t < .42)
-            loop(SCStalk);
-        else if (t < .91)
-            f.clip = turn > 0 ? SCRight : SCLeft, f.phase = (t - .42) / .49;
-        else if (t < 1.62)
-            loop(SCRun, 1.13);
-        else if (t < 2.35)
-            f.clip = SCPounce, f.phase = (t - 1.62) / .73;
-        else if (t < 2.94)
-            f.clip = SCBoth, f.phase = (t - 2.35) / .59;
-        else
-            loop(SCListen);
+        f.toy.x = std::clamp(f.toy.x,area.left+.185*size,area.left+area.width-.185*size);
+        f.toy.y = std::clamp(f.toy.y,area.top+.19*size,area.top+area.height-.17*size);
         break;
     }
     case Dive:
@@ -788,9 +989,10 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
         f.clip = entering ? SCDuck : SCPeek;
         f.phase = entering ? .04 + .8 * ease(u) : .93 * u;
         const double look = f.direction * (entering ? 1.48 : -1.38);
-        if (!entering && f.sink >= .99)
+        if (!entering && f.sink >= .99) {
             heading = look;
-        heading = std::remainder(heading + atMost(look - heading, dt * 7.), tau);
+            turning = 0;
+        } else turnToward(look,6.1);
         break;
     }
     case Under:
@@ -810,17 +1012,15 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
         f.pace = distance(previous, f.anchor) / std::max(dt, .001);
         break;
     case Nap:
-        if (elapsed < .84)
-            f.clip = SCLower, f.phase = elapsed / .84;
-        else if (elapsed > length - 1.3)
-            f.clip = SCWake, f.phase = (elapsed - length + 1.3) / 1.3;
-        else
-            loop(SCSleep);
+        if (elapsed < .68) { f.clip = SCLower; f.phase = elapsed/.68; }
+        else if (elapsed < 2.44) { f.clip = SCLie; f.phase = (elapsed-.68)/1.76; }
+        else if (elapsed > length-2.17) { f.clip = SCWake; f.phase = (elapsed-length+2.17)/2.17; }
+        else loop(SCSleep,1.,2.44);
         break;
     }
     f.phase = std::clamp(f.phase, .0, .99999);
     f.yaw = heading;
-    if (f.move != Jump)
+    if (f.move != Jump && f.air <= .00001)
         f.ground = f.anchor;
     result = f;
 }
@@ -887,4 +1087,93 @@ SCRoamFrame sc_roam_advance(SCRoam *r, double dt, double tempo, SCPoint attentio
     return {f.move, f.clip, route.item, f.ledge, f.anchor, f.ground, f.toy, f.size, f.yaw, f.phase,
             f.age, f.pace, f.air, f.fold, f.sink, f.ripple, f.direction, f.play, f.arc, f.beat,
             f.contact, route.ageInMove(), route.act, route.actPhase, route.actSide};
+}
+
+int sc_roam_resting(SCRoamFrame f) {
+    // A stationary root can still be in the middle of a very fast action.
+    if (f.meme || f.elapsed < .72 || f.pace > .025*f.size) return 0;
+    if (f.move == SCRoamNap) return f.clip == SCSleep;
+    return (f.move == SCRoamWatch || f.move == SCRoamPerch) &&
+           (f.clip == SCIdle || f.clip == SCSit);
+}
+
+SCRoamProp sc_roam_prop(SCRoamFrame f, const SCPortrait *pose, int32_t index) {
+    using namespace shadow::roaming;
+    if (!(f.size > 0) || !f.item || index < 0 || index > (f.item == SCRoamBubbles ? 2 : 0))
+        return {};
+    const double t = f.elapsed, size = f.size, side = f.direction;
+    SCRoamProp prop{{f.toy.x-f.anchor.x, f.toy.y-f.anchor.y}, 1, 1, 0, 0};
+    auto &at = prop.offset;
+    double reach = 0, radius = .1;
+    switch (f.item) {
+    case SCRoamBall:
+        radius = 15./108.;
+        reach = std::max(pulse(t,.42,.66,.90), pulse(t,2.41,2.65,2.89));
+        break;
+    case SCRoamButterfly:
+        if (pose && pose->span>0) {
+            const auto nose = SCPoint{pose->head.x+side*.246*size, pose->head.y+.018*size};
+            at = between(at,nose,interval(t,3.11,3.80)-interval(t,4.34,4.94));
+        }
+        break;
+    case SCRoamFeather:
+        prop.twist = side * (.33*std::sin(t*5.7) + 1.23*pulse(t,.10,.78,1.59)
+                                    + 1.16*pulse(t,2.51,3.23,4.02));
+        reach = std::max(pulse(t,.51,.78,1.08), pulse(t,2.99,3.23,3.60));
+        radius = .035;
+        break;
+    case SCRoamBubbles: {
+        // The next bubble drifts into reach as the previous one bursts.
+        // Each keeps its own identity and follows the pet's solved paw.
+        constexpr double pop[] = {.86, 2.39, 4.14};
+        const double hit = pop[index];
+        const double waiting = 1-interval(t,hit-1.08,hit-.22);
+        const double delay = std::max(0., index-interval(t,.88,1.88)-interval(t,2.42,3.64));
+        at.x += size*side*delay*(.245+.056*std::sin(2.5*t+index));
+        at.y -= size*delay*(.19+.071*std::cos(t*3.15+index));
+        const double burst = interval(t,hit,hit+.076);
+        prop.scale = 1.+.25*burst+.04*std::sin(5*t+index)*waiting;
+        prop.opacity = 1.-burst;
+        prop.spark = pulse(t,hit,hit+.064,hit+.303);
+        reach = pulse(t,hit-.182,hit,hit+.19);
+        radius = .078;
+        break;
+    }
+    case SCRoamMouse:
+        prop.twist = .074*std::sin(t*23)*(.15+.85*pulse(t,.37,1.17,1.85)+.85*pulse(t,1.94,2.4,3.31));
+        radius = .106;
+        reach = pulse(t,3.08,3.34,3.70);
+        break;
+    case SCRoamLaser:
+        reach = std::max(pulse(t,1.37,1.56,1.77), pulse(t,3.49,3.68,3.86));
+        radius = .026;
+        break;
+    default: break;
+    }
+    if (!pose || pose->poolCount < 6 || !(pose->span > 0) || reach <= 0) return prop;
+    // Bridge the final centimetres of a swat in camera space. The nearer
+    // paw wins continuously so changing which paw leads cannot snap a prop.
+    const double c = std::cos(pose->yaw), s = std::sin(pose->yaw);
+    auto paw = [&](int i) {
+        const auto &p = pose->pools[i];
+        const double up = (p[0]*s+p[1]*c)*std::sin(pose->elevation) + p[2]*std::cos(pose->elevation);
+        return SCPoint{(p[0]*c-p[1]*s)*pose->span, -up*pose->span};
+    };
+    // The tuft leans away from the face. The paw bats its knot at the
+    // base of the feathers, not the middle of the vanes.
+    SCPoint handle{};
+    if (f.item == SCRoamFeather) {
+        const double cs = std::cos(prop.twist), sn = std::sin(prop.twist);
+        handle = {(-4.*side*cs-19.*sn)*size*.82/108., (19.*cs-4.*side*sn)*size*.82/108.};
+        at.x += handle.x;
+        at.y += handle.y;
+    }
+    const auto a = paw(3), b = paw(5);
+    const double k = 1./(1.+std::exp((distance(b,at)-distance(a,at))/(size*.026)));
+    const auto near = between(a,b,k);
+    const double gap = std::max(.00001,distance(at,near));
+    at = between(at,near,reach*std::clamp(1.-size*radius*.96/gap,0.,.254*size/gap));
+    at.x -= handle.x;
+    at.y -= handle.y;
+    return prop;
 }

@@ -27,7 +27,7 @@ import ShadowCore
                 precondition(seen.insert(alpha).inserted)
             }
         }
-        print("Eight distinct menu bar templates at 1x, 2x and 3x")
+        print("Fourteen distinct menu bar templates at 1x, 2x and 3x")
     }
 
     static func check(_ files:[URL]) {
@@ -37,12 +37,13 @@ import ShadowCore
         let store = UserDefaults(suiteName:name)!
         defer { store.removePersistentDomain(forName: name) }
         let prefs = Preferences(store:store)
-        let sizes:[PetSpecies:Int] = [.cat:7,.dog:7,.fox:4,.rabbit:4,.redPanda:4,.raccoon:4,.otter:2,.ferret:2]
+        let sizes:[PetSpecies:Int] = [.cat:8,.dog:8,.fox:5,.rabbit:5,.redPanda:5,.raccoon:5,.otter:3,.ferret:3,
+            .squirrel:2,.skunk:2,.hamster:2,.guineaPig:2,.wolf:2,.bear:2]
         var designs:[PetSpecies:String] = [:]
         let base = Dictionary(uniqueKeysWithValues: files.map { (CatModel.name($0),$0) })
-        precondition(PetMeme.allCases.count == 34)
-        precondition(Set(PetMeme.allCases.map(\.kind)) == Set(Int32(14)...47))
-        precondition(Set(PetMeme.allCases.map(\.action)).count == 34)
+        precondition(PetMeme.allCases.count == 54)
+        precondition(Set(PetMeme.allCases.map(\.kind)) == Set(Int32(14)...67))
+        precondition(Set(PetMeme.allCases.map(\.action)).count == 54)
         for family in PetSpecies.allCases {
             prefs.choose(family)
             precondition(prefs.base == family.favorite)
@@ -93,7 +94,7 @@ import ShadowCore
             precondition(saved.profile.finish.keepMemeCoat == true)
             precondition(saved.profile.finish.useRegularReaction == true && saved.profile.welcome == .wave)
             precondition(saved.thumbnail(for:saved.cat) != nil)
-            precondition(Set(PetSpecies.allCases.filter{!saved.designs(in:$0).isEmpty}).count == 8)
+            precondition(Set(PetSpecies.allCases.filter{!saved.designs(in:$0).isEmpty}).count == 14)
         }
         for (family,id) in designs {
             saved.choose(family)
@@ -101,6 +102,6 @@ import ShadowCore
             precondition(saved.cat==family.favorite && saved.designs(in: family).isEmpty)
         }
         precondition(Preferences(store:store).customIDs.isEmpty)
-        print("Verified eight independent profiles, 34 reaction IDs, family isolation, three-stage treats and removal")
+        print("Verified fourteen independent profiles, 54 reaction IDs, family isolation, three-stage treats and removal")
     }
 }

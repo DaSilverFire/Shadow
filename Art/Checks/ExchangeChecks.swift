@@ -138,7 +138,7 @@ import ShadowCore
                 }
             }
         }
-        precondition(variants == 64 && variants == PetSpecies.allCases.count * PetSpecies.allCases.count)
+        precondition(variants == 196 && variants == PetSpecies.allCases.count * PetSpecies.allCases.count)
         var source = try PetFile.read(glb, starting: .cat)
         precondition(source.fit?.mode == .named && source.mesh?.named == true)
         source.movement = .redPanda

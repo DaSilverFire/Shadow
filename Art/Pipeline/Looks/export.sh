@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 base="$PWD"
 here="$base/Art/Pipeline/Looks"
-if [[ $# -lt 2 || ( "$1" != scenes && "$1" != gallery && "$1" != tracks && "$1" != models && "$1" != fittings && "$1" != riverside && "$1" != sets ) ]]; then
-    echo "Usage: Art/Pipeline/Looks/export.sh scenes|gallery|tracks|models|fittings|riverside|sets new-folder [recipe keys...]" >&2
+if [[ $# -lt 2 || ( "$1" != scenes && "$1" != gallery && "$1" != tracks && "$1" != models && "$1" != fittings && "$1" != riverside && "$1" != sets && "$1" != wardrobe && "$1" != grove ) ]]; then
+    echo "Usage: Art/Pipeline/Looks/export.sh scenes|gallery|tracks|models|fittings|riverside|sets|wardrobe|grove new-folder [recipe keys...]" >&2
     exit 2
 fi
 mode="$1"
@@ -17,12 +17,17 @@ out="$(cd "$out" && pwd)"
 stage="$(mktemp -d "$(getconf DARWIN_USER_TEMP_DIR)ShadowCreator.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 
-if [[ "$mode" = gallery || "$mode" = models || "$mode" = fittings || "$mode" = riverside || "$mode" = sets ]]; then
+if [[ "$mode" = gallery || "$mode" = models || "$mode" = fittings || "$mode" = riverside || "$mode" = sets || "$mode" = wardrobe || "$mode" = grove ]]; then
     renderer="$here/Gallery.swift"
     if [[ "$mode" = models ]]; then
         renderer="$here/../Animals/Review.swift"
         mkdir "$out/Cats" "$out/Proof"
         "${PYTHON:-python3}" -B "$here/../Animals/sculpt.py" "$base/Assets/Cats" "$out/Cats" "$@"
+    elif [[ "$mode" = grove ]]; then
+        command -v ffmpeg >/dev/null || { echo "The film requires FFmpeg." >&2; exit 2; }
+        renderer="$here/Grove.swift"
+    elif [[ "$mode" = wardrobe ]]; then
+        renderer="$here/Wardrobe.swift"
     elif [[ "$mode" = fittings ]]; then
         renderer="$here/../Animals/Fittings.swift"
     elif [[ "$mode" = riverside || "$mode" = sets ]]; then
@@ -53,6 +58,23 @@ PLIST
         for model in "$out/Cats"/*.cat; do keys+=("$(basename "$model" .cat)"); done
         "$app/Contents/MacOS/gallery" "$out/Cats" "$out/Proof" "${keys[@]}"
         for key in "${keys[@]}"; do mv "$out/Proof/$key.png" "$out/Cats/"; done
+        exit
+    elif [[ "$mode" = grove ]]; then
+        "$app/Contents/MacOS/gallery" "$out" --album
+        if [[ "${1:-}" == --proof ]]; then
+            "$app/Contents/MacOS/gallery" "$out" --proof
+            exit
+        fi
+        "$app/Contents/MacOS/gallery" "$stage" |
+            ffmpeg -nostdin -v error -f rawvideo -s 1280x720 -pix_fmt rgba -r 60 -i pipe:0 -an \
+                -filter_threads 1 -c:v libx264 -threads 2 -preset veryfast -crf 15 -pix_fmt yuv420p "$stage/silent.mp4"
+        ffmpeg -nostdin -v error -i "$stage/silent.mp4" -i "$stage/Grove.wav" -c:v copy -af volume=10dB \
+            -c:a aac -b:a 128k -metadata title="Shadow 0.4.3 · Room to roam" -metadata artist=Shadow \
+            -movflags +faststart "$out/FreeRoam043.mp4"
+        ffmpeg -nostdin -v error -xerror -i "$out/FreeRoam043.mp4" -map 0:v -map 0:a -f null -
+        exit
+    elif [[ "$mode" = wardrobe ]]; then
+        "$app/Contents/MacOS/gallery" "$out" "$base/Art/Creator/SetCatalog.json" --all
         exit
     elif [[ "$mode" = fittings ]]; then
         if [[ $# = 0 ]]; then set -- all; fi

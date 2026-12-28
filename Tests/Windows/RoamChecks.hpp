@@ -1,7 +1,7 @@
 // In-memory routes with real movement models, the production pose sampler,
 // and offscreen Direct3D targets. Does not touch the desktop or change settings.
 void checkPerformances(Studio &studio, const fs::path &out) {
-    test(sc_roam_meme_count() == 28, "twenty-eight shared performances");
+    test(sc_roam_meme_count() == 56, "fifty-six shared performances");
     constexpr SCDisplay work{-1350, -60, 1350, 896};
     constexpr SCPoint center{-657, 485};
     constexpr double size = 108;
@@ -17,7 +17,7 @@ void checkPerformances(Studio &studio, const fs::path &out) {
             acts.insert(n);
             test(*sc_roam_meme_name(n) && names.insert(sc_roam_meme_name(n)).second, "unique act name");
         }
-        constexpr int counts[] = {6, 6, 3, 3, 3, 3, 2, 2};
+        constexpr int counts[] = {8, 8, 5, 5, 5, 5, 4, 4, 2, 2, 2, 2, 2, 2};
         static_assert(std::size(counts) == SCSpeciesCount);
         test(int(acts.size()) == counts[family], "menu size for this family");
         Wander route(782);
@@ -58,9 +58,37 @@ void checkPerformances(Studio &studio, const fs::path &out) {
             test(route.tryMeme(id), "a named act can be requested");
             int count = 0, marks = 0, active = 0, next = 0;
             Hearing sounds;
-            int accents = 0;
-            constexpr int newActs[] = {17, 19, 25, 26, 27, 28};
-            constexpr int hits[] = {5, 3, 2, 3, 3, 2};
+            vector<Noise> accents;
+            constexpr int newActs[] = {17, 19, 25, 26, 27, 28, 29, 31, 33, 35, 37, 40, 41, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56};
+            static const vector<Noise> hits[] = {
+                {Noise::Clap, Noise::Clap, Noise::Clap, Noise::Clap, Noise::Clap},
+                {Noise::Third, Noise::Fifth, Noise::Tonic},
+                {Noise::HighPing, Noise::LowPing},
+                {Noise::Bubble, Noise::Bubble, Noise::Twinkle},
+                {Noise::DrumL, Noise::DrumR, Noise::Flam},
+                {Noise::Rustle, Noise::Leap},
+                {Noise::Paw, Noise::Boop, Noise::Question},
+                {Noise::Paw, Noise::Rustle, Noise::Paw},
+                {Noise::Rustle, Noise::Twinkle},
+                {Noise::Leap, Noise::Dough, Noise::Rustle},
+                {Noise::Boop, Noise::Boop, Noise::Clap},
+                {Noise::Flip, Noise::Flip, Noise::Twinkle},
+                {Noise::Bubble, Noise::Bubble, Noise::Bubble, Noise::Rustle},
+                {Noise::Leaves, Noise::Rustle, Noise::Boop},
+                {Noise::Nibble, Noise::Nibble, Noise::Nibble, Noise::Question},
+                {Noise::Leaves, Noise::Leaves, Noise::Leap},
+                {Noise::Paws, Noise::Paws, Noise::Land},
+                {Noise::Paw, Noise::Paw, Noise::Twinkle},
+                {Noise::Nibble, Noise::Crunch, Noise::Nibble},
+                {Noise::Roll, Noise::Paw, Noise::Paw, Noise::Land},
+                {Noise::Pop, Noise::Pop, Noise::Pop},
+                {Noise::DrumL, Noise::DrumR, Noise::DrumL, Noise::DrumR},
+                {Noise::Chime, Noise::Twinkle},
+                {Noise::Sniff, Noise::Sniff, Noise::Leaves},
+                {Noise::Bubble, Noise::Nibble, Noise::Nibble},
+                {Noise::Rustle, Noise::Dough, Noise::Twinkle},
+            };
+            static_assert(std::size(newActs) == std::size(hits));
             const auto mapped = std::find(std::begin(newActs), std::end(newActs), id);
             const int offset = int(mapped - newActs);
             const int gesture = mapped == std::end(newActs) ? SCFlourishNone : SCFlourishCheer + offset;
@@ -81,8 +109,8 @@ void checkPerformances(Studio &studio, const fs::path &out) {
                 double phase = -1;
                 const auto cue = sc_motion_progress(engine.get(), &phase);
                 test(cue == gesture && (!cue || std::abs(phase - f.memePhase) < 1e-6), "same contact clock as its wearable");
-                if (sounds.accent(cue, phase) != Noise::None)
-                    ++accents;
+                if (const auto hit = sounds.accent(cue, phase); hit != Noise::None)
+                    accents.push_back(hit);
                 test(sounds.accent(cue, phase) == Noise::None, "duplicate Free Roam frame is quiet");
                 test(pose.boneCount == 48 && pose.markCount >= 0 && pose.markCount <= SCMarkLimit &&
                      output.anchor.x == pose.anchor.x && output.anchor.y == pose.anchor.y, "pose for the right rig");
@@ -99,7 +127,7 @@ void checkPerformances(Studio &studio, const fs::path &out) {
                          "draw movement and timed signs");
                 }
             }
-            test(accents == (gesture ? hits[offset] : 0), "all Free Roam contacts fired exactly once");
+            test(gesture ? accents == hits[offset] : accents.empty(), "all Free Roam contacts fired exactly once");
             const auto duration = sc_roam_meme_seconds(id);
             test(prior == 1 && count < 280 && next == columns && std::abs(active / 60. - duration) < .021 &&
                  marks > 0, "complete the act with its own duration and signs");
@@ -188,6 +216,6 @@ void checkPerformances(Studio &studio, const fs::path &out) {
         poseWander(engine.get(), f, sc_defaults(), 1, pose);
         test(pose.boneCount == 48, "mixed movement pose");
     }
-    test(total == 28, "all twenty-eight performances sampled");
-    std::puts("28 performances, 8 movement families, 4 refresh rates, 6 kinds of interruption and mixed rigs passed");
+    test(total == 56, "all fifty-six performances sampled");
+    std::puts("56 performances, 14 movement families, 4 refresh rates, 6 kinds of interruption and mixed rigs passed");
 }

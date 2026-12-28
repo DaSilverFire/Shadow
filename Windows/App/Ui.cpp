@@ -92,6 +92,7 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
     level = 0;
     count++;
     in.pressed = in.released = 0;
+    in.mouseTime = in.movedAt = -1;
     in.clicks = 0;
     in.wheel = in.across = 0;
     in.key = 0;
@@ -108,6 +109,7 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
         case Event::Move:
             if (!in.inside || e.at.x != in.at.x || e.at.y != in.at.y)
                 pointerHints = true;
+            in.mouseTime = in.movedAt = e.time >= 0 ? e.time : now;
             in.at = e.at;
             in.inside = true;
             break;
@@ -117,12 +119,17 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
             break;
         case Event::Down:
             pointerHints = true;
+            in.mouseTime = e.time >= 0 ? e.time : now;
+            in.movedAt = -1;
             in.at = e.at;
             in.inside = true;
             in.held |= e.button, in.pressed = e.button, in.clicks = e.clicks;
             more = false;
             break;
         case Event::Up:
+            in.mouseTime = e.time >= 0 ? e.time : now;
+            if (e.at.x != in.at.x || e.at.y != in.at.y)
+                in.movedAt = -1;
             in.at = e.at;
             in.held &= ~e.button, in.released = e.button, in.clicks = e.clicks;
             more = false;

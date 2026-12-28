@@ -7,6 +7,12 @@
 namespace shadow {
 namespace sprint_detail {
 constexpr double tau = 6.283185307179586;
+inline bool woodland(const SCModel &m) {
+    return m.species >= SCSpeciesSquirrel && m.species <= SCSpeciesBear;
+}
+inline bool shortLegs(const SCModel &m) {
+    return m.species == SCSpeciesHamster || m.species == SCSpeciesGuineaPig;
+}
 inline double unit(double x) {
     return std::isfinite(x) ? std::clamp(x, 0., 1.) : 0.;
 }
@@ -26,6 +32,8 @@ inline void stream(Pose &p, const SCModel &m, double w, double speed) {
     const bool curl = m.dog && m.standing.tail[count - 1].y < -.1;
     const double sign = m.standing.tail[count - 1].x < -.3 ? -1 : 1;
     const bool panda = m.species == SCSpeciesRedPanda, raccoon = m.species == SCSpeciesRaccoon;
+    const bool plume = m.species == SCSpeciesSquirrel || m.species == SCSpeciesSkunk;
+    const bool wolf = m.species == SCSpeciesWolf;
     const double extent = panda ? .127 : raccoon ? .122 : bob ? .155 : m.dog ? .112 : .113;
     V3 from{}, point{};
     for (int j = 0; j < tailJoints; ++j) {
@@ -33,12 +41,16 @@ inline void stream(Pose &p, const SCModel &m, double w, double speed) {
         const double u = std::min(1., (j + 1.) / count);
         const double trail = w - (m.dog ? 1.51 : 2.48) * u;
         const double tip = detail::eased(.56, 1, u);
-        const double sweep = panda     ? .34 + .91 * u + .39 * std::sin(trail - .31)
+        const double sweep = wolf      ? .42 + .64 * u + .36 * std::sin(trail)
+                             : plume   ? .27 + .42 * u + .46 * std::sin(trail - .36)
+                             : panda   ? .34 + .91 * u + .39 * std::sin(trail - .31)
                              : raccoon ? .158 + .72 * u + .42 * std::sin(trail)
                              : m.dog   ? .31 + .13 * tip + (bob ? .67 : .48) * std::sin(trail)
                                        : .654 + .626 * tip + .249 * std::sin(trail - .47);
         const double rise =
-            panda     ? .19 - .37 * std::sin(.5 * tau * u) + .31 * tip + .27 * std::cos(trail)
+            plume     ? .22 - .23 * std::sin(.5 * tau * u) + .59 * tip + .19 * std::cos(trail)
+            : wolf    ? .12 - .19 * std::sin(.5 * tau * u) + .24 * tip + .19 * std::cos(trail - .9)
+            : panda   ? .19 - .37 * std::sin(.5 * tau * u) + .31 * tip + .27 * std::cos(trail)
             : raccoon ? .24 + .35 * tip + .22 * std::sin(trail - 1.68)
                       : .265 - .27 * speed - .37 * std::sin(.5 * tau * u) + .34 * tip +
                             (m.dog ? .22 : .28) * std::cos(trail - 1.42) + (curl ? 1.83 * tip : 0);
@@ -111,12 +123,20 @@ inline Pose sprintPose(const SCModel &m, double phase, double speed) {
     p.squeeze = std::clamp(p.squeeze - .032 * push, -.08, .128);
     p.gaze.y = .88;
     p.gaze.z = .95;
-    p.jaw = m.dog ? .73 + .15 * std::sin(w - 1.467) : .118 * fast * (1 - stretch);
-    if (m.species == SCSpeciesFox) p.jaw = .104 + .074 * std::sin(w - 1.41);
-    if (m.species == SCSpeciesRabbit) p.jaw = .018 - .017 * std::cos(2 * w);
+    if (!sprint_detail::woodland(m))
+        p.jaw = m.dog ? .73 + .15 * std::sin(w - 1.467) : .118 * fast * (1 - stretch);
+    if (m.species == SCSpeciesFox)
+        p.jaw = .104 + .074 * std::sin(w - 1.41);
+    if (m.species == SCSpeciesRabbit)
+        p.jaw = .018 - .017 * std::cos(2 * w);
     const bool panda = m.species == SCSpeciesRedPanda;
     const bool raccoon = m.species == SCSpeciesRaccoon;
-    if (m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) {
+    if (sprint_detail::shortLegs(m)) {
+        // The ribcage stays supported through a deep gather.
+        const double recoil = .061 * fast * (.5 - .5 * bound);
+        p.shiftChest({0, 0, recoil});
+        p.head.z += .69 * recoil;
+    } else if (m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) {
         const bool otter = m.species == SCSpeciesOtter;
         p.jaw = 0;
         p.shiftHip({(otter ? -.052 : .017)*swing, .037*stretch, .026*bound});
@@ -152,7 +172,12 @@ inline Pose sprintPose(const SCModel &m, double phase, double speed) {
         // Fold forward before the corresponding heel comes through.
         const double gather = rise * detail::eased(-.508, -.126, arm.paw.y);
         const double fan = (.258 + .139 * fast + (raccoon ? .052 : 0.)) * rise - .081 * gather;
-        p.shiftPaw(i, {s * fan, -.055 * rise * drive - .249 * gather, rise * (.083 * drive - .077 * push)});
+        V3 swingOut{s * fan, -.055 * rise * drive - .249 * gather, rise * (.083 * drive - .077 * push)};
+        // These runs already carry the airborne paw farther forward.
+        // Fold the wrist across the long reach without retiming contact.
+        if (sprint_detail::woodland(m))
+            swingOut.y += .099 * fast * rise * detail::eased(-.864, -1.308, arm.paw.y);
+        p.shiftPaw(i, swingOut);
         arm.toe.x -= 21 * rise * drive;
         arm.toe.z += 14 * s * rise;
         sprint_detail::foreleg(arm, s);
@@ -306,7 +331,23 @@ inline Pose sprintFinish(const SCModel &m, int ending, double t, double runningP
         sprint_detail::bounce(p, m.dog, t);
     else
         sprint_detail::brake(p, m.dog, t);
-    if (m.species == SCSpeciesRabbit) {
+    if (sprint_detail::woodland(m)) {
+        // Absorb the stop over the paws. Let the short legs fold only
+        // through their available travel, keeping the original pad targets.
+        const bool little = sprint_detail::shortLegs(m);
+        const double slide = ending == 2 ? sprint_detail::beat(t, .116, .294, .732, .926) : 0.;
+        const double stop = ending == 1 ? sprint_detail::beat(t, .082, .268, .566, .824) : 0.;
+        const double support = little ? .145 : m.species == SCSpeciesSkunk ? .063 : .023;
+        const double dip = little && ending == 1 ? sprint_detail::arc(t, .211, .384, .536) : 0.;
+        const double recoil = support * slide + .064 * dip;
+        p.shiftChest({0, 0, recoil});
+        p.head.z += .79 * recoil;
+        if (little)
+            p.shiftHip({0, 0, .116 * slide + .069 * stop});
+        if (m.species == SCSpeciesSkunk)
+            p.shiftHip({0, 0, .025 * slide});
+        p.jaw *= m.species == SCSpeciesWolf ? .24 : 0.;
+    } else if (m.species == SCSpeciesRabbit) {
         const double low = ending == 2 ? sprint_detail::beat(t, .116, .294, .732, .926) : 0;
         p.shiftHip({0, .031 * low, .105 * low});
         p.shiftChest({0, 0, .07 * low});
@@ -316,7 +357,8 @@ inline Pose sprintFinish(const SCModel &m, int ending, double t, double runningP
             const double flick = sprint_detail::arc(t-.048*i, .55, .69, .845);
             p.ears[i].x += (-25 * low + 16 * flick) * (1 - .77 * m.earDrop);
         }
-    } else if (m.species == SCSpeciesFox) p.jaw *= .33;
+    } else if (m.species == SCSpeciesFox)
+        p.jaw *= .33;
     else if (m.species == SCSpeciesRedPanda || m.species == SCSpeciesRaccoon ||
              m.species == SCSpeciesOtter || m.species == SCSpeciesFerret) {
         const bool panda = m.species == SCSpeciesRedPanda;
@@ -336,9 +378,10 @@ inline Pose sprintFinish(const SCModel &m, int ending, double t, double runningP
                 v.z += tumble * (gap > .136 ? gap - .068 : gap * gap / .272);
         }
     }
-    if (m.species == SCSpeciesFox && (!std::strcmp(m.name, "Radar") || !std::strcmp(m.name, "Rowan") ||
-                                      !std::strcmp(m.name, "Sage") || !std::strcmp(m.name, "Birch"))) {
-        // The longer brushes of the second litter trail the compressed
+    if (m.species == SCSpeciesWolf ||
+        (m.species == SCSpeciesFox && (!std::strcmp(m.name, "Radar") || !std::strcmp(m.name, "Rowan") ||
+                                       !std::strcmp(m.name, "Sage") || !std::strcmp(m.name, "Birch")))) {
+        // The longer brushes of wolves and foxes trail the compressed
         // pelvis. Curl just the low links over the floor during braking.
         const double base = p.hip.z + p.tailRoot.z + p.offset.z;
         const double settle = sprint_detail::beat(t, .054, .203, .767, .974);
@@ -383,11 +426,16 @@ inline Pose sprintFinish(const SCModel &m, int ending, double t, double runningP
         }
     }
     const double settle = 1 - detail::eased(.841, 1, t);
+    // As a low shoulder passes over the paw, an average of the two
+    // elbow positions can collapse the forearm. Fold along the current
+    // shoulder-to-pad line sooner, then blend back into the resting pose.
+    const bool little = sprint_detail::shortLegs(m);
+    const double bend = little ? detail::eased(.0, .37, stop) : stop;
     for (int i = 0; i < 2; ++i) {
         auto &arm = p.legs[i];
         const auto old = arm;
         sprint_detail::foreleg(arm, i == 0 ? 1 : -1);
-        arm.bend = sprint_detail::mix(old.bend, arm.bend, stop * settle);
+        arm.bend = sprint_detail::mix(old.bend, arm.bend, bend * settle);
         arm.root = sprint_detail::mix(old.root, arm.root, stop * settle);
         if (m.species == SCSpeciesRabbit) {
             auto &leg = p.legs[i + 2];

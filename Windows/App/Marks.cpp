@@ -133,12 +133,20 @@ D2D1_RECT_F Marks::bubbleAt(const SCOutput &f, const Place &place, double scale,
     const double y = std::max(double(area.top) + 2, crown.y - high);
     return {float(x), float(y), float(x + wide), float(y + high)};
 }
-void Marks::bubble(const SCOutput &f, const D2D1_RECT_F &box, bool dog) {
+const wchar_t *Marks::call(SCSpecies family) {
+    static constexpr const wchar_t *words[] = {
+        L"MEOW!", L"WOOF!", L"YIP!", L"SNIFF!", L"CHIRP!", L"CHIT!", L"TWEE!", L"DOOK!",
+        L"CHIK!", L"SNUFF!", L"PEEP!", L"WHEEK!", L"AROO!", L"GRR!"
+    };
+    static_assert(std::size(words) == SCSpeciesCount);
+    return words[size_t(family) < std::size(words) ? family : SCSpeciesCat];
+}
+void Marks::bubble(const SCOutput &f, const D2D1_RECT_F &box, SCSpecies family) {
     if (f.speech <= .01)
         return;
     auto *pen = studio.pen();
     auto *shapes = static_cast<ID2D1Factory *>(studio.shapes());
-    const float k = (box.right - box.left) / 104, a = float(std::min(1., f.speech * 1.6));
+    const float k = (box.right - box.left) / 104, a = float(std::min(1., f.speech * 3.85));
     const auto at = [&](double x, double y) { return D2D1_POINT_2F{float(box.left + x * k), float(box.bottom - y * k)}; };
     // An uneven outline, as if inked by hand.
     Points body;
@@ -158,14 +166,16 @@ void Marks::bubble(const SCOutput &f, const D2D1_RECT_F &box, bool dog) {
         pen->FillEllipse(d, ink({1, 1, 1, a}));
         pen->DrawEllipse(d, ink({.07f, .07f, .07f, a}), 2.3f * k);
     }
-    if (const auto text = Letters::all().format(19 * k, 900)) {
+    const auto word = call(family);
+    const auto length = UINT32(std::wcslen(word));
+    if (const auto text = Letters::all().format((length > 5 ? 16 : 19) * k, 900)) {
         text->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         text->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         const auto middle = at(52, 37);
         D2D1_MATRIX_3X2_F was;
         pen->GetTransform(&was);
         pen->SetTransform(D2D1::Matrix3x2F::Rotation(-2, middle) * was);
-        pen->DrawText(dog ? L"WOOF!" : L"MEOW!", 5, text.get(), {middle.x - 60 * k, middle.y - 20 * k, middle.x + 60 * k, middle.y + 20 * k}, ink({.07f, .07f, .07f, a}));
+        pen->DrawText(word, length, text.get(), {middle.x - 60 * k, middle.y - 20 * k, middle.x + 60 * k, middle.y + 20 * k}, ink({.07f, .07f, .07f, a}));
         pen->SetTransform(was);
     }
 }

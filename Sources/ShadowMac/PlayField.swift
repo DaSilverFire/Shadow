@@ -245,9 +245,9 @@ struct PlayField: View {
                 if prefs.sound { call += 1 }
             }
             Slide(
-                name: "Play volume", said: "\(Int((volume*100).rounded()))%", value: $volume,
+                name: "Effects volume", said: "\(Int((volume*100).rounded()))%", value: $volume,
                 range: 0...1, step: 0.01, stride: 5, quiet: !prefs.sound
-            ) { call += 1 }
+            ) {}
         }.padding(.trailing, 8)
     }
     private var toyChoices: some View {

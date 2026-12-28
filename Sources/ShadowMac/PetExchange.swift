@@ -5,33 +5,51 @@ import UniformTypeIdentifiers
 /// These commands operate only on a file chosen or dropped by the user.
 /// An import opens a new draft. Saving is always a separate action.
 @MainActor enum PetExchange {
-    static let extensions = [PetFile.type, "glb", "obj"]
-    static func choose(_ prefs: Preferences) {
+    static let extensions = [PetFile.type, "glb", "obj", "shadowpack"]
+    static func choose(_ prefs: Preferences, bodyOnly: Bool = false) {
         guard !prefs.importing else { return }
         let panel = NSOpenPanel()
-        panel.title = "Import a pet"
-        panel.message = "Choose a Shadow pet or a 3D model in GLB or OBJ format."
+        panel.title = bodyOnly ? "Import geometry only" : "Import a pet"
+        panel.message = bodyOnly ? "Use a model’s shape and Shadow’s movements." : "Choose a Shadow pet, GLB, OBJ or offline collection."
         panel.prompt = "Preview"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
-        present(panel) { url in load(url, into: prefs) }
+        panel.allowedContentTypes = (bodyOnly ? ["glb","obj"] : extensions).compactMap { UTType(filenameExtension: $0) }
+        present(panel) { url in load(url, into: prefs, bodyOnly:bodyOnly) }
     }
 
-    static func load(_ url: URL, into prefs: Preferences) {
+    static func load(_ url: URL, into prefs: Preferences, bodyOnly:Bool = false) {
         guard !prefs.importing else { return }
+        if url.pathExtension.lowercased()=="shadowpack" {
+            do { try prefs.downloads.choosePack(url); prefs.browse() }
+            catch {prefs.fileIssue=error.localizedDescription}
+            return
+        }
         prefs.importing = true
         let group = prefs.family
-        let files = CatModel.files()
+        let files = prefs.downloads.supply.files()
         Task {
             defer { prefs.importing = false }
             do {
-                let draft = try await Task.detached(priority: .userInitiated) {
+                let input = try await Task.detached(priority: .userInitiated) { () throws -> (PetFile?,[PetAction]?) in
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    let file = try PetFile.read(url, starting: group)
-                    return try file.draft(files: files)
+                    do { return (try PetFile.read(url, starting:group, bodyOnly:bodyOnly),nil) }
+                    catch PetFileError.empty where !bodyOnly && url.pathExtension.lowercased() == "glb" {
+                        return (nil,try PetAction.readClips(url))
+                    }
                 }.value
+                guard let file = input.0 else {
+                    if let clips = input.1 { try prefs.duplicate(clips:clips) }
+                    return
+                }
+                if file.format=="shadow.pet",file.version==1,
+                   !prefs.downloads.installed.contains(file.template),
+                   let item=prefs.downloads.supply.entries.first(where:{$0.name==file.template}) {
+                    prefs.browse(item.family,pending:file)
+                    return
+                }
+                let draft=try await Task.detached(priority:.userInitiated){try file.draft(files:files)}.value
                 prefs.preview(draft)
             } catch {
                 prefs.openEditor?()
@@ -86,7 +104,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    private static func present(_ panel: NSSavePanel, _ picked: @escaping (URL) -> Void) {
+    static func present(_ panel: NSSavePanel, _ picked: @escaping (URL) -> Void) {
         let finish: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK, let url = panel.url else { return }
             picked(url)
@@ -102,7 +120,10 @@ import UniformTypeIdentifiers
 
     static var guide: String {
         let templates = PetSpecies.allCases.map { family in
-            let names = CatModel.files().map(CatModel.name).filter { CatModel.family(named: $0) == family }
+            let shelf = PetSupply.shared
+            let names = shelf.entries.filter { $0.family == family }.map { item in
+                item.name + (shelf.file(item.name) == nil ? " (download)" : "")
+            }
             return "- \(family.rawValue) — " + names.joined(separator: ", ")
         }
         let pieces = PetMeme.allCases.map { style in
@@ -114,10 +135,17 @@ import UniformTypeIdentifiers
         return """
             Make an original Shadow companion. Return one local .shadowpet file as UTF-8 JSON.
             Start with this working example and change the name, template, movement and colors.
-            {"format":"shadow.pet","version":1,"name":"Fig","template":"Clover","movement":"fox","coat":"C78449","eyes":"4B795E","beans":"EEAA99"}
+            {"format":"shadow.pet","version":1,"name":"Fig","template":"Shadow","movement":"fox","coat":"C78449","eyes":"4B795E","beans":"EEAA99"}
 
             The template is the visible pet. Choose an exact name. Movement can use any of these lower-case family names.
             \(templates.joined(separator:"\n"))
+
+            Omit the (download) annotation from the template name. Choosing one of those bodies requires getting it from Pets first. All movement families work offline. A recipe can include a few custom actions. The remaining ones use built-in movement.
+            {"format":"shadow.pet","version":1,"name":"Pip","template":"Shadow","animations":[{"name":"Head tilt","slot":"idle","frames":[{"at":0,"values":{}},{"at":0.38,"values":{"tilt":0.45,"earL":0.7}},{"at":1,"values":{}}]}]}
+            0.4.3 uses normalized local time from 0 through 1 and additive controls in -1…1. Use 2–181 strictly ordered poses including both endpoints. Use matching endpoints for a loop. Optional curve is smooth, linear or hold. Optional strength is 0…1 per action. Use one action per slot, or omit slot to leave a take in the editor. Limits are 64 takes and 4,096 poses total.
+            Slots — \(Clip.allCases.map(\.actionID).joined(separator:", "))
+            Controls — \(PoseLane.allCases.map(\.rawValue).joined(separator:", "))
+            For a clip-only GLB, target named joints such as Head, Ear.L, Hand.L, Tail.01 and Root. Use local rotations, translations and supported scales with LINEAR, STEP or CUBICSPLINE samplers. Motion is retargeted to the selected action. Run --check-clips FILE --out NEW_FOLDER to inspect the first assigned take in Motion.png.
 
             Use at most 18 characters for the name. Colors are optional six-digit RGB. For a custom pace, add "motion" with all four numbers, e.g. {"speed":1.05,"sensitivity":1.2,"delay":15,"napAfter":60}. Both times are seconds from the last pointer motion.
 
@@ -155,7 +183,7 @@ struct FileDropArea: ViewModifier {
                             }
                             Text(prefs.importing ? "Preparing your pet…" : "Drop a pet to preview")
                                 .font(.round(23, .heavy))
-                            Text("Shadow pet, GLB or OBJ").font(.round(15))
+                            Text("Shadow pet, GLB, OBJ or offline pack").font(.round(15))
                         }.foregroundStyle(look.ink)
                     }.padding(14).allowsHitTesting(false)
                 }

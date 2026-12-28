@@ -295,7 +295,7 @@ import ShadowCore
         let feet = SCPoint(x: -620, y: 208)
         let flow = FreeRoam(seed: 8091)
         let clips = RoamMeme.all
-        precondition(clips.count == 28 && Set(clips.map(\.title)).count == clips.count)
+        precondition(clips.count == 56 && Set(clips.map(\.title)).count == clips.count)
         let models = CatModel.files()
         var settings = RoamSettings()
         func tick(_ tricks: Bool = true, visit: SCPoint? = nil) -> SCRoamFrame {
@@ -304,8 +304,9 @@ import ShadowCore
         for family in PetSpecies.allCases {
             autoreleasepool {
                 let owned = clips.filter { $0.family == family }
-                precondition(owned.count == (family == .dog || family == .cat ? 6 :
-                    family == .otter || family == .ferret ? 2 : 3))
+                precondition(owned.count == (family == .dog || family == .cat ? 8 :
+                    family == .otter || family == .ferret ? 4 :
+                    [.fox,.rabbit,.raccoon,.redPanda].contains(family) ? 5 : 2))
                 let url = models.first { CatModel.name($0) == family.favorite }!
                 let pet = CatModel(url: url)!
                 let engine = sc_create(357)!
@@ -345,6 +346,26 @@ import ShadowCore
                     case 26: precondition(cues == [.bubble, .bubble, .twinkle])
                     case 27: precondition(cues == [.drumL, .drumR, .flam])
                     case 28: precondition(cues == [.rustle, .leap])
+                    case 29: precondition(cues == [.paw, .boop, .question])
+                    case 31: precondition(cues == [.paw, .rustle, .paw])
+                    case 33: precondition(cues == [.rustle, .twinkle])
+                    case 35: precondition(cues == [.leap, .dough, .rustle])
+                    case 37: precondition(cues == [.boop, .boop, .clap])
+                    case 40: precondition(cues == [.flip, .flip, .twinkle])
+                    case 41: precondition(cues == [.bubble, .bubble, .bubble, .rustle])
+                    case 43: precondition(cues == [.leaves, .rustle, .boop])
+                    case 45: precondition(cues == [.nibble, .nibble, .nibble, .question])
+                    case 46: precondition(cues == [.leaves, .leaves, .leap])
+                    case 47: precondition(cues == [.paws, .paws, .land])
+                    case 48: precondition(cues == [.paw, .paw, .twinkle])
+                    case 49: precondition(cues == [.nibble, .crunch, .nibble])
+                    case 50: precondition(cues == [.roll, .paw, .paw, .land])
+                    case 51: precondition(cues == [.pop, .pop, .pop])
+                    case 52: precondition(cues == [.drumL, .drumR, .drumL, .drumR])
+                    case 53: precondition(cues == [.chime, .twinkle])
+                    case 54: precondition(cues == [.sniff, .sniff, .leaves])
+                    case 55: precondition(cues == [.bubble, .nibble, .nibble])
+                    case 56: precondition(cues == [.rustle, .dough, .twinkle])
                     default: precondition(cues.isEmpty)
                     }
                 }

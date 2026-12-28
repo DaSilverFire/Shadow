@@ -1,0 +1,81 @@
+{
+  "format": "shadow.pet",
+  "version": 1,
+  "name": "Mittens",
+  "template": "Shadow",
+  "movement": "cat",
+  "coat": "495672",
+  "eyes": "94DDC2",
+  "beans": "F69D93",
+  "animations": [
+    {
+      "name": "A little hello",
+      "slot": "idle",
+      "frames": [
+        {
+          "at": 0,
+          "values": {
+            "tilt": 0.0,
+            "pawL": 0.0,
+            "sway": -0.0,
+            "reachL": 0.0
+          }
+        },
+        {
+          "at": 0.17,
+          "values": {
+            "tilt": -0.1935,
+            "pawL": 0.0,
+            "sway": -0.0,
+            "reachL": 0.0
+          }
+        },
+        {
+          "at": 0.32,
+          "values": {
+            "tilt": -0.5484,
+            "pawL": 0.7273,
+            "sway": -0.3936,
+            "reachL": 0.3264
+          }
+        },
+        {
+          "at": 0.45,
+          "values": {
+            "tilt": -0.4839,
+            "pawL": 0.5,
+            "sway": -0.2706,
+            "reachL": 0.2244
+          }
+        },
+        {
+          "at": 0.57,
+          "values": {
+            "tilt": -0.5806,
+            "pawL": 0.7576,
+            "sway": -0.41,
+            "reachL": 0.34
+          }
+        },
+        {
+          "at": 0.77,
+          "values": {
+            "tilt": -0.0968,
+            "pawL": 0.0,
+            "sway": -0.0,
+            "reachL": 0.0
+          }
+        },
+        {
+          "at": 1,
+          "values": {
+            "tilt": 0.0,
+            "pawL": 0.0,
+            "sway": -0.0,
+            "reachL": 0.0
+          }
+        }
+      ]
+    }
+  ]
+}

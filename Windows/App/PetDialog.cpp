@@ -5,13 +5,14 @@
 
 namespace win {
 namespace {
-wstring choosePet(HWND owner, bool save, wstring suggested) {
+enum class Pick { Body, Pack, Clips, Geometry };
+wstring choosePet(HWND owner, bool save, wstring suggested, Pick kind = Pick::Body) {
     Ref<IFileDialog> dialog;
     const auto openError = "Windows couldn't open the file picker.";
     exchange::require(SUCCEEDED(CoCreateInstance(save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr,
                                                  CLSCTX_INPROC_SERVER, IID_IFileDialog, dialog.any())), openError);
-    const COMDLG_FILTERSPEC choose[] = {{L"Shadow pets and models", L"*.shadowpet;*.glb;*.obj"},
-                                        {L"Shadow pet", L"*.shadowpet"}, {L"Binary glTF", L"*.glb"}, {L"Wavefront OBJ", L"*.obj"}};
+    const COMDLG_FILTERSPEC choose[] = {{L"Shadow pets and models", L"*.shadowpet;*.glb;*.obj;*.shadowpack"},
+                                        {L"Shadow pet", L"*.shadowpet"}, {L"Binary glTF", L"*.glb"}, {L"Wavefront OBJ", L"*.obj"}, {L"Offline pack", L"*.shadowpack"}};
     FILEOPENDIALOGOPTIONS options{};
     exchange::require(SUCCEEDED(dialog->GetOptions(&options)), openError);
     options |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT | FOS_NODEREFERENCELINKS;
@@ -28,6 +29,19 @@ wstring choosePet(HWND owner, bool save, wstring suggested) {
         while (!suggested.empty() && (suggested.back() == L' ' || suggested.back() == L'.'))
             suggested.pop_back();
         dialog->SetFileName(((suggested.empty() ? L"Pet" : suggested) + L".shadowpet").c_str());
+    } else if (kind == Pick::Geometry) {
+        static const COMDLG_FILTERSPEC geometry[] = {{L"3D models", L"*.glb;*.obj"}};
+        options |= FOS_FILEMUSTEXIST;
+        dialog->SetTitle(L"Import geometry only");
+        dialog->SetOkButtonLabel(L"Preview");
+        dialog->SetFileTypes(1, geometry);
+    } else if (kind != Pick::Body) {
+        static const COMDLG_FILTERSPEC archive[] = {{L"Shadow pet pack", L"*.shadowpack"}};
+        static const COMDLG_FILTERSPEC motion[] = {{L"Animation clips", L"*.shadowpet;*.glb"}};
+        options |= FOS_FILEMUSTEXIST;
+        dialog->SetTitle(kind == Pick::Pack ? L"Choose an offline pet pack" : L"Import animations");
+        dialog->SetOkButtonLabel(kind == Pick::Pack ? L"Use pack" : L"Add clips");
+        dialog->SetFileTypes(1, kind == Pick::Pack ? archive : motion);
     } else {
         options |= FOS_FILEMUSTEXIST;
         dialog->SetTitle(L"Import a pet");
@@ -48,9 +62,15 @@ wstring choosePet(HWND owner, bool save, wstring suggested) {
 }
 } // namespace
 
-void Front::petFile(bool save, wstring path) {
+void Front::petFile(bool save, wstring path, bool geometryOnly) {
     if (busy || importing.valid() || !open())
         return;
+    if (!save && pages->animating()) {
+        if (path.empty()) moreFiles(true);
+        else pages->importClips(path);
+        window.due = 0;
+        return;
+    }
     if (!save && pages->isCustomizing()) {
         MessageBoxW(window.handle, L"Finish or cancel the current draft before opening another pet.", L"Import a pet", MB_OK);
         return;
@@ -58,18 +78,20 @@ void Front::petFile(bool save, wstring path) {
     busy = true;
     try {
         const auto draft = save ? pages->portable() : PetDraft{};
-        const auto starting = prefs.family();
         if (path.empty())
-            path = choosePet(window.handle, save, draft.profile.nickname);
+            path = choosePet(window.handle, save, draft.profile.nickname, geometryOnly ? Pick::Geometry : Pick::Body);
         if (!path.empty() && save) {
             exchange::write(path, draft.profile, draft.mesh, true);
+        } else if (!path.empty() && !geometryOnly && !_wcsicmp(std::filesystem::path(path).extension().c_str(), L".shadowpack")) {
+            downloads->choosePack(path);
+            pages->browse();
         } else if (!path.empty()) {
-            importing = std::async(std::launch::async, [path, starting] {
+            importing = std::async(std::launch::async, [path, geometryOnly, selected = prefs] {
                 struct Apartment {
                     HRESULT status = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
                     ~Apartment() { if (SUCCEEDED(status)) CoUninitialize(); }
                 } apartment;
-                return exchange::read(path, starting);
+                return exchange::importPet(path, selected, geometryOnly);
             });
             pages->importing = true;
         }
@@ -80,6 +102,30 @@ void Front::petFile(bool save, wstring path) {
     window.due = 0;
 }
 
+void Front::moreFiles(bool clips) {
+    if (busy || !pages || !isWindowOpen() || (clips && !pages->isCustomizing())) return;
+    busy = true;
+    try {
+        const auto path = choosePet(window.handle, false, {}, clips ? Pick::Clips : Pick::Pack);
+        if (!path.empty() && pages) {
+            if (clips) pages->importClips(path);
+            else downloads->choosePack(path);
+        }
+    } catch (const std::exception &e) {
+        MessageBoxW(window.handle, wide(e.what()).c_str(), clips ? L"Import animations" : L"Choose a pet pack",
+                    MB_OK | MB_ICONINFORMATION);
+    }
+    busy = false;
+    window.due = 0;
+}
+void Front::resumePet(PetDraft draft) {
+    if (!pages || importing.valid()) return;
+    importing = std::async(std::launch::async, [pending = std::move(draft)]() mutable {
+        return exchange::complete(std::move(pending));
+    });
+    pages->importing = true;
+    window.due = 0;
+}
 void Front::finishImport() {
     if (pages)
         pages->importing = false;
@@ -89,6 +135,12 @@ void Front::finishImport() {
         if (ready) {
             page = Page::Cats;
             pages->imported(std::move(draft));
+        }
+    } catch (MissingBody &e) {
+        if (ready) {
+            page = Page::Cats;
+            const auto family = prefs.file(e.draft.profile.base)->family;
+            pages->browse(int(family), std::move(e.draft));
         }
     } catch (const std::exception &e) {
         if (ready)

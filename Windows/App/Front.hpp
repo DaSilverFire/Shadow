@@ -42,7 +42,7 @@ class Front {
     void showUpdates(bool check);
     void showGames(int tab);
     bool followFromTray(HWND owner, bool installed);
-    void petFile(bool save, wstring path = {});
+    void petFile(bool save, wstring path = {}, bool geometryOnly = false);
     /// Another light, or something about the desktop that the pages show.
     void refresh();
     /// Draws what is due. Gives back how many seconds that is good for.
@@ -65,6 +65,11 @@ class Front {
     std::optional<updates::Action> pendingUpdate;
     void updateTick();
     std::future<PetDraft> importing;
+    std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
+    void moreFiles(bool clips);
+    void resumePet(PetDraft);
+    int openShelf = -2;
+    bool copyPet = false;
     wstring issue;
     void finishImport();
     bool wake();

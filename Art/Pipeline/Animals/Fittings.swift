@@ -13,7 +13,12 @@ import ShadowCore
         .geeble:"Fifi", .wow:"Yuzu", .fetch:"Dash", .snoop:"Frankie",
         .buffet:"Jun", .fierce:"Saffron", .sushi:"Cedar", .lantern:"Jun",
         .bin:"Bandit", .heist:"Nutmeg", .suds:"Ash", .sleuth:"Bandit",
-        .cheer:"Shadow", .solo:"Onyx", .diver:"Brook", .spa:"Skipper", .disco:"Noodle", .twist:"Churro"
+        .cheer:"Shadow", .solo:"Onyx", .diver:"Brook", .spa:"Skipper", .disco:"Noodle", .twist:"Churro",
+        .scholar:"Moss", .ranger:"Copper", .ember:"Comet", .daisy:"Velvet",
+        .wire:"Russet", .trick:"Marsh", .float:"Ripple", .tropics:"Smudge",
+        .forage:"Hazel", .relay:"Pecan", .marshal:"Stripe", .rose:"Petal",
+        .picnic:"Nibbles", .dash:"Boba", .cinema:"Crumble", .parade:"Wisp",
+        .midnight:"Timber", .wayfinder:"Tundra", .beekeeper:"Honey", .snug:"Berry"
     ]
     static let witness: [PetMeme:Double] = [
         .bongo:0.418, .huh:0.517, .fine:0.475, .bonk:0.322, .sing:0.53, .dive:0.474,
@@ -22,7 +27,12 @@ import ShadowCore
         .fetch:0.465, .snoop:0.54,
         .buffet:0.462, .fierce:0.482, .sushi:0.416, .lantern:0.537,
         .bin:0.573, .heist:0.532, .suds:0.485, .sleuth:0.585,
-        .cheer:0.34, .solo:0.42, .diver:0.37, .spa:0.64, .disco:0.44, .twist:0.51
+        .cheer:0.34, .solo:0.42, .diver:0.37, .spa:0.64, .disco:0.44, .twist:0.51,
+        .scholar:0.44, .ranger:0.41, .ember:0.48, .daisy:0.5,
+        .wire:0.49, .trick:0.51, .float:0.5, .tropics:0.53,
+        .forage:0.3, .relay:0.58, .marshal:0.42, .rose:0.51,
+        .picnic:0.41, .dash:0.45, .cinema:0.65, .parade:0.38,
+        .midnight:0.58, .wayfinder:0.67, .beekeeper:0.55, .snug:0.54
     ]
 
     static func sheet(_ side:Int,_ cells:Int) -> CGContext {

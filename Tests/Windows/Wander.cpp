@@ -236,7 +236,7 @@ void sheets(Studio &s, const fs::path &out, const wstring &name) {
     for (const auto move : {Wander::Jump, Wander::Chase, Wander::Toss, Wander::Dive}) {
         Wander w(927);
         const auto watch = SCPoint{240, 386};
-        w.start(room, 96, watch, .89);
+        w.start(room, 96, watch, .89, pet->motion());
         test(inside(w.frame().anchor, room), "bounded frame zero");
         w.observe(fakeWindows(room), 0);
         std::unique_ptr<SCCompanion, decltype(&sc_destroy)> engine(sc_create(152), sc_destroy);
@@ -287,7 +287,7 @@ void sheets(Studio &s, const fs::path &out, const wstring &name) {
         auto item = shelfItems[i];
         Wander w(1035);
         const bool leftward = i % 2;
-        w.start(room, 96, {leftward ? 1080. : -90., 301}, leftward ? -.96 : .96);
+        w.start(room, 96, {leftward ? 1080. : -90., 301}, leftward ? -.96 : .96, pet->motion());
         test(inside(w.frame().anchor, room), "first frame clipped to spare screen");
         w.tryMove(item == SCRoamBall ? Wander::Toss : Wander::Chase, item);
         std::unique_ptr<SCCompanion, decltype(&sc_destroy)> engine(sc_create(864), sc_destroy);

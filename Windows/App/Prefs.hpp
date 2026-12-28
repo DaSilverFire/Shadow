@@ -1,6 +1,7 @@
 #pragma once
-// What can be set. It is kept in the registry under HKCU\Software\ShadowCat\Companion, and
-// nothing else is written anywhere. The counterpart of Preferences.swift and PetProfile.swift.
+// Preferences live under HKCU\Software\ShadowCat\Companion. Downloaded
+// bodies and imported mesh files are kept separately in LocalAppData.
+#include <set>
 #include "Dot.hpp"
 #include "Letters.hpp"
 #include "SizeGuide.hpp"
@@ -31,6 +32,7 @@ struct Profile {
     std::optional<ModelFit> fit;
     Greeting favorite = Greeting::Surprise;
     Finish::Dye page;             // what his pages are painted in
+    Animations animations;
     std::optional<Motion> motion; // once he has a personality of his own
     vector<uint8_t> face;         // the picture of him in his colours, a PNG
     /// Only for a pet somebody has made: whose body he has, by the name of that one's file, and since
@@ -48,7 +50,7 @@ struct Profile {
     }
     /// The picture only follows from the rest.
     bool operator==(const Profile &o) const {
-        return nickname == o.nickname && movement == o.movement && fit == o.fit && finish == o.finish && page == o.page && favorite == o.favorite && motion == o.motion && base == o.base && made == o.made;
+        return nickname == o.nickname && movement == o.movement && fit == o.fit && finish == o.finish && page == o.page && favorite == o.favorite && motion == o.motion && base == o.base && made == o.made && sameActions(animations, o.animations);
     }
     Profile clean(const wstring &id) const;
 };
@@ -61,6 +63,7 @@ struct Prefs {
     Motion shared; // of all who have none of their own
     bool enabled = true, cursorOnly = true, pinned = false;
     bool sound = false;
+    double effectsVolume = .84;
     int playScene = 0;
     bool independentPlay = true, playInverted = false;
     bool tricks = true, typing = true, music = true, power = true, gestures = true;
@@ -76,7 +79,14 @@ struct Prefs {
     /// Who it is, by the name of his file. That stays the same, whatever he is called. One that
     /// somebody has made has a name of his own instead, which nobody sees.
     wstring cat = L"Shadow";
-    std::array<wstring, std::size(families)> lastPet{L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit", L"Brook", L"Noodle"};
+    std::array<wstring, std::size(families)> lastPet{L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit", L"Brook", L"Noodle",
+                                                L"Hazel", L"Stripe", L"Nibbles", L"Crumble", L"Timber", L"Honey"};
+    std::set<wstring> favoritePets;
+    wstring restoreID;
+    bool available(const wstring &id) const;
+    wstring libraryReason(const wstring &name) const;
+    bool protects(const wstring &name) const { return !libraryReason(name).empty(); }
+    void useInstalled(const wstring &name);
     std::map<wstring, Profile> pets;
     /// Programs he leaves the pointer to: the .exe in small letters, and what it is called.
     std::map<wstring, wstring> excluded;

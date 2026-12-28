@@ -78,6 +78,9 @@ struct Input {
     UINT key = 0;
     wchar_t letter = 0; // typed, and not one of the keys above
     bool shift = false, control = false;
+    // A move and the button-up at the same point may share a picture. Preserve
+    // their separate times so a pause before releasing a toy stays a pause.
+    double mouseTime = -1, movedAt = -1;
 };
 struct Event {
     enum Kind { Move, Leave, Down, Up, Wheel, Key, Letter } kind = Move;
@@ -87,6 +90,7 @@ struct Event {
     double wheel = 0, across = 0;
     UINT key = 0;
     bool shift = false, control = false;
+    double time = -1;
 };
 
 /// A picture that is kept in several sizes, as drawing a large one small makes it flicker.

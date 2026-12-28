@@ -3,6 +3,7 @@
 // the performance here, before contact solving and the inertial hand-off.
 #include "ForestMotion.hpp"
 #include "RiverMotion.hpp"
+#include "GroveMotion.hpp"
 #include <cstring>
 
 namespace shadow {
@@ -680,7 +681,22 @@ inline void cushion(Pose &p, const SCModel &m, int clip, double t) {
     const double over = eased(101, 149, angle);
     const double longEar = m.earDrop;
     const bool fringe = !std::strcmp(m.name,"Pretzel");
-    const bool broad = !std::strcmp(m.name,"Kodiak");
+    const bool ruff = !std::strcmp(m.name, "Brie");
+    if (ruff) {
+        // Brie's full tail leads the turn. Gather the plume on a run
+        // and when the shoulders roll from one side onto the other.
+        const double gather =
+            clip == SCWalk || clip == SCRun || clip == SCTrot || clip == SCTiptoe || clip == SCCanter
+                ? 1.
+            : clip == SCBelly  ? hold(t, .015, .078, .921, .985)
+            : clip == SCPounce ? hold(t, .116, .27, .68, .916)
+            : clip == SCPurr   ? .47 * hold(t, .133, .284, .664, .89)
+                               : 0.;
+        if (gather > 0)
+            for (auto &joint : p.tail)
+                joint = joint * (1. - .042 * gather);
+    }
+    const bool broad = !std::strcmp(m.name, "Kodiak");
     if (broad) {
         double seat = 0;
         switch (clip) {
@@ -721,10 +737,12 @@ inline void cushion(Pose &p, const SCModel &m, int clip, double t) {
         if (!std::strcmp(m.name,"Flynn")) head+=.017*hold(t,.387,.446,.631,.821);
         break;
     case SCHuddle:
-        p.tailRoot.z += .038 * longEar * hold(t, .297, .34, .42, .524);
+        p.tailRoot.z += (.038 * longEar + (ruff ? .073 : 0.)) * hold(t, .297, .34, .42, .524);
         return;
     case SCTeeter:
         p.tailRoot.z += .025 * longEar * hold(t, .31, .383, .606, .75);
+        if (ruff)
+            p.tailRoot.z += .054 * hold(t, .743, .817, .892, .947);
         return;
     case SCCopter:
         body = .023 * longEar * hold(t, .518, .578, .661, .78) - .046 * hold(t, .278, .37, .481, .526);
@@ -741,6 +759,18 @@ inline void cushion(Pose &p, const SCModel &m, int clip, double t) {
     const auto r = matrix(turnBy(p.turn.x, p.turn.y, p.turn.z));
     const V3 up{r.x.z, r.y.z, r.z.z};
     p.offset.z += body;
+    if (ruff) {
+        // The weight of the ruff rests on the broad, rounded cheek
+        // before the chin reaches the ground. Keep its own support
+        // under the jaw without raising either planted forepaw.
+        const auto face = r * matrix(turnBy(p.face.x, p.face.y, p.face.z));
+        const double x = std::abs(face.x.z);
+        const double rim = .657 + x * (.486 - .19 * x) + .066 * face.y.z;
+        const double height = p.offset.z + p.pivot.z + dot(up, p.head - p.pivot) + head;
+        const double gap = rim + .023 - height;
+        if (gap > 0)
+            head += gap > .03 ? gap - .015 : gap * gap / .06;
+    }
     p.head = p.head + up * head;
     for (int i = 0; i < 2; ++i)
         p.ears[i].x += 14 * fold * (1 - longEar) * (1 - m.earFold);
@@ -839,6 +869,14 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
         return;
     const bool fox = m.species == SCSpeciesFox;
     const double t = std::clamp(phase, 0., 1.);
+    if (grove::active(m)) {
+        grove::play(p,m,clip,t);
+        if (clip != SCPurr && clip != SCMeow) {
+            tuck(p,false,clip,t,m.earDrop);
+            ears(p,false,m.earDrop,clip,t);
+        }
+        return;
+    }
     if (river::active(m)) {
         river::play(p,m,clip,t);
         if (clip != SCPurr && clip != SCMeow) {
@@ -913,6 +951,7 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
 }
 
 inline const char *wildTitle(const SCModel &m, int clip) {
+    if (grove::active(m)) return grove::title(m,clip);
     if (river::active(m)) return river::title(m,clip);
     if (forest::active(m))
         return forest::title(m, clip);

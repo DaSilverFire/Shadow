@@ -46,7 +46,7 @@ void paint(Ui &ui, Marks &marks, const Cat &cat, const SCPortrait &p, const SCOu
         above();
     if (f.speech > .01)
         ui.raw([&] {
-            marks.bubble(f, marks.bubbleAt(f, {}, ui.k, {float(within.left), float(within.top), float(within.right), float(within.bottom)}), canine(cat.movement()));
+            marks.bubble(f, marks.bubbleAt(f, {}, ui.k, {float(within.left), float(within.top), float(within.right), float(within.bottom)}), cat.movement());
         });
 }
 constexpr SCDisplay everywhere{-90000, -90000, 180000, 180000};
@@ -274,7 +274,7 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
         ui.again(); // it is written beside him
     }
     voice.match(cat, o.speed);
-    voice.react(f, engine, c.prefs.sound);
+    voice.react(f, engine, c.prefs.sound, c.prefs.effectsVolume);
     sc_portrait(engine, &portrait);
     root = {f.anchor.x, f.anchor.y};
     paint(ui, marks, *cat, portrait, f, a, s.outline, spare);
@@ -448,7 +448,7 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     if (!chased)
         lure = rounds.lure(floor, toy);
     if (const auto noise = rounds.effect(); noise != Noise::None && c.prefs.sound && volume > 0)
-        Foley::play(noise, volume, SCFlourishNone, true);
+        Foley::play(noise, volume * .9, SCFlourishNone, true);
     sc_lure(engine, lure);
     // With the arrow beside him he goes after them all the same.
     if (const int wanted = lure.kind != SCLureNone || ball.carrying() ? 2 : pointerMode; wanted != mode)

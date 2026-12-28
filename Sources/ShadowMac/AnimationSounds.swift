@@ -292,6 +292,88 @@ struct EffectTiming {
         case Int32(SCFlourishTwist.rawValue):
             if crossed(0.27) { return .rustle }
             return crossed(0.70) ? .leap : nil
+        case Int32(SCFlourishScholar.rawValue):
+            if crossed(0.26) { return .paw }
+            if crossed(0.46) { return .boop }
+            return crossed(0.75) ? .question : nil
+        case Int32(SCFlourishRanger.rawValue):
+            if crossed(0.33) { return .paw }
+            if crossed(0.46) { return .rustle }
+            return crossed(0.62) ? .paw : nil
+        case Int32(SCFlourishEmber.rawValue):
+            if crossed(0.26) { return .rustle }
+            return crossed(0.6) ? .twinkle : nil
+        case Int32(SCFlourishDaisy.rawValue):
+            if crossed(0.29) { return .leap }
+            if crossed(0.43) { return .dough }
+            return crossed(0.7) ? .rustle : nil
+        case Int32(SCFlourishWire.rawValue):
+            if crossed(0.32) { return .boop }
+            if crossed(0.52) { return .boop }
+            return crossed(0.76) ? .clap : nil
+        case Int32(SCFlourishTrick.rawValue):
+            if crossed(0.31) { return .flip }
+            if crossed(0.49) { return .flip }
+            return crossed(0.82) ? .twinkle : nil
+        case Int32(SCFlourishFloat.rawValue):
+            if crossed(0.27) { return .bubble }
+            if crossed(0.43) { return .bubble }
+            if crossed(0.56) { return .bubble }
+            return crossed(0.77) ? .rustle : nil
+        case Int32(SCFlourishTropics.rawValue):
+            if crossed(0.23) { return .leaves }
+            if crossed(0.54) { return .rustle }
+            return crossed(0.71) ? .boop : nil
+        case Int32(SCFlourishForage.rawValue):
+            if crossed(0.21) { return .nibble }
+            if crossed(0.32) { return .nibble }
+            if crossed(0.43) { return .nibble }
+            return crossed(0.77) ? .question : nil
+        case Int32(SCFlourishRelay.rawValue):
+            if crossed(0.36) { return .leaves }
+            if crossed(0.54) { return .leaves }
+            return crossed(0.71) ? .leap : nil
+        case Int32(SCFlourishMarshal.rawValue):
+            if crossed(0.25) { return .paws }
+            if crossed(0.39) { return .paws }
+            return crossed(0.62) ? .land : nil
+        case Int32(SCFlourishRose.rawValue):
+            if crossed(0.27) { return .paw }
+            if crossed(0.44) { return .paw }
+            return crossed(0.76) ? .twinkle : nil
+        case Int32(SCFlourishPicnic.rawValue):
+            if crossed(0.27) { return .nibble }
+            if crossed(0.45) { return .crunch }
+            return crossed(0.54) ? .nibble : nil
+        case Int32(SCFlourishDash.rawValue):
+            if crossed(0.26) { return .roll }
+            if crossed(0.43) { return .paw }
+            if crossed(0.61) { return .paw }
+            return crossed(0.8) ? .land : nil
+        case Int32(SCFlourishCinema.rawValue):
+            if crossed(0.3) { return .pop }
+            if crossed(0.47) { return .pop }
+            return crossed(0.75) ? .pop : nil
+        case Int32(SCFlourishParade.rawValue):
+            if crossed(0.2) { return .drumL }
+            if crossed(0.37) { return .drumR }
+            if crossed(0.54) { return .drumL }
+            return crossed(0.71) ? .drumR : nil
+        case Int32(SCFlourishMidnight.rawValue):
+            if crossed(0.29) { return .chime }
+            return crossed(0.62) ? .twinkle : nil
+        case Int32(SCFlourishWayfinder.rawValue):
+            if crossed(0.22) { return .sniff }
+            if crossed(0.36) { return .sniff }
+            return crossed(0.55) ? .leaves : nil
+        case Int32(SCFlourishBeekeeper.rawValue):
+            if crossed(0.27) { return .bubble }
+            if crossed(0.48) { return .nibble }
+            return crossed(0.6) ? .nibble : nil
+        case Int32(SCFlourishSnug.rawValue):
+            if crossed(0.25) { return .rustle }
+            if crossed(0.41) { return .dough }
+            return crossed(0.71) ? .twinkle : nil
         case Int32(SCBrakeFinish): return crossed(0.27) ? .paws:nil
         case Int32(SCSlideFinish): return crossed(0.30) ? .roll:nil
         case Int32(SCBounceFinish): return crossed(0.55) ? .land:nil
@@ -354,7 +436,7 @@ final class AnimationSounds {
         let spacing = music ? 0.041 : 0.11
         guard now - last >= spacing, volume > 0 else { return }
         if players[cue] == nil {
-            players[cue] = NSSound(data: PetAudio.wav(cue.pcm(), rate: 24_000))
+            players[cue] = NSSound(data: PetAudio.wav(PetAudio.balanced(cue.pcm(), soft: cue == .paw || cue == .paws || cue == .nibble), rate: 24_000))
         }
         guard let player = players[cue], !player.isPlaying else { return }
         player.currentTime = 0

@@ -43,6 +43,9 @@ struct SyntheticHand final : Hand {
 };
 static void handoff() {
     Stage::offstage = true;
+    // Match normal startup, which loads the catalog before Desktop starts.
+    // Do not measure a test fixture's one-time extraction in a retreat.
+    test(!CatFile::all().empty(), "test library ready");
     auto input = std::make_unique<SyntheticHand>();
     auto *hand = input.get();
     Prefs p;

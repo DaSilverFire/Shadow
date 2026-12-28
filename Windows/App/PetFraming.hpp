@@ -27,7 +27,7 @@ struct Framing {
         pieces = worn;
         reaction = replay;
         glasses = c.finish.glasses;
-        const int samples = what == SCBoth || what == SCDuck ? 1 : 24;
+        const int samples = (what == SCBoth || what == SCDuck) && !c.authored ? 1 : 24;
         const double cy = std::cos(to), sy = std::sin(to);
         // The head's contact shadow falls short of the snout and glasses in profile.
         // Use the same allowance in the editor, the outfit tiles and exported poses.
@@ -63,12 +63,20 @@ struct Framing {
             }
             // A whippet's nose extends beyond the generic head pool. Follow
             // the tip through the sampled turn, including the singer's mic.
-            if (c.family == SCSpeciesDog && !c.imported)
-                if (const auto tip = projectFace(p, {}, c.nose, -2.)) {
+            if (c.family == SCSpeciesDog && !c.imported) {
+                auto nose = c.nose;
+                if (p.reaction == SCFlourishSnoop) {
+                    SCMemeFit fit{};
+                    fit.kind = p.reaction;
+                    fit.tipY = float(nose[1]);
+                    nose[1] -= sc_meme_pose(fit, &p);
+                }
+                if (const auto tip = projectFace(p, {}, nose, -2.)) {
                     const double guard = noseReach * p.span;
                     left = std::max(left, guard - tip->x);
                     right = std::max(right, guard + tip->x);
                 }
+            }
             for (int j = 0; j < p.poolCount; j++) {
                 const double x = p.pools[j][0], y = p.pools[j][1], z = p.pools[j][2], radius = p.pools[j][3] + (j >= 7 ? .20 : .12);
                 const double across = x * cy - y * sy, high = z * std::cos(p.elevation) + (x * sy + y * cy) * std::sin(p.elevation);

@@ -24,9 +24,9 @@ class Yarn {
     static constexpr double tilt = .309; // how much of the floor's depth is seen
     void resize(const Box &room, bool reset);
     bool has(Spot, bool withThread = true) const;
-    void pickUp(Spot);
-    void drag(Spot);
-    void release(bool gently);
+    void pickUp(Spot, Spot press, double time);
+    void drag(Spot, double time);
+    void release(bool gently, double time = -1);
     /// Out of a mouth, down to where his feet are, with the same bounce as after a throw.
     void drop(Spot mouth, Spot feet, bool gently);
     void put(Spot);
@@ -47,6 +47,12 @@ class Yarn {
     void push(double x, double y, double up);
     void trail();
     Spot spot, pace, target; // where it meets the floor
+    // Used only when the spring has not yet stepped through the last drag.
+    struct {
+        Spot at, velocity;
+        double time = 0;
+        bool pending = false;
+    } flick;
     double hop = 0, angle = 0, rising = 0, heldFor = 0, quiet = 0;
     bool held = false;
     vector<Spot> thread, prior;
@@ -87,7 +93,7 @@ class Ball {
     Yarn yarn;
     Spot press, pointer, caughtAt;
     bool ready = false, known = false, pressing = false, dog = false;
-    double pressedAt = 0, w = 0, h = 0, chaseUntil = 0, carriedSince = -1, leaveAloneUntil = 0;
+    double pressedAt = 0, beganAt = 0, w = 0, h = 0, chaseUntil = 0, carriedSince = -1, leaveAloneUntil = 0;
     double releasedAt = -1;
     std::array<double, 4> lip{};
     SCPoint lastRoot{};
@@ -135,7 +141,8 @@ struct ToyArt {
     };
     static ToyArt &get(Ui &);
     static Piece treat(SCSpecies family) {
-        constexpr Piece first[] = {Fish0, Biscuit0, Berry0, Carrot0, Bamboo0, Apple0, Fish0, Biscuit0};
+        constexpr Piece first[] = {Fish0, Biscuit0, Berry0, Carrot0, Bamboo0, Apple0, Fish0, Biscuit0,
+                                   Apple0, Berry0, Apple0, Carrot0, Biscuit0, Fish0};
         static_assert(std::size(first) == SCSpeciesCount);
         return first[family];
     }

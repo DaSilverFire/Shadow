@@ -26,6 +26,27 @@ for suite in ShadowMacTests ShadowCoreTests; do
 done
 cp -X script/{build_and_run.sh,Info.plist,pack.py} "$src/script/"
 ln -s "$root/Assets" "$src/Assets"
+# Keep development and full-collection builds independent of the distribution
+# layout. Only replace the asset copy step in this disposable source copy.
+if [[ "${SHADOW_ALL_PETS:-0}" != 1 ]]; then
+    library="$root/Art/Pipeline/Library/bundle.py"
+    if [[ -z "${SHADOW_COLLECTION:-}" ]]; then
+        SHADOW_COLLECTION="$work/collection"
+        python3 -B "$library" make Assets/Cats "$SHADOW_COLLECTION" "$version"
+    fi
+    export SHADOW_COLLECTION="$(cd "$SHADOW_COLLECTION" && pwd)"
+    python3 -B "$library" check Assets/Cats "$SHADOW_COLLECTION" "$version"
+    python3 -B - "$src/script/build_and_run.sh" <<'BUILD_COPY'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+text = path.read_text()
+original = 'python3 -B script/pack.py mac "$cats" "$app/Contents/Resources/Cats"'
+if text.count(original) != 1:
+    raise SystemExit("Cannot locate the Mac asset staging step")
+path.write_text(text.replace(original, 'ditto --noextattr --norsrc "$SHADOW_COLLECTION/Cats" "$app/Contents/Resources/Cats"'))
+BUILD_COPY
+fi
 # Only the distribution target links the updater. Ordinary local source
 # builds can still run offline without downloading a framework.
 cat >>"$src/Package.swift" <<'MANIFEST'
@@ -41,10 +62,10 @@ MANIFEST
 plist="$src/script/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$build" "$plist"
-# Claim only Shadow's own recipe. Other 3D formats open through the chooser
+# Claim only Shadow’s own recipe and optional collection. Other 3D formats open through the chooser
 # or drag and drop, leaving the user's modeling software in charge of them.
-plutil -insert UTExportedTypeDeclarations -json '[{"UTTypeIdentifier":"local.shadowcat.companion.pet","UTTypeDescription":"Shadow Pet","UTTypeConformsTo":["public.json"],"UTTypeTagSpecification":{"public.filename-extension":["shadowpet"]}}]' "$plist"
-plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Shadow Pet","CFBundleTypeRole":"Editor","LSHandlerRank":"Owner","LSItemContentTypes":["local.shadowcat.companion.pet"]}]' "$plist"
+plutil -insert UTExportedTypeDeclarations -json '[{"UTTypeIdentifier":"local.shadowcat.companion.pet","UTTypeDescription":"Shadow Pet","UTTypeConformsTo":["public.json"],"UTTypeTagSpecification":{"public.filename-extension":["shadowpet"]}},{"UTTypeIdentifier":"local.shadowcat.companion.pack","UTTypeDescription":"Shadow Pet Collection","UTTypeConformsTo":["public.data"],"UTTypeTagSpecification":{"public.filename-extension":["shadowpack"]}}]' "$plist"
+plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Shadow Pet","CFBundleTypeRole":"Editor","LSHandlerRank":"Owner","LSItemContentTypes":["local.shadowcat.companion.pet"]},{"CFBundleTypeName":"Shadow Pet Collection","CFBundleTypeRole":"Viewer","LSHandlerRank":"Owner","LSItemContentTypes":["local.shadowcat.companion.pack"]}]' "$plist"
 "$here/configure.sh" "$plist" "$(cat "$here/Shadow.pub")"
 
 export SHADOW_UNIVERSAL=1
@@ -60,5 +81,21 @@ grep -Fq '@executable_path/../Frameworks' "$work/commands"
 "$here/embed.sh" "$dependencies" "$app"
 ditto --noextattr --norsrc "$app" "$out/Shadow.app"
 codesign --verify --deep --strict "$out/Shadow.app"
-python3 -B script/pack.py check Assets/Cats "$out/Shadow.app/Contents/Resources/Cats"
+if [[ "${SHADOW_ALL_PETS:-0}" == 1 ]]; then
+    python3 -B script/pack.py check Assets/Cats "$out/Shadow.app/Contents/Resources/Cats"
+else
+    diff -qr "$SHADOW_COLLECTION/Cats" "$out/Shadow.app/Contents/Resources/Cats"
+    python3 -B - "$out/Shadow.app" <<'CHECK_SIZE'
+from pathlib import Path
+import sys
+app = Path(sys.argv[1])
+size = sum(p.stat().st_size for p in app.rglob('*') if p.is_file() and not p.is_symlink())
+print("Installed app", size, "bytes")
+if size > 100_000_000:
+    raise SystemExit("The starter app must be at most 100 MB")
+CHECK_SIZE
+    pack="Shadow-Pets-$version.shadowpack"
+    cp -X "$SHADOW_COLLECTION/$pack" "$out/$pack"
+    cmp "$SHADOW_COLLECTION/$pack" "$out/$pack"
+fi
 echo "Built Shadow $version ($build) with signed-update support."

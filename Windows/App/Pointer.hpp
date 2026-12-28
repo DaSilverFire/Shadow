@@ -30,6 +30,9 @@ class Pointer {
     bool worn() const { return !wearing.empty(); }
     /// Hollow while somebody writes, so that the letter under it can be read.
     void readable(TextMouse::Phase, bool typing, UINT dpi);
+    // Animate only a visible ordinary pointer. The regular Windows cursor
+    // still owns the hotspot, including when the pet rides with it.
+    bool decorate(bool allow, double time, UINT dpi);
     struct Worn {
         int side = 0;
         POINT hot{};
@@ -68,6 +71,8 @@ class Pointer {
     int dotSide = 0;
     UINT dotFor = 0;
     DWORD wornRole = 0;
+    int64_t tipTick = -1;
+    bool movingTip = false;
     // Only the current cursor can briefly be hidden or shrunken during selection.
     DWORD changedShape = 0;
     TextMouse::Phase changedPhase = TextMouse::Phase::Plain;

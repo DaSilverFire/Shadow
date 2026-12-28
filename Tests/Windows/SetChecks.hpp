@@ -90,7 +90,7 @@ void setChecks(Studio &studio) {
         status(teal, L"Teal varsity", ROLE_SYSTEM_CHECKBUTTON, true);
         s.selectedAct = 6;
         activate(id("browse sets"));
-        expect(s.acts.size() == 7 && wearing() == mixed && position(id("browse sets")).name.find(L"1 of 2") != wstring::npos, "browse menu progress");
+        expect(s.acts.size() == 8 && wearing() == mixed && position(id("browse sets")).name.find(L"1 of 2") != wstring::npos, "browse menu progress");
         previewSeen = 0;
         activate(red);
         expect(canReplay() && wearing().setAction() == SCFlourishCheer && previewSeen == SCFlourishCheer, "matching jacket restores claps");

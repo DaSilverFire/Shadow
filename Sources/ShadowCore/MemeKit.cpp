@@ -874,7 +874,10 @@ struct Tailor {
             oval(skull,milk,line(u)+V3{0,-.084,.018},{.021,.021,.025},u*128,.49,10);
     }
 
+    #include "GroveKit.inc"
+
     void sew() {
+        if (fit.kind>=SCFlourishScholar && fit.kind<SCFlourishCount) { groveKit(); return; }
         switch (fit.kind) {
         case SCFlourishGnarp: visitors(false); break;
         case SCFlourishKeys: keys(); break;
@@ -972,6 +975,26 @@ const char *sc_set_piece_name(int32_t kind, int32_t slot) {
         {"Spa towel", "Tangerine", nullptr, "Mint sweater"},
         {"Pink headphones", "Disco ball", nullptr, "Comet jacket"},
         {"Pretzel knot", nullptr, nullptr, nullptr, "Plaid bandana"},
+        {"Mortarboard", nullptr, nullptr, "Midnight blazer", "Harvest bow"},
+        {"Trail hat", nullptr, nullptr, "Camp uniform", "Scout neckerchief"},
+        {"Toasted marshmallow", nullptr, nullptr, "Ember knit", "Blue check scarf"},
+        {"Daisy chain", nullptr, nullptr, "Daisy vest", nullptr},
+        {"Ringmaster hat", nullptr, nullptr, "Scarlet tuxedo", "Satin bow"},
+        {"Ace of hearts", nullptr, nullptr, "Illusionist suit", "Silk bow"},
+        {"Captain cap", nullptr, nullptr, "Navy sailor", nullptr},
+        {"Hibiscus pair", nullptr, nullptr, "Beach flowers", nullptr},
+        {"Acorn cap", nullptr, nullptr, "Oak overalls", "Berry kerchief"},
+        {"Racing visor", nullptr, "Pennant bag", "Relay jacket", nullptr},
+        {"Sheriff hat", nullptr, nullptr, "Desert jacket", "Crimson kerchief"},
+        {"Rose fascinator", nullptr, nullptr, "Garden coat", nullptr},
+        {"Buttercup beret", nullptr, "Picnic basket", "Forest apron", nullptr},
+        {"Checkered cap", nullptr, nullptr, "Track jersey", nullptr},
+        {"Popcorn carton", nullptr, nullptr, "Cinema stripes", nullptr},
+        {"Parade shako", nullptr, nullptr, "Marching uniform", "Gold bow"},
+        {"Eclipse halo", nullptr, nullptr, "Night sky", "Sapphire scarf"},
+        {"Compass cap", nullptr, "Hiking roll", "Pine parka", nullptr},
+        {"Honeycomb hat", nullptr, nullptr, "Apiary sweater", nullptr},
+        {"Knitted cap", nullptr, nullptr, "Fireside knit", "Juniper scarf"},
     };
     static_assert(std::size(items) == SCFlourishCount - SCFlourishGnarp);
     if (kind < SCFlourishGnarp || kind >= SCFlourishCount || slot < SCSetHead || slot > SCSetNeck)

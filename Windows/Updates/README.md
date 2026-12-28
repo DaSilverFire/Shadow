@@ -15,19 +15,23 @@ Build the portable folder with `script/windows.sh`. Set the version and build in
 To create just the ZIP for a private handoff, choose a fresh output directory.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-042-build56 0.4.2 56 --package-only
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-043-build59 0.4.3 59 --package-only
 ```
 
 For a distribution release, use the release Mac and the [Sparkle tools](../../Art/Pipeline/Updates/README.md) for this project. Verify the tested folder first. This example assumes that the release owner has authorized signing the update record, and that the short, plain-text notes are ready.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-042-build56 0.4.2 56 \
-  --tag v0.4.2 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-043-build59 0.4.3 59 \
+  --tag v0.4.3 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
 ```
 
 The signing tool uses the existing project account in Keychain. The public key must match [Shadow.pub](../../Art/Pipeline/Updates/Shadow.pub) and the Windows verifier. The tool signs a Windows-specific message, verifies its signature and writes the release record. It never reads a private key into Python or uploads anything.
 
 For an authorized publication, attach the generated ZIP and `Shadow-Windows.json` unchanged to that tag in the [Shadow releases](https://github.com/DaSilverFire/Shadow/releases). Keep only one Windows ZIP per release. Do not rename or re-compress it. The same pair works locally. The Mac feed is independent.
+
+## Optional pet archive
+
+The Windows and Mac builds use one identical `Shadow-Pets-0.4.3.shadowpack`. Keep it separate from the 16-file Windows ZIP. The build writes it in the Windows build directory. The app pins the catalog inside the executable. For a specific pet it accepts only its assigned range, size and SHA-256. `Transfers.exe` tests the Windows HTTP path entirely in memory.
 
 ## What gets checked
 

@@ -228,13 +228,13 @@ SCSpecies species(const string &name) {
     for (auto f : families)
         if (name == narrow(speciesInfo(f).noun))
             return f;
-    throw std::runtime_error("Choose cat, dog, fox, rabbit, red panda, raccoon, otter or ferret.");
+    throw std::runtime_error("Choose a movement from the 14 families listed in --pet-guide.");
 }
 
-PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> overrideMovement) {
+PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> overrideMovement, bool geometryOnly) {
     try {
         const auto ext = extension(path);
-        require(ext == L".shadowpet" || ext == L".glb" || ext == L".obj", format);
+        require((!geometryOnly && ext == L".shadowpet") || ext == L".glb" || ext == L".obj", format);
         const auto data = readBytes(path);
         PetDraft result;
         auto &p = result.profile;
@@ -250,6 +250,7 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
             p.nickname = wide(label.c_str());
             p.base = wide(word(j.at("template")).c_str());
             if (has(j, "movement")) p.movement = species(word(j.at("movement")));
+            if (has(j, "animations")) p.animations = decodeActions(j.at("animations").dump());
             p.page = dye(j, "accent");
             if (has(j, "greeting")) p.favorite = Greeting(named(j.at("greeting"), greetings));
             if (has(j, "motion")) {
@@ -272,8 +273,11 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
             }
         } else {
             p.base = speciesInfo(starting).favorite;
+            if (const auto *body = CatFile::named(p.base); !body || !body->available())
+                p.base = canine(starting) ? L"Koda" : L"Shadow";
+            p.movement = starting;
             p.nickname = std::filesystem::path(path).stem().wstring();
-            result.mesh = ext == L".glb" ? readGlb(data) : readObj(data);
+            result.mesh = ext == L".glb" ? readGlb(data, geometryOnly ? nullptr : &p.animations) : readObj(data);
             p.fit = ModelFit{result.mesh->named ? SCBindNamed : SCBindAuto};
         }
         if (overrideMovement)
@@ -285,11 +289,41 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
         p = p.clean({});
         if (p.nickname.empty())
             p.nickname = p.base;
-        result.pet = customized(file->open(), p, result.mesh);
-        return result;
+        return complete(std::move(result));
     } catch (const Json::exception &) {
         throw std::runtime_error(profile);
     }
+}
+
+// A clip-only GLB acts on a copy of the pet the user was looking at
+// when they chose the file. The validated tracks never replace its mesh.
+PetDraft importPet(const wstring &path, const Prefs &prefs, bool geometryOnly) {
+    try {
+        return read(path,prefs.family(),{},geometryOnly);
+    } catch (const ClipOnly &only) {
+        PetDraft copy;
+        auto &p = copy.profile;
+        p = prefs.profile();
+        p.base = prefs.base(prefs.cat);
+        p.nickname = prefs.newName();
+        p.made = 0;
+        if (p.fit) copy.mesh = stored(prefs.cat,prefs.modelDirectory);
+        PoseBook book;
+        if (p.animations) book.takes = *p.animations;
+        book.append(*only.actions);
+        p.animations = checkedActions(std::move(book.takes));
+        return complete(std::move(copy));
+    }
+}
+
+PetDraft complete(PetDraft result) {
+    const auto &p = result.profile;
+    const auto *file = CatFile::named(p.base);
+    require(file && file->name == p.base && p.finish.validSet(file->family), profile);
+    const auto base = file->open();
+    if (!base && !file->available()) throw MissingBody(std::move(result));
+    result.pet = customized(base, p, result.mesh);
+    return result;
 }
 
 // Explicit allow-list. Desktop settings, path, timestamps, face thumbnail
@@ -304,6 +338,7 @@ void write(const wstring &path, const Profile &p, const MeshRef &mesh, bool repl
     const auto name = letters::clean(p.nickname);
     Json j = {{"format", "shadow.pet"}, {"version", 1}, {"name", narrow(name.empty() ? p.base : name)},
               {"template", narrow(p.base)}, {"movement", narrow(speciesInfo(movement).noun)}};
+    if (p.animations) j["animations"] = parse(encodeActions(p.animations));
     if (p.finish != Finish{})
         j["finish"] = appearance(p.finish);
     if (p.page)
@@ -330,9 +365,11 @@ string guide() {
     for (auto family : families) {
         text += "- " + narrow(speciesInfo(family).noun) + " — ";
         bool first = true;
-        for (auto *item : CatFile::kind(family)) {
+        for (auto &record : CatFile::all()) {
+            if (record.family != family) continue;
+            const auto *item = &record;
             if (!first) text += ", ";
-            text += narrow(item->name);
+            text += narrow(item->name) + (item->available() ? "" : " (download)");
             first = false;
         }
         text += "\n";
@@ -356,9 +393,19 @@ string guide() {
             }
         text += "\n";
     }
-    return text + "\nStart from an exported pet for clothing. For models use a self-contained GLB 2.0 or colored OBJ "
+    text += "\nUse 0.4.3 or later for animations. Choose Pets > Pet library to add a missing body. "
+            "All movement choices work offline. Customize > Animate > Import clips accepts a local .glb or .shadowpet.\n"
+            R"({"format":"shadow.pet","version":1,"name":"Wave","template":"Shadow","animations":[{"name":"Hello","slot":"idle","frames":[{"at":0,"values":{}},{"at":0.4,"values":{"pawL":0.85,"tilt":0.32},"curve":"smooth"},{"at":1,"values":{}}]}]})" "\n"
+            "Use 2 to 181 ordered poses from 0 through 1 per take, up to 64 takes and 4096 keys in all. "
+            "Choose smooth, linear or hold for the curve. Strength ranges from 0 to 1. Use a slot only once. "
+            "Omit slot for a spare take.\nChannel keys from -1 to 1\n";
+    for (const auto &lane : lanes) text += string(lane.key) + " ";
+    text += "\n\nAction slots\n";
+    for (int clip = 0; clip < SCClipCount; ++clip) text += string(sc_clip(clip).key) + " ";
+    return text + "\n\nStart from an exported pet for clothing. For models use a self-contained GLB 2.0 or colored OBJ "
                   "in a standing pose facing +Z with +Y up. Use up to 160,000 vertices, 240,000 triangles and 24 MB.\n"
                   "Run Shadow.exe --check-pet FILE --out NEW_FOLDER to create Preview.png and Pet.shadowpet. "
+                  "Use --check-clips FILE --out NEW_FOLDER to test just the animation. The first assigned take also produces Motion.png. "
                   "Review each pose before importing. In Pets choose Import, preview the draft and press Create.\n";
 }
 } // namespace win::exchange

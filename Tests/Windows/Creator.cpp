@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 namespace win {
+extern bool preloadTestLibrary;
 // An in-memory replacement for Base.cpp's optional file logger. Only observe this test thread.
 bool taking_notes = true;
 thread_local int reactionSeen = 0, strokes = 0, previewSeen = 0;
@@ -45,6 +46,8 @@ class Scene {
                 ++createRequests;
             pages.customize(fresh);
         };
+        h.copy = [&] { pages.customize(true, true); };
+        h.resume = [&](PetDraft pending) { pages.imported(exchange::complete(std::move(pending))); };
         h.updateView = [&] { return update; };
         h.programs = [&] {
             ++picks;
@@ -121,6 +124,11 @@ class Scene {
         }
         frame();
     }
+    Spot center(Id key) const {
+        for (const auto &control : pages.ui.controls)
+            if (control.key == key && control.enabled) return control.box.middle();
+        throw std::runtime_error("missing clickable control " + std::to_string(key));
+    }
     void type(const wstring &text) {
         for (auto c : text) {
             Event e;
@@ -145,6 +153,7 @@ class Scene {
 #include "CollectionChecks.hpp"
 #include "RiversideUi.hpp"
 #include "SetChecks.hpp"
+#include "GroveUi.hpp"
 
 // Replay the same preview requests with a synthetic display clock. No HWND,
 // real mouse events, monitor changes or game process are needed.
@@ -320,7 +329,7 @@ void arrows(Studio &studio) {
         const double x = panel ? 149 : 373, y = panel ? 424 : 425;
         const Spot grip{x,y};
         expect(!s.pages.onDivider(grip), "no invisible divider in the main dot tab");
-        s.click({panel ? 300. : 590.,panel ? 132. : 154.});
+        s.click({panel ? 232. : 490., panel ? 132. : 154.});
         expect(s.pages.onDivider(grip), "arrows tab exposes a real divider");
         s.click({panel ? 280. : 535.,panel ? 277. : 284.});
         expect(mark.arrows.open, "open tips");
@@ -375,7 +384,7 @@ void spareControls(Studio &studio) {
         expect(s.pages.previewAct() == 2, "second request cycles without restarting the deck");
         s.selectedAct = 3;
         s.context(cycle);
-        expect(s.acts.size() == 6 && s.acts.front().starts_with(L"Crab Jump") && s.pages.previewAct() == 4,
+        expect(s.acts.size() == 8 && s.acts.front().starts_with(L"Crab Jump") && s.pages.previewAct() == 4,
                "right-click selects only cat performances");
         s.selectedAct = 2;
         s.click({panel ? 352. : 499., cycle.y});
@@ -490,15 +499,14 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
     for (const auto &choice : costumes)
         if (choice.family == family)
             choices.push_back(&choice);
-    const int columns = woodland(family) ? 2 : 4;
-    const int count = family == SCSpeciesOtter || family == SCSpeciesFerret ? 2 : woodland(family) ? 4 : 7;
+    const int count = family >= SCSpeciesSquirrel ? 2 : family >= SCSpeciesOtter ? 3 : woodland(family) ? 5 : 8;
     expect(int(choices.size()) == count, "complete costume grid for this family");
     for (int i = 0; i < int(choices.size()); ++i) {
         const auto &style = *choices[size_t(i)];
         const auto before = s.prefs.profile();
         open(720);
         previewSeen = 0;
-        s.click({437. + (i % columns + .5) * (379. / columns), 254. + (i / columns) * 130});
+        s.click(s.center(Ui::choiceKey(win::id("full sets"), i)));
         expect(previewSeen == style.kind, "a card previews the right costume");
         previewSeen = 0;
         s.click({776, 476});
@@ -518,7 +526,7 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
         panel.prefs.keep(id, profile);
         panel.settle();
         reactionSeen = 0;
-        panel.click({201, columns == 2 ? 280. : 249.}, 2);
+        panel.click({201, woodland(family) ? 280. : 249.}, 2);
         expect(reactionSeen == style.kind, "tray panel uses the same double-click");
     }
     open(595);
@@ -590,40 +598,40 @@ void createInCostume(Studio &studio, bool dog) {
 }
 
 void wildCreator(Studio &studio, SCSpecies species) {
-    const Spot selector{86. + 96. * (int(species) % 4), species < SCSpeciesRedPanda ? 375. : 408.};
     const auto templates = CatFile::kind(species);
-    const bool longRow = templates.size() == 8;
-    const int first = species == SCSpeciesFox ? SCFlourishSong : species == SCSpeciesRabbit ? SCFlourishStack :
-                      species == SCSpeciesRedPanda ? SCFlourishBamboo : species == SCSpeciesRaccoon ? SCFlourishBin :
-                      species == SCSpeciesOtter ? SCFlourishDiver : SCFlourishDisco;
-    const int last = first + (species == SCSpeciesOtter || species == SCSpeciesFerret ? 1 : 3);
-    Scene s(studio, false, Where::Window, longRow);
+    vector<int> sets;
+    for (const auto &style : costumes)
+        if (style.family == species) sets.push_back(style.kind);
+    const int first = sets.front(), last = sets.back();
+    const int columns = templates.size() > 6 ? 4 : templates.size() > 4 ? 3 : 2;
+    Scene s(studio, false, Where::Window, templates.size() > 6);
     s.frame();
-    s.click(selector);
+    s.selectedAct = int(species);
+    s.click(s.center(win::id("kinds")));
     expect(s.prefs.family() == species && s.prefs.cat == speciesInfo(species).favorite, "picker opens on the default pet");
     s.settle();
-    s.click({longRow ? 436. : 266., 479});
-    expect(s.pages.isCustomizing(), "plus on the short row opens the creator");
-    s.click({525, 224}); // first breed
-    if (longRow)
-        s.key(VK_RIGHT);
+    s.click(s.center(win::id("create")));
+    expect(s.pages.isCustomizing(), "plus on the rail opens the creator");
+    s.click(s.center(Ui::choiceKey(win::id("base"), 0)));
     s.key(VK_DOWN);
     s.click({732, 160});
     previewSeen = 0;
-    s.click({525, 250});
+    s.click(s.center(Ui::choiceKey(win::id("full sets"), 0)));
     expect(previewSeen == first, "first wild card");
-    s.key(VK_RIGHT);
-    s.key(VK_DOWN);
-    expect(previewSeen == last, "keyboard reaches the last available card of the two-column grid");
+    for (size_t i = 1; i < sets.size(); ++i)
+        s.key(VK_RIGHT);
+    expect(previewSeen == last, "keyboard reaches the last available card");
     s.click({665, 30});
     const auto id = s.prefs.cat;
     const auto saved = s.prefs.profile();
-    expect(saved.isMade() && saved.base == templates[longRow ? 3 : 2]->name && saved.finish.lookKey.empty(), "unique wild breed retained");
+    expect(saved.isMade() && saved.base == templates[columns]->name && saved.finish.lookKey.empty(), "unique wild breed retained");
     expect(s.prefs.family() == species && s.prefs.called() == (wstring(L"My ") + speciesInfo(species).noun) && saved.finish.meme == last && !saved.face.empty(),
            "wild name, costume and portrait saved");
-    s.click({91, 375});
+    s.selectedAct = int(SCSpeciesCat);
+    s.click(s.center(win::id("kinds")));
     expect(s.prefs.cat == L"Shadow" && !s.prefs.profile().finish.meme, "switching back leaves the original cat intact");
-    s.click(selector);
+    s.selectedAct = int(species);
+    s.click(s.center(win::id("kinds")));
     expect(s.prefs.cat == id && s.prefs.profile() == saved, "last custom wild pet remembered");
     s.settle();
     reactionSeen = 0;
@@ -641,8 +649,7 @@ void make(Studio &studio, bool dog) {
     s.frame();
     const auto original = s.prefs.cat;
     const auto originalCount = s.prefs.everyone(dog ? SCSpeciesDog : SCSpeciesCat).size();
-    const Spot add{446., 476};
-    s.click(add);
+    s.click(s.center(id("create")));
     expect(s.pages.isCustomizing(), "the plus opens the creator");
     s.click({723, 212}); // Classics
     s.click({481, 270});
@@ -685,6 +692,11 @@ int wmain(int argc, wchar_t **argv) {
     try {
         auto studio = Studio::open(argc > 1 && !std::wcscmp(argv[1], L"--warp"));
         expect(bool(studio), "graphics device");
+        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--grove")) {
+            preloadTestLibrary = false;
+            groveUI(*studio);
+            return 0;
+        }
         if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--sets")) {
             setChecks(*studio);
             return 0;
@@ -736,7 +748,7 @@ int wmain(int argc, wchar_t **argv) {
         gameChooser(*studio);
         collectionChecks(*studio);
         riversideUI(*studio);
-        expect(CatFile::all().size() == 56 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
+        expect(CatFile::all().size() == 90 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
         const auto atlas = Resource::find(L"LOOKS", L"FACE");
         int width = 0, height = 0;
         expect(atlas && !decode(atlas, width, height).empty() && width == 576 && height == 1152, "all 32 thumbnails embedded");
@@ -752,7 +764,8 @@ int wmain(int argc, wchar_t **argv) {
             for (Where w : {Where::Window, Where::Panel})
                 greetingsOn(*studio, dog, w);
         }
-        for (auto family : {SCSpeciesFox, SCSpeciesRabbit, SCSpeciesRedPanda, SCSpeciesRaccoon, SCSpeciesOtter, SCSpeciesFerret}) {
+        for (auto family : families) {
+            if (!woodland(family)) continue;
             std::printf("Testing %s\n", narrow(speciesInfo(family).title).c_str());
             std::fflush(stdout);
             wildCreator(*studio, family);

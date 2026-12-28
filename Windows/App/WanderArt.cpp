@@ -16,28 +16,6 @@ void dust(Ui &u, Spot center, double size, double amount) {
         u.line({m, {m.x + std::cos(a) * size * .064, m.y + std::sin(a) * size * .064}}, with(day, amount), std::max(1., size * .021));
     }
 }
-// During each swat, bring the moving ball within a radius of the
-// nearer projected paw. Use a continuous blend as the paws trade places.
-Spot atPaw(Spot pt, Spot root, const SCPortrait &pose, double time, double radius, double scale) {
-    const double gap = std::min(std::abs(time - .66), std::abs(time - 2.65));
-    if (gap >= .24 || pose.poolCount < 6 || radius <= 0)
-        return pt;
-    const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
-    auto paw = [&](int n) {
-        const auto &v = pose.pools[n];
-        const double up =
-            (v[0] * s + v[1] * c) * std::sin(pose.elevation) + v[2] * std::cos(pose.elevation);
-        return root + Spot{(v[0] * c - v[1] * s) * pose.span / scale, -up * pose.span / scale};
-    };
-    auto distance = [&](Spot q) { return std::hypot(q.x - pt.x, q.y - pt.y); };
-    const Spot a = paw(3), b = paw(5);
-    const double k = 1. / (1. + std::exp((distance(b) - distance(a)) / (radius * .2)));
-    const Spot nearest{mix(a.x, b.x, k), mix(a.y, b.y, k)};
-    const double u = 1. - gap / .24,
-                 w = u * u * (3. - 2. * u) *
-                     std::max(0., 1. - radius * .96 / std::max(.1, distance(nearest)));
-    return {mix(pt.x, nearest.x, w), mix(pt.y, nearest.y, w)};
-}
 // The body passes between the two cardboard flaps. Foot shadows belong
 // below the animal, even when the toy itself is above the paw.
 Spot play(Ui &u, const Wander::Frame &f, const Cat &pet, const SCPortrait &pose, Spot root, Box clip,
@@ -48,13 +26,8 @@ Spot play(Ui &u, const Wander::Frame &f, const Cat &pet, const SCPortrait &pose,
     const auto &art = ToyArt::get(u);
     const auto family = pet.movement();
     const double a = f.play, t = f.elapsed, k = f.size / (108 * u.k), dir = f.direction;
-    Spot pos = root + Spot{(f.toy.x - f.anchor.x) / u.k, (f.toy.y - f.anchor.y) / u.k};
-    if (f.item == SCRoamBall)
-        pos = atPaw(pos, root, pose, t, 15 * k, u.k);
-    if (f.item == SCRoamBubbles || f.item == SCRoamFeather) {
-        const double w = k * std::max(0., 1. - std::abs(f.toy.x - f.anchor.x) / (.87 * f.size));
-        pos = pos + Spot{dir * 36 * w, -5 * w};
-    }
+    const auto prop = sc_roam_prop(f, &pose, 0);
+    Spot pos = root + Spot{prop.offset.x / u.k, prop.offset.y / u.k};
     const double border = std::min(.48 * clip.w, (f.item == SCRoamBox       ? 82.
                                                   : f.item == SCRoamBubbles ? 62.
                                                                             : 24.) *
@@ -94,19 +67,20 @@ Spot play(Ui &u, const Wander::Frame &f, const Cat &pet, const SCPortrait &pose,
             break;
         case SCRoamBubbles:
             for (int i = 0; i < 3; ++i) {
-                const auto center = pos + Spot{dir * k * (i * 22 + 5 * std::sin(t * 4 + i)),
-                                               -k * i * (14 + 8 * std::cos(3 * t + i))};
-                const double pop = std::clamp((4.52 - i * .18 - t) * 12., 0., 1.);
-                put(Bubble, center, (.78 - i * .15) * (1.2 - .2 * pop), 1, 0, pop);
-                if (pop < 1 && t < 4.85 - i * .18)
-                    put(Spark, center, .68, 1, 0, 1 - pop);
+                const auto bubble = sc_roam_prop(f, &pose, i);
+                Spot center = root + Spot{bubble.offset.x / u.k, bubble.offset.y / u.k};
+                const double inset = std::min({18 * k, .48 * clip.w, .48 * clip.h});
+                center.x = std::clamp(center.x, clip.x + inset, clip.right() - inset);
+                center.y = std::clamp(center.y, clip.y + inset, clip.bottom() - inset);
+                put(Bubble, center, (.78 - i * .11) * bubble.scale, 1, 0, bubble.opacity);
+                if (bubble.spark > 0) put(Spark, center, .68, 1, 0, bubble.spark);
             }
             break;
         case SCRoamMouse:
-            u.place(art.mouse(t * 1.43), pos, .72 * k, -dir, -.035 * std::sin(t * 23), a);
+            u.place(art.mouse(f.beat), pos, .72 * k, -dir, prop.twist, a);
             break;
         case SCRoamFeather:
-            put(Feather, pos, .82, dir, .36 * std::sin(f.age * 5));
+            put(Feather, pos, .82, dir, prop.twist);
             break;
         case SCRoamButterfly:
             for (int side : {-1, 1})
@@ -250,6 +224,42 @@ static Studio::Paper relief(const Cat &cat, const Wander::Frame &f, Spot p, doub
         r.features[2] = .065f;
         r.features[3] = .92f;
         break;
+    case SCSpeciesSquirrel:
+        r.features[0] = 0.147f;
+        r.features[1] = 0.086f;
+        r.features[2] = 0.019f;
+        r.features[3] = 1.49f;
+        break;
+    case SCSpeciesSkunk:
+        r.features[0] = 0.089f;
+        r.features[1] = 0.086f;
+        r.features[2] = 0.061f;
+        r.features[3] = 1.55f;
+        break;
+    case SCSpeciesHamster:
+        r.features[0] = 0.118f;
+        r.features[1] = 0.08f;
+        r.features[2] = 0.026f;
+        r.features[3] = 0.14f;
+        break;
+    case SCSpeciesGuineaPig:
+        r.features[0] = 0.073f;
+        r.features[1] = 0.104f;
+        r.features[2] = 0.043f;
+        r.features[3] = 0.0f;
+        break;
+    case SCSpeciesWolf:
+        r.features[0] = 0.212f;
+        r.features[1] = 0.107f;
+        r.features[2] = 0.114f;
+        r.features[3] = 1.23f;
+        break;
+    case SCSpeciesBear:
+        r.features[0] = 0.138f;
+        r.features[1] = 0.14f;
+        r.features[2] = 0.069f;
+        r.features[3] = 0.23f;
+        break;
     case SCSpeciesRedPanda:
     case SCSpeciesRaccoon:
         r.features[0] = .155f;
@@ -327,8 +337,8 @@ bool drawWander(Ui &u, const Cat &pet, const SCPortrait &pose, const Wander::Fra
         paper.turn(u);
     if (f.play > 0) {
         const auto pos = play(u, f, pet, pose, p, clip, true);
-        dust(u, pos, size, f.contact);
-    } else if (f.contact > 0)
+        if (f.item != SCRoamBubbles) dust(u, pos, size, f.contact);
+    } else if (f.contact > 0 && f.item != SCRoamBubbles)
         dust(u, p, size, f.contact * .72);
     u.unclip();
     return ok;

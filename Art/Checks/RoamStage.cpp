@@ -37,9 +37,11 @@ void requests(const SCModel &model) {
         assert(out.anchor.x==pose.anchor.x && out.anchor.y==pose.anchor.y);
         double phase=-1;
         const int cue=sc_motion_progress(actor.get(),&phase);
-        const int sound=frame.meme==17 ? SCFlourishCheer : frame.meme==19 ? SCFlourishSolo :
-                        frame.meme==25 ? SCFlourishDiver : frame.meme==26 ? SCFlourishSpa :
-                        frame.meme==27 ? SCFlourishDisco : frame.meme==28 ? SCFlourishTwist : 0;
+        const int paired[]={17,19,25,26,27,28,29,31,33,35,37,40,41,43,45,46,47,48,49,50,51,52,53,54,55,56};
+        static_assert(std::size(paired)==SCFlourishCount-SCFlourishCheer);
+        int sound=0;
+        for (int j=0; j<int(std::size(paired)); ++j)
+            if (frame.meme==paired[j]) sound=SCFlourishCheer+j;
         assert(cue == sound && phase == (sound ? frame.memePhase : 0.));
         assert(!sc_flourish_active(actor.get()));
         checkMarks(pose);
@@ -152,7 +154,7 @@ void rotation(int family,int hz) {
 }
 } // namespace
 int main(int argc, char **argv) {
-    assert(argc>1 && sc_roam_meme_count()>=24 && sc_roam_meme_species(-1)==-1);
+    assert(argc>1 && sc_roam_meme_count()==56 && sc_roam_meme_species(-1)==-1);
     assert(!sc_roam_meme_seconds(sc_roam_meme_count()+1) && !*sc_roam_meme_name(0));
     for(int family=0;family<SCSpeciesCount;++family)
         for(int hz : {12,30,60,120}) rotation(family,hz);

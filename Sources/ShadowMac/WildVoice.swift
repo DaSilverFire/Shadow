@@ -8,8 +8,8 @@ enum WildVoice {
         let tempo = min(2, max(0.5, speed))
         let duration: Double
         switch voice {
-        case .sniff, .yip, .twitter, .chitter, .whistle, .dook: duration = 1.10
-        case .trill, .patter, .peep, .rustle: duration = 2.60
+        case .howl, .grunt, .sniff, .yip, .twitter, .chitter, .whistle, .dook: duration = 1.10
+        case .hum, .huff, .trill, .patter, .peep, .rustle: duration = 2.60
         default: duration = 2.18
         }
         let length = Int(rate * duration / tempo)
@@ -18,6 +18,9 @@ enum WildVoice {
         let pitch: Double
         switch pet {
         case "Dune", "Button", "Pip", "Radar", "Pearl", "Kelp": pitch = 1.115
+        case "Hazel", "Petal", "Nibbles", "Wisp", "Pecan": pitch = 1.12
+        case "Timber", "Fudge", "Stripe", "Honey": pitch = 0.91
+        case "Bjorn", "Nova": pitch = 0.83
         case "Churro", "Skipper": pitch = 0.917
         case "Frost", "Cloud", "Cedar", "Nutmeg", "Freckles", "Birch": pitch = 1.06
         case "Cinder", "Maple", "Saffron", "Ash", "Thistle", "Rowan": pitch = 0.884
@@ -56,6 +59,16 @@ enum WildVoice {
                     let flute = sin(wave) + 0.21 * sin(2 * wave + 0.5) + 0.048 * sin(3 * wave)
                     let breath = trill ? 0.42 + 0.22 * ripple : 0.66 + 0.048 * ripple
                     value = (flute * breath + 0.27 * snuff) * pow(warm, 1.25) * (1.2 - 0.66 * u)
+                case .howl, .grunt, .hum:
+                    let lift = voice == .howl ? 0.38 * (1 - exp(-11 * u)) - 0.32 * pow(u, 3) : 0.08 * sin(7*u)
+                    let rough = voice == .howl ? 0.014 : 0.054
+                    wave += 2 * .pi / rate * hz * pitch * (1 + lift + rough*sin(32*t) + 0.023*low)
+                    let open = sin(wave) + 0.36*sin(2*wave+0.2) + 0.18*sin(3*wave+0.5)
+                    let throat = voice == .grunt ? 0.38 * sin(wave/2) + 0.7 * low : 0.12 * low
+                    value = (open + throat + 0.16*snuff) * pow(warm, voice == .grunt ? 0.63 : 1.34)
+                case .huff:
+                    wave += 2 * .pi / rate * pitch * hz * (1.23 - 0.52 * u)
+                    value = (0.16*sin(wave) + 0.79*snuff + 1.1*smooth) * warm * (1.45-u)
                 case .whistle, .peep:
                     let glide = 0.83 + 0.31 * sin(.pi * u) + 0.016 * sin(92*t) + 0.017*smooth
                     wave += 2 * .pi / rate * hz * pitch * glide
@@ -94,6 +107,21 @@ enum WildVoice {
         }
         let level: Double
         switch voice {
+        case .howl:
+            note(0.125, 0.87, 385, 1)
+            level = 1590
+        case .huff:
+            note(0.48, 0.34, 174, 1)
+            note(1.31, 0.50, 146, 0.79)
+            level = 1200
+        case .grunt:
+            note(0.195, 0.255, 134, 1)
+            note(0.54, 0.324, 105, 0.8)
+            level = 1670
+        case .hum:
+            note(0.6, 0.72, 118, 0.73)
+            note(1.48, 0.69, 107, 1)
+            level = 1160
         case .whistle:
             note(0.154,0.362,833,1)
             note(0.547,0.269,1045,0.76)

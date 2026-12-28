@@ -47,7 +47,7 @@ extension PlayItem {
 extension SCRoamFrame {
     var activity: SCRoamMove { SCRoamMove(rawValue: UInt32(move)) }
     var toyKind: PlayItem? { item == 0 ? nil : PlayItem.allCases.first { $0.roamID == item } }
-    var resting: Bool { meme == 0 && (activity == SCRoamWatch || activity == SCRoamPerch || activity == SCRoamNap) }
+    var resting: Bool { sc_roam_resting(self) != 0 }
     var asleep: Bool { clip == Clip.sleep.rawValue }
     var status: String {
         if meme > 0 { return "Performing on the spare screen" }

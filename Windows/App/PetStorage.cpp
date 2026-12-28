@@ -1,5 +1,5 @@
 #include "PetFiles.hpp"
-#include "Model.hpp"
+#include "PetSupply.hpp"
 #include <shlobj.h>
 #include <filesystem>
 #include <cwctype>
@@ -95,13 +95,12 @@ namespace {
 std::shared_ptr<SCModel> actorFor(SCSpecies family, const wstring &name, int tail) {
     const auto *f = CatFile::named(name);
     exchange::require(f && f->name == name && f->family == family && tail >= 0 && tail <= 12, exchange::rig);
-    std::shared_ptr<SCModel> actor(f->inside ? sc_model_load(f->inside.data, f->inside.size) :
-                                  sc_model_actor(narrow(f->path).c_str(), tail), sc_model_close);
-    exchange::require(actor && sc_model_species(actor.get()) == family, exchange::rig);
-    if (actor->tailLength != tail) {
-        actor->tailLength = tail;
-        actor->standing = actor->at(SCIdle, 0);
-    }
+    auto &library = PetSupply::shared();
+    SCModel *loaded = library.find(name) ? library.load(name, tail, true) :
+                      f->inside ? sc_model_load_actor(f->inside.data, f->inside.size, tail) :
+                                  sc_model_actor(narrow(f->path).c_str(), tail);
+    std::shared_ptr<SCModel> actor(loaded, sc_model_close);
+    exchange::require(actor && sc_model_species(actor.get()) == family && sc_tail_joints(actor.get()) == tail, exchange::rig);
     return actor;
 }
 } // namespace
@@ -129,10 +128,13 @@ CatRef customized(const CatRef &c, const Profile &profile, const MeshRef &mesh) 
     Finish finish = mesh ? Finish{} : profile.finish;
     if (movement != c->family)
         finish.wearMeme(nullptr);
-    if (c->actor == actor && c->imported == bound && c->modelId.empty())
+    if (c->actor == actor && c->imported == bound && c->modelId.empty() && sameActions(c->animations, profile.animations))
         return dressed(c, finish);
     auto next = std::make_shared<Cat>(*c);
+    next->authored.reset();
     next->actor = actor;
+    next->animations = profile.animations;
+    next->authored = animate(next->motion(), next->animations);
     next->imported = bound;
     next->modelId.clear();
     next->serial = next->body = Cat::another();
@@ -145,9 +147,9 @@ CatRef customized(const CatRef &c, const Profile &profile, const MeshRef &mesh) 
 CatRef forProfile(const CatRef &base, const Profile &p, const wstring &id, const wstring &directory) {
     if (!base)
         return {};
-    if (!p.fit && !p.movement && !base->actor && !base->imported && base->modelId.empty())
+    if (!p.fit && !p.movement && !p.animations && !base->animations && !base->actor && !base->imported && base->modelId.empty())
         return dressed(base, p.finish);
-    if (p.fit && base->modelId == id && (!base->imported || (base->imported->fit == *p.fit && base->movement() == p.movement.value_or(base->family))))
+    if (p.fit && base->modelId == id && sameActions(p.animations, base->animations) && (!base->imported || (base->imported->fit == *p.fit && base->movement() == p.movement.value_or(base->family))))
         return base;
     try {
         if (!p.fit)

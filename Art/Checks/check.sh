@@ -15,7 +15,7 @@ done
 if [[ $# == 0 ]]; then set -- Assets/Cats/*.cat; fi
 build "$scratch"/*.o Art/Checks/WildMotion.cpp -o "$scratch/wild"
 "$scratch/wild" Assets/Cats/Shadow.cat "$@"
-for trial in Pop Typing Rest Species Motion Flourishes WildGreetings Sprint Looks Muzzle Purr Ears MemeActs MemeKit RoamActs RoamStage RoamEncore LongDog; do
+for trial in Pop Typing Rest Species Motion Flourishes WildGreetings Sprint Looks Muzzle Purr Ears MemeActs MemeKit RoamActs RoamStage RoamMovement FreeRoamActing RoamEncore Roam043 IdleVariations Volume MotionKeys LongDog; do
     build "$scratch"/*.o "Art/Checks/$trial.cpp" -o "$scratch/take"
     "$scratch/take" "$@"
 done

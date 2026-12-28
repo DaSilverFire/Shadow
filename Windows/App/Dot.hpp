@@ -43,6 +43,37 @@ struct ArrowStyle {
     double span() const { return std::clamp(length, 20., 28.); }
 };
 
+enum class TipShape { Dot, Diamond, Square, Spark, Bloom, Heart, Paw };
+enum class TipMotion { Still, Pulse, Orbit, Spin };
+enum class TipTrail { Off, Comet, Stars, Tracks };
+enum class TipClick { Off, Ripple, Spark, Hearts };
+struct CursorDecor {
+    TipShape shape = TipShape::Dot;
+    TipMotion motion = TipMotion::Still;
+    TipTrail trail = TipTrail::Off;
+    TipClick click = TipClick::Off;
+    bool operator==(const CursorDecor &) const = default;
+    bool animated() const { return motion != TipMotion::Still || trail != TipTrail::Off || click != TipClick::Off; }
+    bool orbit() const { return motion == TipMotion::Orbit || (shape == TipShape::Dot && motion == TipMotion::Spin); }
+    bool movesTip() const { return motion == TipMotion::Pulse || (motion == TipMotion::Spin && !orbit()); }
+    double pulse(double time) const {
+        return time >= 0 && motion == TipMotion::Pulse ? .89 + .11 * std::cos(time * 2 * pi / 2.48) : 1.;
+    }
+    double turn(double time) const {
+        return time >= 0 && motion == TipMotion::Spin && !orbit() ? std::fmod(time, 4.9) * 2 * pi / 4.9 : 0.;
+    }
+};
+struct CursorPalette {
+    const wchar_t *name;
+    std::optional<uint32_t> rim, ink, core;
+};
+inline constexpr CursorPalette tipColors[] = {
+    {L"Honey", {}, {}, {}}, {L"Frost", 0xf5fbff, 0x102350, 0x53dfff},
+    {L"Matcha", 0xfaffec, 0x163935, 0x8aeda2}, {L"Bubblegum", 0xfff5ea, 0x6a193d, 0xff82ba},
+    {L"Twilight", 0xffd672, 0x28173b, 0xf4784f}, {L"Plum", 0xede8ff, 0x361849, 0xc799ff},
+    {L"Ink", 0x100c1e, 0xfffdf6, 0x211c2e}, {L"Beacon", 0x111121, 0xe8ff29, 0xffffff}
+};
+
 struct DotStyle {
     using Dye = std::optional<uint32_t>;
     static constexpr uint32_t cream = 0xfff7e6, ink = 0x1a141f, gold = 0xffba40;
@@ -52,6 +83,8 @@ struct DotStyle {
 
     TextPointer text;
     ArrowStyle arrows;
+    CursorDecor decor;
+    void apply(const CursorPalette &p) { outer = p.rim; outline = p.ink; inner = p.core; }
     double textScale(bool selecting) const {
         return std::clamp(1.44 * radius(), 6., 9.) * (selecting ? .68 : 1.) / (2 * radius());
     }
@@ -62,4 +95,6 @@ struct DotStyle {
     /// The pale one lets a little through, as long as it is that.
     double rim() const { return outer ? 1 : .95; }
 };
+// Straight BGRA. The click point is the middle pixel at every angle.
+vector<uint8_t> tipPixels(const DotStyle &, int side, double scale, double time = -1);
 } // namespace win

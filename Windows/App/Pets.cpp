@@ -1,4 +1,5 @@
 #include "Pets.hpp"
+#include "PetSupply.hpp"
 #include <future>
 
 namespace win {
@@ -35,6 +36,40 @@ constexpr Breed breeds[] = {
     {L"Freckles", L"English Spot", .64}, {L"Truffle", L"Harlequin", .64},
     {L"Jun", L"Himalayan red panda", .593}, {L"Saffron", L"Chinese red panda", .593}, {L"Cedar", L"Golden red panda", .593},
     {L"Bandit", L"Gray raccoon", .555}, {L"Nutmeg", L"Cinnamon raccoon", .555}, {L"Ash", L"Charcoal raccoon", .555},
+    {L"Moss", L"Silver mackerel tabby", .64},
+    {L"Pesto", L"Turkish Van", .64},
+    {L"Copper", L"Beagle", .56},
+    {L"Brie", L"Rough collie", .64},
+    {L"Comet", L"Platinum fox", .64},
+    {L"Auburn", L"Swift fox", .64},
+    {L"Velvet", L"Castor rex", .64},
+    {L"Olive", L"Himalayan rabbit", .64},
+    {L"Russet", L"Deep red panda", .64},
+    {L"Sorrel", L"Pale red panda", .64},
+    {L"Marsh", L"Blond raccoon", .51},
+    {L"Dusk", L"Black raccoon", .51},
+    {L"Reed", L"Smooth-coated otter", .51},
+    {L"Ripple", L"Spotted-necked otter", .51},
+    {L"Taffy", L"Champagne ferret", .51},
+    {L"Smudge", L"Black sable mitt ferret", .51},
+    {L"Hazel", L"Red squirrel", .64},
+    {L"Pecan", L"Eastern gray squirrel", .64},
+    {L"Soot", L"Black squirrel", .64},
+    {L"Stripe", L"Striped skunk", .56},
+    {L"Petal", L"Spotted skunk", .56},
+    {L"Mallow", L"Hooded skunk", .56},
+    {L"Nibbles", L"Golden hamster", .51},
+    {L"Sesame", L"Winter white hamster", .51},
+    {L"Boba", L"Panda hamster", .51},
+    {L"Crumble", L"Tricolor guinea pig", .51},
+    {L"Fudge", L"Abyssinian guinea pig", .51},
+    {L"Wisp", L"Silkie guinea pig", .51},
+    {L"Timber", L"Gray wolf", .64},
+    {L"Tundra", L"Arctic wolf", .64},
+    {L"Nova", L"Black wolf", .64},
+    {L"Honey", L"Brown bear", .56},
+    {L"Bjorn", L"Polar bear", .56},
+    {L"Berry", L"American black bear", .56},
 };
 /// Those who are open somewhere, and those on their way.
 struct Open {
@@ -47,7 +82,8 @@ std::map<wstring, Open> opened;
 
 CatRef make(const CatFile &f) {
     const double t = now();
-    SCModel *m = f.inside ? sc_model_load(f.inside.data, f.inside.size) : sc_model_open(narrow(f.path).c_str());
+    SCModel *m = f.inside ? sc_model_load(f.inside.data, f.inside.size) :
+                 !f.path.empty() ? sc_model_open(narrow(f.path).c_str()) : PetSupply::shared().load(f.name);
     if (!m) {
         note("%s can't be read", narrow(f.name).c_str());
         return nullptr;
@@ -128,7 +164,15 @@ CatRef dressed(const CatRef &c, const Finish &f) {
     return n;
 }
 
+bool CatFile::available() const {
+    return inside || !path.empty() || PetSupply::shared().ready(name);
+}
+void CatFile::invalidate(const wstring &id) {
+    std::lock_guard hold(lock);
+    opened.erase(id);
+}
 CatRef CatFile::open() const {
+    if (!available()) return {};
     for (;;) {
         std::future<CatRef> coming;
         {
@@ -150,10 +194,12 @@ CatRef CatFile::open() const {
     }
 }
 bool CatFile::opens() const {
+    if (!available()) return false;
     const std::lock_guard<std::mutex> hold(lock);
     return !opened[name].broken;
 }
 CatRef CatFile::fetch() const {
+    if (!available()) return {};
     const std::lock_guard<std::mutex> hold(lock);
     auto &o = opened[name];
     if (auto c = o.cat.lock())
@@ -184,13 +230,13 @@ const vector<CatFile> &CatFile::all() {
                     return;
             if (c.inside)
                 sc_model_page_in(c.inside.data, c.inside.size, c.eye.data());
-            else if (!sc_model_page(narrow(c.path).c_str(), c.eye.data()))
+            else if (!c.path.empty() && !sc_model_page(narrow(c.path).c_str(), c.eye.data()))
                 c.eye = {1.f, .8235f, .3412f};
             for (const auto &b : breeds)
                 if (c.name == b.name)
                     c.breed = b.breed, c.brow = b.brow;
             // External files have no resource ID, so read their own family.
-            if (!c.inside) {
+            if (!c.inside && !c.path.empty()) {
                 if (SCModel *external = sc_model_open(narrow(c.path).c_str())) {
                     c.family = sc_model_species(external);
                     sc_model_close(external);
@@ -198,40 +244,64 @@ const vector<CatFile> &CatFile::all() {
             }
             found.push_back(std::move(c));
         };
-        // A folder next to the app can bring more of them, or newer ones.
-        const wstring folder = folderOf(thisFile()) + L"Cats\\";
-        WIN32_FIND_DATAW f{};
-        if (const HANDLE h = FindFirstFileW((folder + L"*.cat").c_str(), &f); h != INVALID_HANDLE_VALUE) {
-            do {
-                CatFile c;
-                c.path = folder + f.cFileName;
-                c.name = f.cFileName;
-                c.name.resize(c.name.size() - 4);
-                add(c);
-            } while (FindNextFileW(h, &f));
-            FindClose(h);
-        }
-        vector<wstring> names;
-        EnumResourceNamesW(
-            GetModuleHandleW(nullptr), L"CAT",
-            [](HMODULE, LPCWSTR, LPWSTR name, LONG_PTR to) -> BOOL {
-                if (!IS_INTRESOURCE(name))
-                    reinterpret_cast<vector<wstring> *>(to)->push_back(name);
-                return TRUE;
-            },
-            reinterpret_cast<LONG_PTR>(&names));
-        for (const auto &name : names) {
+        // Keep entries stable for the lifetime of the process. A missing model
+        // can still identify an old profile and display its bundled portrait.
+        const auto &library = PetSupply::shared().entries();
+        const auto colors = Resource::find(L"LIBRARY", L"PAGECOLORS");
+        for (const auto &e : library) {
             CatFile c;
-            // pack.py writes PET<family>_<name> for each model and its face.
-            if (name.size() <= 5 || !name.starts_with(L"PET") || name[4] != L'_' || name[3] < L'0' || size_t(name[3] - L'0') >= std::size(families))
-                continue;
-            c.family = SCSpecies(name[3] - L'0');
-            c.name = name.substr(5);
-            for (size_t i = 1; i < c.name.size(); i++)
-                c.name[i] = wchar_t(towlower(c.name[i]));
-            c.inside = Resource::find(name.c_str(), L"CAT");
-            c.face = Resource::find(name.c_str(), L"FACE");
+            if (colors && colors.size == library.size() * sizeof(c.eye)) {
+                std::array<float, 3> page{};
+                std::memcpy(page.data(), colors.data + found.size() * sizeof(page), sizeof(page));
+                if (std::all_of(page.begin(), page.end(), [](float x) { return x >= 0 && x <= 1; })) c.eye = page;
+            }
+            c.name = e.name;
+            c.family = e.family;
+            c.inside = e.model;
+            c.face = e.face;
             add(c);
+        }
+        // Loose files are a development fallback only. Never let them
+        // override the catalog in a released app.
+        if (library.empty()) {
+            const wstring folder = folderOf(thisFile()) + L"Cats\\";
+            WIN32_FIND_DATAW f{};
+            if (const HANDLE h = FindFirstFileW((folder + L"*.cat").c_str(), &f); h != INVALID_HANDLE_VALUE) {
+                do {
+                    CatFile c;
+                    c.path = folder + f.cFileName;
+                    c.name = f.cFileName;
+                    c.name.resize(c.name.size() - 4);
+                    add(c);
+                } while (FindNextFileW(h, &f));
+                FindClose(h);
+            }
+            vector<wstring> names;
+            EnumResourceNamesW(
+                GetModuleHandleW(nullptr), L"CAT",
+                [](HMODULE, LPCWSTR, LPWSTR name, LONG_PTR to) -> BOOL {
+                    if (!IS_INTRESOURCE(name))
+                        reinterpret_cast<vector<wstring> *>(to)->push_back(name);
+                    return TRUE;
+                },
+                reinterpret_cast<LONG_PTR>(&names));
+            for (const auto &name : names) {
+                CatFile c;
+                // pack.py writes PET<family>_<name> for each model and its face.
+                const size_t split = name.find(L'_');
+                if (!name.starts_with(L"PET") || split < 4 || split > 5 || split + 1 >= name.size() ||
+                    name.find_first_not_of(L"0123456789", 3) != split)
+                    continue;
+                const auto species = std::stoul(name.substr(3, split - 3));
+                if (species >= std::size(families)) continue;
+                c.family = SCSpecies(species);
+                c.name = name.substr(split + 1);
+                for (size_t i = 1; i < c.name.size(); i++)
+                    c.name[i] = wchar_t(towlower(c.name[i]));
+                c.inside = Resource::find(name.c_str(), L"CAT");
+                c.face = Resource::find(name.c_str(), L"FACE");
+                add(c);
+            }
         }
         std::sort(found.begin(), found.end(), [](const CatFile &a, const CatFile &b) {
             return a.name == L"Shadow" ? b.name != L"Shadow" : b.name != L"Shadow" && a.name < b.name;
@@ -249,7 +319,7 @@ const CatFile *CatFile::named(const wstring &name) {
 vector<const CatFile *> CatFile::kind(SCSpecies family) {
     vector<const CatFile *> some;
     for (const auto &c : all())
-        if (c.family == family)
+        if (c.family == family && c.available())
             some.push_back(&c);
     return some;
 }

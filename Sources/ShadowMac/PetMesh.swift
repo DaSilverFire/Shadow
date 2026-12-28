@@ -2,11 +2,11 @@ import Foundation
 import ShadowCore
 import simd
 
-/// Only geometry crosses the file boundary. A pet cannot carry scripts, shaders,
-/// file paths, custom actions or connections to a model's original folder.
+/// Only declarative data crosses the file boundary. A pet cannot carry scripts,
+/// shaders, file resolvers or connections to a model’s original folder.
 enum PetFileError: LocalizedError {
     case unreadable, format, version, large, geometry, empty, rig, resources, texture, profile, missing,
-        storage
+        storage, animation, noClips, motionLimit
     var errorDescription: String? {
         switch self {
         case .unreadable: return "Choose a readable file on this Mac."
@@ -26,6 +26,12 @@ enum PetFileError: LocalizedError {
         case .profile:
             return "This pet’s template or saved settings aren’t available. Check the file and try again."
         case .missing: return "The saved model is missing or damaged. Import the original file again."
+        case .animation:
+            return "Check animation names, key times, controls and ranges. Assign only one clip to each action."
+        case .motionLimit:
+            return "Use up to 64 animations and 4,096 poses total, with at most 181 poses per animation."
+        case .noClips:
+            return "No compatible movement found. Choose an animated GLB with named joints or a Shadow pet with saved poses."
         case .storage: return "Shadow couldn’t save this pet. Check free space and try again."
         }
     }

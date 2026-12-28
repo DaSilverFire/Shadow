@@ -191,7 +191,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             let choices = NSMenu()
             for family in PetSpecies.allCases {
                 let group = cats.filter { CatModel.family(named: CatModel.name($0)) == family }
-                guard !group.isEmpty else { continue }
+                guard !group.isEmpty || !prefs.designs(in:family).isEmpty else { continue }
                 let section = NSMenuItem()
                 section.title = family.title
                 section.image = Self.icon(for: family)
@@ -204,7 +204,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
                     let row = action(prefs.label(for: id), nil, #selector(chooseCat(_:)))
                     row.representedObject = id
                     row.state = id == prefs.cat ? .on : .off
-                    if let face = prefs.thumbnail(for: id)?.copy() as? NSImage ?? CatModel.face(url) {
+                    if let face = prefs.thumbnail(for: id)?.copy() as? NSImage ?? CatModel.face(url)?.copy() as? NSImage {
                         face.size = NSSize(width: 22, height: 22)
                         row.image = face
                     }
@@ -215,7 +215,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
                     row.representedObject = id
                     row.state = id == prefs.cat ? .on : .off
                     let base = cats.first { CatModel.name($0) == prefs.profile(for: id).template }
-                    if let face = prefs.thumbnail(for: id)?.copy() as? NSImage ?? base.flatMap(CatModel.face) {
+                    if let face = prefs.thumbnail(for: id)?.copy() as? NSImage ?? base.flatMap(CatModel.face)?.copy() as? NSImage {
                         face.size = NSSize(width: 22, height: 22)
                         row.image = face
                     }
@@ -225,6 +225,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             who.submenu = choices
             menu.addItem(who)
         }
+        menu.addItem(action("Pet Library…", "square.grid.2x2", #selector(chooseLibrary)))
         menu.addItem(action("Customize…", "slider.horizontal.3", #selector(customize)))
         menu.addItem(action("Import Pet…", "tray.and.arrow.down", #selector(importPet)))
         menu.addItem(action("Export Pet…", "square.and.arrow.up", #selector(exportPet)))
@@ -291,8 +292,16 @@ final class MenuBar: NSObject, NSMenuDelegate {
         prefs.gameMode = mode
     }
     @objc private func toggleEdges() { prefs.edges.enabled.toggle() }
-    @objc private func chooseCat(_ item: NSMenuItem) {
-        if let name = item.representedObject as? String, name != prefs.cat { prefs.cat = name }
+    @MainActor @objc private func chooseLibrary() {
+        prefs.openEditor?()
+        prefs.browse()
+    }
+    @MainActor @objc private func chooseCat(_ item: NSMenuItem) {
+        guard let name = item.representedObject as? String, name != prefs.cat else { return }
+        if prefs.profile(for:name).template != nil {
+            prefs.chooseDesign(name)
+            if prefs.collectionOpen { openWindow() }
+        } else { prefs.cat = name }
     }
     @objc private func change(_ item: NSMenuItem) {
         guard let value = (item.representedObject as? NSNumber)?.doubleValue else { return }

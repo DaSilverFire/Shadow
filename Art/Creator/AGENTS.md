@@ -5,12 +5,40 @@ Produce an original, family-friendly desktop mascot. Make an inert local file. D
 ## Fast path
 
 1. Run the local Shadow executable with `--pet-guide` to list available templates. Use a name from its output with exact capitalization.
-2. Write a UTF-8 JSON file with extension `.shadowpet`. [Fig](Fig.shadowpet) is a working example. Use format `shadow.pet` and integer version `1`. Leave out properties that are not needed.
-3. Use up to 18 visible characters and 512 UTF-8 bytes for `name`. Shadow 0.4.2 accepts `cat`, `dog`, `fox`, `rabbit`, `red panda`, `raccoon`, `otter` or `ferret` for `movement`. Check the destination app’s `--pet-guide` for supported families. Movement controls the gait and reactions independently of the visible template. The dachshund wait belongs to Frankie, Pretzel and Schnitzel, including renamed copies of them. Optional `coat`, `eyes` and `beans` use six hexadecimal RGB digits. Optional `accent` is an integer in 0…16777215. For detailed clothes, start with an app-exported recipe and keep the existing `finish` object. The six [Riverside samples](Riverside) pair each full set with a compatible template and movement.
+2. Write a UTF-8 JSON file with extension `.shadowpet`. [Mittens](Mittens.shadowpet) works with a fresh install. [Fig](Fig.shadowpet) uses the optional Clover body. Omit the “(download)” label from the template. A missing body requires the user to get it in Pets. All movement choices work offline. Use format `shadow.pet` and integer version `1`. Leave out properties that are not needed.
+3. Use up to 18 visible characters and 512 UTF-8 bytes for `name`. Shadow 0.4.3 accepts `cat`, `dog`, `fox`, `rabbit`, `red panda`, `raccoon`, `otter`, `ferret`, `squirrel`, `skunk`, `hamster`, `guinea pig`, `wolf` or `bear` for `movement`. Check the destination app’s `--pet-guide` for supported families. Movement controls the gait and reactions independently of the visible template. The dachshund wait belongs to Frankie, Pretzel and Schnitzel, including renamed copies of them. Optional `coat`, `eyes` and `beans` use six hexadecimal RGB digits. Optional `accent` is an integer in 0…16777215. For detailed clothes, start with an app-exported recipe and keep the existing `finish` object. The six [Riverside samples](Riverside) pair each full set with a compatible template and movement.
 4. The optional `motion` object requires `speed` from 0.5 to 2, `sensitivity` from 0.45 to 2.25, `delay` from 1 to 60, and `napAfter` from 10 to 300, at least five seconds after the first interval rounded up to a multiple of five. Both times start at the last pointer movement. The optional `greeting` may be `Wave`, `Hop`, `Nuzzle`, `Play`, `Sneeze`, `Catch`, `Kiss`, `Show`, `Run` or `Surprise`.
-5. Check with `"/Applications/Shadow.app/Contents/MacOS/Shadow" --check-pet Fig.shadowpet --out Review`. Use the actual install location if different. Check the exit code and read the JSON. Review all views in `Review/Preview.png`. Fix defects and repeat into a new directory. Deliver `Review/Pet.shadowpet` and the preview with the editable source. Never report a validation pass without running it.
+5. Check with `"/Applications/Shadow.app/Contents/MacOS/Shadow" --check-pet Mittens.shadowpet --out Review`. Use the actual install location if different. Check the exit code and read the JSON. Review all views in `Review/Preview.png`. Fix defects and repeat into a new directory. Deliver `Review/Pet.shadowpet` and the preview with the editable source. Never report a validation pass without running it.
 
-## Mix set pieces in 0.4.2
+## Optional actions in 0.4.3
+
+Add an `animations` array to the version 1 file. Keep all untouched slots empty so the family supplies the rest. Each take has a `name`, optional `slot` and an ordered `frames` array. Leave `slot` out for an unassigned take. Use one take per occupied slot. `strength` is optional and ranges from 0 to 1. Each pose has normalized `at` time and a `values` object with additive controls from −1 to 1. Begin at 0, end at 1 and match endpoint poses for loops. Use strictly increasing times. Interpolation can be `smooth`, `linear` or `hold` through the pose’s `curve`. Limit each take to 2–181 poses and the file to 64 takes and 4,096 poses total.
+
+```json
+{
+  "format": "shadow.pet",
+  "version": 1,
+  "name": "Tilt",
+  "template": "Shadow",
+  "animations": [
+    {
+      "name": "Listening",
+      "slot": "idle",
+      "frames": [
+        {"at": 0, "values": {}},
+        {"at": 0.42, "values": {"tilt": 0.42, "earL": 0.6, "look": 0.2}},
+        {"at": 1, "values": {}}
+      ]
+    }
+  ]
+}
+```
+
+The editor accepts all 59 slots listed by `--pet-guide`. The available controls are `nod`, `tilt`, `look`, `earL`, `earR`, `blink`, `jaw`, `gazeX`, `gazeY`, `tail`, `curl`, `raise`, `pawL`, `pawR`, `reachL`, `reachR`, `footL`, `footR`, `bow`, `sway`, `rise`, `hop`, `twist`, `roll`, `pitch` and `squash`.
+
+For a motion-only GLB, use local transforms of named joints. Rotation, translation and supported scale tracks use `LINEAR`, `STEP` or `CUBICSPLINE` samplers. Keep actions short and test the retargeted movement. The editor maps them to the timing of the destination slot. [Hello.glb](Hello.glb) demonstrates this. Validate it with `--check-clips Hello.glb --out HelloReview`. Run `--check-pet` on the exported recipe. Check its assigned slots, inspect `Motion.png` and `Preview.png`, and test all takes in the editor before delivery.
+
+## Mix set pieces
 
 Start from [Pep](Mixes/Pep.shadowpet) or another [mixed design](Mixes). Match entries in [SetCatalog.json](SetCatalog.json) by `species` and `set`. The catalog's `template` is one example of a compatible body. Use only a built-in body or one of its coat variants. Match the template's family. Choosing a different movement family suspends the outfit.
 

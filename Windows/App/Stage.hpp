@@ -7,6 +7,7 @@
 #include "Loading.hpp"
 #include "WanderArt.hpp"
 #include "CursorArrows.hpp"
+#include "CursorDecor.hpp"
 
 namespace win {
 /// One such window, with a picture of its own.
@@ -48,6 +49,8 @@ class Stage {
     void unmark();
     void showGrip(ArrowHint, POINT, UINT dpi, const DotStyle &);
     void clearGrip();
+    void clearDecor();
+    bool decorate(POINT, UINT dpi, const DotStyle &, bool click, double now);
     /// With `aside` he is only drawn, for the pointer to wear. The window stays as it is.
     bool show(const Cat &, const SCPortrait &, const SCOutput &, double scale, const SCDisplay &display, bool aside = false,
               bool confined = false, double repeatY = 0, const Wander::Frame *adventure = nullptr);
@@ -76,6 +79,10 @@ class Stage {
     Glass him;
     std::unique_ptr<Glass> wrap;
     std::unique_ptr<Glass> markerGlass, gripGlass;
+    CursorEffects effects;
+    std::unique_ptr<Glass> accents;
+    std::unique_ptr<Ui> accentInk;
+    double accentScale = 0, accentTime = -1;
     ArrowHint grip;
     DotStyle gripStyle;
     UINT gripDpi = 0;

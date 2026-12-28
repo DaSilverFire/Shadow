@@ -60,17 +60,33 @@ bool unmetered() {
     CoUninitialize();
     return allowed;
 }
-void get(const string &origin, uint64_t limit, const Work &work, const Sink &write) {
-    validDownload(origin, false);
+bool PetRange::valid() const {
+    return total <= 1500000000 && offset >= 8 && offset < total && count >= 128 && count <= (32u << 20) && count <= total - offset;
+}
+wstring PetRange::bytes() const { return std::to_wstring(offset) + L"-" + std::to_wstring(offset + count - 1); }
+bool PetRange::accepts(DWORD status, const wstring &range, std::optional<uint64_t> length) const {
+    return valid() && status == 206 && (!length || *length == count) && range == L"bytes " + bytes() + L"/" + std::to_wstring(total);
+}
+
+namespace {
+constexpr char petURL[] = "https://github.com/DaSilverFire/Shadow/releases/download/v" SHADOW_VERSION
+                          "/Shadow-Pets-" SHADOW_VERSION ".shadowpack";
+void transfer(const string &origin, uint64_t limit, const Work &work, const Sink &write, const PetRange *pet) {
+    if (pet) require(pet->valid() && origin == petURL && limit == pet->count);
     work.check();
     Internet session(WinHttpOpen(L"ShadowUpdates", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0));
     require(WinHttpSetTimeouts(session.h, 6000, 10000, 15000, 15000) != FALSE, offline);
     const bool catalog = origin == releaseIndex;
-    const double deadline = now() + (limit <= maxCatalog ? 35 : 1800);
+    const double deadline = now() + (pet ? 128 : limit <= maxCatalog ? 35 : 1800);
     string url = origin;
     for (int hop = 0; hop <= 3; ++hop) {
         work.check();
-        validDownload(url, hop != 0);
+        if (!pet || hop) {
+            if (pet && url.starts_with("https://github-releases.githubusercontent.com/")) {
+                require(url.size() <= 16384 && url.find_first_of("\\#") == string::npos &&
+                        std::all_of(url.begin(), url.end(), [](unsigned char c) { return c > 32 && c < 127; }));
+            } else validDownload(url, hop != 0);
+        }
         const auto slash = url.find('/', 8);
         require(slash != string::npos);
         const auto host = wide(url.substr(8, slash - 8).c_str()), path = wide(url.substr(slash).c_str());
@@ -80,8 +96,9 @@ void get(const string &origin, uint64_t limit, const Work &work, const Sink &wri
         option(request.h, WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_REDIRECTS);
         option(request.h, WINHTTP_OPTION_AUTOLOGON_POLICY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH);
         option(request.h, WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_NEVER);
-        const wchar_t *accept = catalog ? L"Accept: application/vnd.github+json\r\n" : L"Accept: application/octet-stream\r\n";
-        require(WinHttpSendRequest(request.h, accept, DWORD(-1), nullptr, 0, 0, 0) &&
+        wstring accept = catalog ? L"Accept: application/vnd.github+json\r\n" : L"Accept: application/octet-stream\r\n";
+        if (pet) accept += L"Range: bytes=" + pet->bytes() + L"\r\nAccept-Encoding: identity\r\n";
+        require(WinHttpSendRequest(request.h, accept.c_str(), DWORD(-1), nullptr, 0, 0, 0) &&
                 WinHttpReceiveResponse(request.h, nullptr), offline);
         DWORD code = 0, bytes = sizeof code;
         require(WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr,
@@ -91,13 +108,20 @@ void get(const string &origin, uint64_t limit, const Work &work, const Sink &wri
             continue;
         }
         require(code != 403 && code != 429, "GitHub is limiting requests. Try again later.");
-        require(code == 200, offline);
+        if (!pet) require(code == 200, offline);
         DWORD stated = 0;
         bytes = sizeof stated;
         const bool fixed = WinHttpQueryHeaders(request.h, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
                                                 nullptr, &stated, &bytes, nullptr) != FALSE;
         if (fixed)
             require(stated > 0 && stated <= limit);
+        if (pet) {
+            wchar_t range[128]{};
+            bytes = sizeof range;
+            require(WinHttpQueryHeaders(request.h, WINHTTP_QUERY_CONTENT_RANGE, nullptr, range, &bytes, nullptr) &&
+                    pet->accepts(code, wstring(range, bytes / sizeof(wchar_t)), fixed ? std::optional<uint64_t>(stated) : std::nullopt),
+                    "The server did not provide this pet’s exact range. Try the offline pack.");
+        }
         std::array<uint8_t, 64 * 1024> buffer;
         uint64_t total = 0;
         for (;;) {
@@ -111,9 +135,16 @@ void get(const string &origin, uint64_t limit, const Work &work, const Sink &wri
             total += got;
             write(buffer.data(), got);
         }
-        require(total && (!fixed || total == stated), offline);
+        require(total && (!fixed || total == stated) && (!pet || total == limit), offline);
         return;
     }
     throw std::runtime_error(offline);
+}
+} // namespace
+void get(const string &origin, uint64_t limit, const Work &work, const Sink &write) {
+    transfer(origin, limit, work, write, nullptr);
+}
+void getPet(const PetRange &pet, const Work &work, const Sink &write) {
+    transfer(petURL, pet.count, work, write, &pet);
 }
 } // namespace win::updates

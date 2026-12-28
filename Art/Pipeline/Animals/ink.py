@@ -24,18 +24,21 @@ def furs(name, value):
     u = np.abs(sample)
     gap = smooth(.11, .99, value)
     sniff = smooth(0., .037, value)*(1-gap)
-    crest = 1.254+.01*sniff
+    cat = BOOK[name].species=="cat"
+    crest = 1.226 if cat else 1.254+.01*sniff
     pad = 4*(np.sqrt(u*u+.011)-.1049)*(1-u)
     top = crest-(.016-.006*gap)*pad+(.004-.008*gap)*u*u
     lower = top+gap*(crest+.004-.076*np.maximum(.0001,1-u*u)**.67-top)
     width = .0105-.005*u**4
-    ribbon(.073*sample, np.minimum(top,lower)-width, top+width, .011, "3E1E31")
-    ribbon(.0068*sample, crest-.005+0.*u, crest+.035+0.*u, .013, "472131")
+    height=.011 if not cat else -.036+.047*smooth(.08,.25,value)
+    ribbon((.085 if cat else .073)*sample, np.minimum(top,lower)-width, top+width, height, "3E1E31")
+    if not cat:
+        ribbon(.0068*sample, crest-.005+0.*u, crest+.035+0.*u, .013, "472131")
     q = np.sqrt(np.maximum(.0003,1-u*u))
     r = .033+.003*sniff
     middle = crest+.04+.004*sniff
-    ribbon(r*sample, middle-.024*q*(1-u*.703), middle+.013*q, .016, "A04E52")
-    ribbon(.013*sample-.005, middle+.002-.003*q, middle+.002+.003*q, .019, "EDA19B")
+    if not cat:ribbon(r*sample, middle-.024*q*(1-u*.703), middle+.013*q, .016, "A04E52")
+    if not cat:ribbon(.013*sample-.005, middle+.002-.003*q, middle+.002+.003*q, .019, "EDA19B")
     # A closed mouth hides the tip inside the cheeks.
     centre = crest-.045*gap
     h = .017*gap+.001

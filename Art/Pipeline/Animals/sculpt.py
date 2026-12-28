@@ -17,7 +17,7 @@ from surface import bridge_head,closed,normals,surface_y,shell,sweep
 
 VERTEX=np.dtype([("co","<f4",3),("n","<f4",3),("dye","<f4",2),("bone","u1",4),("w","u1",4)])
 CENTRE=np.array([0.,-.664,1.484])
-SPECIES={"dog":1,"fox":2,"rabbit":3,"redPanda":4,"raccoon":5,"otter":6,"ferret":7}
+SPECIES={"cat":0, "squirrel":8, "skunk":9, "hamster":10, "guineaPig":11, "wolf":12, "bear":13, "dog":1,"fox":2,"rabbit":3,"redPanda":4,"raccoon":5,"otter":6,"ferret":7}
 
 
 def paint(v,dye):
@@ -49,7 +49,13 @@ def dye_ear(v,key):
     px=v['co'].astype(float)
     x,y,z=px.T.copy()
     sign=np.sign(x)
-    if d.silhouette in ("silk","wire","retriever","collie","velvet","sighthound"):
+    if key=="Copper":
+        hang=smooth(1.96,1.39,z)
+        px[:,0]+=sign*(.033*hang-.036*smooth(1.68,2.07,z))
+        px[:,1]-=.043*hang
+        px[:,2]-=.127*hang
+        dye=blend(base,points,.271+.198*smooth(2.073,1.39,z))
+    elif d.silhouette in ("silk","wire","retriever","collie","velvet","sighthound"):
         import riverside
         dye=riverside.ear(px,key,d)
     elif key=="Fifi":
@@ -118,9 +124,9 @@ def sculpt(source,key,dest):
         lift=smooth(.493,.779,a)*smooth(-.462,-.218,q[:,1])
     elif d.species=="rabbit":
         lift=smooth(.376,.825,q[:,2])*smooth(.041,.167,a)
-    elif d.silhouette in ("otter","ferret"):
+    elif d.silhouette in ("otter","ferret","cavy","skunk"):
         lift=smooth(.175,.425,q[:,2])*smooth(.281,.541,a)
-    elif d.silhouette in ("panda","raccoon"):
+    elif d.silhouette in ("panda","raccoon","hamster","tuft","squirrel","bear"):
         lift=smooth(.276,.617,q[:,2])*smooth(.228,.465,a)
     elif d.ears:
         lift=smooth(.229,.80*d.ears[1],q[:,2])*smooth(.111,.298,a)
@@ -150,7 +156,7 @@ def sculpt(source,key,dest):
     # Slip each lens along its normal onto the shell. Rabbits look a little farther out.
     for i in range(3,pc):
         v,indices=region(i)
-        if d.species!="rabbit" and i==3:
+        if d.species not in ("cat","rabbit") and i==3:
             v['co'][:,0]*=d.nose
             v['co'][:,1]-=d.head[3]-BASES[d.base][3]
             v['n']=normals(v['co'].astype(float),indices)
@@ -166,7 +172,7 @@ def sculpt(source,key,dest):
                 v['co'][:,0]=shifted
             v['co'][:,1]+=surface_y(shifted,z,new)-surface_y(x,z,was)
         groups.append((v,indices))
-    canine = d.species!="rabbit"
+    canine = d.species not in ("cat","rabbit")
     if not canine:
         # Soft studio lighting from the white longhair. Pebble's cool
         # velvet map would turn the snowy coats grey.
@@ -188,7 +194,12 @@ def sculpt(source,key,dest):
     # Keep bit 0 compatible with older consumers. The other reserved word
     # gives the actor, so no nickname or translation controls behaviour.
     struct.pack_into('<II',rows,72,int(canine),SPECIES[d.species])
-    struct.pack_into('<II',rows,12*80+72,0,0)
+    voice=b""
+    if d.species=="cat":
+        first=off[4]+nchan*frames*4
+        voice=bytes(data[first:off[5]])
+    else:
+        struct.pack_into('<II',rows,12*80+72,0,0)
     if key=="Bean":
         # Curl the end back above the rump. Preserve rotations already
         # on the first three joints and carry the tip through a gentle wobble.
@@ -201,7 +212,7 @@ def sculpt(source,key,dest):
         for j in range(3,12):
             u=(j-3)*.64+1.49
             chain[:,j]=chain[:,j-1]+np.asarray([-.048,.135*np.cos(u),.15*np.sin(u)])
-    if key in ("Dash","Ranger","Brook","Kelp","Skipper","Noodle","Pearl","Churro"):
+    if d.species in ("wolf","otter","ferret") or key in ("Brie","Dash","Ranger","Brook","Kelp","Skipper","Noodle","Pearl","Churro"):
         # Both carry their tails lower than the husky and spotted puppy.
         # Preserve a trace of the puppy's upward flick in the Dalmatian.
         ref=(source/"Sunny.cat").read_bytes()
@@ -240,7 +251,7 @@ def sculpt(source,key,dest):
     payload=bytearray()
     offsets=[]
     for item in [data[off[i]:off[i+1]] for i in range(3)]+[
-            rows,tracks.tobytes(),np.concatenate(positions).tobytes(),
+            rows,tracks.tobytes()+voice,np.concatenate(positions).tobytes(),
             np.concatenate(faces).tobytes(),parts.tobytes(),paints,textures.tobytes()]:
         payload.extend(bytes((-len(payload))%16))
         offsets.append(len(payload));payload.extend(item)

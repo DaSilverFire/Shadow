@@ -4,11 +4,42 @@
 
 [Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
 
-## Mix and match in 0.4.2
+## Room to roam · in development
+
+The new performances, movement families and editor below are part of the development source. See [the 0.4.2 guide](https://github.com/DaSilverFire/Shadow/blob/v0.4.2/Art/README.md) for the current public release.
+
+[![Shadow jumps and claps in the new Free Roam film](Preview/Room043.png)](Preview/FreeRoam043.mp4)
+
+[Watch the new film](Preview/FreeRoam043.mp4) · [Explore the 34 new models](Pipeline/Animals/README.md) · [Edit a wave](Creator/Mittens.shadowpet)
+
+Watch a paw meet the knot at the base of a feather. Try the three bubble pops, the wind-up mouse and the hop into a box. Free Roam uses a distance-based stride, settles its paws on a ledge before sitting and follows the ledge when you move the window. Its 56 performances include 28 revised originals. A full set unlocks a special reaction when you greet your pet. A Free Roam trick can happen in any outfit.
+
+Open the [Pet library](Preview/Library043.png) to choose from 90 companions. The starter collection has six cats and six dogs. All 14 movement families are available for custom pets, including squirrels, skunks, hamsters, guinea pigs, wolves and bears.
+
+| Try it | Where to look |
+| --- | --- |
+| Make one move your own | [Animate](Preview/Animate043.png) and [the creator guide](Creator/README.md) |
+| Give the pointer a paw shape | [Cursor styles](Preview/Cursor043.png) |
+| Work on the puppets | [Editable Blender scenes](Blender/Animals) and [set exporter](Pipeline/Looks/README.md) |
+| Reproduce foot placement | [Route](../Sources/ShadowCore/FreeRoam.cpp), [motion](../Sources/ShadowCore/RoamMotion.hpp) and [checks](Checks/RoamMovement.cpp) |
+
+[![The six new families](Preview/NewPets043.png)](Pipeline/Animals/README.md)
+
+## On Mac and Windows
+
+Open a screenshot for a closer look. Both apps use the same movement families and save designs in `.shadowpet` files.
+
+| Mac in light mode | Windows in dark mode |
+| --- | --- |
+| [![Mac Pet library showing the starter collection](Preview/Library043.png)](Preview/Library043.png) | [![Windows Pet library filtered to three wolves](Preview/WindowsLibrary043.png)](Preview/WindowsLibrary043.png) |
+| [![Shadow’s paw controls in the Mac pose editor](Preview/Animate043.png)](Preview/Animate043.png) | [![Tilting Crumble’s head in the Windows pose editor](Preview/WindowsAnimate043.png)](Preview/WindowsAnimate043.png) |
+| [![Mac paw cursor with orbit and stars](Preview/Cursor043.png)](Preview/Cursor043.png) | [![Windows paw cursor with tracks and sparks](Preview/WindowsCursor043.png)](Preview/WindowsCursor043.png) |
+
+## Mix and match
 
 [![Shadow with the complete Clap Club set and just the bow, Flynn in Lead Singer and Noodle in Disco Dook](Preview/Sets042.png)](Creator/README.md)
 
-Open **Pets → Customize → Sets**. Pick **Full sets** to put on a whole look, or **Pieces** to browse 77 items from 34 sets across eight families. The arrows and set name let you look around while keeping your current outfit on. A checkmark means the pet is wearing that piece.
+Open **Pets → Customize → Sets**. Pick **Full sets** to put on a whole look, or **Pieces** to browse 130 items from 54 sets across fourteen families. The arrows and set name let you look around while keeping your current outfit on. A checkmark means the pet is wearing that piece.
 
 Try [Pep](Creator/Mixes/Pep.shadowpet). Shadow has the Clap Club bow and Bongo Beat’s teal jacket. The **1/2** beside Happy Claps means one piece is still missing. Click **Red varsity** and he hops up to clap. Change the jacket again and his usual greeting returns. A regular sweater from **Outfit → Clothes** works too.
 
@@ -35,7 +66,7 @@ Each special reaction needs its full set. Plain Free Roam acts still work in any
 | Foxes and rabbits | Existing pets | Fox Giggles for foxes, Ear Party for rabbits |
 | Red pandas and raccoons | Existing pets | Tiny Giant for red pandas, Air Guitar for raccoons |
 
-The Mac menu bar shows a different face for each of the eight families. The 28 Free Roam performances follow **Moves like**. A pet can do them without a costume. The 34 wearable looks use the visible body for their fit. The app starts muted. Enable sound to hear the paw contacts and the new calls.
+The Mac menu bar shows a different face for each family. The 56 Free Roam performances follow **Moves like**. A pet can do them without a costume. The 54 wearable looks use the visible body for their fit. The app starts muted. Enable sound to hear the paw contacts and the new calls.
 
 The day or night choice now stays with your room between launches. When Peekaboo asks for a guess, use **1**, **2** or **3** for the left, middle or right box.
 
@@ -55,7 +86,7 @@ The day or night choice now stays with your room between launches. When Peekaboo
 
 ## Meet the woodland pets in Mac 3.8
 
-Shadow has 56 pets across eight families. The creator also offers 32 cat and dog looks. Open **Pets**, pick a family and click a face. Try a long stroke across the head or double-click to see a favorite trick.
+Shadow has 90 pets across fourteen families. The creator also offers 32 cat and dog looks. Open **Pets**, pick a family and click a face. Try a long stroke across the head or double-click to see a favorite trick.
 
 [![Four foxes, four rabbits, three red pandas and three raccoons](Preview/Woodland.png)](Pipeline/Animals/README.md)
 
@@ -128,13 +159,13 @@ Choose **Pets → Customize → Sets**. Selecting a full look plays its own shor
 
 [The ears](Preview/Ears.mp4) move independently. Short ears rotate about their folds. Longer ears trail the head and rebound. [Dogs have a fitted hinged chin](Preview/Mouths.mp4) and a curved tongue that comes over the lip for a pant and tucks away to bark. A cat [finishes purring](Preview/Purr.mp4) on the spot for 2.6 seconds at normal speed, then catches up to the latest pointer position. Moving the pointer keeps the dot accurate. A new deliberate click, roll or tumble still takes priority.
 
-The Windows edition includes all 56 pets, 32 creator looks and 34 sets. See the [Windows controls](../Windows/Readme.txt).
+The Windows edition also offers all 90 pets, 32 creator looks and 54 sets. See the [Windows controls](../Windows/Readme.txt).
 
 [Meet the original 17 pets](Preview/AllPets.png) · [Explore the 16 classic looks](Preview/CreatorLooks.png) · [Watch the new reactions](Preview/Reactions35.mp4) · [Watch Shadow purr](Preview/Purr.mp4) · [Christmas outfits](Preview/Christmas.png)
 
 Watch [the complete Mac tour](Preview/Shadow.mp4) or [a full minute of rest and the wake-up](Preview/Settle.mp4).
 
-The app draws built-in pets live from local `.cat` files. Each holds a skinned 3D model, its colours and 59 movement slots. All eight families use the same file extension. The editable sources are in [Blender](Blender).
+The app draws built-in pets live from local `.cat` files. Each holds a skinned 3D model, its colours and 59 movement slots. All fourteen families use the same file extension. The editable sources are in [Blender](Blender).
 
 ## Getting to know the pets
 

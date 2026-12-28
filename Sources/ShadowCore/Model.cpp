@@ -2,6 +2,7 @@
 #include "Purr.hpp"
 #include "Packed.hpp"
 #include "Voice.hpp"
+#include "MotionKeys.hpp"
 #include "WildMotion.hpp"
 #include "PetFit.hpp"
 #include <cstdio>
@@ -211,6 +212,8 @@ bool SCModel::parse() {
     if (dog && family == SCSpeciesRaccoon) species = SCSpeciesRaccoon;
     if (dog && family == SCSpeciesOtter) species = SCSpeciesOtter;
     if (dog && family == SCSpeciesFerret) species = SCSpeciesFerret;
+    if (dog && family >= SCSpeciesSquirrel && family <= SCSpeciesBear)
+        species = static_cast<SCSpecies>(family);
     speciesVersion = family != 0 && family == static_cast<uint32_t>(species);
     for (int i = 0; i < SCClipCount; i++) {
         const auto &r = rows[i];
@@ -264,7 +267,7 @@ bool SCModel::parse() {
     return true;
 }
 
-Pose SCModel::at(int clip, double phase) const {
+Pose SCModel::at(int clip, double phase, bool edited) const {
     const auto &c = clips[clip >= 0 && clip < SCClipCount ? clip : 0];
     if (!std::isfinite(phase))
         phase = 0;
@@ -272,6 +275,7 @@ Pose SCModel::at(int clip, double phase) const {
     if (clip == SCPurr && species == SCSpeciesCat) {
         Pose p = standing;
         shadow::purrPose(p, *this, phase, 0);
+        if (edited && edits) edits->apply(p,clip,phase,c.loops);
         return p;
     }
     const double where = phase * (c.frames - 1);
@@ -283,6 +287,7 @@ Pose SCModel::at(int clip, double phase) const {
     for (int k = 0; k < Pose::channels; k++)
         v[k] = a[k] + (double(b[k]) - a[k]) * f;
     wildMotion(p, *this, clip, phase);
+    if (edited && edits) edits->apply(p,clip,phase,c.loops);
     return p;
 }
 
@@ -333,6 +338,17 @@ SCModel *sc_model_actor(const char *path, int32_t links) {
     if (links < 0 || links > tailJoints) return nullptr;
     auto model = SCModel::open(path);
     if (model && model->tailLength != links) {
+        model->tailLength = links;
+        model->standing = model->at(SCIdle, 0);
+    }
+    return model.release();
+}
+SCModel *sc_model_load_actor(const void *file, uint64_t size, int32_t links) {
+    if (!file || size > largest || links < -1 || links > tailJoints ||
+        !Packed::isOne(file, size_t(size)))
+        return nullptr;
+    auto model = SCModel::load(file, size);
+    if (model && links >= 0 && model->tailLength != links) {
         model->tailLength = links;
         model->standing = model->at(SCIdle, 0);
     }

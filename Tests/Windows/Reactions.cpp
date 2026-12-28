@@ -250,7 +250,7 @@ void outfits(Renderer &renderer, const wchar_t *path) {
         }
     }
     // The 32 extra cat/dog coats also get every wearable for their family.
-    constexpr int combinations = (11 + 17 + 32) * 7 + (8 + 8 + 3 + 3) * 4 + (3 + 3) * 2;
+    constexpr int combinations = (13 + 19 + 32) * 8 + (10 + 10 + 5 + 5) * 5 + (5 + 5) * 3 + 6 * 3 * 2;
     check(tested == combinations && crossings == tested, "missing design");
     gallery.save(path);
     std::printf("PASS %d costume and coat combinations, %d edge clips\n", tested, crossings);

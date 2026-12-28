@@ -19,7 +19,8 @@ class Marks {
     void keyboard(const SCPortrait &, D2D1_POINT_2F root, double scale);
     /// Where his words go, inside `area`.
     D2D1_RECT_F bubbleAt(const SCOutput &, const Place &, double scale, const D2D1_RECT_F &area) const;
-    void bubble(const SCOutput &, const D2D1_RECT_F &, bool dog = false);
+    static const wchar_t *call(SCSpecies);
+    void bubble(const SCOutput &, const D2D1_RECT_F &, SCSpecies family = SCSpeciesCat);
 
   private:
     ID2D1SolidColorBrush *ink(Colour);

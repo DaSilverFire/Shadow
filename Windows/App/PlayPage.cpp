@@ -67,7 +67,7 @@ void Pages::play() {
     }
     if (auto s = room->news(); !s.empty())
         tell(s);
-    room->draw(ui, floor, company(), voice, pointerMode(), volume, true);
+    room->draw(ui, floor, company(), voice, pointerMode(), prefs.effectsVolume, true);
     if (now - saidAt > 1.35 || room->games().progress().active())
         said.clear();
     if (!said.empty()) {
@@ -119,13 +119,17 @@ void Pages::strip(const Box &b) {
                      (prefs.sound ? L"Mute " : L"Unmute ") + prefs.called())) {
             prefs.sound = !prefs.sound;
             if (prefs.sound)
-                room->ask(SCMeow);
+                room->volumeLevel(prefs.effectsVolume);
             changed();
         }
         const Box groove{start + 40, y + 4, width - 47, 28};
-        if (ui.slide(id("volume"), groove, volume, 0, 1, .01, 5, !prefs.sound).ended)
-            room->ask(SCMeow);
-        ui.help(id("volume"), groove, L"Adjust the volume in Play");
+        const auto volume = ui.slide(id("volume"), groove, prefs.effectsVolume, 0, 1, .01, 5, !prefs.sound);
+        if (volume.changed) {
+            if (prefs.sound) room->volumeLevel(prefs.effectsVolume);
+            if (!prefs.effectsVolume) voice.quiet();
+        }
+        if (volume.ended) changed();
+        ui.help(id("volume"), groove, L"Effects volume  ·  " + std::to_wstring(int(std::lround(prefs.effectsVolume * 100))) + L"%");
     };
     if (!window && playVolume) {
         sound(x, w - 85);
@@ -206,7 +210,7 @@ void Pages::strip(const Box &b) {
             if (!prefs.sound) {
                 prefs.sound = true;
                 changed();
-                room->ask(SCMeow);
+                room->volumeLevel(prefs.effectsVolume);
             }
         }
         if (tool(id("tidy"), 2, Icon::Undo, L"Put the toys away")) {

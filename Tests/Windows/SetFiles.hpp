@@ -102,5 +102,5 @@ void setFiles(Studio &studio, const fs::path &out) {
         rejects([&] { exchange::read(invalid, SCSpeciesCat); }, "invalid slot combination accepted");
     }
     fs::remove(invalid);
-    std::printf("PASS %d set file checks over %d exports, %d single pieces, 34 full looks, 14 rejected inputs\n", checks - before, files, singles);
+    std::printf("PASS %d set file checks over %d exports, %d single pieces, 54 full looks, 14 rejected inputs\n", checks - before, files, singles);
 }

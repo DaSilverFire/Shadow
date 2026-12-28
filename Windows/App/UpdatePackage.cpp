@@ -98,6 +98,11 @@ void writeText(const Path &file, string_view text) {
     put(h.h, text.data(), text.size());
     finish(h);
 }
+string bytesDigest(string_view data) {
+    Hash hash;
+    hash.add(reinterpret_cast<const uint8_t *>(data.data()), data.size());
+    return hash.end();
+}
 string digest(const Path &path, uint64_t expected, const Work *work) {
     Hash hash;
     stream(path, maxZip, expected, work, [&](const uint8_t *p, size_t size) { hash.add(p, size); });
