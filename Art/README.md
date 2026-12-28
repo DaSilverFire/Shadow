@@ -4,9 +4,7 @@
 
 [Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
 
-## Room to roam · in development
-
-The new performances, movement families and editor below are part of the development source. See [the 0.4.2 guide](https://github.com/DaSilverFire/Shadow/blob/v0.4.2/Art/README.md) for the current public release.
+## Room to roam in 0.4.3
 
 [![Shadow jumps and claps in the new Free Roam film](Preview/Room043.png)](Preview/FreeRoam043.mp4)
 

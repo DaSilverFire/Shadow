@@ -2,10 +2,6 @@
 
 Run everything from the folder with `Package.swift`. For a ready-to-run copy, use the [release downloads](https://github.com/DaSilverFire/Shadow/releases/latest).
 
-## Development builds
-
-This source includes features under development. The [0.4.2 source](https://github.com/DaSilverFire/Shadow/tree/v0.4.2) matches the current downloads. When testing the upcoming starter library, build the optional pack below and select it locally. The public updater continues to serve the published builds.
-
 ## Build the 0.4.3 collection
 
 Both desktop apps share the same pet catalog, body data and pose channels. A source build can use the full set. Distribution builds include twelve bodies, all fourteen families of movement and a catalog of optional models. The starter Mac app is checked against a 100 MB limit.
@@ -20,7 +16,7 @@ The studio check requires macOS. It exercises the starter install, downloads fro
 
 ## Sets and file exchange in 0.4.3
 
-The development builds can draw 90 pets. Mac build 60 and Windows build 59 use the [same set definitions](../Art/Creator/SetCatalog.json). The [creator guide](../Art/Creator/README.md) explains the five slots. A selection is saved in `finish.setPieces`. Original whole outfits can still use `finish.memeKey`. A file cannot provide both. The engine derives the reaction from the items on the pet. Free Roam performs its own actions independently.
+The desktop apps draw 90 pets. Mac build 60 and Windows build 59 use the [same set definitions](../Art/Creator/SetCatalog.json). The [creator guide](../Art/Creator/README.md) explains the five slots. A selection is saved in `finish.setPieces`. Original whole outfits can still use `finish.memeKey`. A file cannot provide both. The engine derives the reaction from the items on the pet. Free Roam performs its own actions independently.
 
 Use a full test collection with all 90 bodies available and a fresh output path. Set `APP` to the Mac application bundle or to the Windows executable on its own platform.
 
