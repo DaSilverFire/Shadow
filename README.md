@@ -8,8 +8,9 @@
 </p>
 
 <p align="center">
-  <strong>Shadow follows your cursor across Mac and Windows apps.</strong><br>
-  Click for a paw tap, scroll for a roll, and take a break to see what he dreams about.
+  <strong>A little black cat follows your cursor across Mac and Windows apps.</strong><br>
+  Click and Shadow taps a paw. Scroll and he rolls. Take a break and he dreams.<br>
+  <strong>Free to download · 109 pets · No account required</strong>
 </p>
 
 <p align="center">
@@ -19,7 +20,7 @@
 
 <p align="center">
   <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Faces.mp4"><strong>Watch the faces move</strong></a> ·
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Tour.mp4">Full tour</a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Tour.mp4">Original tour</a> ·
   <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.5.2"><strong>What’s new in 0.5.2</strong></a> ·
   <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Creator-Kit-0.5.2.zip">Creator kit</a>
 </p>
@@ -43,6 +44,19 @@ The updater keeps your designs. If a body you used before is missing, open **Pet
 [Download checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/SHA256SUMS.txt) · [Windows guide](Windows/Readme.txt)
 
 </details>
+
+## Meet Shadow
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="Art/Preview/Pointer052Still.webp">
+    <img src="Art/Preview/Pointer052.webp" width="768" alt="Shadow follows the pointer between two windows, taps a checklist, rolls and steps away from the typing area.">
+  </picture>
+</p>
+
+Your clicks still reach the app underneath. Try **Pets → Customize** to paint a marking, give Shadow a wink or build a tiny hat. Prefer a dog, a fox or a rabbit? Open **Pets → Pet library** to meet the rest of the collection.
+
+[Try the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Creator-Kit-0.5.2.zip) · [Choose a pet](#meet-your-new-neighbors) · [Teach a move](#make-a-pet-and-teach-it-a-move)
 
 ## Workshop · 0.5.2
 
