@@ -179,7 +179,25 @@ extension CatModel {
         if rabbits[id] != nil { return .rabbit }
         return isDog(named: id) ? .dog : .cat
     }
-    static let grove: [String: (family: PetSpecies, breed: String)] = [
+    static let hearth: [String: (family: PetSpecies, breed: String)] = [
+        "Dahlia": (.cat, "Smoke calico"),
+        "Toast": (.cat, "Flame point"),
+        "Scout": (.dog, "Border collie"),
+        "Dottie": (.dog, "Lemon beagle"),
+        "Flint": (.fox, "Smoky pearl fox"),
+        "Cocoa": (.rabbit, "Chocolate Dutch"),
+        "Chili": (.redPanda, "Cinnamon red panda"),
+        "Bramble": (.raccoon, "Silver raccoon"),
+        "Puddle": (.otter, "Golden river otter"),
+        "Mint": (.ferret, "Silver mitt ferret"),
+        "Briar": (.squirrel, "Mahogany squirrel"),
+        "Plum": (.skunk, "Lavender skunk"),
+        "Chips": (.hamster, "Cinnamon banded hamster"),
+        "Toffee": (.guineaPig, "Chocolate tricolor"),
+        "Luna": (.wolf, "Blue gray wolf"),
+        "Orson": (.bear, "Spectacled bear"),
+    ]
+    static let grove: [String: (family: PetSpecies, breed: String)] = hearth.merging([
         "Moss": (.cat, "Silver mackerel tabby"),
         "Pesto": (.cat, "Turkish Van"),
         "Copper": (.dog, "Beagle"),
@@ -214,7 +232,7 @@ extension CatModel {
         "Honey": (.bear, "Brown bear"),
         "Bjorn": (.bear, "Polar bear"),
         "Berry": (.bear, "American black bear"),
-    ]
+    ]) { _, other in other }
     static let foxes = [
         "Ember": "Red fox", "Cinder": "Silver fox", "Frost": "Arctic fox", "Dune": "Fennec fox",
         "Sage": "Gray fox", "Rowan": "Cross fox", "Radar": "Bat-eared fox", "Birch": "Marble fox"

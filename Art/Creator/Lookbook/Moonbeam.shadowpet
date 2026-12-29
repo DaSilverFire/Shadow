@@ -1,0 +1,25 @@
+{
+  "accent" : 14798079,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 3485568,
+      "clothes" : "Pajamas",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Wizard",
+      "hatTint" : 6706361,
+      "mark" : "Original",
+      "pack" : "Teddy",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Moonbeam",
+  "template" : "Shadow",
+  "version" : 1
+}

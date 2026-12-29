@@ -8,6 +8,7 @@
 #include "PetFiles.hpp"
 #include "Pointer.hpp"
 #include "CreatorGrid.hpp"
+#include "MakerList.hpp"
 
 namespace win {
 namespace {
@@ -37,6 +38,9 @@ uint32_t dyeOf(Tone t) {
 } // namespace
 
 struct Pages::Draft {
+    static constexpr int regionRow = 32;
+    double offer = 0;
+    Id lastColorFocus = 0, lastBodyFocus = 0;
     std::optional<wstring> beforeRename;
     wstring who;        // whom one was looking at when it began
     bool fresh = false, duplicate = false; // a new pet of the selected species
@@ -95,7 +99,7 @@ struct Pages::Draft {
             pictures.assign(many, nullptr);
             on = f, body = c.body, side = s;
         }
-    } samples[int(Rack::Pieces) + 1], winter, motions, shapes[4];
+    } samples[int(Rack::Pieces) + 1], winter, motions, shapes[4], builds;
     // Cache a cropped still of each performance for the current pet and outfit.
     struct {
         vector<Art> pictures;
@@ -103,6 +107,7 @@ struct Pages::Draft {
         uint64_t body = 0;
     } costumes, pieces;
 };
+double Pages::pawPreview() const { return draft ? draft->offer : 0.; }
 namespace {
 /// How he stands while one looks for something of this kind.
 double facingFor(Pages::Rack r) {
@@ -223,6 +228,7 @@ bool Pages::applyFit(const Profile &next) {
         d.reaction = 0;
         d.paused = ui.reduced;
         d.paws = false;
+        d.offer = 0;
         ui.again();
         return true;
     } catch (const std::exception &e) {
@@ -458,6 +464,9 @@ void Pages::tailor() {
         d.yaw = facing;
         d.reaction = 0;
         d.paws = false;
+        d.offer = 0;
+        ui.reveal(id("maker colors"), 0, 0, inner.h);
+        ui.reveal(id("maker body"), 0, 0, inner.h);
         ui.again();
     }
     struct Section {
@@ -521,6 +530,7 @@ void Pages::tailor() {
         d.paws = false;
         d.yaw = d.sheet == Sheet::Personality ? -1.16
                 : d.sheet == Sheet::Outfit    ? facingFor(d.rack)
+                : d.sheet == Sheet::Features  ? -.88
                                               : -.38;
         ui.again();
     }
@@ -571,9 +581,19 @@ void Pages::tailor() {
             case 4: d.profile.page = dye; break;
             case 6: slot(d.rack, f, [&](auto &, Finish::Dye &its, const auto &, const wchar_t *, const wchar_t *) { its = dye; }); break;
             case 8: f.markDye = dye; break;
-            case 14: f.glintColor = dye; break;
-            case 15: f.tipColor = dye; break;
-            default: f.fabric = dye;
+            case 14:
+                f.glintColor = dye;
+                if (!f.glint) f.glint = Finish::Shine;
+                break;
+            case 15:
+                f.tipColor = dye;
+                if (!f.tip) f.tip = Finish::Tip;
+                break;
+            default:
+                if (row >= Draft::regionRow && row < Draft::regionRow + FurColors::Count)
+                    f.regions[row - Draft::regionRow] = dye;
+                else
+                    f.fabric = dye;
             }
         }
     } else if (d.guide) {
@@ -611,7 +631,8 @@ void Pages::tailor() {
         save = true;
     auto &f = d.profile.finish;
     if (f.hasSet() && f != before) {
-        if (was == Sheet::Colours && (f.coat != before.coat || f.eyes != before.eyes || f.otherEye != before.otherEye))
+        if (was == Sheet::Colours && (f.coat != before.coat || f.eyes != before.eyes ||
+                                      f.otherEye != before.otherEye || f.regions != before.regions))
             f.ownMemeCoat = true;
     }
     if (save)
@@ -726,7 +747,6 @@ void Pages::preview(const Box &b) {
     const bool audition = d.sheet == Sheet::Model || d.sheet == Sheet::Personality || d.choosingMovement;
     const int clip = audition ? d.audition : d.sheet == Sheet::Outfit        ? d.rack == Rack::Sets || d.rack == Rack::Clothes || d.rack == Rack::Back ? SCIdle : SCSit
                      : d.sheet == Sheet::Looks       ? SCSit
-                     : d.paws                        ? (d.dressed->dog ? SCBoth : SCDuck)
                                                      : SCIdle;
     if (clip != d.clip)
         d.clip = clip, d.phase = Framing::first(clip);
@@ -742,26 +762,39 @@ void Pages::preview(const Box &b) {
     }
     if (!d.turning)
         ui.help(one, plate, L"Drag to turn " + name);
-    const bool plays = !d.paused && !d.paws;
+    const bool pads = d.paws && !d.mesh && d.sheet == Sheet::Colours && !audition;
+    if (clip != SCIdle || d.sheet != Sheet::Colours || audition)
+        d.offer = 0;
+    const bool plays = !d.paused && !pads;
     const bool audible = plays && prefs.sound && !ui.reduced && d.reaction && clip == SCIdle;
     if (!audible)
         d.silence();
     const double dt = std::clamp(now - d.last, 0., .08);
     d.last = now;
-    if (plays) {
+    if (pads || d.offer > 0) {
+        if (ui.reduced || d.paused || !prefs.enabled)
+            d.offer = pads ? 1. : 0.;
+        else
+            d.offer = std::clamp(d.offer + dt * (pads ? 1. / .56 : -1. / .36), 0., 1.);
+        d.phase = .062;
+        if (!pads || d.offer < 1.)
+            ui.again(1. / 60);
+    } else if (plays) {
         d.phase = std::fmod(d.phase + dt * d.profile.motion.value_or(prefs.shared).speed / sc_clip(clip).seconds, 1.);
         ui.again(clip == SCWalk ? 0 : 1 / 30.);
     }
     d.framing.look(*d.dressed, clip, d.yaw, clip == SCIdle ? d.reaction : SCFlourishNone);
     SCPortrait p{};
-    sc_model_portrait(d.dressed->motion(), clip, d.phase, d.yaw, d.framing.scale * side * k, &p);
-    if (d.reaction && d.progress < 1 && clip == SCIdle) {
+    if (pads || d.offer > 0)
+        sc_model_beans(d.dressed->motion(), d.offer, d.yaw, d.framing.scale * side * k, &p);
+    else
+        sc_model_portrait(d.dressed->motion(), clip, d.phase, d.yaw, d.framing.scale * side * k, &p);
+    if (d.reaction && d.progress < 1 && clip == SCIdle && !pads && d.offer <= 0) {
         if (plays) {
             d.progress = std::min(1., d.progress + dt * d.profile.motion.value_or(prefs.shared).speed / std::max(.01, sc_flourish_seconds(d.reaction)));
             const auto cue = d.beats.accent(d.reaction, d.progress);
             if (audible && cue != Noise::None) {
-                Foley::play(cue, prefs.effectsVolume, d.reaction, true);
-                d.heard = true;
+                d.heard |= Foley::play(cue, prefs.effectsVolume, true);
             }
         }
         sc_model_flourish(d.dressed->motion(), d.reaction, d.progress, -1, d.phase, d.yaw, d.framing.scale * side * k, &p);
@@ -824,7 +857,7 @@ bool Pages::dyes(int row, const Box &b, const wchar_t *name, int family, Finish:
     const auto &those = swatches[family];
     const bool own = family != Fabric; // there is nothing it had before
     constexpr double gap = 4, well = 32;
-    const double side = std::clamp((b.w - 128) / 8., 20., 26.);
+    const double side = std::clamp((b.w - (draft && draft->sheet == Sheet::Colours ? 157 : 128)) / 8., 20., 26.);
     vector<Box> boxes;
     vector<wstring> help_;
     const int n = 7 + own;
@@ -878,6 +911,7 @@ bool Pages::dyes(int row, const Box &b, const wchar_t *name, int family, Finish:
         ui.focusRing(w, 8, chosen < 0 ? 3 : .5);
     wstring small = name;
     small[0] = wchar_t(towlower(small[0]));
+    ui.describe(one, w, L"Mix a custom color for " + small);
     ui.help(one, w, L"Any color for the " + small);
     if (fired) {
         mixing = {row, c, w};
@@ -1247,51 +1281,141 @@ void Pages::details(const Box &b) {
     }
 }
 void Pages::colours(const Box &b) {
-    Draft &d = *draft;
-    Finish &f = d.profile.finish;
-    const int rows = f.otherEye ? 5 : 4;
-    const double fixed = 27 + 9 + 3, high = std::min(63., (b.h - fixed) / rows);
-    double y = b.y;
+    auto &d = *draft;
+    auto &f = d.profile.finish;
+    auto &r = f.regions;
     const auto *design = f.design(d.base);
-    const auto row = [&](int n, const wchar_t *name, int family, Finish::Dye &dye) {
-        uint32_t original = 0;
-        if (design) {
-            if (family == Coat)
-                original = design->info.coat;
-            else if (family == Eyes)
-                original = design->info.iris;
-            else if (family == Paper)
-                original = design->info.accent;
-        }
-        if (dyes(n, {b.x, y, b.w, high}, name, family, dye, original)) {
-            // So that one sees what it is about.
-            d.paws = family == Beans;
-            if (family == Beans || family == Eyes)
-                d.yaw = 0;
-        }
-        y += high;
+    const auto other = design && design->info.iris != design->info.otherIris
+                           ? Finish::Dye(design->info.otherIris) : Finish::Dye{};
+    const auto look = [&](double yaw, bool pads = false) {
+        d.paws = pads;
+        d.yaw = yaw;
+        d.reaction = 0;
+        ui.again();
     };
-    const auto line = [&] {
-        ui.fill({b.x, y, b.w, 1}, ui.look.ink(.10));
-        y += 1;
-    };
-    row(0, L"Coat", Coat, f.coat);
-    line();
+    const auto view = id("maker colors");
+    const Box body{b.x, b.y + 47, b.w, b.h - 47};
+    ui.words(L"Colors", {b.x + 3, b.y, b.w - 217, 35}, {19, 850}, ui.look.ink());
+    const int mode = ui.segments(id("preview paws"), {b.right() - 215, b.y, 212, 35},
+                                 {L"Whole pet", L"Paw pads"}, d.paws ? 1 : 0, {Icon::None, Icon::Paw});
+    const bool switched = mode != int(d.paws);
+    if (switched)
+        look(mode ? 0. : -.58, mode == 1);
+
+    // A single scrolling palette. Each row is bound directly to the draft.
     const bool split = f.otherEye.has_value();
-    row(1, split ? L"Left eye" : L"Eyes", Eyes, f.eyes);
-    if (split)
-        row(2, L"Right eye", Eyes, f.otherEye);
-    bool two = f.otherEye.has_value();
-    if (ui.toggle(id("two eyes"), {b.x, y + 13}, L"Different eye colors", {13.5, 600}, two)) {
-        d.paws = false;
-        d.yaw = 0;
-        f.otherEye = two ? Finish::Dye(f.eyes == Finish::Dye(0x62c9ffu) ? 0xffb741u : 0x62c9ffu) : std::nullopt;
+    constexpr double line = 40, header = 30, divider = 19;
+    const double length = 8 + 7 * header + 6 * divider + 22 + 30 +
+                          (split ? 23 : 22) * line;
+    MakerList list(ui, view, d.lastColorFocus, body, length);
+    const Box area = list.content();
+    double y = area.y;
+    const auto title = [&](int n, const wchar_t *name, bool changed) {
+        if (n) {
+            ui.fill({area.x, y + 8, area.w, 1}, ui.look.ink(.11));
+            y += divider;
+        }
+        const Box at{area.x, y, area.w, header};
+        y += header;
+        return makerTitle(ui, id("reset color group", n), at, name, changed);
+    };
+    const auto row = [&](int index, const wchar_t *name, Family family, Finish::Dye &tint,
+                         double yaw, uint32_t previous = 0) {
+        const Box at{area.x, y, area.w, line};
+        y += line;
+        if (!dyes(index, at, name, family, tint, previous))
+            return;
+        look(yaw, index == 3);
+        if (index == 14 && tint && !f.glint)
+            f.glint = Finish::Shine;
+        if (index == 15 && tint && !f.tip)
+            f.tip = Finish::Tip;
+    };
+    const auto fur = [&](const wchar_t *name, FurColors::Zone zone, double yaw, Family family = Coat) {
+        row(Draft::regionRow + zone, name, family, r[zone], yaw);
+    };
+    if (title(0, L"Coat", f.coat || r[FurColors::Light] || r[FurColors::Dark] || f.markDye)) {
+        f.coat = f.markDye = r[FurColors::Light] = r[FurColors::Dark] = {};
+        look(-.62);
     }
-    y += 27 + 9;
-    line();
-    row(3, L"Toe beans", Beans, f.beans);
-    line();
-    row(4, L"Page", Paper, d.profile.page);
+    const wstring hint = L"Pick a swatch or mix a color in the well on the right.";
+    ui.words(hint, {area.x, y, area.w, 20}, ui.fitted(hint, {12.5, 600}, area.w, .8), ui.look.soft());
+    y += 22;
+    row(0, L"Base", Coat, f.coat, -.64, design ? design->info.coat : 0);
+    fur(L"Light fur", FurColors::Light, -.56);
+    fur(L"Dark fur", FurColors::Dark, -.85);
+    if (f.marks != Finish::OwnMarks)
+        row(8, L"Markings", Coat, f.markDye, -.5, Finish::cream);
+    else {
+        const wstring note = L"Choose markings in Shape to paint a pattern.";
+        ui.words(note, {area.x, y, area.w, line}, ui.fitted(note, {12.5, 600}, area.w, .8), ui.look.soft());
+        y += line;
+    }
+
+    if (title(1, L"Face & ears", r[FurColors::Head] || r[FurColors::Muzzle] || r[FurColors::Nose] ||
+                                  r[FurColors::Ears] || r[FurColors::InnerEars])) {
+        for (int i = FurColors::Head; i <= FurColors::InnerEars; ++i)
+            r[i].reset();
+        look(-.12);
+    }
+    fur(L"Head", FurColors::Head, -.21);
+    fur(L"Muzzle", FurColors::Muzzle, -.14);
+    fur(L"Nose", FurColors::Nose, -.08, Beans);
+    fur(L"Ears", FurColors::Ears, -.54);
+    fur(L"Inner ears", FurColors::InnerEars, -.12, Beans);
+
+    if (title(2, L"Eyes", f.eyes || f.otherEye != other || f.glintColor)) {
+        f.eyes = f.glintColor = {};
+        f.otherEye = other;
+        look(0.);
+    }
+    bool two = f.otherEye.has_value();
+    ui.describe(id("two eyes"), {area.x, y, 170, 30}, L"Different eye colors", Ui::Role::Check, two);
+    if (ui.toggle(id("two eyes"), {area.x, y + 15}, L"Different eye colors", {13.5, 600}, two)) {
+        f.otherEye = two ? Finish::Dye(f.eyes == Finish::Dye(0x62c9ffu) ? 0xffb741u : 0x62c9ffu) : Finish::Dye{};
+        look(0.);
+    }
+    y += 30;
+    row(1, split ? L"Left eye" : L"Both eyes", Eyes, f.eyes, 0, design ? design->info.iris : 0);
+    if (split)
+        row(2, L"Right eye", Eyes, f.otherEye, 0, other.value_or(0));
+    row(14, L"Glint", Mark, f.glintColor, 0, 0xfff8de);
+
+    if (title(3, L"Body", r[FurColors::Chest] || r[FurColors::Belly] || r[FurColors::Back])) {
+        r[FurColors::Chest] = r[FurColors::Belly] = r[FurColors::Back] = {};
+        look(-.76);
+    }
+    fur(L"Chest", FurColors::Chest, -.38);
+    fur(L"Belly", FurColors::Belly, -1.12);
+    fur(L"Back", FurColors::Back, -2.14);
+
+    const auto feetStart = y + divider;
+    if (title(4, L"Legs & paws", r[FurColors::FrontLegs] || r[FurColors::BackLegs] ||
+                                   r[FurColors::FrontPaws] || r[FurColors::BackPaws] || f.beans)) {
+        for (int i = FurColors::FrontLegs; i <= FurColors::BackPaws; ++i)
+            r[i].reset();
+        f.beans.reset();
+        look(-.72);
+    }
+    fur(L"Front legs", FurColors::FrontLegs, -.38);
+    fur(L"Back legs", FurColors::BackLegs, -2.22);
+    fur(L"Front paws", FurColors::FrontPaws, -.32);
+    fur(L"Back paws", FurColors::BackPaws, -2.11);
+    row(3, L"Toe beans", Beans, f.beans, 0.);
+    if (switched && mode == 1)
+        list.show(feetStart - area.y);
+    if (title(5, L"Tail", r[FurColors::Tail] || f.tipColor)) {
+        r[FurColors::Tail] = f.tipColor = {};
+        look(-1.48);
+    }
+    fur(L"Tail", FurColors::Tail, -1.48);
+    row(15, L"Tip", Coat, f.tipColor, -1.48, 0xfff2d2);
+    if (title(6, L"Room", bool(d.profile.page))) {
+        d.profile.page.reset();
+        look(-.42);
+    }
+    row(4, L"Accent", Paper, d.profile.page, -.42, design ? design->info.accent : 0);
+    list.end();
 }
 /// The creator shows designs and original pets in two independent keyboard groups.
 void Pages::movement(const Box &b) {
@@ -1487,7 +1611,11 @@ void Pages::looks(const Box &b) {
         for (const auto &look : PetDesign::all()) {
             if (look.base != file.name)
                 continue;
-            const wstring coat = look.key == L"shiba" ? L"Shiba coat" : look.title;
+            const auto &files = CatFile::all();
+            const bool sameName = std::any_of(files.begin(), files.end(), [&](const CatFile &other) {
+                return other.family == family && _wcsicmp(other.breed, look.title.c_str()) == 0;
+            });
+            const wstring coat = look.key == L"shiba" ? L"Shiba coat" : look.title + (sameName ? L" coat" : L"");
             choices.push_back({&file,
                                &look,
                                {id("coat", look.index), coat, file.name + L" coat",
@@ -1578,9 +1706,141 @@ void Pages::confirmLook() {
     ui.level = 0;
 }
 
-void Pages::features(const Box &b) {
+void Pages::features(const Box &frame) {
     auto &d = *draft;
     auto &f = d.profile.finish;
+    auto &shape = f.proportions;
+    constexpr double bodyHeight = 30 + 9 + 105 + 10 + 9 * 39 + 12 + 17;
+    const double high = std::clamp(std::floor((frame.h - 116) / 4), 66., 112.);
+    const double featureHeight = 36 + 4 * (high + 8) + 34;
+    MakerList list(ui, id("maker body"), d.lastBodyFocus, frame, 8 + bodyHeight + featureHeight);
+    const Box b = list.content();
+    double y = b.y;
+    const auto face = [&](double yaw) {
+        d.yaw = yaw;
+        d.paws = false;
+        d.reaction = 0;
+        ui.again();
+    };
+    const auto jump = [&](bool top) {
+        const Id key = id("jump shape", top);
+        const Box at{b.x + 116, y + 1, 112, 28};
+        const auto name = top ? L"Body shape" : L"Features";
+        ui.describe(key, at, top ? L"Go to body shape" : L"Go to features");
+        if (ui.press(key, at, {Press::Pale, 28, 7, 12.5, 700}, name, top ? Icon::Up : Icon::Down)) {
+            list.show(top ? 0. : bodyHeight);
+            ui.focusKey(id("jump shape", !top), false);
+        }
+    };
+    if (makerTitle(ui, id("reset body"), {b.x, y, b.w, 30}, L"Body shape", !shape.empty())) {
+        shape = {};
+        face(-.88);
+    }
+    jump(false);
+    y += 39;
+    // Keep the swatches fixed as a comparison while the sliders move.
+    Finish reference;
+    reference.selectLook(f.design(d.base));
+    auto &builds = d.builds;
+    builds.of(*d.dressed, reference, ui.look.dark ? 220 : -220, 3);
+    const double card = (b.w - 12) / 3.;
+    vector<Box> cards;
+    const vector<wstring> names{L"Slim", L"Original", L"Chunky"};
+    const int build = shape[BodyShape::Build];
+    const int selected = build == -100 ? 0 : build == 100 ? 2 : build == 0 ? 1 : -1;
+    const Id group = id("build presets");
+    for (int i = 0; i < 3; ++i) {
+        const Box at{b.x + (card + 6) * i, y, card, 105};
+        cards.push_back(at);
+        if (list.visible(at) && !builds.pictures[i]) {
+            auto style = reference;
+            style.proportions[BodyShape::Build] = (i - 1) * 100;
+            const auto pet = dressed(d.dressed, style);
+            ui.lift();
+            builds.pictures[i] = sample(*pet, SCIdle, -.88, 220);
+            ui.lower();
+        }
+    }
+    const int preset = ui.choice(group, cards, selected, [&](int i, Box at, bool on, double lit, bool focus) {
+        ui.describe(Ui::choiceKey(group, i), at, L"Body build, " + names[i], Ui::Role::Option, on, group);
+        if (!list.visible(at))
+            return;
+        ui.fill(at, on ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), lit), 13);
+        if (const auto &photo = builds.pictures[i])
+            ui.picture(photo->page.get(), Box::around({at.middle().x, at.y + 41}, 80, 80));
+        ui.words(names[i], {at.x, at.bottom() - 25, at.w, 20}, {13.5, 800}, ui.look.ink(), Side::Middle);
+        if (on) {
+            const Spot check{at.right() - 13, at.y + 13};
+            ui.edge(at, ui.look.strong(), 2, 13);
+            ui.disc(check, 8, ui.look.strong());
+            ui.icon(Icon::Check, check, 10, ui.look.onStrong());
+        }
+        if (focus)
+            ui.focusRing(at, 13, 0);
+    }, names);
+    if (preset >= 0 && preset != selected) {
+        shape[BodyShape::Build] = (preset - 1) * 100;
+        face(-.88);
+    }
+    y += 115;
+    const auto adjustment = [&](const wchar_t *name, BodyShape::Part part, double yaw) {
+        int &amount = shape[part];
+        const auto key = id("body adjustment", part);
+        const Box row{b.x, y, b.w, 39};
+        y += row.h;
+        const Box slider{b.x + 54, row.y + 5, b.w - 54 - 114, 29};
+        ui.words(name, {b.x, row.y, 52, row.h}, {14, 750}, ui.look.ink());
+        double v = amount;
+        if (ui.slide(key, slider, v, -100, 100, 2).changed) {
+            amount = int(std::lround(v));
+            face(yaw);
+        }
+        const auto desc = amount == 0 ? L"Original"
+            : part == BodyShape::Build ? (amount < -65 ? L"Slim" : amount < 0 ? L"Lean" : amount <= 65 ? L"Plump" : L"Chunky")
+            : part == BodyShape::Legs || part == BodyShape::Tail ? (amount < 0 ? L"Thinner" : L"Thicker")
+            : amount < 0 ? L"Smaller" : L"Larger";
+        const auto value = amount ? wstring(desc) + L" " + std::to_wstring(std::abs(amount)) : wstring(desc);
+        const Box text{slider.right() + 4, row.y, 75, row.h};
+        ui.words(value, text, ui.fitted(value, {12.5, 650}, text.w, .8), ui.look.soft(), Side::Right);
+        ui.describe(key, slider, wstring(name) + L", " + value, Ui::Role::Slider);
+        const Id reset = id("reset adjustment", part);
+        const Box undo{row.right() - 27, row.middle().y - 13, 26, 26};
+        const bool before = ui.enabled;
+        ui.enabled &= amount != 0;
+        const auto label = wstring(L"Reset ") + name;
+        ui.describe(reset, undo, label);
+        auto style = Press::disc(26);
+        style.size = 11;
+        if (ui.press(reset, undo, style, L"", Icon::Undo, label)) {
+            amount = 0;
+            face(yaw);
+        }
+        ui.enabled = before;
+    };
+    adjustment(L"Build", BodyShape::Build, -.88);
+    ui.fill({b.x, y + 5, b.w, 1}, ui.look.ink(.1));
+    y += 12;
+    adjustment(L"Chest", BodyShape::Chest, -.56);
+    adjustment(L"Belly", BodyShape::Belly, -1.22);
+    adjustment(L"Hips", BodyShape::Hips, -2.14);
+    adjustment(L"Legs", BodyShape::Legs, -.82);
+    adjustment(L"Paws", BodyShape::Paws, -.42);
+    adjustment(L"Head", BodyShape::Head, -.24);
+    adjustment(L"Ears", BodyShape::Ears, -.15);
+    adjustment(L"Tail", BodyShape::Tail, -1.52);
+    ui.fill({b.x, y + 7, b.w, 1}, ui.look.ink(.1));
+    y += 17;
+    const bool altered = f.face || f.ears || f.tail || f.marks || f.markDye;
+    if (makerTitle(ui, id("reset features"), {b.x, y, b.w, 30}, L"Features", altered)) {
+        f.face = Finish::OwnFace;
+        f.ears = Finish::OwnEars;
+        f.tail = Finish::OwnTail;
+        f.marks = Finish::OwnMarks;
+        f.markDye.reset();
+        face(-.34);
+    }
+    jump(true);
+    y += 36;
     // Compare one feature at a time. Keep the selected coat and dyes and leave
     // all wearables, including the head piece of a complete set, off the samples.
     Finish bare = f.in({});
@@ -1588,8 +1848,7 @@ void Pages::features(const Box &b) {
     bare.ears = Finish::OwnEars;
     bare.tail = Finish::OwnTail;
     bare.marks = Finish::OwnMarks;
-    const double high = std::min(118., std::floor((b.h - 66) / 4));
-    double y = b.y;
+    bare.proportions = {};
     const auto feature = [&](int index, const char *key, const wchar_t *title,
                              const vector<wstring> &labels, auto member, double yaw) {
         const bool close = index < 2;
@@ -1605,7 +1864,7 @@ void Pages::features(const Box &b) {
         for (int i = 0; i < int(labels.size()); ++i) {
             boxes.push_back({b.x + 51 + i * (width + 5), y, width, high});
             auto &picture = cache.pictures[i];
-            if (!picture) {
+            if (!picture && list.visible(boxes.back())) {
                 auto one = bare;
                 one.*member = Value(i);
                 auto actor = dressed(d.dressed, one);
@@ -1668,6 +1927,7 @@ void Pages::features(const Box &b) {
     else
         ui.words(L"Previews show each shape without accessories.", {b.x, y, b.w, 30}, {12.5, 550},
                  ui.look.soft());
+    list.end();
 }
 void Pages::outfit(const Box &b) {
     Draft &d = *draft;

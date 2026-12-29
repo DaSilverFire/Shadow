@@ -1,7 +1,5 @@
 #pragma once
-// The little sounds of what he does: his paws on the floor, a roll, a tumble and how it ends, the
-// balloon, a bite. They are worked out here, and only once somebody wants to hear them. The
-// counterpart of AnimationSounds.swift.
+// Offline effect takes and the timing of the actions that produced them.
 #include "Base.hpp"
 #include "ShadowCore.h"
 
@@ -21,10 +19,47 @@ inline void balance(vector<int16_t> &samples, bool soft) {
 }
 
 enum class Noise {
-    None, Paw, Paws, Roll, Spin, Land, Pop, Nibble, Boop, Leap, Stretch,
-    HighPing, LowPing, Tonic, Third, Fifth, Sixth, Chord, Sniff,
-    DrumL, DrumR, Flam, Question, Clink, Squeak, YipUp, YipDown, Snow, Shutter, Leaves, Flip, Crunch, Chime, Dough,
-    Buzz, Tin, Bubble, Rustle, Twinkle, Clap, Count
+    None = SCFXNone,
+    Paw = SCFXPaw,
+    Paws = SCFXPaws,
+    Roll = SCFXRoll,
+    Spin = SCFXSpin,
+    Land = SCFXLand,
+    Pop = SCFXPop,
+    Nibble = SCFXNibble,
+    Boop = SCFXBoop,
+    Leap = SCFXLeap,
+    Stretch = SCFXStretch,
+    HighPing = SCFXHighPing,
+    LowPing = SCFXLowPing,
+    Tonic = SCFXTonic,
+    Third = SCFXThird,
+    Fifth = SCFXFifth,
+    Sixth = SCFXSixth,
+    Chord = SCFXChord,
+    Sniff = SCFXSniff,
+    DrumL = SCFXDrumL,
+    DrumR = SCFXDrumR,
+    Flam = SCFXFlam,
+    Question = SCFXQuestion,
+    Clink = SCFXClink,
+    Squeak = SCFXSqueak,
+    YipUp = SCFXYipUp,
+    YipDown = SCFXYipDown,
+    Snow = SCFXSnow,
+    Shutter = SCFXShutter,
+    Leaves = SCFXLeaves,
+    Flip = SCFXFlip,
+    Crunch = SCFXCrunch,
+    Chime = SCFXChime,
+    Dough = SCFXDough,
+    Buzz = SCFXBuzz,
+    Tin = SCFXTin,
+    Bubble = SCFXBubble,
+    Rustle = SCFXRustle,
+    Twinkle = SCFXTwinkle,
+    Clap = SCFXClap,
+    Count = SCFXCount,
 };
 
 /// What he can be heard doing. It follows what he really touches and how far he has got, so that a
@@ -35,19 +70,23 @@ class Hearing {
     bool burst = false;
     int gesture = 0;
     double at = 0;
+    SCTrickSound trick{};
 
   public:
     /// After every step of his engine.
+    Noise listen(const SCOutput &, const SCCompanion *, bool audible);
     Noise next(const SCOutput &, bool popped);
     Noise accent(int kind, double progress);
 };
 
 class Foley {
   public:
-    static constexpr int rate = 24000; // samples in a second, of 16 bits
-    static vector<int16_t> made(Noise);
-    /// Along with whatever else there is to hear. The same one never twice at a time.
-    static void play(Noise, double volume, int gesture = SCFlourishNone, bool preview = false);
+    static constexpr int rate = SCSoundRate;
+    static Resource bank();
+    static vector<int16_t> made(Noise); // procedural fallback
+    static vector<int16_t> sample(Noise, int take, Resource);
+    static bool play(Noise, double volume, bool preview = false, double trim = 1);
+    static void level(double);
     static void quiet(bool previewOnly = false);
 };
 } // namespace win

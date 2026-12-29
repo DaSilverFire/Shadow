@@ -8,7 +8,12 @@ namespace win {
 namespace {
 using namespace updates;
 constexpr char damagedPet[] = "This pet didn’t pass verification. Try again or choose a matching pack.";
+#ifdef SHADOW_ROOM_PREVIEW
+constexpr char wrongPack[] = "This preview works offline. Place Shadow-Pets-" SHADOW_PET_VERSION
+                             ".shadowpack beside the preview EXE or use Choose pack in Pet library.";
+#else
 constexpr char wrongPack[] = "Choose the matching Shadow pets pack for version " SHADOW_PET_VERSION ".";
+#endif
 constexpr char invalidIndex[] = "The built-in pet catalog is damaged.";
 constexpr char protectedPet[] = "This pet is in use or its folder is unavailable.";
 Path location() {
@@ -129,7 +134,7 @@ bool PetSupply::ready(const wstring &name) const {
     if (e->included)
         return true;
     // Only inspect the body being requested. Looking up one pet or opening
-    // a recipe must not hash the whole 262 MB collection at startup.
+    // a recipe must not hash the whole collection at startup.
     {
         std::lock_guard hold(mutex);
         if (inspected.contains(name))
@@ -241,6 +246,12 @@ void PetSupply::acquire(const wstring &name, const Path &pack, const updates::Wo
     const auto *item = find(name);
     updates::require(item && !item->included, invalidIndex);
     work.check();
+#ifdef SHADOW_ROOM_PREVIEW
+    // Keep the preview offline even for direct callers outside the batch queue.
+    const auto archive = pack.empty() ? adjacent() : pack;
+    updates::require(!archive.empty(), wrongPack);
+    const auto data = slice(name, archive);
+#else
     std::string data;
     if (!pack.empty()) {
         data = slice(name, pack);
@@ -251,6 +262,7 @@ void PetSupply::acquire(const wstring &name, const Path &pack, const updates::Wo
             progress(.94 * data.size() / item->length);
         });
     }
+#endif
     install(name, data, work);
     progress(1);
 }
@@ -304,6 +316,9 @@ struct PetDownloads::Transfer {
     void run(const vector<wstring> &items, const updates::Path &path) {
         auto &supply = PetSupply::shared();
         const auto from = path.empty() ? supply.adjacent() : path;
+#ifdef SHADOW_ROOM_PREVIEW
+        updates::require(!from.empty(), wrongPack);
+#endif
         std::atomic<size_t> next{0};
         std::exception_ptr failure;
         const auto fetch = [&](int lane) {

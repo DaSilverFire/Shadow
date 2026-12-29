@@ -1,4 +1,5 @@
 #pragma once
+#include "ChallengeChecks.hpp"
 // Runs inside Creator.exe. All events go to in-memory pages or to the
 // toy handlers directly. No Windows input, saved settings or playback.
 void throwBetweenFrames(const Cat &pet, Floor floor) {
@@ -410,8 +411,9 @@ void parcelLayers(Studio &studio, const Floor &floor) {
         expect(actual == draw(false), "back, clue and front stay together above the pet");
     }
 }
-void playChecks(Studio &studio) {
+void playChecks(Studio &studio, const wstring &folder = L"") {
     const int before = checks;
+    checkPlayRecords();
     queuedThrow(studio);
     parcelLayers(studio, {2, 380, 402});
     parcelLayers(studio, {1, 862, 409});
@@ -443,13 +445,15 @@ void playChecks(Studio &studio) {
         expect(cat && cat->movement() == family, "load a pet in the right family");
         throwBetweenFrames(*cat, sizes[i]);
         rehearseRound(*cat, sizes[i], 91381 + i);
+        for (bool reduced : {false, true})
+            checkChallenges(*cat, sizes[i], reduced, 1247 + 2 * i + reduced);
         ++i;
     }
     std::printf("Play: %d toy and game checks across fourteen pet families\n", checks - before);
     std::fflush(stdout);
     for (auto where : {Where::Panel, Where::Window}) {
         const bool tray = where == Where::Panel;
-        Scene s(studio, tray, where, tray);
+        Scene s(studio, tray, where, tray, 1, Page::Play);
         s.pages.turn(Page::Play);
         s.frame();
         const double y = tray ? 436 : 438, bottom = tray ? 493 : 494;
@@ -469,9 +473,9 @@ void playChecks(Studio &studio) {
                "same world pivot under the front and back of the parcel");
         expect(!s.prefs.sound && s.prefs.independentPlay && !s.prefs.playScene,
                "muted and in the sunroom");
-        for (int room = 1; room <= 3; ++room) {
+        for (int room = 1; room <= 5; ++room) {
             s.click({tray ? 158. : 262., y});
-            expect(s.prefs.playScene == room % 3, "cycle room");
+            expect(s.prefs.playScene == room % 5, "cycle room");
         }
         s.click({tray ? 195. : 365., y});
         expect(s.prefs.playInverted, "switch the sky");
@@ -488,7 +492,7 @@ void playChecks(Studio &studio) {
         s.click({tray ? 104. : 123., y});
         for (auto game : {RoomGame::Bubbles, RoomGame::Toss, RoomGame::Find}) {
             const int index = int(game) - 1;
-            s.click({x + (index + .5) * (tray ? 356. : 822.) / 3, bottom});
+            s.click(s.center(id("start game", index)));
             expect(state().game == game, "each game opens");
             if (game == RoomGame::Bubbles) {
                 s.click({tray ? 315. : 785., bottom});
@@ -498,6 +502,7 @@ void playChecks(Studio &studio) {
                     s.click({tray ? 315. : 785., bottom});
                     expect(state().score > score, "UI progresses toward a win");
                 }
+                expect(s.prefs.playRecords.best(game) == state().result() && state().newBest, "UI saves completed record");
                 s.click({tray ? 315. : 785., bottom});
                 expect(state().score == 0 && !state().finished(), "replay button");
             }
@@ -509,5 +514,6 @@ void playChecks(Studio &studio) {
         }
         expect(!s.prefs.sound, "play never enables sound on its own");
     }
-    std::printf("PASS %d Play checks with direct events and both layouts\n", checks - before);
+    challengeUI(studio, folder);
+    std::printf("PASS %d Play checks with six games, records, both layouts and both themes\n", checks - before);
 }

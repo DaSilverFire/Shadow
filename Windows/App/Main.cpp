@@ -89,7 +89,7 @@ class App {
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         RegisterPowerSettingNotification(window, &consoleDisplay, DEVICE_NOTIFY_WINDOW_HANDLE);
         desktop = std::make_unique<Desktop>(prefs, [w = window] { PostMessageW(w, stateMessage, 0, 0); });
-        front = std::make_unique<Front>(prefs, *desktop, Front::Program{[this] { changed(); }, [this] { stillHere(); }, [w = window] { PostMessageW(w, WM_CLOSE, 0, 0); }, &updater});
+        front = std::make_unique<Front>(prefs, *desktop, Front::Program{[this] { changed(); }, [this] { stillHere(); }, [w = window] { PostMessageW(w, WM_CLOSE, 0, 0); }, &updater, [this] { label(); }});
         moveIn();
         const bool restored = argc == 2 && !std::wcscmp(argv[1], L"--shadow-update-restored");
         const bool updated = argc == 3 && !std::wcscmp(argv[1], L"--updated-shadow");
@@ -247,6 +247,8 @@ class App {
     }
     void words(wchar_t *to, size_t room) const {
         wstring s = prefs.called() + L" · " + wstring(desktop ? desktop->state().words() : L"");
+        if (front)
+            s += front->timerLabel();
         if (s.size() >= room) {
             const auto ends = letters::stops(s);
             s.resize(*std::prev(std::lower_bound(ends.begin(), ends.end(), room - 1)));
@@ -353,6 +355,7 @@ class App {
         row(m, UseCursor, L"Use " + name + L" as cursor", prefs.cursorOnly);
         row(m, Pin, L"Pin paws to pointer", prefs.pinned, prefs.cursorOnly);
         row(m, Window, L"Open as window");
+        front->studioMenu(m);
         line(m);
         // Everyone, with his face.
         vector<HBITMAP> faces;
@@ -431,6 +434,8 @@ class App {
         DestroyMenu(m);
         for (const HBITMAP one : faces)
             DeleteObject(one);
+        if (front->studioCommand(chosen))
+            return;
         if (chosen >= FollowMenu::first) {
             if (followers.apply(chosen, prefs.followed))
                 changed();

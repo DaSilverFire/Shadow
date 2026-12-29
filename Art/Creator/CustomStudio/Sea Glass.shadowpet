@@ -1,0 +1,33 @@
+{
+  "accent": 9558732,
+  "finish": {
+    "beans": 12483736,
+    "charm": 0,
+    "coat": 7837600,
+    "eyes": 10346684,
+    "fabric": 15222864,
+    "pattern": 1,
+    "proportions": {
+      "build": -70,
+      "chest": 32,
+      "ears": 32,
+      "head": 28,
+      "legs": 30,
+      "paws": 18
+    },
+    "regions": {
+      "dark": 3555418,
+      "ears": 4346736,
+      "frontPaws": 16773590,
+      "innerEars": 15571358,
+      "light": 16772049,
+      "nose": 4797256
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "dog",
+  "name": "Sea Glass",
+  "template": "Biscuit",
+  "version": 1
+}

@@ -13,6 +13,10 @@ struct StudioPreview: NSViewRepresentable {
     var reaction: Int32 = 0
     var take = 0
     var audible = false
+    var level = 0.84
+    // nil for normal creator views, zero for the pad with the tool put away.
+    var artTool: Int32? = nil
+    var showPads = false
     var sample: Double?
     var progress: ((Double) -> Void)?
 
@@ -106,7 +110,9 @@ struct StudioPreview: NSViewRepresentable {
             // Leave the same extra 3% on each side as the Windows editor.
             // The magnifying glass and loose props can swing between samples.
             let inset = model.meme?.kind == reaction ? 0.94 : 1.0
-            scale = min(cap, margin * tile / max(0.001, left + right, up + down)) * inset
+            let profile = model.finish.bodyShape
+            let headroom = max(0,Double(profile.head) * 0.0007) + max(0,Double(profile.ears) * (model.longEars ? 0.0006 : 0.00025))
+            scale = min(cap, margin * tile / max(0.001, left + right, up + down)) * inset / (1+headroom)
             center = CGPoint(x: 0.5 + (left - right) * scale * 0.5 / tile, y: 0.5 + (up - down) * scale * 0.5 / tile)
         }
         func pose(_ model: CatModel, _ clip: Clip, _ yaw: Double, _ side: Double, _ phase: Double, progress: Double = 1)
@@ -150,6 +156,7 @@ struct StudioPreview: NSViewRepresentable {
         private var framing: Framing?
         private var phase = 0.0
         private var gesturePhase = 1.0
+        private var offer = 0.0
         private let accents = AnimationSounds()
         private var beats = EffectTiming()
         private var stamp = 0.0
@@ -177,12 +184,18 @@ struct StudioPreview: NSViewRepresentable {
             cat.clear()
         }
         func update(_ next: StudioPreview) {
+            // Recoloring a pad should never restart a gesture or turn away.
+            if !next.play || showing == nil {
+                offer = next.showPads && !next.play ? 1 : 0
+            } else if next.clip != .idle { offer = 0 }
+
             if showing?.reaction != next.reaction || showing?.take != next.take {
                 accents.quiet()
                 beats = EffectTiming()
                 gesturePhase = next.reaction != 0 && next.play ? 0:1
             }
             if !next.play || !next.audible { accents.quiet() }
+            else if showing?.level != next.level { accents.level(next.level) }
             if showing?.clip != next.clip { phase = StudioPreview.first(next.clip) }
             if let at = next.sample, !next.play || showing?.play != true || showing?.clip != next.clip { phase = at }
             if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.motionHandle != next.model.motionHandle
@@ -198,7 +211,7 @@ struct StudioPreview: NSViewRepresentable {
             sync()
         }
         private func sync() {
-            if let window, showing?.play == true {
+            if let window, showing?.play == true, !(showing?.showPads == true && offer >= 1) {
                 if !pulse.running {
                     stamp = ProcessInfo.processInfo.systemUptime
                     pulse.start(on: window.screen)
@@ -215,12 +228,20 @@ struct StudioPreview: NSViewRepresentable {
             let now = ProcessInfo.processInfo.systemUptime
             let dt = min(0.08, max(0, now - stamp))
             stamp = now
+            if showing.showPads || offer > 0 {
+                offer = max(0,min(1,offer + dt * (showing.showPads ? 1/0.56 : -1/0.36)))
+                phase = 0.062
+                paint()
+                if showing.showPads && offer >= 1 { pulse.stop() }
+                else { pulse.next(after:1.0/60,moving:false) }
+                return
+            }
             phase = (phase + dt * showing.speed / showing.clip.seconds).truncatingRemainder(dividingBy: 1)
             showing.progress?(phase)
             if gesturePhase < 1 {
                 gesturePhase = min(1,gesturePhase+dt*showing.speed/max(0.01,sc_flourish_seconds(showing.reaction)))
                 if let cue = beats.accent(showing.reaction, at: gesturePhase), showing.audible {
-                    accents.play(cue, kind: showing.reaction, volume: 0.62)
+                    accents.play(cue, volume: showing.level)
                 }
             }
             paint()
@@ -228,9 +249,15 @@ struct StudioPreview: NSViewRepresentable {
         }
         private func paint() {
             guard let view = showing, let framing, bounds.width > 4, bounds.height > 4 else { return }
-            let side = min(bounds.width, bounds.height)
-            let (p, root) = framing.pose(view.model, view.clip, view.yaw, side, phase, progress: gesturePhase)
-            cat.show(view.model, p, at: CGPoint(x: root.x, y: side - root.y), outline: !view.model.hasPaleLine)
+            let paper = view.artTool.map { _ in PracticePaper.camera(in: bounds.size) }
+            let side = paper?.width ?? min(bounds.width, bounds.height)
+            var (p, root) = framing.pose(view.model, view.clip, view.yaw, side, phase, progress: gesturePhase)
+            if view.showPads || offer > 0 {
+                sc_model_beans(view.model.motionHandle,offer,view.yaw,framing.scale * side,&p)
+            }
+            cat.artTool = view.artTool ?? 0
+            let at = CGPoint(x: (paper?.minX ?? 0) + root.x, y: (paper?.maxY ?? side) - root.y)
+            cat.show(view.model, p, at: at, outline: !view.model.hasPaleLine)
         }
     }
 }

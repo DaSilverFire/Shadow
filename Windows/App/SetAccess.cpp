@@ -79,6 +79,7 @@ class Reader final : public IAccessible {
         case Ui::Role::Check: return number(r, ROLE_SYSTEM_CHECKBUTTON);
         case Ui::Role::Option: return number(r, ROLE_SYSTEM_RADIOBUTTON);
         case Ui::Role::Edit: return number(r, ROLE_SYSTEM_TEXT);
+        case Ui::Role::Slider: return number(r, ROLE_SYSTEM_SLIDER);
         default: return number(r, ROLE_SYSTEM_PUSHBUTTON);
         }
     }
@@ -112,7 +113,7 @@ class Reader final : public IAccessible {
         if (!valid(v)) return E_INVALIDARG;
         if (!v.lVal) return text(s);
         const auto &c = item(v.lVal);
-        if (c.role == Ui::Role::Edit) return text(s, L"Focus");
+        if (c.role == Ui::Role::Edit || c.role == Ui::Role::Slider) return text(s, L"Focus");
         return text(s, c.role == Ui::Role::Check ? (c.checked ? L"Uncheck" : L"Check") :
                        c.role == Ui::Role::Button ? L"Press" : L"Select");
     }

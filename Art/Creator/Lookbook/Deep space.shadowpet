@@ -1,0 +1,25 @@
+{
+  "accent" : 8313855,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 2182552,
+      "clothes" : "Comet",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Planet",
+      "hatTint" : 7787759,
+      "mark" : "Original",
+      "pack" : "Jetpack",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "dog",
+  "name" : "Deep space",
+  "template" : "Koda",
+  "version" : 1
+}

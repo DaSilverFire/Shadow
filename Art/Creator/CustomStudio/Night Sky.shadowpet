@@ -1,0 +1,34 @@
+{
+  "accent": 11839486,
+  "finish": {
+    "beans": 12944042,
+    "charm": 0,
+    "coat": 7635370,
+    "eyes": 16757062,
+    "fabric": 15222864,
+    "pattern": 1,
+    "proportions": {
+      "build": -84,
+      "ears": 52,
+      "head": 46,
+      "hips": 24,
+      "paws": 28,
+      "tail": 50
+    },
+    "regions": {
+      "backPaws": 3688087,
+      "chest": 15523573,
+      "dark": 2041422,
+      "frontPaws": 14278650,
+      "innerEars": 13998535,
+      "light": 15263999,
+      "nose": 13003160
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Night Sky",
+  "template": "Atlas",
+  "version": 1
+}

@@ -1,0 +1,24 @@
+{
+  "accent" : 16767339,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 3181464,
+      "clothes" : "Raincoat",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Duckling",
+      "hatTint" : 16762690,
+      "mark" : "Original",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "dog",
+  "name" : "Duck pond",
+  "template" : "Bruno",
+  "version" : 1
+}

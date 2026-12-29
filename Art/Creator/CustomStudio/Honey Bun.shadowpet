@@ -1,0 +1,35 @@
+{
+  "accent": 16374136,
+  "finish": {
+    "beans": 16093330,
+    "charm": 0,
+    "coat": 12021295,
+    "eyes": 8641004,
+    "fabric": 15222864,
+    "pattern": 1,
+    "proportions": {
+      "build": 62,
+      "chest": 26,
+      "ears": 35,
+      "head": 18,
+      "paws": 46,
+      "tail": 24
+    },
+    "regions": {
+      "backPaws": 16036711,
+      "chest": 16375722,
+      "dark": 8996397,
+      "ears": 8143413,
+      "frontPaws": 16172931,
+      "innerEars": 14385267,
+      "light": 16767629,
+      "nose": 4663843
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "dog",
+  "name": "Honey Bun",
+  "template": "Frankie",
+  "version": 1
+}

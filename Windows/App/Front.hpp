@@ -33,6 +33,7 @@ class Front {
     struct Program {
         std::function<void()> changed, closed, quit;
         updates::Manager *updates = nullptr;
+        std::function<void()> badge;
     };
     Front(Prefs &, Desktop &, Program);
     // A local room preview has no desktop service or update manager.
@@ -48,6 +49,10 @@ class Front {
     void customize(bool fresh = false);
     void showUpdates(bool check);
     void showGames(int tab);
+    void showStudio(Pages::Tool tool = Pages::Tool::Tricks, int trick = 0);
+    void studioMenu(HMENU menu);
+    bool studioCommand(UINT action);
+    wstring timerLabel() const;
     bool followFromTray(HWND owner, bool installed);
     void petFile(bool save, wstring path = {}, bool geometryOnly = false);
     /// Another light, or something about the desktop that the pages show.
@@ -67,13 +72,19 @@ class Front {
         double k = 1;
         double due = 0, checkCoverAt = 0;
     };
-    static LRESULT CALLBACK procedure(HWND, UINT, WPARAM, LPARAM);
+    template <Where target> static LRESULT CALLBACK procedure(HWND, UINT, WPARAM, LPARAM);
     LRESULT event(Pane &, UINT, WPARAM, LPARAM);
     LRESULT touch(Pane &, LPARAM screen); // which part of the window is there
     std::optional<updates::Action> pendingUpdate;
     void updateTick();
     std::future<PetDraft> importing;
     std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
+    std::shared_ptr<StudioLife> life = std::make_shared<StudioLife>();
+    std::optional<PhotoOutput> photo;
+    void finishPhoto(HWND);
+    double studioTick(double);
+    bool focused = false;
+    wstring lastBadge;
     void moreFiles(bool clips);
     void resumePet(PetDraft);
     bool copyPet = false;

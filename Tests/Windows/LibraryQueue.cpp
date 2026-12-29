@@ -131,20 +131,20 @@ int wmain() {
         for (const auto *pet : {L"Jun", L"Stripe", L"Timber"})
             test(lib.ready(pet), "install after retry");
         mode = Mode::Wait;
-        task.start({L"Jun", L"Berry", L"Berry", L"Petal", L"Boba"}, false);
+        task.start({L"Jun", L"Berry", L"Berry", L"Petal", L"Boba", L"Toast"}, false);
         waitFor([&] { return live == 2 && task.fraction() > 0; }, Work{});
-        test(task.count() == 3, "filtered batch also skips installed and duplicate pets");
+        test(task.count() == 4, "filtered batch also skips installed and duplicate pets");
         task.cancel();
         finish(task);
         test(task.selecting() && task.issue.empty() &&
-                 task.selected() == std::set<wstring>{L"Berry", L"Petal", L"Boba"},
+                 task.selected() == std::set<wstring>{L"Berry", L"Petal", L"Boba", L"Toast"},
              "interrupted network requests remain selected");
         const auto beforeOffline = calls.load();
         task.choosePack(pack);
         task.getSelected();
         finish(task);
         test(!task.selecting() && !task.busy() && task.issue.empty() && calls == beforeOffline &&
-                 lib.ready(L"Berry") && lib.ready(L"Petal") && lib.ready(L"Boba"),
+                 lib.ready(L"Berry") && lib.ready(L"Petal") && lib.ready(L"Boba") && lib.ready(L"Toast"),
              "retry from offline pack");
         std::printf("PASS %d checks, peak %d requests, one corrupt range, cancellation and offline "
                     "retry. No network.\n",

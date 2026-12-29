@@ -1,0 +1,34 @@
+{
+  "accent": 16365942,
+  "finish": {
+    "beans": 14976648,
+    "charm": 0,
+    "coat": 12415049,
+    "eyes": 9690314,
+    "fabric": 15222864,
+    "pattern": 1,
+    "proportions": {
+      "belly": 20,
+      "build": 88,
+      "ears": -18,
+      "head": 38,
+      "paws": 34,
+      "tail": 62
+    },
+    "regions": {
+      "backPaws": 16772047,
+      "dark": 8404799,
+      "frontPaws": 16772047,
+      "innerEars": 16751766,
+      "light": 16769722,
+      "muzzle": 16768424,
+      "nose": 8796744
+    },
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Tea Cake",
+  "template": "Shadow",
+  "version": 1
+}

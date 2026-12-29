@@ -1,0 +1,25 @@
+{
+  "accent" : 10739706,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 4553643,
+      "clothes" : "Puffer",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Beanie",
+      "hatTint" : 12468801,
+      "mark" : "Original",
+      "pack" : "Snow pal",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "dog",
+  "name" : "First snow",
+  "template" : "Pepper",
+  "version" : 1
+}

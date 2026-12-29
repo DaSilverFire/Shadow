@@ -10,6 +10,7 @@
 #include "World.hpp"
 #include "ScreenSurvey.hpp"
 #include "Writing.hpp"
+#include "ArtWatch.hpp"
 #include <set>
 
 namespace win {
@@ -56,6 +57,7 @@ class Desktop {
         Reason reason = Active;
         GameMode follower = GameMode::Away;
         bool inGame = false;
+        bool drawing = false;
         bool follows() const { return follower == GameMode::Beside || follower == GameMode::Dot; }
         int pointerMode(const Prefs &p) const {
             if (reason != Active || follower == GameMode::Beside)
@@ -78,6 +80,10 @@ class Desktop {
             if (p.excluded.contains(exe))
                 return {Excluded};
             const bool game = detected || p.sight.games.contains(exe);
+            if (!game && p.drawing.enabled(exe, identity)) {
+                const auto it = p.followed.find(identity);
+                return {Active, it == p.followed.end() ? GameMode::Beside : it->second.cursor, false, true};
+            }
             if (!identity.empty())
                 if (auto it = p.followed.find(identity); it != p.followed.end())
                     return {Active, it->second.cursor, game};
@@ -110,6 +116,10 @@ class Desktop {
     void use(const Prefs &);
     void request(int clip);
     void playCostume(const wstring &pet, int kind);
+    bool perform(const wstring &pet, int kind);
+    void focus(bool active) { inFocus = active; }
+    bool clearForVisit() const { return !protectedDisplay && !isAway; }
+    bool mayRotate() const { return clearForVisit() && readyToVisit && !inFocus; }
     void pop(); // the trick with the balloon, which is no clip of its own
     State state() const;
     /// Every pointer of Windows is the dot at the moment.
@@ -162,6 +172,9 @@ class Desktop {
     State told;
     int wanted = -1;
     CostumeRequest requestedCostume;
+    TrickRequest trickRequest;
+    std::atomic<bool> inFocus{false}, protectedDisplay{true};
+    std::atomic<bool> readyToVisit{false};
     std::set<HWND> homes;
 
     // From here on only his thread.
@@ -195,6 +208,8 @@ class Desktop {
     std::set<int> blocked;
     int movieDisplay = -1, pointerScreen = -1;
     Program frontApp;
+    ArtWatch artWatch;
+    int artDefault = SCArtNone;
     bool toolsVisible = false, surveying = false;
     HWND game = nullptr;
     int gameDisplay = -1;
@@ -204,6 +219,8 @@ class Desktop {
     POINT last{LONG_MIN, LONG_MIN};
     uint32_t reports = 0, front = 0;
     CostumeRequest pendingCostume;
+    DeskTricks deskTricks;
+    double lastInteraction = -10, lastTyping = -10;
     int pending = -1, display = 0, mode = -1, failed = 0, saidClip = -1;
     bool saidMenu = false;
     Route route{Disabled};

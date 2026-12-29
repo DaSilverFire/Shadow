@@ -4,12 +4,12 @@ import Foundation
 import ShadowCore
 
 enum WindowPage: Int, CaseIterable {
-    case cats, play, settings
+    case cats, play, settings, studio
     #if DEBUG || SHADOW_AUDIT
         // Retain the offscreen art inspection fixture for the renderer tests only.
         case sheet
     #endif
-    static let allCases: [WindowPage] = [.cats, .play, .settings]
+    static let allCases: [WindowPage] = [.cats, .play, .studio, .settings]
 }
 enum Suspension: String, Equatable {
     case active = "On your desktop"
@@ -26,6 +26,8 @@ enum Suspension: String, Equatable {
 
 final class Preferences: ObservableObject {
     private let store: UserDefaults
+    var playStore: UserDefaults { store }
+    let studio: StudioLife
     let library: PetLibrary
     let downloads: PetDownloads
     @Published var favoritePets: Set<String> {
@@ -84,6 +86,12 @@ final class Preferences: ObservableObject {
     @Published private var napAfter: Double { didSet { write(napAfter, "napAfter") } }
     @Published var effectVolume: Double {
         didSet { if effectVolume != oldValue { write(effectVolume, "effectsLevel") } }
+    }
+    @Published var drawingMode: DrawingMode {
+        didSet { if drawingMode != oldValue { write(drawingMode.rawValue, "drawingTool.v1") } }
+    }
+    @Published var extraDrawingApps: [String:String] {
+        didSet { if extraDrawingApps != oldValue { write(extraDrawingApps, "drawingApps.v1") } }
     }
     @Published var sound: Bool { didSet { write(sound, "sound") } }
     var gamePause: Bool { followedApps.isEmpty }
@@ -278,6 +286,7 @@ final class Preferences: ObservableObject {
         let backed = profiles[id]?.fit != nil
         if cat == id { cat = template }
         storeProfile(PetProfile(), for: id)
+        studio.forget(id)
         if backed { library.remove(id) }
         faces[id] = nil
         store.removeObject(forKey: "petFace.\(id)")
@@ -352,6 +361,7 @@ final class Preferences: ObservableObject {
     var onChange: (() -> Void)?
 
     init(store: UserDefaults = .standard, library: PetLibrary = PetLibrary(), supply: PetSupply = .shared) {
+        studio = StudioLife(store: store)
         downloads = PetDownloads(supply:supply)
         favoritePets = Set(store.stringArray(forKey:"favoritePets.v1") ?? [])
         restoreID = store.string(forKey:"restorePetID.v1")
@@ -389,6 +399,8 @@ final class Preferences: ObservableObject {
         sensitivity = o.sensitivity
         delay = o.idleDelay
         napAfter = store.double(forKey: "napAfter")
+        drawingMode = DrawingMode(rawValue: store.string(forKey: "drawingTool.v1") ?? "") ?? .auto
+        extraDrawingApps = store.dictionary(forKey: "drawingApps.v1") as? [String:String] ?? [:]
         sound = store.bool(forKey: "sound")
         let level = store.object(forKey: "effectsLevel") as? Double ?? 0.84
         effectVolume = level.isFinite ? min(1, max(0, level)) : 0.84
@@ -471,6 +483,7 @@ final class Soundboard {
     var level = 0.84 {
         didSet {
             guard oldValue != level else { return }
+            motion.level(level)
             for player in effects.values where player.isPlaying {
                 player.volume = Float(min(1, max(0, level)))
             }
@@ -557,7 +570,7 @@ final class Soundboard {
         play(cue: Int32(cue.rawValue), allowed: allowed)
     }
     func playRoom(_ cue: PetEffect, volume: Double) {
-        motion.play(cue, kind: 0, volume: volume * 0.9)
+        motion.play(cue, volume: volume * 0.9)
     }
     func react(to frame: SCOutput, from engine: OpaquePointer, allowed: Bool, volume levelOverride: Double? = nil) {
         let volume = levelOverride ?? level
@@ -583,7 +596,12 @@ final class Soundboard {
     }
     private func play(cue: Int32, allowed: Bool, volume levelOverride: Double? = nil) {
         let volume = levelOverride ?? level
-        guard allowed, cue >= 0, let voice = voice(for: cue) else { return }
+        guard allowed, volume > 0, cue >= 0, let voice = voice(for: cue) else { return }
+        if effects[voice] == nil, let pet,
+           let pcm = CompanionAudio.shared?.voice(cue, pet:pet, speed:speed) {
+            let balanced = PetAudio.balanced(pcm, soft:voice == .purr)
+            effects[voice] = NSSound(data:PetAudio.wav(balanced, rate:Int(SCSoundRate)))
+        }
         if effects[voice] == nil, let pet, family.woodland {
             guard let data = WildVoice.wav(voice, pet: pet.actor?.name ?? pet.name, speed: speed) else { return }
             effects[voice] = NSSound(data: PetAudio.playback(data, soft: voice == .purr) ?? data)

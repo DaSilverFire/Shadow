@@ -2,6 +2,10 @@
 
 Produce an original, family-friendly desktop mascot. Make an inert local file. Do not modify the app, replace a built-in pet, read user preferences, add scripts to a model, download remote assets, or upload the result. Preserve the owner's source. Work in a fresh directory.
 
+## Custom Studio bodies
+
+Shadow 0.5.0 Custom Studio accepts optional `finish.regions` and `finish.proportions` on template-based pets. See the [exact keys, ranges and examples](CustomStudio/README.md). Keep format version 1. Review the output on a build that supports those fields and compare the exported JSON. Older builds may omit them. Preserve toe contacts and check the new raised paw as well as walking, running and sleeping.
+
 ## Fast path
 
 1. Run the local Shadow executable with `--pet-guide` to list available templates. Use a name from its output with exact capitalization.

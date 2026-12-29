@@ -8,7 +8,7 @@ struct Breed {
     const wchar_t *name, *breed;
     double brow;
 };
-// The same as in CatRenderer.swift.
+// Labels from PetSpecies.swift and the round menu crop from CatRenderer.swift.
 constexpr Breed breeds[] = {
     {L"Biscuit", L"Corgi", .64},          {L"Bruno", L"Pit bull", .553},
     {L"Frankie", L"Dachshund", .482},     {L"Koda", L"Husky", .64},
@@ -70,6 +70,22 @@ constexpr Breed breeds[] = {
     {L"Honey", L"Brown bear", .56},
     {L"Bjorn", L"Polar bear", .56},
     {L"Berry", L"American black bear", .56},
+    {L"Dahlia", L"Smoke calico", .64},
+    {L"Toast", L"Flame point", .64},
+    {L"Scout", L"Border collie", .64},
+    {L"Dottie", L"Lemon beagle", .64},
+    {L"Flint", L"Smoky pearl fox", .64},
+    {L"Cocoa", L"Chocolate Dutch", .64},
+    {L"Chili", L"Cinnamon red panda", .64},
+    {L"Bramble", L"Silver raccoon", .64},
+    {L"Puddle", L"Golden river otter", .64},
+    {L"Mint", L"Silver mitt ferret", .64},
+    {L"Briar", L"Mahogany squirrel", .64},
+    {L"Plum", L"Lavender skunk", .64},
+    {L"Chips", L"Cinnamon banded hamster", .64},
+    {L"Toffee", L"Chocolate tricolor", .64},
+    {L"Luna", L"Blue gray wolf", .64},
+    {L"Orson", L"Spectacled bear", .64},
 };
 /// Those who are open somewhere, and those on their way.
 struct Open {

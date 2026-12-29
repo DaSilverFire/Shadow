@@ -1,0 +1,24 @@
+{
+  "accent" : 9365226,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 12734009,
+      "clothes" : "Varsity",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Cap",
+      "hatTint" : 2519687,
+      "mark" : "Original",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Good sport",
+  "template" : "Pebble",
+  "version" : 1
+}

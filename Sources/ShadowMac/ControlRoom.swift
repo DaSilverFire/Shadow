@@ -21,7 +21,7 @@ struct CompanionSettings: View {
         }
     }
     private enum Detail: Equatable {
-        case dot, edges, sight, updates, exceptions, game(GameSettings.Page)
+        case dot, edges, sight, updates, exceptions, drawing, game(GameSettings.Page)
     }
     @State private var topic: Topic
     @State private var detail: Detail?
@@ -88,6 +88,8 @@ struct CompanionSettings: View {
                     prefs: prefs, model: album.model, panel: panel, running: running,
                     crosshair: { detail = .sight }, close: { detail = nil }, page: page)
             case .updates: UpdatePage(panel: panel, close: { detail = nil })
+            case .drawing:
+                DrawingStudio(prefs: prefs, album: album, panel: panel, running: running, close: { detail = nil })
             case .edges:
                 EdgeEditor(
                     prefs: prefs, model: album.model, panel: panel, running: running,
@@ -217,7 +219,13 @@ struct CompanionSettings: View {
                     case .motion: EmptyView()
                     case .cursor: cursorSettings
                     case .reactions:
-                        ReactionSettings(prefs: prefs)
+                        VStack(spacing: 0) {
+                            ReactionSettings(prefs: prefs)
+                            Divider()
+                            settingsLink("Drawing tools", prefs.drawingMode.summary,
+                                         icon: "paintbrush.pointed.fill", target: .drawing)
+                                .frame(height: compact ? 49 : 50)
+                        }
                     case .apps: appSettings
                     }
                 }

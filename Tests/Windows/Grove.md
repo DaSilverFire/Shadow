@@ -1,9 +1,9 @@
-# Testing Shadow 0.4.4 on Windows
+# Testing Shadow 0.5.0 on Windows
 
 Use a clean source copy, MinGW-w64 and an empty output directory. From the project root, run
 `script/test_core.sh` and set `SHADOW_WINDOWS_AREA` to an absolute build path. If the shared library has
 already been built, point `SHADOW_PETS_BUNDLE` at the folder containing `Cats/PetCatalog.json` and
-`Shadow-Pets-0.4.3.shadowpack`. The resource builder checks that folder against all 90 source models.
+`Shadow-Pets-0.5.0.shadowpack`. The resource builder checks that folder against all 106 source models.
 With the variable unset it builds a fresh library from the same sources.
 
 ```bash
@@ -17,9 +17,10 @@ portable folder. Use a disposable profile or Wine prefix for packaged app checks
 with `TestLibrary.cpp` use a private directory under `Tests.local`. The regular helpers verify and read
 the full pack, while the starter tests begin with six cats and six dogs.
 
-## Room Preview
+## Custom Studio Preview
 
-The preview is a separate app with its own preference path, model directory and window classes.
+Build 74 is the Custom Studio Preview. Its private preference path, model directory and window classes
+are independent of the desktop app and the earlier previews at builds 64, 66, 68, 70 and 72.
 Build it in the same workspace as the regular app. Choose a new output folder for each ZIP.
 
 ```bash
@@ -27,16 +28,61 @@ make -C Windows OUT="$SHADOW_WINDOWS_AREA" preview "$SHADOW_WINDOWS_AREA/Preview
 python3 -B Windows/Preview/package.py "$SHADOW_WINDOWS_AREA/RoomPreview.exe" "$SHADOW_WINDOWS_AREA/local-preview"
 ```
 
-Extract the ZIP and run `"Shadow Room Preview.exe" --check-room` in the disposable profile.
-The packaged executable renders the three pages at two sizes with both themes, with no desktop session.
-Use `PreviewIsolation.exe --windows` for the hidden Win32 window and panel test. It checks both swap
-chains, the accessibility controls, typed input, suspension, draft retention and release after close.
-In a fresh test profile run `PreviewIsolation.exe "%LOCALAPPDATA%\Shadow Room Preview 0.4.4" <Acorn.glb>`
+Use a different new folder for each run of `Custom.exe`. Pass the path to `Art/Creator`
+in the source tree. The four bundled designs use starter bodies.
+
+| Check | Coverage |
+| --- | --- |
+| `Custom.exe --files <Creator> <new-folder>` | Cross-platform v1 recipes, sparse and legacy files, boundaries, malformed values, imports, set overrides and named looks. |
+| `Custom.exe --ui <Creator> <new-folder>` | Real editor controls at four window sizes, both themes, scrolling, keyboard and pointer edits, paw timing, creation, sharing, copy and cancel. |
+| `Custom.exe --render <Creator> <new-folder>` | Direct3D material changes, camera clearance, editor and paw poses, 106 templates, 32 looks and four recipes. |
+| `Custom.exe --render-warp <Creator> <new-folder>` | Repeat the same cases with the Windows software renderer. All repeated and restored pixels must match exactly. |
+| `"Shadow Custom Studio Preview.exe" --check-custom` | Use the unmodified extracted app. Open all four examples, change the build, show the paw pads and recolor them. |
+
+Both render checks require exact restoration of the material settings, fitted geometry,
+pose and camera. For each material control, they compare seven draws of the same
+input before and after the edit. Only when identical draws vary on hardware does
+the test use the bounded median comparison from the portable pet tests. Coverage
+must always match exactly. The head adjustment must visibly change the pose.
+
+Run `ArtRoutes.exe` for the foreground routing rules and simulated toolbar checks.
+The drawing tests can run separately to release the graphics device between passes.
+
+| Check | Coverage |
+| --- | --- |
+| `Drawing.exe --bounds` | Both fitted tools at every practice pad angle, 48 phases, three face widths, all 106 pets, 32 additional looks, 54 outfits and four paper sizes. Includes both tips, the outline and a pixel for rounding. |
+| `Drawing.exe --shaped-bounds` | Repeat the camera sweep with both extremes of the body and head sliders. |
+| `Drawing.exe --controls <new-folder>` | Sketch, change inks, turn, lock a tool, add and remove an app, undo and clear in twelve window and panel layouts. |
+| `Drawing.exe --views <new-folder> <Acorn.glb>` | Real offscreen paintbrush and pencil renders at three angles on every body and look. Also checks outfits, repeatability, keyboard and impact suppression, and the imported-body fallback. |
+
+All checks use private textures or in-memory geometry. They never drive an external app.
+Use the paper camera for this comparison. A square tightly cropped to the pet can cut the
+tip away even when it is visible in the practice area. In particular, check Flynn at turn
+two (yaw +0.67) and idle phase 20/48 in the largest layout.
+
+Extract the ZIP and run `"Shadow Custom Studio Preview.exe" --check-drawing` for a silent
+offscreen check of both tools on the 12 starters, the pad and its controls.
+Run `"Shadow Custom Studio Preview.exe" --check-room` in the disposable profile.
+The packaged executable renders four pages, including every Studio tool and Photo, at two sizes with both themes, with no desktop session. The preview ZIP also includes the offline pack. Copy only the test executable to a fresh directory and run `PreviewIsolation.exe --missing-pack` there to check the offline fallback.
+Use `PreviewIsolation.exe --windows` for the hidden Win32 window and panel test. It checks input routing
+before and after creating the tray panel, each typed letter, both swap chains, accessibility controls,
+suspension, draft retention, reopening the main window and release after close.
+In a fresh test profile run `PreviewIsolation.exe "%LOCALAPPDATA%\Shadow Custom Studio Preview 0.5.0 (74)" <Acorn.glb>`
 using Windows command prompt syntax and the path to the sample file. The helper refuses a populated
 preview folder. It uses its own registry and writes only the sample body and model under the test profile.
+Append `--all` to load every optional body through the offline reader for portable file tests.
 
-Use `bash Windows/PlayRooms.sh /path/to/new/folder` on macOS to render the room backdrops from the
-shared Swift geometry. Compare the output with `Windows/Art` before replacing any assets.
+Run `"Shadow Custom Studio Preview.exe" --check-sound` to compare all 145 entries in the packaged
+resource to the Windows adapter without using an audio device. `Sounds.exe` exercises
+the mixer, mute, timing, fallback and actor selection. Give it an optional new directory
+to write 153 mono 24 kHz WAV files for comparison, including eight timed trick mixes.
+`AudioDevice.exe` routes the two production playback threads into an in-memory WinMM
+test sink. It checks streamed PCM, live volume and fades without opening a hardware device.
+
+The build embeds ten Blender panoramas, two transparent alcoves and two sheets of small
+decorations from `Art/Rooms`.
+The package step checks their bytes against the current artwork. `Windows/PlayRooms.sh` is for the
+older illustrated scenery and toy exports only.
 
 ## Offscreen checks
 
@@ -45,6 +91,7 @@ Pass each run a fresh output path. The act sheets need a directory that already 
 
 | Command | Coverage |
 | --- | --- |
+| `Creator.exe --rooms [frames]` | Five panoramas by day and night with four aspect ratios, window transparency, photo crops and texture reuse |
 | `Creator.exe --home` | Window and panel sizes, both themes, scenery reuse, rename, Shape, Sets and play state, plus the new settings routes |
 | `Creator.exe --gestures` and `Creator.exe --outfits` | Nose taps, strokes, greetings, dressing and removing accessories across the 14 families |
 | `Daily.exe` | Timed test with a local reply, an offline error, metering, activity and saved daily choices in an isolated registry |
@@ -52,14 +99,17 @@ Pass each run a fresh output path. The act sheets need a directory that already 
 | `PetFiles.exe --imports <Art/Creator> <folder>` | Imported designs and model editor at the minimum size in dark mode and at 125% scale in light mode. Use a fresh folder for each run. |
 | `Pages.exe <folder> 2 window:cats:Shadow:dark:starter:preview:orchard` | Room Preview at double resolution, with the Orchard landscape |
 | `Grove.exe <Art/Creator> <Clips> <new folder>` | Resources, offline installs, corruption, clip editing, GLB, restoration, cursor rasters, effects levels |
+| `Grove.exe --lookbook <Creator/Lookbook> <new folder>` | All 12 starter recipes, native preset comparison and re-opening exported looks |
 | `Transfers.exe` | Real request loop with a local WinHTTP substitute for redirects, partial content, cancellation and failures |
 | `Creator.exe --grove` | Library, favorites, protected removal, copy, poses, cursor styles and audio controls |
-| `Creator.exe --library [frames]` | Family buttons on both surfaces, keyboard focus, selection across filters, cancellation and retry, all 90 bodies |
+| `Creator.exe --library [frames]` | Family buttons on both surfaces, keyboard focus, New filter, selection across filters, cancellation and retry, all 106 bodies |
 | `Creator.exe --look-downloads [frames]` | Starter catalog, search beside a short name, two Shiba options, missing body offer, movement and draft preservation |
-| `Creator.exe --wardrobe [frames]` | All 122 looks, 130 mixable pieces, 54 complete outfits and their reactions |
+| `Creator.exe --wardrobe [frames]` | All 138 looks, 130 mixable pieces, 54 complete outfits and their reactions |
 | `remote/LibraryQueue.exe` | Two concurrent requests, cancellation, corrupted response and retry with local fixtures only |
 | `Features.exe --routes` | Simulated Snipping Tool selectors, ordinary editor windows, game and video policy and cursor restoration |
-| `Creator.exe --play` | All families, both layouts, queued throws, ordinary drag, gentle placement, scores and parcel layering |
+| `Creator.exe --play [frames]` | Six games, records, five rooms, all families, both layouts, keyboard controls, queued throws, gentle placement and parcel layering |
+| `Creator.exe --studio [frames]` | Tricks on 106 bodies, 60 sit delays, 120 focus lengths, named looks, cursor styles, visits, keyboard and camera |
+| `Creator.exe --photo [frames [Acorn.glb]]` | 55 poses, scenes, caption, stickers, full-size PNG, additional orientations for an imported pet and in-memory clipboard formats |
 | `Creator.exe --sets` and `Creator.exe --riverside` | Set progress, individual slots, keyboard access, portraits, Unicode and movement choices |
 | `Features.exe --settings` | Private settings and outfits across combinations |
 | `Wander.exe --acts <folder>` | Family performances and movement |
@@ -70,12 +120,12 @@ For a rollback trial, compile `GroveBridge.cpp` against the archived 0.4.2 build
 own resources. Name that helper `Reader56.exe` and place it beside the current `GroveBridge.exe`
 target. Run the latter once. Both helpers share only a disposable, redirected HKCU test key.
 
-For the three optional frame exports, supply an existing empty folder. Only the offscreen app canvas is exported. The queue test belongs in its own `remote` subdirectory with the original 0.4.3 pack one level above. It links the local test transport in place of WinHTTP.
+For each optional frame export, supply an existing empty folder. Only the offscreen app canvas is exported. The queue test belongs in its own `remote` subdirectory with the 0.5.0 pack one level above. It links the local test transport in place of WinHTTP.
 
 ## Packaged app
 
 Use `Windows/Updates/feed.py` with `--package-only` for a local archive. Extract it into a new directory.
-Run its `Shadow.exe --pet-guide` in the disposable profile before adding optional bodies. Expect 78
+Run its `Shadow.exe --pet-guide` in the disposable profile before adding optional bodies. Expect 94
 entries marked for download. Exercise `--check-pet` with Mittens and `--check-clips` with Hello.glb
 from `Art/Creator`. With the full library installed in the same test profile, run
 `Art/Checks/PortablePets041.py` and `Art/Checks/PortableSets042.py` against the extracted executable.
@@ -88,8 +138,8 @@ leave production signing and release publication separate.
 For a local compatibility check, pass the portable folder to the fixture script in place of
 `Future.exe`. Compare the resulting ZIP with the private portable ZIP byte for byte. Use
 `Updates.exe --next-package <fixture folder> <new trial path>` with the production readers from
-builds 59, 60 and 63. The older readers should accept 0.4.4 and the matching reader must decline a
-self-update. The fixture key stays in the disposable test directory. Keep this record out of releases.
+builds 59, 60, 63, 64, 66, 68, 70, 72 and 74. Readers through 63 should accept 0.5.0. Builds 64 through 74 must decline a
+same-version update. The fixture key stays in the disposable test directory. Keep this record out of releases.
 
 After authorized signing, use `Updates.exe --inspect-pair <extracted portable folder> <folder with JSON and ZIP>`
 for a read-only check. The current reader checks the pinned signature, update order, all 16 extracted

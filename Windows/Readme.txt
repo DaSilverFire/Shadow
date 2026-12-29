@@ -1,12 +1,45 @@
-SHADOW FOR WINDOWS 0.4.4 (BUILD 63)
+SHADOW FOR WINDOWS 0.5.0 (BUILD 76)
 =====================================
 
 START HIM
   Copy this folder to your PC and double-click Shadow.exe. There is nothing to install.
   Your pets and preferences carry over when you update. Quit an older copy first.
-  Pets, Play and Settings are at the top. Ctrl+1, Ctrl+2 and Ctrl+3 open them.
+  Pets, Play, Studio and Settings are at the top. Ctrl+1 opens Pets, Ctrl+2 Play,
+  Ctrl+3 Settings and Ctrl+4 Studio.
   A tall window places the seat below the name. In Play, change rooms to see
   a different view through the windows in Pets, the editor and Settings.
+  The 3D rooms use pre-rendered Blender scenery. Your pet and toys move in real time.
+  Sounds start off. Unmute in Play or Settings > Reactions. The offline
+  sound bank includes three variations of each effect and two voices per family.
+
+  Coming from the separate Custom Studio Preview? Shadow.exe uses your
+  regular desktop profile. To bring over a preview design, export it in
+  the preview, press Ctrl+O here and open the .shadowpet file. Choose
+  Create to keep a copy. The preview keeps its own settings and designs.
+
+CUSTOM STUDIO
+  In Pets, choose Customize > Shape. Pick a build or move the nine sliders
+  independently. Use Features to change the ears, face, tail and markings.
+  In Colors, scroll to a group, choose a swatch or open the color well
+  for a custom shade. Select Paw pads to raise a paw and see the toe beans.
+  Use Whole pet to lower it again. Reset affects just the selected group.
+  Studio > Looks remembers shape, colors and outfit. Export saves these
+  settings in a .shadowpet file. Imported 3D models keep their own shape
+  and colors.
+
+DRAWING TOOLS
+  Open Settings > Reactions > Drawing tools. Your pet can carry a paintbrush or
+  pencil in Paint, Krita, Photoshop and other drawing apps. The app keeps its
+  precision cursor unless you explicitly chose a dot in Follow apps.
+
+  Auto recognizes supported toolbar buttons when the drawing app exposes
+  them to Windows. Where that information is unavailable, your pet uses a
+  default tool. Add another app under Drawing apps to use a brush there.
+  Shadow does not check the toolbars of apps you add.
+
+  Choose Brush or Pencil to keep a favorite tool, or Off to restore the usual
+  behavior. Imported 3D bodies keep their own shape without a tool. The local
+  practice pad clears when you leave. Ctrl+Z undoes one stroke.
 
 UPDATES
   Choose Settings > Updates, or right-click the tray icon and choose Check for updates.
@@ -21,7 +54,7 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Windows 0.4.3 and 0.4.3.1 can both recognize 0.4.4. For a manual update,
+  Windows 0.4.4 recognizes the 0.5.0 version number. For a manual update,
   quit Shadow, extract the complete ZIP into a new folder and start the new copy.
   Your pets and settings carry over. Keep the old folder as a backup.
   The updater also understands four-part fixes.
@@ -29,7 +62,8 @@ UPDATES
 
 PET LIBRARY
   Six cats and six dogs come with Shadow. Choose Pets > Pet library to see
-  all 90 pets. Choose the family portrait to switch families. A down arrow
+  all 106 pets. Choose New to see the 16 additions. A family portrait
+  opens the family picker. A down arrow
   opens that family in the library without starting a download. Use the
   arrow keys to move around the grid, Enter to choose or Esc to go back.
 
@@ -46,7 +80,7 @@ PET LIBRARY
 
   Shadow reads just the selected pets from GitHub or an offline pack. To use
   the pack, select Choose pack, drop the file on Shadow or put the matching
-  Shadow-Pets-0.4.3.shadowpack next to Shadow.exe. The pack contains the 78
+  Shadow-Pets-0.5.0.shadowpack next to Shadow.exe. The pack contains the 94
   additional bodies. Each pet is verified before being added. All 14 ways
   of moving are built in, even when the matching bodies are still available
   to download.
@@ -57,6 +91,27 @@ PET LIBRARY
   Choose Mine for designs you created. If a design needs a body after an
   update, choose Restore to get it back. Your saved designs stay in place.
   Export a copy before editing the same design in an older version.
+
+STUDIO
+  Press Ctrl+4 to see all eight tricks. Try one twice to switch paws.
+  Use Make favorite to choose the trick for celebrations. Right-click
+  Shadow in the tray to request a trick when the desktop is clear.
+
+  Choose Photo studio to set a scene, pose and camera angle. Add a caption,
+  then Save PNG or Copy. Scenes are 2048 × 1536. Stickers have a transparent
+  background and measure 1536 × 1536. Press Esc to return.
+
+  Looks saves a named collection of colors and clothing for this pet.
+  Try any of the 12 outfits, then Undo look to switch back. You can save
+  up to 18 looks per pet. Restore brings back the last one you removed.
+
+  Focus keeps time while the window is closed. Choose 1 to 120 minutes.
+  Use the tray to pause, resume or end a timer, then take an optional
+  five-minute break. Quitting Shadow ends the session.
+
+  Desk has six cursor styles and an Undo button. To let favorites take
+  turns, heart at least two installed pets in the library and pick an
+  interval. Visits and occasional tricks are off until you choose them.
 
 WHAT YOU SHOULD SEE
   Pick a cat, dog, fox, rabbit, red panda, raccoon, otter, ferret, squirrel,
@@ -160,7 +215,7 @@ WHAT TO TRY
   - Click, scroll, type, play some music, right-click for a menu, and leave him alone for a while.
   - Look for Shadow's painting in the Sunroom. Try the wind-up mouse and
     watch its key turn as it runs. In Peekaboo the mouse peeks over the flap.
-  - In Play, use the room button to cycle through Sunroom, Orchard and Seaside.
+  - In Play, cycle through Sunroom, Orchard, Seaside, Alpine and Pond.
     Switch day or night. Click a toy or drag it into the room. Pop bubbles, tap
     the mouse to turn it around, chase a feather or try the cardboard box.
     Use the paw button for Solo play. When you stop playing, your pet can
@@ -169,6 +224,9 @@ WHAT TO TRY
     or use Tab and Enter. Pop twelve bubbles together, flick the ball through
     three targets, or watch the mouse and pick a box with 1, 2 or 3. Choose
     Play again to replay, or Leave to return to the game shelf.
+  - Echo Moon Bells with 1–3 and replay the tune with R. Catch stars
+    with the pointer or 1–3. Use the arrow keys or tap neighboring stones
+    in Paw Post. Local records track all six games.
   - Open Settings > Apps > Games & Apps. Behavior chooses Free Roam or a fixed
     Crosshair for games. Try a Jump, Toy, Ball or Hide in Free Roam, even
     with one monitor. On a spare display, your pet can explore the whole
@@ -224,7 +282,7 @@ GOOD TO KNOW
     under HKCU\Software\ShadowCat\Companion. Imported model data is stored separately
     in %LOCALAPPDATA%\Shadow\Models. The source file is left alone.
     Downloaded pets live in %LOCALAPPDATA%\Shadow\Companions.
-  - Use Ctrl+1 to Ctrl+3 for the pages, Tab and the arrow keys to move around,
+  - Use Ctrl+1 to Ctrl+4 for the pages, Tab and the arrow keys to move around,
     and Ctrl+W to close the window.
 
 IF SOMETHING IS WRONG

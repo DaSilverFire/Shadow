@@ -5,27 +5,51 @@ import SwiftUI
 struct ShapeShelf: View {
     let model: CatModel
     @Binding var finish: PetFinish
+    @Binding var turning: Double
+
+    private var changed: Bool {
+        let w = finish.wardrobe
+        return w.face != .natural || w.ears != .natural || w.tail != .natural
+            || w.mark != .natural || w.markTint != nil
+    }
 
     var body: some View {
-        GeometryReader { proxy in
-            let row = min(117, floor((proxy.size.height - 24 - 42) / 4))
-            VStack(spacing: 8) {
-                feature("Face", \.face, yaw: -0.06, height: row, close: true)
-                feature("Ears", \.ears, yaw: -0.22, height: row, close: true)
-                feature("Tail", \.tail, yaw: -1.54, height: row)
-                feature("Marks", \.mark, yaw: -0.63, height: row)
-                if finish.wardrobe.mark != .natural {
-                    DyeRow(
-                        name: "Markings", family: .coat, tint: $finish.wardrobe.markTint,
-                        picked: {}, original: 0xffefcf
-                    ).frame(height: 34)
-                } else {
-                    Text("Previews show each shape without accessories.")
-                        .font(.round(12.5, .medium)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+        GeometryReader { area in
+            // At the end of the scroll, keep all four feature cards and the
+            // markings color on screen, even in the smallest creator window.
+            let row = min(112, max(66, floor((area.size.height - 122) / 4)))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    MakerBody(model: model, finish: $finish, turning: $turning)
+                    Divider()
+                    MakerHeader(title: "Features", changed: changed) {
+                        var next = finish.wardrobe
+                        next.face = .natural
+                        next.ears = .natural
+                        next.tail = .natural
+                        next.mark = .natural
+                        next.markTint = nil
+                        finish.wardrobe = next
+                    }
+                    feature("Face", \.face, yaw: -0.06, height: row, close: true)
+                    feature("Ears", \.ears, yaw: -0.22, height: row, close: true)
+                    feature("Tail", \.tail, yaw: -1.54, height: row)
+                    feature("Marks", \.mark, yaw: -0.63, height: row)
+                    Group {
+                        if finish.wardrobe.mark != .natural {
+                            DyeRow(name: "Markings", family: .coat, tint: $finish.wardrobe.markTint,
+                                   picked: { turning = -0.5 }, original: 0xffefcf)
+                        } else {
+                            Text("Previews show each shape without accessories.")
+                                .font(.round(12.5, .medium)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(height: 36)
                 }
+                .padding(.trailing, 9).padding(.vertical, 4)
             }
+            .scrollIndicatorsFlash(onAppear: true)
         }
     }
 
@@ -75,7 +99,7 @@ where Value: CaseIterable & RawRepresentable & Hashable, Value.RawValue == Strin
                     Text(option.rawValue).font(.round(12.5, .bold)).lineLimit(1)
                         .minimumScaleFactor(0.84)
                 }
-                .padding(.horizontal, 3).padding(.top, 3).padding(.bottom, 6)
+                .padding(.horizontal, 3).padding(.top, 2).padding(.bottom, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .foregroundStyle(look.ink)
                 .background(shape.fill(selected ? look.full : lit ? look.paleLit : look.pale))

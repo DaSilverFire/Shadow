@@ -76,6 +76,7 @@ struct PetProfile: Equatable, Codable {
     func clean(for id: String) -> Self {
         var profile = self
         let name = Self.cleanName(nickname)
+        if !profile.finish.furColors.valid { profile.finish.regions = nil }
         profile.nickname = name == id ? "" : name
         profile.motion = motion?.safe
         profile.animations = try? PetAction.checked(animations)

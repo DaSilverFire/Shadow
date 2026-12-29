@@ -139,7 +139,7 @@ void exercise(bool success, PetRange r = range) {
     test(got == success, "unexpected acceptance or refusal");
     if (success) {
         test(entry.urls[0] ==
-                     L"/DaSilverFire/Shadow/releases/download/v0.4.3/Shadow-Pets-0.4.3.shadowpack" &&
+                     L"/DaSilverFire/Shadow/releases/download/v0.5.0/Shadow-Pets-0.5.0.shadowpack" &&
                  entry.hosts[0] == L"github.com",
              "pinned release path");
         if (entry.requested.size() == 2)

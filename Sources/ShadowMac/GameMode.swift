@@ -60,6 +60,7 @@ struct DesktopRoute: Equatable {
     var reason: Suspension
     var follower: GamePointer?
     var inGame = false
+    var drawing = false
 
     var allowsEdgePlay: Bool { reason == .active && follower == nil }
     func pointerMode(_ prefs: Preferences) -> Int32 {
@@ -76,6 +77,13 @@ struct DesktopRoute: Equatable {
         guard let identifier else { return DesktopRoute(reason: .active) }
         if prefs.exclusions[identifier] != nil { return DesktopRoute(reason: .excluded) }
         let game = detectedGame || prefs.gameSight.games[identifier] != nil
+        // Art programs own their precision cursor, even on a full-screen canvas.
+        // Keep app exclusions, game safety, video protection and explicit cursor choices.
+        if !game, !identifier.isEmpty, prefs.drawingMode != .off,
+           ArtToolWatch.recognizes(identifier) || prefs.extraDrawingApps[identifier] != nil {
+            return DesktopRoute(reason: .active, follower: prefs.followedApps[identifier]?.cursor ?? .game,
+                                drawing: true)
+        }
         if !identifier.isEmpty, let rule = prefs.followedApps[identifier] {
             return DesktopRoute(reason: .active, follower: rule.cursor, inGame: game)
         }

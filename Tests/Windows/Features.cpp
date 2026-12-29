@@ -122,7 +122,7 @@ static void tallTextCursors() {
 }
 static void designs() {
     Prefs prefs;
-    constexpr size_t expected[] = {13, 19, 10, 10, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3};
+    constexpr size_t expected[] = {15, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4};
     static_assert(std::size(expected) == std::size(families));
     for (auto family : families) {
         const auto kind = prefs.everyone(family);
@@ -236,7 +236,7 @@ static void creatorDesigns() {
         check(stable, "the styled rest mesh keeps the original joints and weights");
     }
     check(kittens + puppies > 0 && !PetDesign::find(L"unavailable"), "known and missing creator keys");
-    if (CatFile::all().size() == 90)
+    if (CatFile::all().size() == 106)
         check(kittens == 16 && puppies == 16 && keys.size() == 32, "sixteen looks for each creator");
     for (int i = 0; i < 6; ++i) {
         const auto f = freshSets[i].outfit();
@@ -1414,8 +1414,7 @@ static void comparisonLimits() {
 // A profile view catches the prints on the fabric. From behind, the bag is no longer
 // obscured by the head. Check that each of the 24 pieces takes its own dye on the GPU.
 static void renderOutfits(Studio &studio, const wstring &out) {
-    if (CatFile::all().size() != 90)
-        return;
+    check(CatFile::all().size() == 106, "complete catalog for outfit renders");
     constexpr int side = 320;
     constexpr double angles[] = {-.3, 1.45, -2.75};
     constexpr const wchar_t *models[] = {L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit"};

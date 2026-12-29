@@ -10,6 +10,10 @@ final class StageView: NSView {
     private let marks = PointerMark(frame: .zero)
     private let cat = CatView(frame: .zero)
     private var scenery: RoamArt?
+    var artTool: Int32 {
+        get { cat.artTool }
+        set { if cat.artTool != newValue { cat.artTool = newValue } }
+    }
     func followPointer() { cat.followsPointer = true }
     private let dot = PointerDot(frame: .zero)
     var dotStyle = DotStyle()
@@ -97,7 +101,7 @@ final class StageView: NSView {
         marks.update(f, place: place)
         if let scene = roaming, scene.sink >= 0.999 {
             cat.clear()
-        } else if f.breath > 0, f.opacity >= 1, chase == nil, let foresee {
+        } else if cat.artTool == 0, f.breath > 0, f.opacity >= 1, chase == nil, let foresee {
             if !cat.leave(model, portrait, f, at: drawAt, now: now,
                           allowDreams: speaks && dreamsEnabled && f.clip == Clip.sleep.rawValue,
                           foresee: foresee) {

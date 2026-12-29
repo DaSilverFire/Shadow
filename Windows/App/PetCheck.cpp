@@ -52,7 +52,7 @@ vector<uint8_t> proof(const Cat &pet, int clip = -1) {
 }
 
 int usage() {
-    report("Usage: Shadow.exe --pet-guide | --check-pet FILE | --check-clips FILE [--movement FAMILY] [--out NEW_FOLDER]\n", STD_ERROR_HANDLE);
+    report("Use --pet-guide | --check-pet FILE | --check-clips FILE [--movement FAMILY] [--out NEW_FOLDER]\n", STD_ERROR_HANDLE);
     return 2;
 }
 } // namespace

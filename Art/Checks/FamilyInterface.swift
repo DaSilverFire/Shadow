@@ -45,7 +45,10 @@ import SwiftUI
         let pack = URL(fileURLWithPath: CommandLine.arguments[1])
         let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        for mode in ["Window", "Panel", "Cat", "Dog", "Mixed", "CreatorKeys", "Desk", "PanelDesk"] {
+        let modes = ["Window", "Panel", "Cat", "Dog", "Mixed", "CreatorKeys", "Desk", "PanelDesk"]
+        let selected = CommandLine.arguments.dropFirst(3)
+        precondition(selected.allSatisfy(modes.contains))
+        for mode in modes where selected.isEmpty || selected.contains(mode) {
             try autoreleasepool { try exercise(mode, pack: pack, root: root) }
         }
         print("Picker, menu panel, library, offline batch, breed download, wardrobe, naming, save and Settings navigation passed.")
@@ -209,8 +212,17 @@ import SwiftUI
             }
             flush()
             precondition(prefs.collectionOpen && shelf.current == nil)
+            try save(mode + "Library")
             click(menu ? 288 : 754, menu ? 36 : 58)
+            try save(mode + "Selecting")
             precondition(shelf.selection?.isEmpty == true)
+            click(menu ? 231 : 270, menu ? 85 : 114)
+            try save(mode + "New")
+            click(menu ? 278 : 752, menu ? 36 : 58)
+            precondition(shelf.selection == Set(CatModel.hearth.keys))
+            click(menu ? 278 : 752, menu ? 36 : 58)
+            precondition(shelf.selection?.isEmpty == true)
+            click(menu ? 56 : 72, menu ? 85 : 114)
             click(menu ? 84 : 104, menu ? 243 : 285)
             click(menu ? 285 : 297, menu ? 243 : 285)
             precondition(shelf.selection == ["Ash", "Auburn"])
@@ -219,7 +231,7 @@ import SwiftUI
             try save(mode + "Filter")
             key(53, "\u{1b}")
             precondition(prefs.collectionOpen && shelf.selection == ["Ash", "Auburn"])
-            click(menu ? 294 : 339, menu ? 83 : 112)
+            click(menu ? 319 : 374, menu ? 84 : 115)
             try save(mode + "Review")
             click(menu ? 275 : 727, menu ? 558 : 500)
             settle()
@@ -286,8 +298,25 @@ import SwiftUI
             precondition(prefs.customizing && prefs.customIDs.isEmpty)
             click(391, 135)
             flush(0.55)
-            click(639, 111)
-            click(793, 385)
+            // The retained feature cards follow the new body sliders.
+            // Scroll inside this editor only, then choose Round and Spots.
+            func features(_ view: NSView) -> NSScrollView? {
+                if let scroll = view as? NSScrollView,
+                   (scroll.documentView?.bounds.height ?? 0) > scroll.contentView.bounds.height + 50 {
+                    return scroll
+                }
+                for child in view.subviews {
+                    if let result = features(child) { return result }
+                }
+                return nil
+            }
+            let scroller = features(host)!
+            let clip = scroller.contentView
+            clip.scroll(to: CGPoint(x: 0, y: scroller.documentView!.bounds.maxY - clip.bounds.height))
+            scroller.reflectScrolledClipView(clip)
+            flush(0.40)
+            click(659, 155)
+            click(784, 419)
             try save("Shape")
             click(147, 487)
             try save("Movement")

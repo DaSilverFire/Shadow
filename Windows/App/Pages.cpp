@@ -1,4 +1,5 @@
 #include "Pages.hpp"
+#include "NewPets.hpp"
 #include "PetFiles.hpp"
 
 namespace win {
@@ -15,6 +16,7 @@ double Pages::height(Page p) {
     switch (p) {
     case Page::Cats: return 598;
     case Page::Play: return 620;
+    case Page::Studio: return 636;
     case Page::Settings: return 616;
     }
     return 598;
@@ -44,6 +46,17 @@ void Pages::turn(Page p) {
 }
 void Pages::leave() { tidy(); }
 void Pages::tidy() {
+    pad.reset();
+    ui.keepPath = false;
+    ui.path.clear();
+    booth.reset();
+    trickBadges.clear();
+    badgePet = 0;
+    lookName.clear();
+    lookIssue.clear();
+    lastLook.reset();
+    lastStyle.reset();
+    tool = Tool::Tricks;
     familyAnchor.reset();
     home.clear();
     closeLibrary();
@@ -89,7 +102,7 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
         const auto selected = house.downloads->poll();
         if (!selected.empty() && prefs.available(selected)) activate(selected);
         if (busy && !house.downloads->busy() && house.downloads->selecting()) {
-            selectionTab = 2; // show every unfinished pet, including those hidden by a filter
+            selectionTab = 3; // show every unfinished pet, including those hidden by a filter
             resettingLibrary = true;
         }
     }
@@ -109,6 +122,8 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     const double u = ui.reduced ? 1 : std::clamp((now - eyeAt) / .3, 0., 1.);
     eye = mix(eyeFrom, eyeTo, u < .5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u));
     ui.begin(c, scale, t, {eye, dark});
+    if (ui.in.held || ui.in.pressed || ui.in.wheel || ui.in.movedAt >= 0 || ui.in.letter || ui.in.key)
+        interactedAt = now;
     all = {0, 0, c.size.wide / k, c.size.high / k};
     if (const auto *file = prefs.file(); u < 1 || (who && file && who->name != file->name && file->opens()))
         ui.again(.005);
@@ -125,6 +140,7 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
             switch (page) {
             case Page::Cats: cats(); break;
             case Page::Play: play(); break;
+            case Page::Studio: studioPage(); break;
             case Page::Settings: settings(); break;
             }
         if (removing.empty() && requested.empty()) names();
@@ -150,7 +166,9 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     if (std::exchange(choosing, false)) {
         const bool follow = pickingFollow();
         for (const auto &[exe, title] : house.programs()) {
-            if (follow) {
+            if (pad) {
+                prefs.drawing.add(exe, title);
+            } else if (follow) {
                 prefs.follow(exe, title);
                 focusApp = exe;
             } else
@@ -174,38 +192,39 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     return rest;
 }
 void Pages::names() {
-    static const wchar_t *const titles[] = {L"Pets", L"Play", L"Settings"};
-    constexpr int many = 3;
+    static const wchar_t *const titles[] = {L"Pets", L"Play", L"Studio", L"Settings"};
+    static constexpr Page shortcuts[]{Page::Cats, Page::Play, Page::Settings, Page::Studio};
+    constexpr int many = std::size(titles);
     const Look before = ui.look;
     ui.level = 2;
     ui.enabled = true;
     if (prefs.playInverted && page == Page::Play)
         ui.look = ui.look.switched();
-    static constexpr Icon icons[]{Icon::Paw, Icon::Ball, Icon::Cog};
+    static constexpr Icon icons[]{Icon::Paw, Icon::Ball, Icon::Sparkle, Icon::Cog};
     const bool panel = where == Where::Panel;
     // Mirror the Mac title bar for Windows. The caption buttons keep their normal hit areas.
-    const Box group{panel ? 14. : 18., panel ? 10. : 7., panel ? all.w - 28 : 302., 42};
+    const Box group{panel ? 14. : 18., panel ? 10. : 7., panel ? all.w - 28 : 388., 42};
     ui.fill(group, ui.look.card(), 17);
     ui.edge(group, ui.look.ink(.09), .85, 17);
     vector<Box> boxes;
     const double left = group.x + 4, width = group.w - 8;
-    const double portions[] = {0, .305, .60, 1};
+    const double portions[] = {0, .218, .434, .693, 1};
     for (int i = 0; i < many; ++i)
         boxes.push_back(
             {left + portions[i] * width, group.y + 4, (portions[i + 1] - portions[i]) * width, 34});
     top = boxes;
-    if (!panel && page == Page::Settings && !editing && !updatesOpen && !aiming && !edging)
+    if (!panel && page == Page::Settings && !editing && !updatesOpen && !aiming && !edging && !pad)
         top.push_back({all.w - 3 * buttonWide - 138, 8, 128, 40});
-    if (house.preview && !panel && !(page == Page::Cats && browsing)) {
+    if (house.preview && !panel && all.w >= 850 && !(page == Page::Cats && browsing)) {
         const Box badge{group.right() + 11, 12, 112, 31};
-        ui.words(L"Room preview", badge, {13, 750}, ui.look.soft(), Side::Middle);
+        ui.words(L"Custom preview", badge, {13, 750}, ui.look.soft(), Side::Middle);
     }
     const int was = int(page);
     const int next = ui.choice(
         id("pages"), boxes, was, [&](int i, const Box &b, bool chosen, double lit, bool focused) {
             const auto color = chosen ? ui.look.onStrong() : ui.look.ink();
             ui.fill(b, chosen ? ui.look.strong() : ui.look.ink(.083 * lit), 13);
-            const Type font{15.5, chosen ? 850 : 750};
+            const Type font{panel ? 14. : 15., chosen ? 850 : 750};
             const double x = b.middle().x - (ui.wide(titles[i], font) + 22) / 2;
             ui.icon(icons[i], {x + 8, b.middle().y}, 17.5, color);
             ui.words(titles[i], {x + 22, b.y, 0, b.h}, font, color);
@@ -215,7 +234,7 @@ void Pages::names() {
         });
     for (int i = 0; i < many; i++)
         if (ui.take(UINT('1' + i), true))
-            turn(Page(i));
+            turn(shortcuts[i]);
     if (ui.take(VK_OEM_COMMA, true))
         turn(Page::Settings);
     // On the other pages it has a place of its own.
@@ -268,9 +287,10 @@ const wchar_t *Pages::petStatus() const {
     if (!prefs.enabled)
         return L"Preview paused";
     if (where == Where::Panel)
-        return L"In Room Preview";
-    constexpr const wchar_t *views[] = {L"In the sunroom", L"In the orchard", L"By the sea"};
-    return views[std::clamp(prefs.playScene, 0, 2)];
+        return L"In Custom Studio Preview";
+    constexpr const wchar_t *views[] = {L"In the sunroom", L"In the orchard", L"By the sea",
+                                        L"In the mountains", L"By the pond"};
+    return views[std::clamp(prefs.playScene, 0, int(std::size(views)) - 1)];
 }
 
 void Pages::cats() {
@@ -340,7 +360,7 @@ void Pages::cats() {
         {L"Biscuit", {.91, .84}}};
     const auto &base = prefs.base(prefs.cat);
     const auto it = roomFor.find(base);
-    const auto framing = it == roomFor.end() ? RoomFor{1., .88} : it->second;
+    const auto framing = it == roomFor.end() ? RoomFor{1., newIn050(base) ? 1.09 : .88} : it->second;
     const Finish &worn = prefs.profile().finish;
     const bool wideTail = worn.tail == Finish::Plume || worn.tail == Finish::Brush;
     double fits = prefs.profile().fit ? .72 : framing.scale;
@@ -423,7 +443,10 @@ void Pages::cats() {
                            : count > 12 ? 4
                                         : 7;
     kinds({centered ? (all.w - width) / 2 : left, buttonY - 20, width, 40});
-    faces({centered ? (all.w - room_) / 2 : left, y, room_, 0}, window || twoRows ? 28 : 43,
+    // The full 21-dog family fits the compact rail in two rows. Larger
+    // collections still scroll, leaving the plus button fixed.
+    const double smallest = !window && count == 21 ? 25.5 : window || twoRows ? 28. : 43.;
+    faces({centered ? (all.w - room_) / 2 : left, y, room_, 0}, smallest,
           (twoRows ? (stacked  ? 51.
                       : window ? 39.
                                : 43.)
@@ -572,9 +595,9 @@ void Pages::howTo() {
         {Icon::Paw, L"Play together",
          wstring(L"Click for a paw. Wiggle gently for a ") + speciesInfo(prefs.movement()).greeting +
              L", shake faster for a tumble, or scroll to roll over."},
-        {Icon::Sparkle, L"Try the toys",
-         L"Drop or drag a toy. Tap bubbles, wind the mouse or try Games. Solo play lets your pet pick a "
-         L"toy when the room is quiet."}};
+        {Icon::Sparkle, L"Toys and games",
+         L"Wind the mouse or drag a toy. Use 1–3 for bells and stars, R to repeat a tune "
+         L"and arrows to deliver mail. Esc leaves a game."}};
     ui.enabled = true;
     const Box area{14, head + 2, all.w - 28, all.h - head - 2 - (window ? 14 : foot + 6)};
     const Type title{16, 700}, small_{14, 500};
@@ -596,6 +619,8 @@ void Pages::howTo() {
 
 // ---- Settings ------------------------------------------------------------------------------------------------------------
 void Pages::settings() {
+    if (pad)
+        return drawingTools();
     if (where == Where::Window && (editing || updatesOpen)) {
         const double margin = (all.w - (updatesOpen ? 642. : 516.)) * .5;
         if (margin >= 92)
@@ -624,7 +649,7 @@ void Pages::settings() {
         const Box slider{b.x, b.y+2, b.w-58, 30};
         const auto change = ui.slide(id("effects volume"), slider, prefs.effectsVolume, 0, 1, .01, 5);
         if (change.ended) changed();
-        if (change.changed && !prefs.effectsVolume) voice.quiet();
+        if (change.changed && prefs.sound) voice.level(prefs.effectsVolume);
         const Box toggle{b.x, b.y + 46, b.w, 40};
         ui.describe(id("effect audio"), toggle, L"Sounds in Play and on the desktop", Ui::Role::Check,
                     prefs.sound);

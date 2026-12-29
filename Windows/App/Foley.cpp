@@ -1,4 +1,4 @@
-#include "Foley.hpp"
+#include "EffectMixer.hpp"
 #include <mmsystem.h>
 
 namespace win {
@@ -285,116 +285,165 @@ vector<int16_t> Foley::made(Noise what) {
     return samples;
 }
 
-namespace {
-/// Adds up whatever there is to hear. Its thread sleeps, and the loudspeaker is let go of, once
-/// nothing has been heard for a moment.
-class Mixer {
-    struct One {
-        Noise what;
-        std::shared_ptr<const vector<int16_t>> sound;
-        size_t at;
-        double volume, left; // how much of it, as it fades
-        bool fading, preview;
-    };
-    std::mutex lock;
-    vector<One> going;
-    std::map<Noise, std::shared_ptr<const vector<int16_t>>> sounds;
-    double last[2] = {-1e9, -1e9}; // the creator has its own timing
-    const HANDLE bell = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    static constexpr int piece = Foley::rate / 100, pieces = 4;
+Noise Hearing::listen(const SCOutput &f, const SCCompanion *engine, bool audible) {
+    double progress = 0;
+    const int kind = sc_motion_progress(engine, &progress);
+    const Noise costume = accent(kind, progress);
+    const int voluntary = sc_sound_trick(engine, &trick);
+    const Noise ordinary = next(f, engine && sc_pop_visible(engine));
+    // All three timelines advance even if a higher-priority cue or the mute
+    // switch wins this frame. Nothing is scheduled to catch up later.
+    if (!audible)
+        return Noise::None;
+    if (ordinary != Noise::None)
+        return ordinary;
+    if (costume != Noise::None)
+        return costume;
+    return voluntary > SCFXNone && voluntary < SCFXCount ? Noise(voluntary) : Noise::None;
+}
 
-    /// The next hundredth of a second. False if there is nothing in it.
-    bool mix(int16_t *to) {
-        double sum[piece] = {};
-        const std::lock_guard<std::mutex> hold(lock);
-        const bool any = !going.empty();
-        for (auto &one : going)
-            for (int i = 0; i < piece && one.at < one.sound->size() && one.left > 0; i++) {
-                sum[i] += (*one.sound)[one.at++] * one.volume * one.left;
-                if (one.fading)
-                    one.left -= 1 / (.02 * Foley::rate);
-            }
-        std::erase_if(going, [](const One &one) { return one.at >= one.sound->size() || one.left <= 0; });
-        for (int i = 0; i < piece; i++)
-            to[i] = int16_t(std::lround(std::clamp(sum[i], -32767., 32767.)));
-        return any;
+Resource Foley::bank() {
+    static const auto embedded = Resource::find(L"COMPANION", L"SFX");
+    return embedded;
+}
+
+vector<int16_t> Foley::sample(Noise what, int take, Resource bank) {
+    if (what <= Noise::None || what >= Noise::Count || take < 0 || take >= SCSoundTakes)
+        return {};
+    const auto read = [&](int16_t *destination, int capacity) {
+        if (!bank || bank.size > INT32_MAX)
+            return 0;
+        return sc_sound_effect(bank.data, int32_t(bank.size), int(what), take, destination, capacity);
+    };
+    const int n = read(nullptr, 0);
+    vector<int16_t> samples;
+    if (n > 0 && n <= rate) {
+        samples.resize(size_t(n));
+        if (read(samples.data(), n) != n)
+            samples.clear();
     }
-    void perform() {
+    if (samples.empty())
+        samples = made(what);
+    balance(samples, what == Noise::Paw || what == Noise::Paws || what == Noise::Nibble);
+    return samples;
+}
+
+namespace {
+// A single audio worker serves all six effect slots. It gives the device
+// back after a short idle period and never queues sounds across device loss.
+class Mixer {
+    std::mutex lock;
+    EffectMixer track;
+    const HANDLE bell = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    static constexpr int piece = int(EffectMixer::frames), pieces = 4;
+
+    bool perform() {
         WAVEFORMATEX f{WAVE_FORMAT_PCM, 1, Foley::rate, Foley::rate * 2, 2, 16, 0};
         const HANDLE done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!done)
+            return false;
         HWAVEOUT out = nullptr;
-        if (waveOutOpen(&out, WAVE_MAPPER, &f, DWORD_PTR(done), 0, CALLBACK_EVENT) == MMSYSERR_NOERROR) {
-            int16_t room[pieces][piece];
-            WAVEHDR head[pieces]{};
-            bool waits[pieces]{};
-            int count = 0, still = 0; // so many in a row without a sound
-            const auto write = [&](int i) {
-                still = mix(room[i]) ? 0 : still + 1;
-                return still < 150 && waveOutWrite(out, &head[i], sizeof head[i]) == MMSYSERR_NOERROR;
-            };
-            for (int i = 0; i < pieces; i++) {
-                head[i].lpData = reinterpret_cast<LPSTR>(room[i]), head[i].dwBufferLength = piece * 2;
-                waveOutPrepareHeader(out, &head[i], sizeof head[i]);
-                count += waits[i] = write(i);
-            }
-            // A device that was unplugged may never say that it is done.
-            while (count > 0 && WaitForSingleObject(done, 1500) == WAIT_OBJECT_0)
-                for (int i = 0; i < pieces; i++)
-                    if (waits[i] && (head[i].dwFlags & WHDR_DONE))
-                        count += (waits[i] = write(i)) - 1;
-            waveOutReset(out);
-            for (auto &h : head)
-                waveOutUnprepareHeader(out, &h, sizeof h);
-            waveOutClose(out);
+        if (waveOutOpen(&out, WAVE_MAPPER, &f, DWORD_PTR(done), 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
+            CloseHandle(done);
+            return false;
         }
+        int16_t room[pieces][piece];
+        WAVEHDR head[pieces]{};
+        bool waits[pieces]{}, failed = false;
+        int count = 0, still = 0, prepared = 0;
+        const auto write = [&](int i) {
+            EffectMixer::Block block;
+            {
+                const std::lock_guard<std::mutex> hold(lock);
+                block = track.mix(room[i]);
+            }
+            still = block.audible ? 0 : still + 1;
+            if (still >= 150)
+                return false;
+            if (waveOutWrite(out, &head[i], sizeof head[i]) != MMSYSERR_NOERROR) {
+                failed = true;
+                return false;
+            }
+            if (block.count) {
+                const std::lock_guard<std::mutex> hold(lock);
+                track.submitted(block);
+            }
+            return true;
+        };
+        for (int i = 0; i < pieces && !failed; ++i) {
+            head[i].lpData = reinterpret_cast<LPSTR>(room[i]);
+            head[i].dwBufferLength = piece * 2;
+            if (waveOutPrepareHeader(out, &head[i], sizeof head[i]) != MMSYSERR_NOERROR) {
+                failed = true;
+                break;
+            }
+            ++prepared;
+            count += waits[i] = write(i);
+        }
+        while (!failed && count > 0) {
+            if (WaitForSingleObject(done, 1500) != WAIT_OBJECT_0) {
+                failed = true;
+                break;
+            }
+            for (int i = 0; !failed && i < pieces; ++i)
+                if (waits[i] && (head[i].dwFlags & WHDR_DONE))
+                    count += (waits[i] = write(i)) - 1;
+        }
+        waveOutReset(out);
+        for (int i = 0; i < prepared; ++i)
+            waveOutUnprepareHeader(out, &head[i], sizeof head[i]);
+        waveOutClose(out);
         CloseHandle(done);
+        return !failed;
     }
     static DWORD WINAPI run(void *raw) {
         auto &me = *static_cast<Mixer *>(raw);
         for (;;) {
             WaitForSingleObject(me.bell, INFINITE);
-            me.perform();
-            // Without a loudspeaker it would all be heard at once later on.
-            const std::lock_guard<std::mutex> hold(me.lock);
-            me.going.clear();
+            {
+                const std::lock_guard<std::mutex> hold(me.lock);
+                if (!me.track.active())
+                    continue;
+            }
+            if (!me.perform()) {
+                const std::lock_guard<std::mutex> hold(me.lock);
+                me.track.discard();
+            }
         }
     }
 
   public:
     static Mixer &here() {
-        static auto *one = new Mixer; // until the program ends
+        static auto *one = new Mixer; // lives as long as the worker
         return *one;
     }
-    void play(Noise what, double volume, int gesture, bool preview) {
-        const double t = now();
+    bool play(Noise what, double volume, bool preview, double trim) {
         const std::lock_guard<std::mutex> hold(lock);
-        const double spacing = gesture == SCFlourishKeys || gesture == SCFlourishBongo ? .041 : .11;
-        if (what <= Noise::None || what >= Noise::Count || volume <= 0 || t - last[preview] < spacing ||
-            std::any_of(going.begin(), going.end(), [&](const One &o) { return o.what == what && o.preview == preview && !o.fading; }))
-            return;
-        auto &sound = sounds[what];
-        if (!sound) {
-            auto samples = Foley::made(what);
-            balance(samples, what == Noise::Paw || what == Noise::Paws || what == Noise::Nibble);
-            sound = std::make_shared<const vector<int16_t>>(std::move(samples));
-        }
-        going.push_back({what, sound, 0, std::min(1., volume), 1, false, preview});
-        last[preview] = t;
+        if (!bell)
+            return false;
         static const HANDLE thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
+        if (!thread || track.trigger(what, volume, preview, trim, now(), Foley::bank()) < 0)
+            return false;
         SetEvent(bell);
-        (void)thread;
+        return true;
     }
     void quiet(bool previewOnly) {
         const std::lock_guard<std::mutex> hold(lock);
-        last[1] = -1e9;
-        if (!previewOnly)
-            last[0] = -1e9;
-        for (auto &one : going)
-            if (!previewOnly || one.preview)
-                one.fading = true;
+        track.quiet(previewOnly);
+    }
+    void level(double volume) {
+        const std::lock_guard<std::mutex> hold(lock);
+        track.level(volume);
     }
 };
 } // namespace
-void Foley::play(Noise what, double volume, int gesture, bool preview) { Mixer::here().play(what, volume, gesture, preview); }
+
+bool Foley::play(Noise what, double volume, bool preview, double trim) {
+    if (what <= Noise::None || what >= Noise::Count || !std::isfinite(volume) || volume <= 0 ||
+        !std::isfinite(trim) || trim <= 0)
+        return false;
+    return Mixer::here().play(what, volume, preview, trim);
+}
 void Foley::quiet(bool previewOnly) { Mixer::here().quiet(previewOnly); }
+void Foley::level(double volume) { Mixer::here().level(volume); }
 } // namespace win

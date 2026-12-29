@@ -2,8 +2,8 @@
 """Make a small starting collection and independently verifiable downloadable pets.
 
 From the project root, run
-    python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats OUT 0.4.3
-    python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats OUT 0.4.3
+    python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats OUT 0.5.0
+    python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats OUT 0.5.0
 OUT is a fresh directory. Put OUT/Cats in Resources. The single .shadowpack
 file is a release asset that can also be opened locally. Byte ranges are
 absolute within the pack. Only the index in the signed app is trusted.
@@ -170,7 +170,7 @@ def make(src, out, version):
         folder = Path(staging)
         entries = []
         jobs = [(src, folder, n) for n in names]
-        with concurrent.futures.ProcessPoolExecutor(max_workers=min(5, os.cpu_count() or 1)) as pool:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=min(max(1,int(os.getenv("SHADOW_JOBS", "5"))), 5, os.cpu_count() or 1)) as pool:
             with (out / filename(version)).open("xb") as stream:
                 stream.write(MAGIC)
                 for row in pool.map(prepare, jobs):

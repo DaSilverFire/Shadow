@@ -14,6 +14,16 @@ void sceneryIcon(Ui &u, int scene, Spot p, Colour c) {
         for (Spot d : {Spot{-4, -1}, Spot{4, -1}, Spot{0, -5}})
             u.disc(p + d, 4, c);
         u.line({p + Spot{-4, 7}, p + Spot{4, 7}}, c, 2.);
+    } else if (scene == 3) {
+        u.shape({p + Spot{-10, 6}, p + Spot{-2, -8}, p + Spot{6, 6}}, c);
+        u.shape({p + Spot{0, 6}, p + Spot{5, -4}, p + Spot{10, 6}}, c);
+        u.line({p + Spot{-5, -1}, p + Spot{-3, -2}, p + Spot{-1, 0}, p + Spot{1, -2}}, u.look.card(), 1.3);
+    } else if (scene == 4) {
+        u.ovalEdge(p + Spot{0, 5}, 8, 2.7, c, 1.5);
+        u.oval(p + Spot{0, 1}, 2.5, 6, c);
+        u.oval(p + Spot{-4, 1}, 3, 3, c);
+        u.oval(p + Spot{4, 1}, 3, 3, c);
+        u.disc(p + Spot{6, -6}, 1.6, c);
     } else {
         for (int j = -1; j <= 1; ++j) {
             vector<Spot> line;
@@ -45,6 +55,135 @@ void skyIcon(Ui &ui, bool night, Spot center, Colour c) {
         auto p = center + Spot{4, -4};
         ui.line({p - Spot{2, 0}, p + Spot{2, 0}}, c, 1.5);
         ui.line({p - Spot{0, 2}, p + Spot{0, 2}}, c, 1.5);
+    }
+}
+bool numberKey(Ui &ui, int i) {
+    return ui.enabled && (ui.take(UINT('1' + i)) || ui.take(UINT(VK_NUMPAD1 + i)));
+}
+
+void gameChoices(Ui &ui, Room &room, const Prefs &prefs, const Box &row, bool window) {
+    const int columns = window ? 6 : 3;
+    const double gap = window ? 7 : 5, width = (row.w - (columns - 1) * gap) / columns;
+    const double high = window ? 64 : 34;
+    const double side = window ? (width >= 130 ? 33 : 27) : 22;
+    constexpr Item symbols[] = {SCRoamBubbles, SCRoamBall, SCRoamBox};
+    const auto &art = ToyArt::get(ui);
+    for (int i = 0; i < int(roomGames.size()); ++i) {
+        const Id key = id("start game", i);
+        const RoomGame game = roomGames[i];
+        const Box tile{row.x + (i % columns) * (width + gap), row.y + (i / columns) * (high + gap), width, high};
+        const auto score = prefs.playRecords.best(game);
+        const wstring best = score ? Round::resultLabel(game, *score) : L"";
+        const wstring title = Round::title(game);
+        const wstring hint = wstring(Round{game}.prompt()) + (score ? L" · Best " + best : L"");
+        const wstring name = std::to_wstring(i + 1) + L" · " + title;
+        ui.describe(key, tile, name + L". " + hint);
+        Press style = Press::pale(high);
+        style.corner = window ? 15 : 11;
+        const bool fired = ui.press(key, tile, style, [&](const Box &p, Colour c) {
+            const Spot icon{p.x + 6 + side * .5, p.middle().y};
+            if (i < int(std::size(symbols)))
+                art.button(ui, symbols[i], icon, side / 48., prefs.movement());
+            else
+                RoomChallenge::icon(ui, game, icon, side);
+            const double left = p.x + side + (window ? 11 : 9);
+            const double space = p.right() - left - 4;
+            const auto type = ui.fitted(title, {window ? 13.5 : 12., 800}, space, .8);
+            const bool two = score && window;
+            ui.words(title, {left, p.middle().y - (two ? 20 : 10), space, 20}, type, c);
+            if (two) {
+                const bool badge = ui.wide(best, {10.5, 650}) + 16 <= space;
+                if (badge) ui.icon(Icon::Sparkle, {left + 6, p.middle().y + 10}, 12, ui.look.soft());
+                const double dx = badge ? 15 : 0;
+                const Type detail = ui.fitted(best, {11.5, 650}, space - dx, .8);
+                ui.words(best, {left + dx, p.middle().y, space - dx, 19}, detail, ui.look.soft());
+            }
+        });
+        ui.help(key, tile, name + L" · " + hint);
+        if (fired || numberKey(ui, i)) {
+            room.start(game);
+            ui.again();
+        }
+    }
+}
+
+void challengeControls(Ui &ui, Room &room, const Box &row, bool window) {
+    const auto game = room.games().progress().game;
+    const auto &challenge = *room.games().challenge();
+    const auto hint = challenge.hint(ui.reduced);
+    const bool bells = game == RoomGame::Bells, post = game == RoomGame::Post;
+    wstring spoken = hint.words;
+    if (post && hint.ready) {
+        const auto location = [](int cell) {
+            return L"row " + std::to_wstring(3 - cell / 5) + L", column " + std::to_wstring(1 + cell % 5);
+        };
+        spoken += L". Pet at " + location(challenge.cell()) + L". Target at " + location(challenge.goal());
+    } else if (game == RoomGame::Stars && hint.ready) {
+        spoken = L"Star in lane " + std::to_wstring(challenge.starLane() + 1) + L". Rain in lane " +
+                 std::to_wstring(challenge.rainLane() + 1);
+    }
+    const int n = post ? 4 : 3;
+    const double gap = window ? 8 : 6, repeat = bells ? 46 : 0;
+    const double width = window ? (post ? 65 : bells ? 109 : 99) : (row.w - (n - 1) * gap - repeat) / n;
+    const double left = row.right() - n * width - (n - 1) * gap - repeat;
+    if (window)
+        ui.words(hint.words, {row.x, row.y, left - row.x - 12, 40}, {15, 700}, ui.look.ink());
+    else
+        ui.words(hint.words, {row.x, row.y + 42, row.w, 22}, {13, 700}, ui.look.ink(), Side::Middle);
+    const bool enabled = ui.enabled;
+    int choice = -1;
+    for (int i = 0; i < n; ++i) {
+        constexpr const wchar_t *lanes[] = {L"Left", L"Middle", L"Right"};
+        constexpr const wchar_t *directions[] = {L"Left", L"Up", L"Down", L"Right"};
+        constexpr UINT keys[] = {VK_LEFT, VK_UP, VK_DOWN, VK_RIGHT};
+        const Id key = id("challenge", i);
+        const bool pressed = hint.pressed == i;
+        const Box tile{left + i * (width + gap), row.y, width, 40};
+        const wstring name = post ? wstring(L"Step ") + directions[i]
+                                  : std::to_wstring(i + 1) + L" · " + (bells ? RoomChallenge::notes[i] : lanes[i]);
+        const wstring shortcut = post ? wstring(directions[i]) + L" arrow" : L"Press " + std::to_wstring(i + 1);
+        ui.enabled = enabled && hint.ready && (!post || challenge.canStep(i));
+        ui.describe(key, tile, name + L". " + spoken, Ui::Role::Button, pressed);
+        Press style = pressed && !post ? Press::strong(40) : Press::pale(40);
+        style.on = pressed;
+        style.corner = 13;
+        const bool fired = ui.press(key, tile, style, [&](const Box &q, Colour ink) {
+            if (post) {
+                constexpr Spot vectors[] = {{-1, 0}, {0, -1}, {0, 1}, {1, 0}};
+                const Spot d = vectors[i], p = q.middle();
+                const auto at = [&](double along, double across = 0.) {
+                    return p + Spot{d.x * along - d.y * across, d.y * along + d.x * across};
+                };
+                ui.line({at(-8), at(8)}, ink, 2.3);
+                ui.line({at(1, -6.5), at(8), at(1, 6.5)}, ink, 2.3);
+            } else {
+                const double side = bells ? (window ? 26 : 22) : 0, space = q.w - side - 10;
+                const Type t = ui.fitted(name, {window ? 14. : 13., 750}, space, .8);
+                const double x = q.middle().x - (ui.wide(name, t) + side) * .5;
+                if (bells) RoomChallenge::icon(ui, game, {x + side * .5 - 2, q.middle().y}, side, i);
+                ui.words(name, {x + side, q.y, space, q.h}, t, ink);
+            }
+        });
+        ui.help(key, tile, name + L" · " + shortcut);
+        // Consume blocked arrows as well. Page tabs should never move a pet
+        // through a wall, or take the player to another page during a turn.
+        const bool keyed = enabled && (post ? ui.take(keys[i]) : numberKey(ui, i));
+        if (ui.enabled && (fired || keyed)) choice = i;
+    }
+    if (bells) {
+        ui.enabled = enabled && hint.ready;
+        const Id key = id("repeat tune");
+        const Box b{row.right() - 40, row.y, 40, 40};
+        ui.describe(key, b, L"Repeat tune · R. " + hint.words);
+        if (ui.press(key, b, Press::disc(40), L"", Icon::Undo, L"Repeat tune · R") ||
+            (ui.enabled && ui.take('R')))
+            choice = 3;
+    }
+    ui.enabled = enabled;
+    // Only now is it safe for a final choice to retire the challenge.
+    if (choice >= 0) {
+        room.assist(choice);
+        ui.again();
     }
 }
 } // namespace
@@ -79,7 +218,10 @@ void Pages::play() {
         ui.again(1.36 - (now - saidAt));
     }
     ui.look = outer;
+    // A round can finish either in the simulation or via a shelf button.
+    if (room->saveResult(prefs.playRecords)) changed();
     strip({0, floor.bottom(), all.w, window ? 132. : 139.});
+    if (room->saveResult(prefs.playRecords)) changed();
     // A drag keeps its original shelf item, even when it crosses another tile.
     if (dragged >= 0) {
         const auto item = shelfItems[dragged];
@@ -122,15 +264,20 @@ void Pages::strip(const Box &b) {
                      prefs.sound ? Icon::Sound : Icon::Mute,
                      (prefs.sound ? L"Mute " : L"Unmute ") + prefs.called())) {
             prefs.sound = !prefs.sound;
-            if (prefs.sound)
+            if (prefs.sound) {
+                voice.level(prefs.effectsVolume);
                 room->volumeLevel(prefs.effectsVolume);
+            } else
+                voice.quiet();
             changed();
         }
         const Box groove{start + 40, y + 4, width - 47, 28};
         const auto volume = ui.slide(id("volume"), groove, prefs.effectsVolume, 0, 1, .01, 5, !prefs.sound);
         if (volume.changed) {
-            if (prefs.sound) room->volumeLevel(prefs.effectsVolume);
-            if (!prefs.effectsVolume) voice.quiet();
+            if (prefs.sound) {
+                voice.level(prefs.effectsVolume);
+                room->volumeLevel(prefs.effectsVolume);
+            }
         }
         if (volume.ended) changed();
         ui.help(id("volume"), groove, L"Effects volume  ·  " + std::to_wstring(int(std::lround(prefs.effectsVolume * 100))) + L"%");
@@ -143,8 +290,8 @@ void Pages::strip(const Box &b) {
     } else {
         const double tabs = window ? 142 : 122, slot = window ? 40 : (w - tabs - 6) / 6;
         gameShelf = ui.segments(id("play tabs"), {x, y, tabs, 37}, {L"Toys", L"Games"}, gameShelf) == 1;
-        static const wchar_t *const scenes[] = {L"Sunroom", L"Orchard", L"Seaside"};
-        const int scene = std::clamp(prefs.playScene, 0, 2);
+        static const wchar_t *const scenes[] = {L"Sunroom", L"Orchard", L"Seaside", L"Alpine", L"Pond"};
+        const int scene = std::clamp(prefs.playScene, 0, int(std::size(scenes)) - 1);
         const double sceneWidth = window ? 132 : 34, pawWidth = window ? 128 : 34,
                      size = window ? 36 : 34;
         const auto right = x + w;
@@ -166,7 +313,7 @@ void Pages::strip(const Box &b) {
                     ui.line({m + Spot{-2, -4}, m + Spot{2, 0}, m + Spot{-2, 4}}, c, 1.8);
                 }
             })) {
-            prefs.playScene = (scene + 1) % 3;
+            prefs.playScene = (scene + 1) % int(std::size(scenes));
             tell(scenes[prefs.playScene]);
             changed();
         }
@@ -217,6 +364,7 @@ void Pages::strip(const Box &b) {
             playVolume = true;
             if (!prefs.sound) {
                 prefs.sound = true;
+                voice.level(prefs.effectsVolume);
                 changed();
                 room->volumeLevel(prefs.effectsVolume);
             }
@@ -232,38 +380,8 @@ void Pages::strip(const Box &b) {
     const auto family = prefs.movement();
     auto &kit = ToyArt::get(ui);
     if (gameShelf) {
-        constexpr RoomGame games[] = {RoomGame::Bubbles, RoomGame::Toss, RoomGame::Find};
-        constexpr Item symbols[] = {SCRoamBubbles, SCRoamBall, SCRoamBox};
-        const double gap = window ? 10 : 6, width = (w - 2 * gap) / 3;
-        for (int i = 0; i < 3; ++i) {
-            const Box tile{x + i * (width + gap), bottom, width, window ? 66. : 58.};
-            const auto game = games[i];
-            const Round fresh{game};
-            Press style = Press::pale(tile.h);
-            style.corner = 15;
-            ui.describe(id("start game", i), tile, Round::title(game));
-            if (ui.press(id("start game", i), tile, style, [&](const Box &p, Colour c) {
-                    if (window) {
-                        kit.button(ui, symbols[i], {p.x + 33, p.middle().y}, .93, family);
-                        const double left = p.x + 62, wide = p.w - 69;
-                        const Type small{12, 600};
-                        const double rows = ui.high(fresh.prompt(), small, wide);
-                        const double first = p.middle().y - (22 + rows) / 2;
-                        ui.words(Round::title(game), {left, first, wide, 20}, {15, 800}, c);
-                        ui.paragraph(fresh.prompt(), {left, first + 22, wide, rows}, small,
-                                     ui.look.soft());
-                    } else {
-                        kit.button(ui, symbols[i], {p.middle().x, p.y + 19}, .67, family);
-                        ui.words(Round::title(game), {p.x, p.y + 34, p.w, 21}, {12, 800}, c,
-                                 Side::Middle);
-                    }
-                })) {
-                room->start(game);
-                said.clear();
-                ui.again();
-            }
-            ui.help(id("start game", i), tile, fresh.prompt());
-        }
+        gameChoices(ui, *room, prefs, {x, bottom, w, b.bottom() - bottom}, window);
+        if (room->games().progress().active()) said.clear();
     } else {
         const double stride = w / shelfItems.size();
         for (int i = 0; i < int(shelfItems.size()); ++i) {
@@ -308,29 +426,41 @@ void Pages::roundControls(const Box &b, const Round &state) {
     const auto game = state.game;
     const double x = b.x, y = b.y, w = b.w, right = b.right();
     const Box back{x, y, window ? 84. : 73., 36};
-    ui.describe(id("leave game"), back, L"Leave game");
+    const wstring title = Round::title(game);
+    const auto record = prefs.playRecords.best(game);
+    const wstring best = record ? L"Best · " + Round::resultLabel(game, *record) : L"";
+    const wstring tally = std::to_wstring(state.score) + L" / " + std::to_wstring(state.goal());
+    ui.describe(id("leave game"), back, L"Leave " + title + L" · " + tally + (record ? L". " + best : L""));
     if (ui.press(id("leave game"), back, Press::pill(8, 14), L"Leave", Icon::None,
                  L"Leave game (Esc)") ||
-        ui.take(VK_ESCAPE)) {
+        (ui.enabled && ui.take(VK_ESCAPE))) {
         room->resetToys();
         gameShelf = true;
         ui.again();
         return;
     }
-    ui.words(Round::title(game), {back.right() + 12, y, w - 168, 36}, {17, 850}, ui.look.ink());
+    const auto titleWidth = ui.wide(title, {17, 850});
+    ui.words(title, {back.right() + 12, y, w - 168, 36}, {17, 850}, ui.look.ink());
+    if (window && record)
+        ui.words(best, {back.right() + 26 + titleWidth, y, w - titleWidth - 208, 36}, {13, 650}, ui.look.soft());
     const Box score{right - 80, y, 80, 36};
     ui.fill(score, ui.look.pale(), 18);
     ui.icon(state.finished() ? Icon::Sparkle : Icon::Paw, {score.x + 17, score.middle().y}, 14,
             ui.look.ink());
-    ui.words(std::to_wstring(state.score) + L" / " + std::to_wstring(state.goal()),
-             {score.x + 25, y, 48, 36}, {15, 850}, ui.look.ink(), Side::Middle);
+    ui.words(tally, {score.x + 25, y, 48, 36}, {15, 850}, ui.look.ink(), Side::Middle);
     const bool find = game == RoomGame::Find && !state.finished();
     const double by = y + (window ? 56. : 46.);
+    if (room->games().challenge())
+        return challengeControls(ui, *room, {x, by, w, 40}, window);
     const double action = state.finished() ? 125. : game == RoomGame::Toss ? 115. : 102.;
     const auto words = game == RoomGame::Toss && !canine(prefs.movement()) && !state.finished()
                            ? L"Flick the yarn through each target"
                            : state.prompt();
-    if (find && !window)
+    if (state.finished()) {
+        ui.words(words, {x, by - 2, w - action - 10, 23}, {16, 800}, ui.look.ink());
+        ui.words(Round::resultLabel(game, state.result()), {x, by + 22, w - action - 10, 20},
+                 {13, 650}, ui.look.soft());
+    } else if (find && !window)
         ui.words(words, {x, by + 41, w, 22}, {12, 700}, ui.look.ink(), Side::Middle);
     else {
         const double wide = w - (find ? 328. : action + 15);
@@ -345,8 +475,9 @@ void Pages::roundControls(const Box &b, const Round &state) {
         ui.enabled = enabled && state.picking;
         for (int i = 0; i < 3; ++i) {
             const Box tile{right - (3 - i) * width - (2 - i) * 8, by, width, window ? 42. : 38.};
+            ui.describe(id("guess", i), tile, wstring(names[i]) + L". " + words);
             const bool fired = ui.press(id("guess", i), tile, Press::pale(tile.h), names[i]);
-            if (ui.enabled && (fired || ui.take(UINT('1' + i)) || ui.take(UINT(VK_NUMPAD1 + i)))) {
+            if (ui.enabled && (fired || numberKey(ui, i))) {
                 room->assist(i);
                 ui.again();
                 break;
@@ -359,7 +490,11 @@ void Pages::roundControls(const Box &b, const Round &state) {
                                                       : L"Aim & toss";
         Press style = Press::strong(42);
         style.size = 15;
-        if (ui.press(id("game assist"), {right - action, by, action, 42}, style, next)) {
+        const Box button{right - action, by, action, 42};
+        const auto outcome = state.finished() ? L" " + Round::resultLabel(game, state.result()) : L"";
+        ui.describe(id("game assist"), button, wstring(next) + L". " + words + outcome);
+        if (ui.press(id("game assist"), button, style, next) ||
+            (ui.enabled && state.finished() && ui.take(VK_RETURN))) {
             if (state.finished())
                 room->start(game);
             else

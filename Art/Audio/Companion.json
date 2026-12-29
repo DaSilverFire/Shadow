@@ -1,0 +1,588 @@
+{
+  "sha256": "5a81f6aea934cbd51a7dd9702079dde3ea769afc729a313f1b0dd3f03130a142",
+  "rate": 24000,
+  "frames": 1834920,
+  "bytes": 3671604,
+  "sounds": {
+    "paw.0": {
+      "offset": 1764,
+      "frames": 2040
+    },
+    "paw.1": {
+      "offset": 5844,
+      "frames": 2040
+    },
+    "paw.2": {
+      "offset": 9924,
+      "frames": 2040
+    },
+    "paws.0": {
+      "offset": 14004,
+      "frames": 3624
+    },
+    "paws.1": {
+      "offset": 21252,
+      "frames": 3624
+    },
+    "paws.2": {
+      "offset": 28500,
+      "frames": 3624
+    },
+    "roll.0": {
+      "offset": 35748,
+      "frames": 7440
+    },
+    "roll.1": {
+      "offset": 50628,
+      "frames": 7440
+    },
+    "roll.2": {
+      "offset": 65508,
+      "frames": 7440
+    },
+    "spin.0": {
+      "offset": 80388,
+      "frames": 15360
+    },
+    "spin.1": {
+      "offset": 111108,
+      "frames": 15360
+    },
+    "spin.2": {
+      "offset": 141828,
+      "frames": 15360
+    },
+    "land.0": {
+      "offset": 172548,
+      "frames": 6000
+    },
+    "land.1": {
+      "offset": 184548,
+      "frames": 6000
+    },
+    "land.2": {
+      "offset": 196548,
+      "frames": 6000
+    },
+    "pop.0": {
+      "offset": 208548,
+      "frames": 5760
+    },
+    "pop.1": {
+      "offset": 220068,
+      "frames": 5760
+    },
+    "pop.2": {
+      "offset": 231588,
+      "frames": 5760
+    },
+    "nibble.0": {
+      "offset": 243108,
+      "frames": 4560
+    },
+    "nibble.1": {
+      "offset": 252228,
+      "frames": 4560
+    },
+    "nibble.2": {
+      "offset": 261348,
+      "frames": 4560
+    },
+    "boop.0": {
+      "offset": 270468,
+      "frames": 4320
+    },
+    "boop.1": {
+      "offset": 279108,
+      "frames": 4320
+    },
+    "boop.2": {
+      "offset": 287748,
+      "frames": 4320
+    },
+    "leap.0": {
+      "offset": 296388,
+      "frames": 6480
+    },
+    "leap.1": {
+      "offset": 309348,
+      "frames": 6480
+    },
+    "leap.2": {
+      "offset": 322308,
+      "frames": 6480
+    },
+    "stretch.0": {
+      "offset": 335268,
+      "frames": 12720
+    },
+    "stretch.1": {
+      "offset": 360708,
+      "frames": 12720
+    },
+    "stretch.2": {
+      "offset": 386148,
+      "frames": 12720
+    },
+    "highPing.0": {
+      "offset": 411588,
+      "frames": 5112
+    },
+    "highPing.1": {
+      "offset": 421812,
+      "frames": 5112
+    },
+    "highPing.2": {
+      "offset": 432036,
+      "frames": 5112
+    },
+    "lowPing.0": {
+      "offset": 442260,
+      "frames": 5184
+    },
+    "lowPing.1": {
+      "offset": 452628,
+      "frames": 5184
+    },
+    "lowPing.2": {
+      "offset": 462996,
+      "frames": 5184
+    },
+    "tonic.0": {
+      "offset": 473364,
+      "frames": 5232
+    },
+    "tonic.1": {
+      "offset": 483828,
+      "frames": 5232
+    },
+    "tonic.2": {
+      "offset": 494292,
+      "frames": 5232
+    },
+    "third.0": {
+      "offset": 504756,
+      "frames": 5232
+    },
+    "third.1": {
+      "offset": 515220,
+      "frames": 5232
+    },
+    "third.2": {
+      "offset": 525684,
+      "frames": 5232
+    },
+    "fifth.0": {
+      "offset": 536148,
+      "frames": 5232
+    },
+    "fifth.1": {
+      "offset": 546612,
+      "frames": 5232
+    },
+    "fifth.2": {
+      "offset": 557076,
+      "frames": 5232
+    },
+    "sixth.0": {
+      "offset": 567540,
+      "frames": 5232
+    },
+    "sixth.1": {
+      "offset": 578004,
+      "frames": 5232
+    },
+    "sixth.2": {
+      "offset": 588468,
+      "frames": 5232
+    },
+    "chord.0": {
+      "offset": 598932,
+      "frames": 9264
+    },
+    "chord.1": {
+      "offset": 617460,
+      "frames": 9264
+    },
+    "chord.2": {
+      "offset": 635988,
+      "frames": 9264
+    },
+    "sniff.0": {
+      "offset": 654516,
+      "frames": 3408
+    },
+    "sniff.1": {
+      "offset": 661332,
+      "frames": 3408
+    },
+    "sniff.2": {
+      "offset": 668148,
+      "frames": 3408
+    },
+    "drumL.0": {
+      "offset": 674964,
+      "frames": 3168
+    },
+    "drumL.1": {
+      "offset": 681300,
+      "frames": 3168
+    },
+    "drumL.2": {
+      "offset": 687636,
+      "frames": 3168
+    },
+    "drumR.0": {
+      "offset": 693972,
+      "frames": 3504
+    },
+    "drumR.1": {
+      "offset": 700980,
+      "frames": 3504
+    },
+    "drumR.2": {
+      "offset": 707988,
+      "frames": 3504
+    },
+    "flam.0": {
+      "offset": 714996,
+      "frames": 5088
+    },
+    "flam.1": {
+      "offset": 725172,
+      "frames": 5088
+    },
+    "flam.2": {
+      "offset": 735348,
+      "frames": 5088
+    },
+    "question.0": {
+      "offset": 745524,
+      "frames": 9528
+    },
+    "question.1": {
+      "offset": 764580,
+      "frames": 9528
+    },
+    "question.2": {
+      "offset": 783636,
+      "frames": 9528
+    },
+    "clink.0": {
+      "offset": 802692,
+      "frames": 6504
+    },
+    "clink.1": {
+      "offset": 815700,
+      "frames": 6504
+    },
+    "clink.2": {
+      "offset": 828708,
+      "frames": 6504
+    },
+    "squeak.0": {
+      "offset": 841716,
+      "frames": 4248
+    },
+    "squeak.1": {
+      "offset": 850212,
+      "frames": 4248
+    },
+    "squeak.2": {
+      "offset": 858708,
+      "frames": 4248
+    },
+    "yipUp.0": {
+      "offset": 867204,
+      "frames": 4416
+    },
+    "yipUp.1": {
+      "offset": 876036,
+      "frames": 4416
+    },
+    "yipUp.2": {
+      "offset": 884868,
+      "frames": 4416
+    },
+    "yipDown.0": {
+      "offset": 893700,
+      "frames": 4536
+    },
+    "yipDown.1": {
+      "offset": 902772,
+      "frames": 4536
+    },
+    "yipDown.2": {
+      "offset": 911844,
+      "frames": 4536
+    },
+    "snow.0": {
+      "offset": 920916,
+      "frames": 6312
+    },
+    "snow.1": {
+      "offset": 933540,
+      "frames": 6312
+    },
+    "snow.2": {
+      "offset": 946164,
+      "frames": 6312
+    },
+    "shutter.0": {
+      "offset": 958788,
+      "frames": 2904
+    },
+    "shutter.1": {
+      "offset": 964596,
+      "frames": 2904
+    },
+    "shutter.2": {
+      "offset": 970404,
+      "frames": 2904
+    },
+    "leaves.0": {
+      "offset": 976212,
+      "frames": 6312
+    },
+    "leaves.1": {
+      "offset": 988836,
+      "frames": 6312
+    },
+    "leaves.2": {
+      "offset": 1001460,
+      "frames": 6312
+    },
+    "flip.0": {
+      "offset": 1014084,
+      "frames": 4056
+    },
+    "flip.1": {
+      "offset": 1022196,
+      "frames": 4056
+    },
+    "flip.2": {
+      "offset": 1030308,
+      "frames": 4056
+    },
+    "crunch.0": {
+      "offset": 1038420,
+      "frames": 2904
+    },
+    "crunch.1": {
+      "offset": 1044228,
+      "frames": 2904
+    },
+    "crunch.2": {
+      "offset": 1050036,
+      "frames": 2904
+    },
+    "chime.0": {
+      "offset": 1055844,
+      "frames": 10752
+    },
+    "chime.1": {
+      "offset": 1077348,
+      "frames": 10752
+    },
+    "chime.2": {
+      "offset": 1098852,
+      "frames": 10752
+    },
+    "dough.0": {
+      "offset": 1120356,
+      "frames": 4056
+    },
+    "dough.1": {
+      "offset": 1128468,
+      "frames": 4056
+    },
+    "dough.2": {
+      "offset": 1136580,
+      "frames": 4056
+    },
+    "buzz.0": {
+      "offset": 1144692,
+      "frames": 10248
+    },
+    "buzz.1": {
+      "offset": 1165188,
+      "frames": 10248
+    },
+    "buzz.2": {
+      "offset": 1185684,
+      "frames": 10248
+    },
+    "tin.0": {
+      "offset": 1206180,
+      "frames": 6864
+    },
+    "tin.1": {
+      "offset": 1219908,
+      "frames": 6864
+    },
+    "tin.2": {
+      "offset": 1233636,
+      "frames": 6864
+    },
+    "bubble.0": {
+      "offset": 1247364,
+      "frames": 3936
+    },
+    "bubble.1": {
+      "offset": 1255236,
+      "frames": 3936
+    },
+    "bubble.2": {
+      "offset": 1263108,
+      "frames": 3936
+    },
+    "rustle.0": {
+      "offset": 1270980,
+      "frames": 3552
+    },
+    "rustle.1": {
+      "offset": 1278084,
+      "frames": 3552
+    },
+    "rustle.2": {
+      "offset": 1285188,
+      "frames": 3552
+    },
+    "twinkle.0": {
+      "offset": 1292292,
+      "frames": 8352
+    },
+    "twinkle.1": {
+      "offset": 1308996,
+      "frames": 8352
+    },
+    "twinkle.2": {
+      "offset": 1325700,
+      "frames": 8352
+    },
+    "clap.0": {
+      "offset": 1342404,
+      "frames": 2280
+    },
+    "clap.1": {
+      "offset": 1346964,
+      "frames": 2280
+    },
+    "clap.2": {
+      "offset": 1351524,
+      "frames": 2280
+    },
+    "cat.meow": {
+      "offset": 1356084,
+      "frames": 23040
+    },
+    "cat.purr": {
+      "offset": 1402164,
+      "frames": 62400
+    },
+    "dog.bark": {
+      "offset": 1526964,
+      "frames": 23040
+    },
+    "dog.pant": {
+      "offset": 1573044,
+      "frames": 39840
+    },
+    "fox.yip": {
+      "offset": 1652724,
+      "frames": 26400
+    },
+    "fox.chuckle": {
+      "offset": 1705524,
+      "frames": 52320
+    },
+    "rabbit.sniff": {
+      "offset": 1810164,
+      "frames": 26400
+    },
+    "rabbit.thump": {
+      "offset": 1862964,
+      "frames": 52320
+    },
+    "redPanda.twitter": {
+      "offset": 1967604,
+      "frames": 26400
+    },
+    "redPanda.trill": {
+      "offset": 2020404,
+      "frames": 62400
+    },
+    "raccoon.chitter": {
+      "offset": 2145204,
+      "frames": 26400
+    },
+    "raccoon.patter": {
+      "offset": 2198004,
+      "frames": 62400
+    },
+    "otter.whistle": {
+      "offset": 2322804,
+      "frames": 26400
+    },
+    "otter.peep": {
+      "offset": 2375604,
+      "frames": 62400
+    },
+    "ferret.dook": {
+      "offset": 2500404,
+      "frames": 26400
+    },
+    "ferret.rustle": {
+      "offset": 2553204,
+      "frames": 62400
+    },
+    "squirrel.chitter": {
+      "offset": 2678004,
+      "frames": 26400
+    },
+    "squirrel.twitter": {
+      "offset": 2730804,
+      "frames": 26400
+    },
+    "skunk.sniff": {
+      "offset": 2783604,
+      "frames": 26400
+    },
+    "skunk.rustle": {
+      "offset": 2836404,
+      "frames": 62400
+    },
+    "hamster.twitter": {
+      "offset": 2961204,
+      "frames": 26400
+    },
+    "hamster.peep": {
+      "offset": 3014004,
+      "frames": 62400
+    },
+    "guineaPig.whistle": {
+      "offset": 3138804,
+      "frames": 26400
+    },
+    "guineaPig.trill": {
+      "offset": 3191604,
+      "frames": 62400
+    },
+    "wolf.howl": {
+      "offset": 3316404,
+      "frames": 26400
+    },
+    "wolf.huff": {
+      "offset": 3369204,
+      "frames": 62400
+    },
+    "bear.grunt": {
+      "offset": 3494004,
+      "frames": 26400
+    },
+    "bear.hum": {
+      "offset": 3546804,
+      "frames": 62400
+    }
+  }
+}

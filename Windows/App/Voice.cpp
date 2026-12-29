@@ -3,13 +3,14 @@
 
 namespace win {
 namespace {
-constexpr double rate = 24000;
+constexpr double rate = SCSoundRate;
 /// Plays one sound after the other, in a thread that sleeps when there is none. Windows' own call for
 /// this can only break off, which clicks.
 class Speaker {
     std::mutex lock;
     std::shared_ptr<const Voice::Sound> wanted;
-    double volume = 1;
+    std::atomic<double> volume{1};
+    double trim = 1;
     bool busy = false;
     std::atomic<bool> fading{false};
     const HANDLE bell = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -21,7 +22,7 @@ class Speaker {
             double loud = 1;
             {
                 const std::lock_guard<std::mutex> hold(me.lock);
-                s = std::exchange(me.wanted, nullptr), loud = me.volume;
+                s = std::exchange(me.wanted, nullptr), loud = me.trim;
                 me.busy = s != nullptr;
                 if (s)
                     me.fading = false;
@@ -32,7 +33,8 @@ class Speaker {
                 WaitForSingleObject(me.bell, INFINITE);
         }
     }
-    void perform(const Voice::Sound &s, double loud) {
+    void perform(const Voice::Sound &s, double strength) {
+        double loud = volume.load() * strength;
         WAVEFORMATEX f{WAVE_FORMAT_PCM, WORD(s.channels), DWORD(s.rate), DWORD(s.rate * s.channels * 2), WORD(s.channels * 2), 16, 0};
         const HANDLE done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         HWAVEOUT out = nullptr;
@@ -46,7 +48,9 @@ class Speaker {
             bool more = true;
             const auto write = [&](int i) {
                 int16_t *to = &room[piece * size_t(i)];
-                more = more && Voice::next(s, at, loud, fading, left, to, piece);
+                const double target = volume.load() * strength;
+                more = more && Voice::next(s, at, loud, fading, left, to, piece, target);
+                loud = target;
                 return more && waveOutWrite(out, &head[i], sizeof head[i]) == MMSYSERR_NOERROR;
             };
             int going = 0;
@@ -76,17 +80,22 @@ class Speaker {
         return *one;
     }
     /// While there is one already, only what belongs right behind it still comes.
-    void play(const std::shared_ptr<const Voice::Sound> &s, double how, bool behind) {
-        if (!s || s->samples.empty())
+    void play(const std::shared_ptr<const Voice::Sound> &s, double how, double strength, bool behind) {
+        if (!s || s->samples.empty() || !bell)
             return;
         const std::lock_guard<std::mutex> hold(lock);
         if (busy && !behind && !fading)
             return;
-        wanted = s, volume = how, busy = true;
         static const HANDLE thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
+        if (!thread)
+            return;
+        wanted = s;
+        volume = how;
+        trim = strength;
+        busy = true;
         SetEvent(bell);
-        (void)thread;
     }
+    void level(double how) { volume = how; }
     void fade() {
         const std::lock_guard<std::mutex> hold(lock);
         wanted = nullptr;
@@ -367,39 +376,44 @@ Voice::Sound Voice::wave(const Resource &r) {
     }
     return s;
 }
-bool Voice::next(const Sound &s, size_t &at, double volume, bool fading, double &left, int16_t *out, size_t count) {
-    if (at >= s.samples.size() || left <= 0)
+bool Voice::next(const Sound &s, size_t &at, double volume, bool fading, double &left, int16_t *out,
+                 size_t count, double target) {
+    if (at >= s.samples.size() || left <= 0 || !out || !count || s.channels < 1 || s.rate < 1)
         return false;
     const double less = 1 / (.06 * s.rate);
+    const double step = target >= 0 ? (target - volume) / std::max<size_t>(1, count / s.channels) : 0;
     for (size_t i = 0; i < count; i++) {
         out[i] = at < s.samples.size() ? int16_t(std::lround(s.samples[at++] * volume * left)) : int16_t(0);
-        if (fading && (i + 1) % size_t(s.channels) == 0)
-            left = std::max(0., left - less);
+        if ((i + 1) % size_t(s.channels) == 0) {
+            volume += step;
+            if (fading)
+                left = std::max(0., left - less);
+        }
     }
     return true;
 }
 
 void Voice::match(const CatRef &who, double how) {
-    if (pet && pet->body == who->body && speed == how)
+    if (pet && who && pet->body == who->body && speed == how)
         return;
-    quiet();
-    pet = who, speed = how;
+    if (pet)
+        quiet();
+    pet = who;
+    speed = how;
     loud = soft = nullptr;
     purring = nullptr;
+    hearing.clear();
 }
-void Voice::react(const SCOutput &f, const SCCompanion *from, bool allowed, double volume) {
-    allowed = allowed && volume > 0;
-    if (allowed) {
-        if (hearing.size() >= 8 && !hearing.count(from)) // they are gone by now
-            hearing.clear();
-        auto &sounds = hearing[from];
-        double progress = 0;
-        const int kind = sc_motion_progress(from, &progress);
-        const Noise accent = sounds.accent(kind, progress);
-        const Noise usual = sounds.next(f, sc_pop_visible(from));
-        Foley::play(usual == Noise::None ? accent : usual, volume, kind);
-    }
-    // Another one who is on the same page doesn't stop him.
+void Voice::react(const SCOutput &f, const SCCompanion *from, bool allowed, double volume, double trim) {
+    if (!from)
+        return;
+    allowed = allowed && std::isfinite(volume) && volume > 0 && std::isfinite(trim) && trim > 0;
+    if (hearing.size() >= 8 && !hearing.count(from))
+        hearing.clear();
+    const Noise noise = hearing[from].listen(f, from, allowed);
+    if (noise != Noise::None)
+        Foley::play(noise, volume, false, trim);
+    // Another pet on the same page cannot stop this one's purr.
     if (purring == from && (f.clip != SCPurr || !allowed)) {
         purring = nullptr;
         Speaker::here().fade();
@@ -408,40 +422,85 @@ void Voice::react(const SCOutput &f, const SCCompanion *from, bool allowed, doub
         return;
     if (f.cue == SCVoicePurr)
         purring = from;
-    say(f.cue, volume);
+    say(f.cue, volume, trim);
 }
-void Voice::say(int cue, double volume) {
+
+int Voice::cueFor(SCSpecies family, bool calls) {
+    constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter, SCVoiceWhistle, SCVoiceDook,
+                            SCVoiceChitter, SCVoiceSniff, SCVoiceTwitter, SCVoiceWhistle, SCVoiceHowl, SCVoiceGrunt};
+    constexpr int gentle[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump, SCVoiceTrill, SCVoicePatter, SCVoicePeep, SCVoiceRustle,
+                              SCVoiceTwitter, SCVoiceRustle, SCVoicePeep, SCVoiceTrill, SCVoiceHuff, SCVoiceHum};
+    static_assert(std::size(call) == std::size(families) && std::size(gentle) == std::size(families));
+    if (size_t(family) >= std::size(call))
+        return -1;
+    return calls ? call[family] : gentle[family];
+}
+
+Voice::Sound Voice::sample(const Cat &pet, int cue, double speed, Resource bank) {
+    const auto family = pet.movement();
+    if (cue < 0 || !std::isfinite(speed) || size_t(family) >= std::size(families))
+        return {};
+    const bool calls = cue == cueFor(family, true);
+    if (!calls && cue != cueFor(family, false))
+        return {};
+    // Keep an imported model's voice tied to the selected motion guide,
+    // never to the owner's display name or the name in a recipe.
+    const wstring actor = family == pet.family ? pet.name : speciesInfo(family).favorite;
+    Sound sound;
+    if (bank && bank.size <= INT32_MAX) {
+        const auto name = narrow(actor);
+        const auto read = [&](int16_t *data, int capacity) {
+            return sc_sound_voice(bank.data, int32_t(bank.size), family, cue, name.c_str(), speed, data, capacity);
+        };
+        const int n = read(nullptr, 0);
+        if (n > 0 && n <= SCSoundRate * 6) {
+            sound.rate = SCSoundRate;
+            sound.samples.resize(size_t(n));
+            if (read(sound.samples.data(), n) != n)
+                sound.samples.clear();
+        }
+    }
+    if (sound.samples.empty()) {
+        if (woodland(family))
+            sound = wild(cue, actor, speed);
+        else if (family == SCSpeciesDog)
+            sound = puppy(calls, actor, speed);
+        else {
+            if (!calls && pet.motion())
+                sound = purr(pet, speed);
+            if (sound.samples.empty())
+                sound = wave(Resource::find(calls ? L"MEOW" : L"PURR", L"WAVE"));
+        }
+    }
+    balance(sound.samples, cue == SCVoicePurr);
+    return sound;
+}
+
+void Voice::say(int cue, double volume, double trim) {
     if (!pet)
         return;
-    // One that comes late may still be from the pet before, and a cat doesn't bark.
-    constexpr int call[] = {SCVoiceMeow, SCVoiceBark, SCVoiceYip, SCVoiceSniff, SCVoiceTwitter, SCVoiceChitter, SCVoiceWhistle, SCVoiceDook,
-                             SCVoiceChitter, SCVoiceSniff, SCVoiceTwitter, SCVoiceWhistle, SCVoiceHowl, SCVoiceGrunt};
-    constexpr int gentle[] = {SCVoicePurr, SCVoicePant, SCVoiceChuckle, SCVoiceThump, SCVoiceTrill, SCVoicePatter, SCVoicePeep, SCVoiceRustle,
-                               SCVoiceTwitter, SCVoiceRustle, SCVoicePeep, SCVoiceTrill, SCVoiceHuff, SCVoiceHum};
-    static_assert(std::size(call) == std::size(families) && std::size(gentle) == std::size(families));
-    const bool calls = cue == call[pet->movement()];
-    if (!calls && cue != gentle[pet->movement()])
+    const auto family = pet->movement();
+    const bool calls = cue == cueFor(family, true);
+    if (!calls && cue != cueFor(family, false))
         return;
     auto &s = calls ? loud : soft;
-    if (!s) {
-        Sound made;
-        if (woodland(pet->movement()))
-            made = wild(cue, pet->movement() == pet->family ? pet->name : speciesInfo(pet->movement()).favorite, speed);
-        else if (pet->movement() == SCSpeciesDog)
-            made = puppy(calls, pet->movement() == pet->family ? pet->name : L"Biscuit", speed);
-        else if (!calls)
-            made = purr(*pet, speed);
-        if (made.samples.empty() && pet->movement() == SCSpeciesCat)
-            made = wave(Resource::find(calls ? L"MEOW" : L"PURR", L"WAVE"));
-        balance(made.samples, cue == SCVoicePurr);
-        s = std::make_shared<const Sound>(std::move(made));
-    }
-    // A purr is as long as the movement, and the next one may come a moment before it has ended.
-    Speaker::here().play(s, std::clamp(volume, 0., 1.), cue == SCVoicePurr);
+    if (!s)
+        s = std::make_shared<const Sound>(sample(*pet, cue, speed, Foley::bank()));
+    Speaker::here().play(s, std::clamp(volume, 0., 1.), std::clamp(trim, 0., 1.), cue == SCVoicePurr);
 }
+
+void Voice::level(double volume) {
+    if (!std::isfinite(volume) || volume <= 0)
+        return quiet();
+    volume = std::min(volume, 1.);
+    Speaker::here().level(volume);
+    Foley::level(volume);
+}
+
 void Voice::quiet() {
     Speaker::here().fade();
     Foley::quiet();
+    purring = nullptr;
     hearing.clear();
 }
 } // namespace win

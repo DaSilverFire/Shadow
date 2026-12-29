@@ -3,6 +3,7 @@
 #include "Pages.hpp"
 #include "Pointer.hpp"
 #include "Encode.hpp"
+#include "StudioPresets.hpp"
 #include <cstdio>
 
 namespace win {
@@ -16,6 +17,33 @@ void check(bool ok, const char *what) {
     if (!ok)
         throw std::runtime_error(what);
     ++checked;
+}
+void lookbookFiles(const fs::path &folder, const fs::path &out) {
+    std::set<wstring> used;
+    for (const auto &entry : fs::directory_iterator(folder)) {
+        if (entry.path().extension() != L".shadowpet")
+            continue;
+        const auto opened = exchange::read(entry.path().wstring(), SCSpeciesCat);
+        const auto &p = opened.profile;
+        const auto recipe = std::find_if(std::begin(studioOutfits), std::end(studioOutfits),
+                                         [&](const auto &item) { return p.nickname == item.name; });
+        check(recipe != std::end(studioOutfits) && opened.pet && !opened.mesh, "known Lookbook recipe");
+        const auto body = PetSupply::shared().find(p.base);
+        check(body && body->included && used.insert(p.base).second, "one example per starter");
+        Prefs preferences;
+        preferences.choose(p.base);
+        const auto native = recipe->look(preferences);
+        check(native.finish == p.finish && native.page == p.page && !p.finish.hasSet(),
+              "studio recipe matches the imported appearance");
+        const auto path = out / entry.path().filename();
+        exchange::write(path.wstring(), p, {});
+        const auto saved = exchange::read(path.wstring(), SCSpeciesCat);
+        check(saved.profile == p, "reopen Lookbook export");
+        std::printf("  %s · %s\n", narrow(p.nickname).c_str(), narrow(p.base).c_str());
+    }
+    check(used.size() == std::size(studioOutfits), "complete Lookbook");
+    std::puts("PASS 12 Mac Lookbook imports, appearance comparisons and Windows round trips");
+    std::fflush(stdout);
 }
 template <class F> void reject(const char *what, F f) {
     bool failed = false;
@@ -63,16 +91,30 @@ wstring awaitPets(PetDownloads &task) {
 void catalog(const fs::path &out) {
     auto &s = PetSupply::shared();
     const auto pack = s.adjacent();
-    check(s.entries().size() == 90 && CatFile::all().size() == 90, "catalog length");
+    const auto &files = CatFile::all();
+    check(s.entries().size() == 106 && files.size() == s.entries().size(), "catalog length");
+    check(files.front().name == L"Shadow" &&
+              std::is_sorted(files.begin() + 1, files.end(),
+                             [](const auto &a, const auto &b) { return a.name < b.name; }),
+          "Shadow first, then the full catalog in name order");
+    const auto index = Resource::find(L"LIBRARY", L"PETLIST");
+    const auto pages = Resource::find(L"LIBRARY", L"PAGECOLORS");
+    const auto looks = Resource::find(L"LOOKS", L"FACE");
+    check(index && pages && looks && pages.size == files.size() * sizeof(files.front().eye),
+          "embedded catalog, page colors and look atlas");
     check(!pack.empty() && fs::file_size(pack) == s.size(), "adjacent pack");
     int included = 0, extra = 0, actors = 0;
-    uint64_t next = 8, bytes = 0;
+    uint64_t next = 8, bytes = 0, bundled = index.size + pages.size + looks.size;
     for (const auto &e : s.entries()) {
         const auto *f = CatFile::named(e.name);
         check(f && f->name == e.name && f->family == e.family && f->face && f->available() == e.included,
               "stable catalog");
-        if (e.motion)
+        check(e.name == L"Shadow" || *f->breed, "searchable breed for every named body");
+        bundled += e.face.size + e.model.size + e.motion.size;
+        if (e.motion) {
+            check(!e.included && e.name == speciesInfo(e.family).favorite, "offline movement identity");
             ++actors;
+        }
         std::string data;
         if (e.included) {
             ++included;
@@ -98,7 +140,7 @@ void catalog(const fs::path &out) {
         sc_model_page_in(data.data(), data.size(), page.data());
         check(f->eye == page, "pack page color");
     }
-    check(included == 12 && extra == 78 && actors == 12 && next == s.size() && bytes < 100000000,
+    check(included == 12 && extra == 94 && actors == 12 && next == s.size() && bundled < 100000000,
           "small starter and complete pack");
     check(CatFile::kind(SCSpeciesCat).size() == 6 && CatFile::kind(SCSpeciesDog).size() == 6,
           "six per family");
@@ -139,9 +181,10 @@ void catalog(const fs::path &out) {
     trial.install(L"Honey", bytes1, work);
     trial.remove(L"Honey");
     check(fs::is_empty(location), "repair and removal leave no temporary entries");
-    std::printf("PASS 90 catalog entries, 12 included bodies (%llu bytes), %d actors, 78 ranges and all "
-                "hashes\n",
-                static_cast<unsigned long long>(bytes), actors);
+    std::printf("PASS %zu catalog entries, %d included bodies (%llu bytes), %d actors, %llu bytes of "
+                "embedded pet resources, %d ranges and all hashes\n",
+                files.size(), included, static_cast<unsigned long long>(bytes), actors,
+                static_cast<unsigned long long>(bundled), extra);
 }
 void motions() {
     int pairs = 0;
@@ -382,9 +425,23 @@ void recovery(const fs::path &examples) {
     check(awaitPets(task).empty() && !s.ready(L"Boba"),
           "cancel does not change selection or start next pet");
     back.remove(created);
+    back.favoritePets.insert(L"Orson");
+    back.cat = L"Orson";
     back.save();
-    check(Prefs::load().made().empty() && !Prefs::load().profile(created).animations,
+    back = Prefs::load();
+    check(back.made().empty() && !back.profile(created).animations,
           "deleted profile cannot resurrect its actions");
+    check(back.cat == L"Shadow" && back.restoreID == L"Orson" &&
+              back.libraryReason(L"Orson") == L"Favorite" && !back.available(L"Orson"),
+          "a missing new favorite keeps its identity and falls back to Shadow");
+    task.start({L"Orson"}, true);
+    check(awaitPets(task) == L"Orson" && task.issue.empty(), "restore a new favorite offline");
+    back.useInstalled(L"Orson");
+    back.save();
+    back = Prefs::load();
+    check(back.cat == L"Orson" && back.restoreID.empty() && back.favoritePets.contains(L"Orson") &&
+              back.family() == SCSpeciesBear && back.label(back.cat) == L"Orson · Spectacled bear",
+          "new favorite is selectable after recovery and relaunch");
     std::puts("PASS restored custom selection, validated pending import, favorites, protected bodies, "
               "cancellation and settings");
 }
@@ -497,7 +554,13 @@ int wmain(int argc, wchar_t **argv) {
         check(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "initialize COM");
         const fs::path examples = argv[1], clips = argv[2], out = argv[3];
         check(fs::create_directory(out), "new test directory required");
+        if (examples == L"--lookbook") {
+            lookbookFiles(clips, out);
+            CoUninitialize();
+            return 0;
+        }
         catalog(out);
+        lookbookFiles(examples / L"Lookbook", out);
         motions();
         animations(examples, clips, out);
         recovery(examples);

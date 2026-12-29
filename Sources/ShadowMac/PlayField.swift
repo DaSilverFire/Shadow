@@ -65,6 +65,8 @@ struct PlayField: View {
     @State private var classic: Set<Toy> = []
     @State private var special: Set<PlayItem> = []
     @State private var score: RoundProgress?
+    @State private var records = PlayRecords()
+    @State private var newBest = false
     @State private var floor = CGSize.zero
     @GestureState private var dragging: (item: PlayItem, point: CGPoint)?
     private var wide: Bool { place == .window }
@@ -101,6 +103,10 @@ struct PlayField: View {
         .overlay {
             if help { HowToPlay(cat: prefs.displayName, family: family, place: place) { help = false } }
         }
+        .onAppear { records = PlayRecords(store: prefs.playStore) }
+        .onChange(of: running) { _, live in
+            if live { records = PlayRecords(store: prefs.playStore) }
+        }
         .onChange(of: prefs.cat) { _, _ in
             notice += 1
             score = nil
@@ -126,7 +132,7 @@ struct PlayField: View {
                         reset: reset, call: call, volume: volume, event: event,
                         toysChanged: { classic = $0 }, napAfter: prefs.activeNap, action: action,
                         autoplay: solo,
-                        liveToys: { special = $0 }, progress: { score = $0 }),
+                        liveToys: { special = $0 }, progress: updateRound),
                     outline: true))
             if !status.isEmpty && score == nil {
                 Text(status).font(.round(14, .bold)).lineLimit(1).foregroundStyle(shelfLook.ink)
@@ -313,33 +319,118 @@ struct PlayField: View {
         }
     }
     private var gameChoices: some View {
-        HStack(spacing: wide ? 10 : 6) {
-            ForEach(RoomGame.allCases) { game in
+        let columns = wide ? 6 : 3
+        let tight = floor.width < 840
+        let spacing = wide ? 7.0 : 5.0
+        let grid = [GridItem](repeating: .init(.flexible(minimum: 0), spacing: spacing), count: columns)
+        return LazyVGrid(columns: grid, spacing: spacing) {
+            ForEach(Array(RoomGame.allCases.enumerated()), id: \.element) { index, game in
+                let best = records.best[game.rawValue].map { game.resultLabel($0) }
+                let shortcut = KeyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [])
                 Button {
                     doAction(.start(game))
                 } label: {
-                    Group {
-                        if wide {
-                            HStack(spacing: 9) {
-                                ShelfIcon(item: game.symbol, family: family, side: 40)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(game.title).font(.round(15, .bold))
-                                    Text(game.prompt).font(.round(12)).foregroundStyle(shelfLook.soft)
-                                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                                        .multilineTextAlignment(.leading)
+                    if wide {
+                        HStack(spacing: tight ? 4 : 5) {
+                            gameIcon(game, side: tight ? 24 : 30)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(game.title).font(.round(tight ? 12 : 13.5, .bold)).minimumScaleFactor(0.85)
+                                if let best {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "star.fill").font(.system(size: 10))
+                                        Text(best).font(.round(tight ? 11 : 11.5)).minimumScaleFactor(0.8)
+                                    }.foregroundStyle(shelfLook.soft)
                                 }
-                                Spacer(minLength: 0)
-                            }.padding(.horizontal, 12)
-                        } else {
-                            VStack(spacing: 1) {
-                                ShelfIcon(item: game.symbol, family: family, side: 30)
-                                Text(game.title).font(.round(12, .bold))
-                            }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }.padding(.horizontal, tight ? 4 : 6)
+                    } else {
+                        HStack(spacing: 3) {
+                            gameIcon(game, side: 22)
+                            Text(game.title).font(.round(12, .bold)).minimumScaleFactor(0.86)
                         }
                     }
                 }
-                .press(Press(height: wide ? 67 : 58, side: 0, wide: true, corner: 16))
-                .accessibilityLabel(game.title).accessibilityHint(game.prompt).help(game.prompt)
+                .press(Press(height: wide ? 60 : 34, side: 0, wide: true, corner: wide ? 15 : 11))
+                .keyboardShortcut(running && !help ? shortcut : nil)
+                .accessibilityLabel(game.title)
+                .accessibilityValue(best.map { "Personal best " + $0 } ?? "")
+                .accessibilityHint(game.prompt)
+                .help(game.prompt + (best.map { " · Best " + $0 } ?? ""))
+            }
+        }
+    }
+
+    @ViewBuilder private func gameIcon(_ game: RoomGame, side: Double) -> some View {
+        if let toy = game.symbol {
+            ShelfIcon(item: toy, family: family, side: side)
+                .scaleEffect(toy == .box ? 0.79 : 1)
+        } else {
+            let art = game == .bells ? GameArt.bells[0] : game == .stars ? GameArt.star : GameArt.mail
+            Image(decorative: art.image, scale: ToyArt.density).resizable().scaledToFit()
+                .frame(width: side, height: side).accessibilityHidden(true)
+        }
+    }
+
+    private func updateRound(_ next: RoundProgress?) {
+        if let next, next.finished, score?.finished != true {
+            newBest = records.save(next, to: prefs.playStore)
+        } else if next?.finished != true {
+            newBest = false
+        }
+        score = next
+    }
+
+    @ViewBuilder private func challengeControls(_ result: RoundProgress, _ hint: GameHint) -> some View {
+        let canAct = running && !help && !soundOpen && hint.ready
+        if wide {
+            Text(hint.words).font(.round(15, .semibold))
+                .accessibilityAddTraits(.updatesFrequently)
+            Spacer(minLength: 0)
+        }
+        if result.game == .post {
+            ForEach(0..<4, id: \.self) { i in
+                let name = ["Left", "Up", "Down", "Right"][i]
+                let key: KeyEquivalent = [.leftArrow, .upArrow, .downArrow, .rightArrow][i]
+                let available = canAct && hint.directions.contains(i)
+                Button {
+                    doAction(.assist(i))
+                } label: {
+                    Image(systemName: "arrow." + name.lowercased())
+                }
+                .press(Press(height: 40, side: 0, size: 17, wide: true,
+                             on: hint.pressed == i, corner: 13))
+                .frame(width: wide ? 63 : nil)
+                .keyboardShortcut(available ? KeyboardShortcut(key, modifiers: []) : nil)
+                .accessibilityLabel("Step " + name.lowercased()).help(name + " arrow")
+                .disabled(!available)
+            }
+        } else {
+            ForEach(0..<3, id: \.self) { i in
+                let label = result.game == .bells ? BellSong.names[i] : ["Left", "Middle", "Right"][i]
+                let key = KeyboardShortcut(KeyEquivalent(Character(String(i+1))), modifiers: [])
+                Button {
+                    doAction(.assist(i))
+                } label: {
+                    HStack(spacing: 4) {
+                        if result.game == .bells {
+                            Image(decorative: GameArt.bells[i].image, scale: ToyArt.density)
+                                .resizable().scaledToFit().frame(width: 28, height: 28)
+                        }
+                        Text("\(i + 1)" + (wide || result.game != .bells ? " · " + label : ""))
+                            .font(.round(wide ? 14 : 13, .bold))
+                    }
+                }
+                .press(Press(kind: hint.pressed == i ? .strong : .pale, height: 40,
+                             side: wide ? 14 : 0, wide: !wide, corner: 13))
+                .keyboardShortcut(canAct ? key : nil)
+                .accessibilityLabel("\(i + 1) · \(label)").accessibilityHint("Press \(i+1)")
+                .accessibilityAddTraits(hint.pressed == i ? .isSelected : [])
+                .disabled(!canAct)
+            }
+            if result.game == .bells {
+                Button { doAction(.assist(3)) } label: { Image(systemName: "ear") }
+                    .press(.disc(38)).keyboardShortcut(canAct ? KeyboardShortcut("r", modifiers: []) : nil)
+                    .help("Hear the tune again · R").accessibilityLabel("Repeat tune").disabled(!canAct)
             }
         }
     }
@@ -353,7 +444,12 @@ struct PlayField: View {
                 Image(systemName: "chevron.left").fontWeight(.bold)
             }
             .press(.disc(32, size: 14)).help("Leave game").accessibilityLabel("Leave game")
+            .keyboardShortcut(running ? .cancelAction : nil)
             Text(title).font(.round(17, .bold))
+            if wide, let best = records.best[result.game.rawValue] {
+                Text("Best · " + result.game.resultLabel(best))
+                    .font(.round(13)).foregroundStyle(shelfLook.soft)
+            }
             Spacer(minLength: 4)
             HStack(spacing: 5) {
                 Image(systemName: won ? "star.fill" : "flag.fill")
@@ -362,9 +458,16 @@ struct PlayField: View {
         }.frame(height: 39)
         HStack(spacing: 8) {
             if won {
-                Text("You did it!").font(.round(16, .bold))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(newBest ? "New best!" : "You did it!").font(.round(16, .bold))
+                    Text(result.game.resultLabel(result.result)).font(.round(13))
+                        .foregroundStyle(shelfLook.soft)
+                }
                 Spacer()
                 Button("Play again") { doAction(.start(result.game)) }.press(.strong(42))
+                    .keyboardShortcut(running ? .defaultAction : nil)
+            } else if let hint = result.hint {
+                challengeControls(result, hint)
             } else if result.game == .find {
                 if wide {
                     Text(findHint(result)).font(.round(15, .semibold))
@@ -393,7 +496,10 @@ struct PlayField: View {
                     .press(.strong(41))
             }
         }.frame(height: wide ? 60 : 50)
-        if !wide && result.game == .find && !won {
+        if !wide, let hint = result.hint, !won {
+            Text(hint.words).font(.round(13, .semibold)).lineLimit(1)
+                .accessibilityAddTraits(.updatesFrequently)
+        } else if !wide && result.game == .find && !won {
             Text(findHint(result)).font(.round(12, .semibold)).lineLimit(1)
         }
     }
@@ -451,14 +557,14 @@ private struct HowToPlay: View {
                 )
                 idea(
                     "gamecontroller.fill", "Games",
-                    "Pop bubbles, land a throw on the target or find the mouse. Use the arrow to leave a round."
+                    "Steer the basket or echo the bells with 1–3. Use the arrow keys to deliver mail. Escape leaves a round."
                 )
                 idea(
                     "pawprint.fill", "Solo play",
                     "Your pet chooses a toy after a few quiet seconds. Tap the paw to turn this on or off.")
                 idea(
                     "sun.max.fill", "Change the room",
-                    "Use the scene button to visit the sunroom, orchard or beach. Tap the moon or sun to switch the light."
+                    "Tap the room name to cycle through five scenes, including Alpine and Pond. Tap the sun or moon to change the light."
                 )
             }.padding(.vertical, 5)
         }

@@ -7,8 +7,10 @@ namespace win {
 namespace {
 constexpr auto home = SHADOW_SETTINGS, apart = SHADOW_SETTINGS L"\\MakeWay",
                games = SHADOW_SETTINGS L"\\SightGames", following = SHADOW_SETTINGS L"\\FollowApps",
+               drawingApps = SHADOW_SETTINGS L"\\DrawingApps.v1",
                pound = SHADOW_SETTINGS L"\\Pets", grove = SHADOW_SETTINGS L"\\Grove.v1",
                hearts = SHADOW_SETTINGS L"\\FavoritePets.v1",
+               looks = SHADOW_SETTINGS L"\\Lookbook.v1",
                outfits = SHADOW_SETTINGS L"\\MixedOutfits.v1";
 std::optional<uint32_t> ask(const wstring &key, const wchar_t *name) {
     DWORD v = 0, size = sizeof v;
@@ -64,6 +66,17 @@ Profile profile(const wstring &key, const wstring &id) {
     };
     p.nickname = words(key, L"Name", {});
     p.finish.coat = dye(L"Coat"), p.finish.eyes = dye(L"Eyes"), p.finish.otherEye = dye(L"RightEye"), p.finish.beans = dye(L"Beans");
+    for (size_t i = 0; i < FurColors::keys.size(); ++i) {
+        const auto v = ask(key, (L"Fur." + wide(FurColors::keys[i])).c_str());
+        if (v && *v <= 0xffffff)
+            p.finish.regions[i] = *v;
+    }
+    for (size_t i = 0; i < BodyShape::keys.size(); ++i) {
+        // Offset signed adjustments into a bounded, unsigned REG_DWORD.
+        const auto v = ask(key, (L"Body." + wide(BodyShape::keys[i])).c_str());
+        if (v && *v <= 200)
+            p.finish.proportions[i] = int(*v) - 100;
+    }
     p.finish.wear = Wear(one(L"Wear", std::size(racks::wears), 0)), p.finish.pattern = Pattern(one(L"Pattern", std::size(racks::patterns), uint32_t(Pattern::edge)));
     p.finish.charm = Charm(one(L"Tag", std::size(racks::charms), 0)), p.finish.fabric = dye(L"Fabric").value_or(Finish::red);
     // By their names, as another version may have them in another order.
@@ -150,6 +163,11 @@ void write(const wstring &key, const Profile &p) {
     };
     write(key, L"Name", p.nickname); // also makes the key
     dye(L"Coat", p.finish.coat), dye(L"Eyes", p.finish.eyes), dye(L"RightEye", p.finish.otherEye), dye(L"Beans", p.finish.beans);
+    for (size_t i = 0; i < FurColors::keys.size(); ++i)
+        dye((L"Fur." + wide(FurColors::keys[i])).c_str(), p.finish.regions[i]);
+    for (size_t i = 0; i < BodyShape::keys.size(); ++i)
+        if (int n = p.finish.proportions[i]; n && n >= -100 && n <= 100)
+            write(key, (L"Body." + wide(BodyShape::keys[i])).c_str(), uint32_t(n + 100));
     if (p.isMade() && p.finish.design(p.base))
         write(key, L"Design", p.finish.lookKey);
     dye(L"Page", p.page);
@@ -188,6 +206,72 @@ void write(const wstring &key, const Profile &p) {
         write(key, L"ZUp", uint32_t(p.fit->zUp));
     }
     writePortrait(key, p);
+}
+
+// Save just appearance and a title. Numbered slots keep user-written names
+// (including separators and emoji) out of registry paths. Flip between two
+// copies so an interrupted save leaves the previous shelf readable.
+wstring shelfKey(const wstring &id, DWORD side) {
+    return wstring(looks) + L"\\" + id + (side ? L"\\B" : L"\\A");
+}
+bool shelfID(const wstring &id) {
+    return !id.empty() && id.size() < 128 && id.find_first_of(L"\\/") == wstring::npos;
+}
+std::optional<Lookbook::Shelf> readShelf(const wstring &id, DWORD side) {
+    const auto key = shelfKey(id, side);
+    const auto count = ask(key, L"Count");
+    if (!count || *count > Lookbook::limit)
+        return {};
+    Lookbook::Shelf items;
+    for (DWORD i = 0; i < *count; ++i) {
+        const auto slot = key + L"\\" + std::to_wstring(i);
+        const auto title = letters::clean(words(slot, L"Title", {}));
+        const auto saved = profile(slot, id);
+        const auto *file = CatFile::named(saved.base);
+        if (title.empty() || !file || saved.base != file->name || saved.fit)
+            return {};
+        items.push_back({title, saved.base, saved.finish, saved.page});
+    }
+    return items;
+}
+void readLooks(Prefs &p) {
+    for (const auto &id : within(looks)) {
+        const auto *file = p.file(id);
+        if (!shelfID(id) || !file || file->name != p.base(id))
+            continue;
+        const auto side = ask(wstring(looks) + L"\\" + id, L"Active");
+        if (!side || *side > 1)
+            continue;
+        auto items = readShelf(id, *side);
+        if (!items)
+            items = readShelf(id, 1 - *side);
+        if (items && !items->empty())
+            p.lookbook.shelves[id] = std::move(*items);
+    }
+}
+bool writeShelf(const wstring &id, const Lookbook::Shelf &items) {
+    if (!shelfID(id) || items.size() > Lookbook::limit)
+        return false;
+    const auto parent = wstring(looks) + L"\\" + id;
+    const DWORD side = ask(parent, L"Active").value_or(0) == 1 ? 0 : 1;
+    const auto key = shelfKey(id, side);
+    const auto status = RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
+    if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND)
+        return false;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const auto slot = key + L"\\" + std::to_wstring(i);
+        Profile saved;
+        saved.base = items[i].body;
+        saved.finish = items[i].finish;
+        saved.page = items[i].page;
+        write(slot, saved);
+        write(slot, L"Title", items[i].title);
+    }
+    write(key, L"Count", uint32_t(items.size()));
+    if (readShelf(id, side) != items)
+        return false;
+    write(parent, L"Active", uint32_t(side));
+    return ask(parent, L"Active") == side;
 }
 
 // Old readers replace the edited pet's key. They can preserve its regular
@@ -316,10 +400,12 @@ void forgetDeletedOutfits(const wchar_t *parent) {
 /// What there is in the registry now, so that only what has changed is written again.
 struct {
     bool known = false;
+    Lookbook lookbook;
     std::map<wstring, Profile> pets;
     std::set<wstring> favorites;
     std::map<wstring, wstring> excluded, marked;
     FollowList followed;
+    std::map<wstring, wstring> artApps;
 } kept;
 } // namespace
 
@@ -353,6 +439,10 @@ Profile Profile::clean(const wstring &id) const {
         p.fit.reset();
     if (p.fit)
         p.finish = {};
+    if (!p.finish.regions.valid())
+        p.finish.regions = {};
+    if (!p.finish.proportions.valid())
+        p.finish.proportions = {};
     if (p.finish.plain() && !p.fit)
         p.face.clear();
     return p;
@@ -416,6 +506,8 @@ void Prefs::remove(const wstring &id) {
         return;
     if (cat == id) choose(available(p.base) ? p.base : L"Shadow");
     if (restoreID == id) restoreID.clear();
+    lookbook.shelves.erase(id);
+    favoritePets.erase(id);
     for (auto &last : lastPet)
         if (last == id)
             last = p.base;
@@ -497,10 +589,23 @@ Prefs Prefs::load() {
     p.enabled = read(L"Enabled", 1), p.cursorOnly = read(L"CatCursor", 1), p.pinned = read(L"Pin", 0);
     p.sound = read(L"Audio", 0);
     p.effectsVolume = std::min<DWORD>(read(L"EffectsVolume", 84), 100) / 100.;
-    p.playScene = int(std::min<DWORD>(2, read(L"PlayScene", 0)));
+    HKEY scores{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, home, 0, KEY_QUERY_VALUE, &scores) == ERROR_SUCCESS) {
+        p.playRecords.load(scores);
+        RegCloseKey(scores);
+    }
+    p.playScene = int(std::min<DWORD>(4, read(L"PlayScene", 0)));
+    auto &r = p.routines;
+    r.idleTricks = read(L"Studio.IdleTricks", 0) == 1;
+    r.favorite = int(read(L"Studio.Trick", SCTrickHighFive));
+    r.minutes = int(read(L"Studio.Minutes", 25));
+    r.every = int(read(L"Studio.Every", 0));
+    r.sanitize();
     p.independentPlay = read(L"SoloPlay", 1);
     p.playInverted = read(L"PlayInverted", 0);
     p.tricks = read(L"Tricks", 1), p.typing = read(L"Typing", 1), p.music = read(L"Music", 1);
+    const auto mode = read(L"DrawingMode", 0);
+    p.drawing.mode = mode <= DWORD(DrawingMode::Off) ? DrawingMode(mode) : DrawingMode::Auto;
     p.power = read(L"Power", 1), p.gestures = read(L"Gestures", 1), p.told = read(L"Told", 0);
     const auto dye = [](const wchar_t *name) {
         const auto v = ask(home, name);
@@ -577,12 +682,16 @@ Prefs Prefs::load() {
         if (!(one == Profile{}))
             p.pets[id] = std::move(one);
     }
+    readLooks(p);
+    kept.lookbook = p.lookbook;
     for (const auto &e : PetSupply::shared().entries())
         if (ask(hearts, e.name.c_str()).value_or(0)) p.favoritePets.insert(e.name);
     kept.favorites = p.favoritePets;
     p.restoreID = words(home, L"RestorePet.v1", {});
     if (!p.restoreID.empty() && !PetSupply::shared().find(p.base(p.restoreID))) p.restoreID.clear();
-    if (const auto *f = p.file(); f && f->name == p.base(p.cat) && !f->available()) {
+    if (const auto *f = p.file(); !f || f->name != p.base(p.cat))
+        p.cat = L"Shadow";
+    else if (!f->available()) {
         p.restoreID = p.cat;
         p.cat = L"Shadow";
     }
@@ -602,6 +711,20 @@ Prefs Prefs::load() {
     };
     apps(apart, p.excluded);
     apps(win::games, s.games);
+    HKEY artKey{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, drawingApps, 0, KEY_READ, &artKey) == ERROR_SUCCESS) {
+        for (DWORD i = 0; i < 1024 && p.drawing.extra.size() < DrawingTools::limit; ++i) {
+            wchar_t id[4097]{}, label[502]{};
+            DWORD a = std::size(id), b = sizeof label - sizeof(wchar_t), kind = 0;
+            const auto rc = RegEnumValueW(artKey, i, id, &a, nullptr, &kind, reinterpret_cast<BYTE *>(label), &b);
+            if (rc == ERROR_NO_MORE_ITEMS)
+                break;
+            if (rc == ERROR_SUCCESS && kind == REG_SZ && b % sizeof(wchar_t) == 0)
+                p.drawing.add(id, label);
+        }
+        RegCloseKey(artKey);
+    }
+    kept.artApps = p.drawing.extra;
     kept.known = true, kept.pets = p.pets, kept.excluded = p.excluded, kept.marked = s.games;
     kept.followed = p.followed;
     return p;
@@ -610,6 +733,16 @@ void Prefs::save() const {
     write(L"Size", size), write(home, shared);
     write(L"Enabled", enabled), write(L"CatCursor", cursorOnly), write(L"Pin", pinned);
     write(L"FullScreenRoam", sight.roam.fullscreen);
+    write(L"DrawingMode", DWORD(drawing.mode));
+    if (!kept.known || kept.artApps != drawing.extra) {
+        for (const auto &[id, name] : kept.artApps)
+            if (!drawing.extra.contains(id))
+                RegDeleteKeyValueW(HKEY_CURRENT_USER, drawingApps, id.c_str());
+        for (const auto &[id, name] : drawing.extra)
+            if (Program::validId(id))
+                write(drawingApps, id.c_str(), name.substr(0, 500));
+        kept.artApps = drawing.extra;
+    }
     if (!kept.known || kept.followed != followed) {
         for (const auto &[id, rule] : kept.followed)
             if (!followed.count(id))
@@ -626,6 +759,25 @@ void Prefs::save() const {
     write(L"SpareWallpaper", sight.roam.wallpaper);
     write(L"SpareMemes", sight.roam.memes);
     write(L"PlayScene", playScene);
+    write(L"Studio.IdleTricks", routines.idleTricks);
+    write(L"Studio.Trick", routines.favorite);
+    write(L"Studio.Minutes", routines.minutes);
+    write(L"Studio.Every", routines.every);
+    for (const auto &[id, items] : lookbook.shelves)
+        if (items != kept.lookbook.forPet(id) && writeShelf(id, items))
+            kept.lookbook.shelves[id] = items;
+    for (auto it = kept.lookbook.shelves.begin(); it != kept.lookbook.shelves.end();) {
+        if (!lookbook.shelves.contains(it->first) && writeShelf(it->first, {})) {
+            RegDeleteTreeW(HKEY_CURRENT_USER, (wstring(looks) + L"\\" + it->first).c_str());
+            it = kept.lookbook.shelves.erase(it);
+        } else
+            ++it;
+    }
+    HKEY scores{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, home, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &scores) == ERROR_SUCCESS) {
+        playRecords.save(scores);
+        RegCloseKey(scores);
+    }
     write(L"SoloPlay", independentPlay);
     write(L"PlayInverted", playInverted);
     write(L"Audio", sound), write(L"Tricks", tricks), write(L"Typing", typing);

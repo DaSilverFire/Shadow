@@ -4,13 +4,14 @@
 // the little signs. A studio belongs to one thread. The app has one for the desktop and one for
 // its window.
 #include "Pets.hpp"
+#include "RoomArt.hpp"
 #include <d3d11.h>
 #include <d2d1_1.h>
 #include <dwrite.h>
 #include <dxgi1_2.h>
 
 namespace win {
-/// A PNG as pixels: premultiplied, BGRA, top row first. Empty if it can't be read.
+/// WIC decodes PNG or JPEG into premultiplied BGRA, top row first.
 vector<uint8_t> decode(const Resource &, int &wide, int &high);
 /// And back into one, out of premultiplied BGRA.
 vector<uint8_t> encode(const uint8_t *pixels, int wide, int high);
@@ -34,7 +35,7 @@ class Studio {
     void clear(Canvas &, Colour = {0, 0, 0, 0});
     /// His root is at x, y, in pixels from the top left. What is there already stays behind him.
     bool draw(const Cat &, const SCPortrait &, Canvas &, double x, double y, bool outline = true, bool body = true,
-              const RECT *within = nullptr, bool mouthInk = true);
+              const RECT *within = nullptr, bool mouthInk = true, int artTool = SCArtNone);
     /// The actual accessory on its own, for the piece cards.
     bool piece(const Cat &, int slot, Canvas &, double magnification);
     /// One moment of a performance, for lists and the sprite sheet.
@@ -70,6 +71,7 @@ class Studio {
     /// Clothes will be wanted soon.
     static void foresee();
     const wstring &chip() const { return adapterName; }
+    RoomArt rooms;
 
   private:
     struct Coat;
@@ -88,7 +90,8 @@ class Studio {
     Coat *coat(const Cat &);
     bool ready(Easel &, Size, UINT samples);
     bool render(Easel &, UINT samples, const Cat &, const SCPortrait &, Canvas &, double x, double y,
-                bool outline = true, bool body = true, const RECT *within = nullptr, bool mouthInk = true, bool pieceOnly = false);
+                bool outline = true, bool body = true, const RECT *within = nullptr, bool mouthInk = true,
+                bool pieceOnly = false, int artTool = SCArtNone);
     bool reducePortrait(Canvas &to);
 
     Ref<ID3D11Device> d3d;

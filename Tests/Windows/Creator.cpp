@@ -1,6 +1,7 @@
 // Offscreen input tests. Feed the app's own controls without a desktop window, SendInput,
 // screenshots, or access to anyone's profile. The regular bitmap tests are in Features.
 #include "Front.hpp"
+#include "StudioPresets.hpp"
 #include "Encode.hpp"
 #include <cstdarg>
 #include <set>
@@ -23,6 +24,7 @@ void note(const char *format, ...) {
 }
 } // namespace win
 using namespace win;
+#include "PhotoChecks.hpp"
 
 namespace {
 int checks = 0;
@@ -42,6 +44,8 @@ class Scene {
     std::vector<uint8_t> bytes;
     House house() {
         House h;
+        h.life = life;
+        h.photo = [this](PhotoOutput output) { photo = std::move(output); };
         h.downloads = downloads;
         h.customize = [&](bool fresh) {
             if (fresh)
@@ -65,6 +69,8 @@ class Scene {
 
   public:
     Prefs prefs;
+    std::shared_ptr<StudioLife> life = std::make_shared<StudioLife>();
+    std::optional<PhotoOutput> photo;
     std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
     int picks = 0, selectedAct = -1, createRequests = 0;
     vector<wstring> acts;
@@ -178,6 +184,7 @@ class Scene {
 };
 
 #include "PlayChecks.hpp"
+#include "StudioChecks.hpp"
 #include "CollectionChecks.hpp"
 #include "RiversideUi.hpp"
 #include "SetChecks.hpp"
@@ -185,6 +192,7 @@ class Scene {
 #include "LibraryUi.hpp"
 #include "CreatorGridUi.hpp"
 #include "HomeUi.hpp"
+#include "RoomChecks.hpp"
 
 // Replay the same preview requests with a synthetic display clock. No HWND,
 // real mouse events, monitor changes or game process are needed.
@@ -762,6 +770,10 @@ int wmain(int argc, wchar_t **argv) {
             std::printf("PASS %d saved outfit and gesture checks\n", checks);
             return 0;
         }
+        if (argc > 1 && !std::wcscmp(argv[1], L"--rooms")) {
+            roomArtChecks(*studio, argc > 2 ? argv[2] : L"");
+            return 0;
+        }
         if (argc == 2 && !std::wcscmp(argv[1], L"--home")) {
             roomControls(*studio);
             return 0;
@@ -808,8 +820,18 @@ int wmain(int argc, wchar_t **argv) {
             std::printf("PASS %d divider controls\n", checks);
             return 0;
         }
-        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--play")) {
-            playChecks(*studio);
+        const int first = argc > 1 && !std::wcscmp(argv[1], L"--warp") ? 2 : 1;
+        if (argc > first && !std::wcscmp(argv[first], L"--studio")) {
+            studioChecks(*studio, argc > first + 1 ? argv[first + 1] : L"");
+            return 0;
+        }
+        if (argc > first && !std::wcscmp(argv[first], L"--photo")) {
+            photoChecks(*studio, argc > first + 1 ? argv[first + 1] : L"",
+                        argc > first + 2 ? argv[first + 2] : L"");
+            return 0;
+        }
+        if (argc > first && !std::wcscmp(argv[first], L"--play")) {
+            playChecks(*studio, argc > first + 1 ? argv[first + 1] : L"");
             return 0;
         }
         if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--games")) {
@@ -842,7 +864,7 @@ int wmain(int argc, wchar_t **argv) {
         gameChooser(*studio);
         collectionChecks(*studio);
         riversideUI(*studio);
-        expect(CatFile::all().size() == 90 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
+        expect(CatFile::all().size() == 106 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
         const auto atlas = Resource::find(L"LOOKS", L"FACE");
         int width = 0, height = 0;
         expect(atlas && !decode(atlas, width, height).empty() && width == 576 && height == 1152, "all 32 thumbnails embedded");

@@ -1,0 +1,25 @@
+{
+  "accent" : 12447662,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 3635040,
+      "clothes" : "Explorer",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Trail hat",
+      "hatTint" : 9790531,
+      "mark" : "Original",
+      "pack" : "Backpack",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Moss trail",
+  "template" : "Miso",
+  "version" : 1
+}

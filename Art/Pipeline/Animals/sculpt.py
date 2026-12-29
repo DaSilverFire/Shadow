@@ -49,7 +49,7 @@ def dye_ear(v,key):
     px=v['co'].astype(float)
     x,y,z=px.T.copy()
     sign=np.sign(x)
-    if key=="Copper":
+    if key in ("Copper", "Dottie"):
         hang=smooth(1.96,1.39,z)
         px[:,0]+=sign*(.033*hang-.036*smooth(1.68,2.07,z))
         px[:,1]-=.043*hang
@@ -212,7 +212,7 @@ def sculpt(source,key,dest):
         for j in range(3,12):
             u=(j-3)*.64+1.49
             chain[:,j]=chain[:,j-1]+np.asarray([-.048,.135*np.cos(u),.15*np.sin(u)])
-    if d.species in ("wolf","otter","ferret") or key in ("Brie","Dash","Ranger","Brook","Kelp","Skipper","Noodle","Pearl","Churro"):
+    if d.species in ("wolf","otter","ferret") or key in ("Brie","Scout","Dash","Ranger","Brook","Kelp","Skipper","Noodle","Pearl","Churro"):
         # Both carry their tails lower than the husky and spotted puppy.
         # Preserve a trace of the puppy's upward flick in the Dalmatian.
         ref=(source/"Sunny.cat").read_bytes()

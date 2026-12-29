@@ -8,7 +8,10 @@
 #include "EdgePlay.hpp"
 #include "Sight.hpp"
 #include "Pets.hpp"
+#include "PlayRecords.hpp"
+#include "StudioLife.hpp"
 #include "PetMesh.hpp"
+#include "Drawing.hpp"
 
 namespace win {
 /// How one moves, and how long he waits.
@@ -64,12 +67,16 @@ struct Prefs {
     bool enabled = true, cursorOnly = true, pinned = false;
     bool sound = false;
     double effectsVolume = .84;
+    PlayRecords playRecords;
+    Routines routines;
+    Lookbook lookbook;
     int playScene = 0;
     bool independentPlay = true, playInverted = false;
     bool tricks = true, typing = true, music = true, power = true, gestures = true;
     bool told = false; // where he is once the window is closed
     GameSight sight;
     FollowList followed;
+    DrawingTools drawing;
     void follow(const wstring &identity, const wstring &title) {
         if (Program::validId(identity))
             followed.try_emplace(identity, FollowRule{title.empty() ? identity : title});

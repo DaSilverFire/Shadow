@@ -216,8 +216,22 @@ void Desktop::playCostume(const wstring &pet, int kind) {
         if (told.reason != Active || told.reduced || !costume(kind))
             return;
         requestedCostume = {pet, kind, now() + 3};
+        trickRequest = {};
     }
     SetEvent(senses->stir);
+}
+bool Desktop::perform(const wstring &pet, int kind) {
+    {
+        const std::lock_guard<std::mutex> hold(lock);
+        if (kind < 1 || kind > sc_trick_count() || !clearForVisit() || told.reason != Active ||
+            told.reduced || told.inGame || told.follower != GameMode::Away)
+            return false;
+        trickRequest = {pet, kind, now() + 5};
+        readyToVisit = false;
+        requestedCostume = {};
+    }
+    SetEvent(senses->stir);
+    return true;
 }
 void Desktop::pop() {
     popWanted = true;
@@ -396,6 +410,8 @@ void Desktop::hear() {
         sc_nap_after(engine, prefs.motion().sleep);
         if (!prefs.sound || prefs.effectsVolume <= 0)
             voice.quiet();
+        else if (!before.sound || before.effectsVolume != prefs.effectsVolume)
+            voice.level(prefs.effectsVolume);
         pointer.style(prefs.dot, dpiAt(display));
         retryAt = 0;
         mode = -1;
@@ -412,8 +428,16 @@ void Desktop::hear() {
         const std::lock_guard<std::mutex> hold(lock);
         if (wanted >= 0)
             pending = std::exchange(wanted, -1);
-        if (requestedCostume.kind)
+        if (requestedCostume.kind) {
             pendingCostume = std::exchange(requestedCostume, {});
+            deskTricks.pending = {};
+        }
+        if (trickRequest.kind) {
+            deskTricks.pending = std::exchange(trickRequest, {});
+            pendingCostume = {};
+        }
+        if (reduced || reason != Active || !clearForVisit())
+            deskTricks.pending = {};
         if (reduced || reason != Active)
             pendingCostume = {};
     }
@@ -510,6 +534,12 @@ void Desktop::consider(bool sure) {
     const auto proposed =
         Route::choose(prefs, sleeping, external ? p.exe : wstring{}, detected, manners.makingWay,
                       external ? p.identity() : wstring{}, full, movieDisplay >= 0, paused, snipping);
+    protectedDisplay = full || !blocked.empty() || proposed.reason != Active ||
+                       proposed.follows() || proposed.inGame;
+    if (protectedDisplay) {
+        readyToVisit = false;
+        deskTricks.pending = {};
+    }
     enter(proposed, p);
     if (hand->real() && proposed.reason == Active && !proposed.follows())
         launches.foreground(external ? p.process : 0, t, starting);
@@ -519,6 +549,9 @@ void Desktop::consider(bool sure) {
 void Desktop::enter(Route proposed, const Program &p) {
     const bool other = proposed != route;
     route = proposed;
+    artDefault = route.drawing ? DrawingTools::fallback(p.exe, p.identity()) : SCArtNone;
+    artWatch.follow(artDefault && hand->real() && cat && !cat->imported && prefs.drawing.mode == DrawingMode::Auto
+                        ? &p : nullptr);
     const Reason next = route.reason;
     reason = next;
     if (next != Active || route.follows())
@@ -564,7 +597,8 @@ void Desktop::enter(Route proposed, const Program &p) {
             pointer.giveBack();
             dotted = false;
         }
-        senses->listen({hand->real(), hand->real() && !route.follows() && prefs.typing, hand->real() && prefs.gestures});
+        senses->listen({hand->real(), hand->real() && !route.follows() && prefs.typing,
+                        hand->real() && prefs.gestures && !route.drawing});
         ears->listen(prefs.music);
         if (outing != Outing::None)
             comeBack();
@@ -841,7 +875,7 @@ double Desktop::roam() {
             senses->take();
             const auto f = poseWander(engine, frame, prefs.options(), t, portrait);
             noted(f);
-            voice.react(f, engine, prefs.sound, prefs.effectsVolume * .82);
+            voice.react(f, engine, prefs.sound, prefs.effectsVolume, .82);
             stage->dreams.update(*cat, portrait, f, work, scale, t, prefs.tricks && frame.move == Wander::Nap);
             const bool ok = stage->show(*cat, portrait, f, scale, work, false, true, 0, &frame);
             failed = ok ? 0 : failed + 1;
@@ -981,6 +1015,8 @@ double Desktop::tick() {
     if (!hand->pointer(mouse)) {
         // Windows shows something that no program may look at, like the question whether one may
         // change the computer.
+        readyToVisit = false;
+        deskTricks.pending = {};
         stage->hide();
         return .25;
     }
@@ -999,6 +1035,8 @@ double Desktop::tick() {
     const bool moved = mouse.x != last.x || mouse.y != last.y;
     // In a window of ours he is at home. There he is on the page, large or in his room.
     const bool home_ = isHome(mouse);
+    if (home_)
+        readyToVisit = false;
     if (suppressed && !home_) {
         sc_reset(engine);
         suppressed = false;
@@ -1091,9 +1129,10 @@ double Desktop::tick() {
     for (const auto &d : displays)
         limits.push_back(d.limits);
     auto heard = senses->take(hand->held());
-    SCGesture touch = prefs.gestures ? senses->gesture() : SCGesture{};
+    SCGesture touch = prefs.gestures && !route.drawing ? senses->gesture() : SCGesture{};
     SCWorld about = world();
     hand->add(heard, touch, about, t);
+    const bool typingNow = about.typed != typedSoFar;
     tell(about);
     sc_gesture(engine, touch);
     SCInput in{};
@@ -1125,8 +1164,45 @@ double Desktop::tick() {
     const int gesture = pendingCostume.ready(prefs.cat, cat->finish.setAction(), in, allowed && !edges.traveling(), t - lastMoved);
     if (gesture)
         sc_flourish(engine, gesture, -1);
-    edges.prepare(engine, in, o, limits[size_t(index)], limits, prefs.edges, allowed && !pendingCostume.kind);
-    SCOutput f = sc_step(engine, o, in);
+    // The counter is cumulative. Only a change means fresh typing.
+    if (typingNow)
+        lastTyping = t;
+    const bool input = interrupt || typingNow;
+    if (input || moved)
+        lastInteraction = t;
+    const double still = t - std::max(lastInteraction, lastMoved);
+    const bool quiet = free && clearForVisit() && !writing->secret() && t - lastTyping >= 2 &&
+                       !edges.traveling() && !pendingCostume.kind && !coming && !stage->chase.active() &&
+                       !sc_flourish_active(engine) && !sc_trick_active(engine) && wait == SCWaitOff;
+    const bool safe = allowed && quiet;
+    const double stand = prefs.motion().sit;
+    bool automatic = prefs.tricks && prefs.routines.idleTricks && !inFocus;
+    // Typing reactions can be turned off. The last-input timestamp still
+    // lets us avoid a spontaneous trick without monitoring any extra keys.
+    if (automatic && safe && !deskTricks.performed && !deskTricks.pending.kind && hand->real() &&
+        still >= DeskTricks::threshold(stand) && still < std::min(9., stand - .08)) {
+        LASTINPUTINFO lastInput{sizeof lastInput};
+        automatic = GetLastInputInfo(&lastInput) &&
+                    GetTickCount() - lastInput.dwTime >= DWORD(DeskTricks::threshold(stand) * 1000);
+    }
+    const int trick = deskTricks.decide(t, still, prefs.cat, prefs.routines, stand, safe, input, automatic);
+    readyToVisit = quiet && !input && still > 1 && !deskTricks.pending.kind && !trick && !popWanted;
+    if (trick)
+        sc_trick(engine, trick, -1);
+    edges.prepare(engine, in, o, limits[size_t(index)], limits, prefs.edges,
+                  allowed && !pendingCostume.kind && !deskTricks.pending.kind && !trick && !sc_trick_active(engine));
+    // Keep the application's exact cursor and feed strokes to the quiet
+    // locomotion path. A fast pencil stroke is not a shake or a toy toss.
+    const bool drawing = route.drawing && !home_ && goal == 1 && !riding && !cat->imported &&
+                         !coming && !menus.isOpen() && !edges.traveling() && !writing->secret() &&
+                         !hand->overText() && !hand->busy() &&
+                         (!hand->real() || GetForegroundWindow() == frontApp.window);
+    int automaticTool = artDefault ? artDefault : SCArtBrush;
+    if (drawing && artDefault && hand->real() && prefs.drawing.mode == DrawingMode::Auto)
+        automaticTool = artWatch.sample(t, mouse, (in.pressed & SCPrimary) != 0, !interrupt);
+    SCOutput f = route.drawing ? sc_art_step(engine, o, in) : sc_step(engine, o, in);
+    if (trick && sc_trick_active(engine) == trick)
+        deskTricks.started(trick, t);
     stage->chase.followWait(elapsed, wait, f.clip, prefs.motion().speed, free, reduced, interrupt);
     if (gesture && sc_flourish_active(engine) == gesture) {
         note("costume reaction %d", gesture);
@@ -1149,7 +1225,9 @@ double Desktop::tick() {
     // In the pointer the two never miss each other. A new picture is only for what he does, and
     // 125 of them a second are plenty.
     const bool due = !riding || t - wornAt > .0078;
-    bool drawn = !due || stage->show(*cat, portrait, f, scale, limits[size_t(index)], riding, edges.step() == EdgePlay::Sprinting, edges.repeatY());
+    const int artTool = drawing ? prefs.drawing.tool(automaticTool, f.clip) : SCArtNone;
+    bool drawn = !due || stage->show(*cat, portrait, f, scale, limits[size_t(index)], riding,
+                                     edges.step() == EdgePlay::Sprinting, edges.repeatY(), nullptr, artTool);
     if (drawn && riding) {
         if (due) {
             Size s;
@@ -1172,14 +1250,21 @@ double Desktop::tick() {
     // Movement, buttons, the wheel and music wake him at once. This is only how long the picture
     // can stay up by itself.
     double delay = f.nextTick;
+    if (drawing && artDefault && prefs.drawing.mode == DrawingMode::Auto)
+        delay = std::min(delay, artWatch.pending() ? .06 : .85);
     if (stature != goal)
         delay = 0;
     if (menus.isOpen() || menus.expecting(t) || riding)
         delay = std::min(delay, .05);
     if (animated || loads.pending() || stage->chase.active())
         delay = std::min(delay, 1. / 60);
-    if (pendingCostume.kind)
+    if (pendingCostume.kind || deskTricks.pending.kind)
         delay = std::min(delay, 1. / 30);
+    if (prefs.routines.idleTricks && !inFocus && !deskTricks.performed && allowed) {
+        const auto threshold = DeskTricks::threshold(stand);
+        if (still < threshold)
+            delay = std::min(delay, threshold + .01 - still);
+    }
     moving = edges.traveling() || t - lastMoved < .35 || f.velocity > 8 || stature != goal;
     return delay;
 }

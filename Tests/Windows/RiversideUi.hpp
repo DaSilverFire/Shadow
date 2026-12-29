@@ -20,17 +20,17 @@ void riversideUI(Studio &studio) {
         s.key(VK_RETURN);
         expect(s.prefs.family() == SCSpeciesDog, "keyboard returns to dogs");
         const auto dogs = s.prefs.everyone(SCSpeciesDog);
-        expect(dogs.size() == 19, "all dog targets present");
-        for (int j = 0; j < 19; ++j) {
+        expect(dogs.size() == 21, "all dog targets present");
+        for (int j = 0; j < int(dogs.size()); ++j) {
             const auto at = s.center(Ui::choiceKey(id("cats"), j));
             expect(at.x > 18 && at.x < (panel ? 334. : 460.), "full roster fits beside the create button");
             s.click(at);
             expect(s.prefs.cat == dogs[size_t(j)], "distinct dog portrait");
         }
         s.key(VK_UP);
-        expect(s.prefs.cat == dogs[8], "keyboard moves to corresponding top-row dog");
+        expect(s.prefs.cat == dogs[9], "keyboard moves to corresponding top-row dog");
         s.key(VK_DOWN);
-        expect(s.prefs.cat == dogs[18], "keyboard reaches last dog");
+        expect(s.prefs.cat == dogs.back(), "keyboard reaches last dog");
         s.click(s.center(id("create")));
         // The tray asks Front to open a separate window. A panel frame
         // cannot host the draft itself.
@@ -41,7 +41,7 @@ void riversideUI(Studio &studio) {
         s.pages.customize(true);
         s.frame();
         const auto dogs = s.prefs.everyone(SCSpeciesDog);
-        for (int i = 0; i < 19; ++i) {
+        for (int i = 0; i < int(dogs.size()); ++i) {
             s.gridClick(Ui::choiceKey(id("base"), i));
             expect(s.pages.portable().profile.base == dogs[size_t(i)], "every original dog in Creator");
         }

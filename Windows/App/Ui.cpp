@@ -74,7 +74,8 @@ ID2D1SolidColorBrush *Ui::ink(Colour c) {
 // ---- One picture ----------------------------------------------------------------------------------
 void Ui::feed(const Event &e) {
     // A hand that is only moving needs no more than its latest place.
-    if (e.kind == Event::Move && !events.empty() && events.back().kind == Event::Move)
+    if (e.kind == Event::Move && !events.empty() && events.back().kind == Event::Move &&
+        (!keepPath || events.size() >= 512))
         events.back() = e;
     else
         events.push_back(e);
@@ -92,6 +93,7 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
     level = 0;
     count++;
     in.pressed = in.released = 0;
+    path.clear();
     in.mouseTime = in.movedAt = -1;
     in.clicks = 0;
     in.wheel = in.across = 0;
@@ -107,6 +109,8 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
         switch (e.kind) {
         case Event::Leave: in.inside = false; break;
         case Event::Move:
+            if (keepPath && (in.held & SCPrimary))
+                path.push_back(e.at);
             if (!in.inside || e.at.x != in.at.x || e.at.y != in.at.y)
                 pointerHints = true;
             in.mouseTime = in.movedAt = e.time >= 0 ? e.time : now;
@@ -1014,7 +1018,7 @@ int Ui::segments(Id one, const Box &b, const vector<wstring> &names, int chosen,
         fill(at, ground, std::min(12., at.h * .36));
         describe(choiceKey(one, i), at, names[i], Role::Tab, on, one);
         const Colour c = on ? look.onStrong() : look.ink();
-        const bool drawn = size_t(i) < icons.size();
+        const bool drawn = size_t(i) < icons.size() && icons[size_t(i)] != Icon::None;
         const Type t = fitted(names[size_t(i)], {14, 700}, at.w - 12 - (drawn ? 22 : 0), .78);
         const double all = wide(names[size_t(i)], t) + (drawn ? 22 : 0), x = at.x + (at.w - all) / 2;
         if (drawn)
@@ -1046,13 +1050,13 @@ bool Ui::toggle(Id one, Spot at, const wstring &name, const Type &t, bool &on) {
 // ---- Something to write in ----------------------------------------------------------------------------------------
 namespace {
 /// The clipboard, in one line.
-wstring pasted() {
+wstring pasted(size_t budget) {
     wstring out;
     if (!OpenClipboard(nullptr))
         return out;
     if (const HANDLE h = GetClipboardData(CF_UNICODETEXT))
         if (const auto *p = static_cast<const wchar_t *>(GlobalLock(h))) {
-            for (; *p && out.size() <= letters::byteLimit; p++)
+            for (; *p && out.size() <= budget; p++)
                 out += *p; // Normalize the line after assembling complete characters.
             GlobalUnlock(h);
         }
@@ -1102,7 +1106,7 @@ size_t along(const wstring &s, size_t at, int way, bool word) {
 bool Ui::copyText(const wstring &s) { return copied(s); }
 
 Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, const Type &t,
-                    size_t longest, bool search) {
+                    size_t longest, bool search, size_t budget) {
     Wrote w;
     if (enabled)
         stops.push_back(one);
@@ -1166,7 +1170,7 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
     const auto replace = [&](const wstring &with) {
         const size_t a = std::min(from, to), z = std::max(from, to);
         const auto was = text;
-        from = to = letters::replace(text, a, z, with, longest);
+        from = to = letters::replace(text, a, z, with, longest, budget);
         w.changed = text != was;
         wroteAt = now;
     };
@@ -1212,7 +1216,7 @@ Ui::Wrote Ui::field(Id one, const Box &b, wstring &text, const wstring &empty, c
                 if (key == 'X')
                     replace({});
             } else if ((in.control && key == 'V') || (in.shift && key == VK_INSERT))
-                replace(pasted());
+                replace(pasted(budget));
             else
                 in.key = key; // for somebody else
         }

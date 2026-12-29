@@ -5,6 +5,7 @@
 // counterpart of PetFinish and PetWardrobe.swift.
 #include "Racks.hpp"
 #include "Memes.hpp"
+#include "BodyDetails.hpp"
 #include <optional>
 
 namespace win {
@@ -34,6 +35,8 @@ struct Finish {
     }
     void selectLook(const PetDesign *);
     Dye coat, eyes, otherEye, beans;
+    FurColors regions;
+    BodyShape proportions;
     Wear wear = Wear::none;
     Pattern pattern = Pattern::edge;
     Charm charm = Charm::disc;
@@ -63,6 +66,17 @@ struct Finish {
         return meme ? pieces == SetSelection{} && costume(meme, family) : sc_set_valid(parts(pieces), family);
     }
     int setAction() const { return meme || pieces == SetSelection{} ? meme : sc_set_complete(parts(pieces)); }
+    bool alienCoat() const {
+        const int set = setAction();
+        return !ownMemeCoat && (set == SCFlourishGnarp || set == SCFlourishGeeble);
+    }
+    // Called on the effective appearance after a complete set has been fitted.
+    BodyFit bodyFit(const wstring &base) const {
+        const auto *look = design(base);
+        const bool alien = alienCoat();
+        return {look ? look->index : 0, coat ? int(*coat & 0xffffff) : -1,
+                alien ? FurColors{} : regions, proportions, alien};
+    }
     const Costume *silhouette() const {
         const auto set = wearing();
         for (int slot : {SCSetHead, SCSetDetail, SCSetBack})
@@ -259,7 +273,7 @@ struct Finish {
     bool plain() const {
         return !hasSet() && lookKey.empty() && !coat && !eyes && !otherEye && !beans && wear == Wear::none && hat == Hat::none && clothes == Clothes::none && glasses == Eyewear::none &&
                back == Back::none && ears == OwnEars && tail == OwnTail && face == OwnFace && marks == OwnMarks &&
-               glint == Natural && tip == Unpainted;
+               glint == Natural && tip == Unpainted && regions.empty() && proportions.empty();
     }
     /// He reaches higher than others.
     bool tall() const { return meme || pieces[SCSetHead] || pieces[SCSetDetail] || hat != Hat::none || ears == Tall; }

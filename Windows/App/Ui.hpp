@@ -3,6 +3,7 @@
 // Look.swift. Everything is measured in points from the top left of the page. One of these belongs
 // to one window at a time, and to its thread.
 #include "Look.hpp"
+#include "Letters.hpp"
 #include "Marks.hpp"
 #include <deque>
 #include <optional>
@@ -186,6 +187,9 @@ class Ui {
     Look look;
     double k = 1, now = 0, elapsed = 0, wait = 1e9;
     Input in;
+    // Only the local sketch pad needs intermediate window mouse moves.
+    bool keepPath = false;
+    vector<Spot> path;
     vector<SCSample> trail; // where the mouse has been since the last picture, in pixels
     Spot anywhere;          // where it is, on the page or not
     bool enabled = true;
@@ -237,7 +241,7 @@ class Ui {
     void focusKey(Id key, bool show = true) { focused = key; keyed = show; again(); }
     // The Sets controls share their names, positions and actions with the
     // Windows accessibility client. No synthetic pointer event is needed.
-    enum class Role { Button, Tab, Check, Option, Edit };
+    enum class Role { Button, Tab, Check, Option, Edit, Slider };
     struct Control {
         Id key, group;
         Box box;
@@ -283,7 +287,7 @@ class Ui {
         bool changed = false, done = false; // done: with the Enter key
     };
     Wrote field(Id, const Box &, wstring &text, const wstring &empty, const Type &, size_t longest,
-                bool search = false);
+                bool search = false, size_t budget = letters::byteLimit);
     /// Where the next letter goes, for as long as something is being written.
     std::optional<Spot> caret() const { return writing ? std::optional<Spot>(caretAt) : std::nullopt; }
     /// The pointer is over something to write in.

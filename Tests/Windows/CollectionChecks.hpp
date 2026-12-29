@@ -1,7 +1,7 @@
 // Direct clicks on the two real creator shelves. No external window or profile.
 void collectionChecks(Studio &studio) {
     const int begin = checks;
-    expect(sc_look_count() == 32 && PetDesign::all().size() == 32 && CatFile::all().size() == 90,
+    expect(sc_look_count() == 32 && PetDesign::all().size() == 32 && CatFile::all().size() == 106,
            "all looks are available without growing the built-in list");
     int atlasW = 0, atlasH = 0;
     const auto atlas = decode(Resource::find(L"LOOKS", L"FACE"), atlasW, atlasH);
@@ -13,6 +13,12 @@ void collectionChecks(Studio &studio) {
                 used += atlas[4 * ((n / 4 * 144 + y) * atlasW + n % 4 * 144 + x) + 3] > 120;
         expect(used > 4000, "thumbnail pixels present");
     }
+    // These paints also have a dedicated body of the same breed. Their
+    // display names differ, while the old coat keys and rigs stay intact.
+    const std::map<wstring, wstring> alternateNames{
+        {L"van", L"Turkish Van coat"}, {L"flame", L"Flame point coat"},
+        {L"beagle", L"Beagle coat"}, {L"collie", L"Border collie coat"}, {L"shiba", L"Shiba coat"}};
+    size_t distinguished = 0;
     for (bool dog : {false, true}) {
         const auto family = dog ? SCSpeciesDog : SCSpeciesCat;
         Scene s(studio, dog, Where::Window, dog, dog ? 1.5 : 1.);
@@ -22,10 +28,19 @@ void collectionChecks(Studio &studio) {
         for (const auto &design : PetDesign::all()) {
             if (bool(design.info.dog) != dog)
                 continue;
-            s.gridClick(id("coat", design.index));
+            const auto key = id("coat", design.index);
+            s.gridClick(key);
             const auto draft = s.pages.portable().profile;
             expect(draft.finish.lookKey == design.key && draft.base == design.base,
                    "every coat in one grid retains its key and rig");
+            if (const auto it = alternateNames.find(design.key); it != alternateNames.end()) {
+                const auto &controls = s.pages.ui.controls;
+                expect(std::any_of(controls.begin(), controls.end(), [&](const auto &item) {
+                           return item.key == key && item.checked && item.name.starts_with(it->second + L", ");
+                       }),
+                       "alternate coat is clearly distinguished from the body of the same breed");
+                ++distinguished;
+            }
             expect(s.prefs.everyone(family).size() == count, "browsing never creates a pet");
         }
         s.gridClick(id("coat", 17 + 8 * int(dog)));
@@ -70,6 +85,7 @@ void collectionChecks(Studio &studio) {
         expect(s.pages.portable().profile.finish == original, "undo returns to the pre-set outfit");
         s.key(VK_ESCAPE);
     }
+    expect(distinguished == alternateNames.size(), "all five shared breed names");
     std::puts("32 coat tiles in the unified grid and both outfit preset pages, keyboard selection, cancel, save, reopen and undo passed");
     for (auto family : families) {
         const bool panel = int(family) % 2;

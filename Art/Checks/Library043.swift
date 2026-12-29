@@ -25,10 +25,10 @@ import ShadowCore
         defer { try? FileManager.default.removeItem(at: temp) }
         let supply = PetSupply(bundled: assets, root: data)
         guard let catalog = supply.catalog else { preconditionFailure("missing signed index") }
-        precondition(catalog.pets.count == 90 && supply.files().count == 12)
+        precondition(catalog.pets.count == 106 && supply.files().count == 12)
         precondition(supply.files().filter { CatModel.family(named: CatModel.name($0)) == .cat }.count == 6)
         precondition(supply.files().filter { CatModel.family(named: CatModel.name($0)) == .dog }.count == 6)
-        precondition(supply.entries.filter { !$0.included }.count == 78)
+        precondition(supply.entries.filter { !$0.included }.count == 94)
         try supply.matchesPack(pack)
         let bad = temp.appendingPathComponent("bad.shadowpack")
         try Data("NO".utf8).write(to: bad)
@@ -131,10 +131,10 @@ import ShadowCore
             precondition(sc_model_mesh(model.handle).boneCount == 48)
         }
         let again = PetSupply(bundled: assets, root: data)
-        precondition(again.files().count == 90)
+        precondition(again.files().count == 106)
         for item in catalog.pets where !item.included { try again.remove(item) }
         precondition(again.files().count == 12)
-        print("Installed, opened and removed 78 extras. All 90 models passed after a cold reopen.")
+        print("Installed, opened and removed 94 extras. All 106 models passed after a cold reopen.")
         if args.contains("--live-range") {
             // A small range from an existing public Shadow release exercises
             // the real HTTPS redirect without requiring an unreleased pack.

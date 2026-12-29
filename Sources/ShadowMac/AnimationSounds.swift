@@ -1,10 +1,10 @@
 import AppKit
 import ShadowCore
 
-/// Short original Foley sounds. No files or sound players are needed while muted.
-/// Make each sound once on its first cue, then keep the small PCM buffer.
-enum PetEffect: CaseIterable {
-    case paw, paws, roll, spin, land, pop, nibble, boop, leap, stretch
+/// Match the shared SCEffectID table. Keep the local synthesizer for
+/// source builds and as a fallback if a resource is unavailable.
+enum PetEffect: Int32, CaseIterable {
+    case paw = 1, paws, roll, spin, land, pop, nibble, boop, leap, stretch
     case highPing, lowPing, tonic, third, fifth, sixth, chord, sniff
     case drumL, drumR, flam, question, clink, squeak, yipUp, yipDown, snow, shutter, leaves, flip, crunch, chime, dough
     case buzz, tin, bubble, rustle, twinkle, clap
@@ -37,7 +37,12 @@ enum PetEffect: CaseIterable {
         }
     }
 
-    func pcm() -> [Int16] {
+    func pcm(take: Int32 = 0) -> [Int16] {
+        if let data = CompanionAudio.shared?.effect(rawValue, take:take) { return data }
+        return fallback()
+    }
+
+    private func fallback() -> [Int16] {
         let rate = 24_000.0
         var noise: UInt32 = 128397
         var low = 0.0, velvet = 0.0
@@ -182,6 +187,7 @@ struct EffectTiming {
     private var burst = false
     private var gesture: Int32 = 0
     private var gestureTime = 0.0
+    var trick = SCTrickSound()
 
     /// The sprint itself is quiet, even when it lasts a full minute.
     /// A single accent belongs to the actual contact in each landing.
@@ -416,38 +422,59 @@ struct EffectTiming {
 }
 
 final class AnimationSounds {
-    private var players: [PetEffect: NSSound] = [:]
+    private var players = [EffectVoices.Key: NSSound]()
+    private var active = Set<EffectVoices.Key>()
+    private var voices = EffectVoices()
+    private var recent = [EffectVoices.Key]()
     private var timeline: [OpaquePointer: EffectTiming] = [:]
-    private var last = -Double.infinity
 
     func react(_ frame: SCOutput, from engine: OpaquePointer, volume: Double) {
         if timeline.count >= 8 && timeline[engine] == nil { timeline.removeAll(keepingCapacity: true) }
         var progress = 0.0
         let kind = sc_motion_progress(engine,&progress)
-        let accent = timeline[engine,default:EffectTiming()].accent(kind,at:progress)
-        guard let cue = timeline[engine, default: EffectTiming()].next(frame, popped: sc_pop_visible(engine) != 0) ?? accent
-        else { return }
-        play(cue, kind: kind, volume: volume)
+        var timing = timeline[engine] ?? EffectTiming()
+        let accent = timing.accent(kind,at:progress)
+        let trick = PetEffect(rawValue:sc_sound_trick(engine,&timing.trick))
+        let action = timing.next(frame,popped:sc_pop_visible(engine) != 0)
+        timeline[engine] = timing
+        if let cue = action ?? accent ?? trick { play(cue,volume:volume) }
     }
 
-    func play(_ cue: PetEffect, kind: Int32, volume: Double) {
+    func play(_ cue: PetEffect, volume: Double) {
+        guard volume > 0 else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        let music = kind == Int32(SCFlourishKeys.rawValue) || kind == Int32(SCFlourishBongo.rawValue)
-        let spacing = music ? 0.041 : 0.11
-        guard now - last >= spacing, volume > 0 else { return }
-        if players[cue] == nil {
-            players[cue] = NSSound(data: PetAudio.wav(PetAudio.balanced(cue.pcm(), soft: cue == .paw || cue == .paws || cue == .nibble), rate: 24_000))
+        active = active.filter { players[$0]?.isPlaying == true }
+        guard let key = voices.choose(cue,now:now,volume:volume,active:active) else { return }
+        if players[key] == nil {
+            let raw = cue.pcm(take:key.take)
+            let pcm = PetAudio.balanced(raw,soft:cue == .paw || cue == .paws || cue == .nibble)
+            players[key] = NSSound(data:PetAudio.wav(pcm,rate:Int(SCSoundRate)))
         }
-        guard let player = players[cue], !player.isPlaying else { return }
+        guard let player = players[key], !player.isPlaying else { return }
         player.currentTime = 0
-        player.volume = Float(min(1, volume))
-        player.play()
-        last = now
+        player.volume = Float(min(1,volume))
+        guard player.play() else {
+            players.removeValue(forKey:key)
+            recent.removeAll { $0 == key }
+            return
+        }
+        voices.started(key,at:now)
+        active.insert(key)
+        recent.removeAll { $0 == key }
+        recent.append(key)
+        if recent.count > 18, let discard = recent.firstIndex(where: { !active.contains($0) }) {
+            players.removeValue(forKey:recent.remove(at:discard))
+        }
+    }
+
+    func level(_ level: Double) {
+        for key in active { players[key]?.volume = Float(max(0,min(1,level))) }
     }
 
     func quiet() {
-        for p in players.values { p.stop() }
-        last = -.infinity
+        for key in active { players[key]?.stop() }
+        active.removeAll(keepingCapacity:true)
+        voices = EffectVoices()
         timeline.removeAll()
     }
 }

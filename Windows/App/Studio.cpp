@@ -166,7 +166,8 @@ float3 kitten(float3 fur, float3 at, float facing) {
     bool bunny=partHint==6;
     float accent=bunny ? 1. : max(grin,smoothstep(.083,.29,feeling.w));
     float seen=accent*smoothstep(.074,.377,facing);
-    if(seen<.001) return fur;
+    bool paintedNose=colour.w==2.;
+    if(seen<.001 && !paintedNose) return fur;
 
     float call=max(0.,area.w);
     float lick=max(0.,-area.w);
@@ -213,7 +214,13 @@ float3 kitten(float3 fur, float3 at, float facing) {
     float3 pink=lerp(float3(.935,.357,.426),float3(1.,.633,.635),smoothstep(0.,.05,tip-z));
     color=lerp(color,depth,smoothstep(.005,.03,top-z)*gap);
     color=lerp(color,lerp(depth,pink,blush),cavity);
-    return lerp(fur,color,seen*(1.-smoothstep(-aa,aa,dist)));
+    float3 result=lerp(fur,color,seen*(1.-smoothstep(-aa,aa,dist)));
+    if(paintedNose) {
+        float edgeAtNose=max(y-.019+5.*x*x,.68*x-.76*y-.024);
+        float coverage=(1.-smoothstep(-aa,aa,edgeAtNose))*smoothstep(.074,.377,facing);
+        result=lerp(result,colour.rgb*(.90+.10*saturate(.5+y*25.)),coverage);
+    }
+    return result;
 }
 // One opening on the skinned head. The upper edge curls around the
 // cheek pads and the lower edge drops with the animated Jaw. Even in
@@ -339,7 +346,9 @@ float4 painted(Posed i, bool dressed) {
     if (!byAngle)
         return float4(seen, 1);
     float3 fur = kind == 3 ? seen * i.dye : seen;
-    if (room.x) fur = dyedFur(fur, i.dye, colour.rgb, n, room.x);
+    if (kind==0 && room.x==11)
+        fur += i.dye*(.78+.22*saturate(dot(n,float3(-.38,.61,.67))+.28));
+    else if (room.x) fur = dyedFur(fur, i.dye, colour.rgb, n, room.x);
     if (dressed && extra.y) fur = marking(fur, i.rest, n, extra.y);
     if (extra.x & 128) {
         float u = i.tail;
@@ -640,9 +649,18 @@ vector<uint8_t> encode(const uint8_t *pixels, int wide, int high) {
 /// What the graphics chip holds of one pet. His shape is shared by all who only wear something else.
 struct Studio::Coat {
     uint64_t serial = 0, body = 0;
-    int design = 0, dye = -1;
+    BodyFit fitted;
     Ref<ID3D11Buffer> vertices, indices, mapUV, trimVertices, trimIndices;
     Ref<ID3D11Buffer> jawV, jawI, kitV, kitI;
+    // A tool is fitted once per body and coat shape, then follows the same
+    // head bone as the face. Ordinary pets never allocate tool buffers.
+    struct Implement {
+        Ref<ID3D11Buffer> vertices, indices;
+        UINT count = 0;
+        bool tried = false;
+    };
+    std::array<Implement, 2> tools;
+    const Implement *implement(ID3D11Device *, const Cat &, int);
     Paint headPaint{};
     std::array<float, 3> faceValues{};
     std::array<float, 4> lidL{}, lidR{};
@@ -663,6 +681,39 @@ struct Studio::Coat {
     float shape[4] = {0, 1, 0, 0};
     bool dressed = false; // in more than a collar
 };
+const Studio::Coat::Implement *Studio::Coat::implement(ID3D11Device *device, const Cat &cat, int tool) {
+    if (cat.imported || (tool != SCArtBrush && tool != SCArtPencil))
+        return nullptr;
+    auto &item = tools[tool == SCArtPencil ? 1 : 0];
+    if (item.tried)
+        return item.count ? &item : nullptr;
+    item.tried = true;
+    const auto mesh = sc_model_mesh(cat.model);
+    vector<SCVertex> copy;
+    const auto *rest = fitted.apply(cat.model, mesh, copy);
+    if (!rest)
+        return nullptr;
+    SCMemeMesh shape{};
+    const std::unique_ptr<SCArtKit, decltype(&sc_art_free)> kit(
+        sc_art_make(cat.model, tool, rest, mesh.vertexCount, &shape),
+        sc_art_free);
+    if (!kit || !shape.vertexCount || !shape.indexCount)
+        return nullptr;
+    const auto upload = [&](const void *p, size_t n, UINT flags, Ref<ID3D11Buffer> &to) {
+        const D3D11_BUFFER_DESC desc{UINT(n), D3D11_USAGE_IMMUTABLE, flags, 0, 0, 0};
+        const D3D11_SUBRESOURCE_DATA data{p, 0, 0};
+        return SUCCEEDED(device->CreateBuffer(&desc, &data, to.put()));
+    };
+    if (!upload(shape.vertices, size_t(shape.vertexCount) * sizeof(SCVertex),
+                D3D11_BIND_VERTEX_BUFFER, item.vertices) ||
+        !upload(shape.indices, size_t(shape.indexCount) * sizeof(uint32_t),
+                D3D11_BIND_INDEX_BUFFER, item.indices)) {
+        item.vertices = nullptr;
+        return nullptr;
+    }
+    item.count = shape.indexCount;
+    return &item;
+}
 Studio::~Studio() = default;
 
 std::unique_ptr<Studio> Studio::open(bool plain) {
@@ -958,7 +1009,10 @@ float luma(const float *rgb) { return rgb[0] * .32f + rgb[1] * .56f + rgb[2] * .
 // two-tone coat often needs a different ink on each side of the face.
 std::array<float, 3> furValues(const SCMesh &m, const SCVertex *rest, float eye) {
     std::array<float, 3> total{}, count{};
-    if (m.partCount <= 2 || m.paints[m.parts[2].paint].kind != SCPaintDyed)
+    if (m.partCount <= 2)
+        return total;
+    const auto kind = m.paints[m.parts[2].paint].kind;
+    if (kind != SCPaintDyed && kind != SCPaintByAngle)
         return total;
     const auto &head = m.parts[2];
     for (uint32_t i = 0; i < head.count; i += 5) {
@@ -997,18 +1051,17 @@ Studio::Coat *Studio::coat(const Cat &cat) {
             return c.get();
     const auto f = cat.finish.appearance(cat.family);
     const auto *look = f.design(cat.name);
-    const int index = look ? look->index : 0;
-    const int dye = look && f.coat ? int(*f.coat & 0xffffff) : -1;
+    const auto fit = f.bodyFit(cat.name);
     const Coat *same = nullptr, *shape = nullptr;
     for (const auto &other : coats)
         if (other->body == cat.body) {
             same = other.get();
-            if (other->design == index && other->dye == dye && other->selection == f.wearing())
+            if (other->fitted == fit && other->selection == f.wearing())
                 shape = same;
         }
     const SCMesh m = sc_model_mesh(cat.model);
     auto c = std::make_unique<Coat>();
-    c->serial = cat.serial, c->body = cat.body, c->design = index, c->dye = dye;
+    c->serial = cat.serial, c->body = cat.body, c->fitted = fit;
     const auto buffer = [&](const void *from, size_t bytes, UINT bind, Ref<ID3D11Buffer> &to) {
         const D3D11_BUFFER_DESC b{UINT(bytes), D3D11_USAGE_IMMUTABLE, bind, 0, 0, 0};
         const D3D11_SUBRESOURCE_DATA d{from, 0, 0};
@@ -1063,20 +1116,18 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         c->jawV = shape->jawV, c->jawI = shape->jawI, c->fit = shape->fit;
         c->mouthCount = shape->mouthCount, c->headCount = shape->headCount;
         c->kitV = shape->kitV, c->kitI = shape->kitI, c->kit = shape->kit, c->kitCount = shape->kitCount;
+        c->tools = shape->tools;
     } else {
         vector<SCVertex> styled;
-        if (look) {
-            styled.resize(size_t(m.vertexCount));
-            if (!sc_model_look(cat.model, index, dye, styled.data(), m.vertexCount)) {
-                // The base is always usable even if a later catalogue entry has changed.
-                look = nullptr;
-                c->design = 0;
-                c->dye = -1;
-            }
+        auto *rest = c->fitted.apply(cat.model, m, styled);
+        if (!rest && look) {
+            // Keep the base available if a later catalogue drops a design.
+            look = nullptr;
+            c->fitted.design = 0;
+            rest = c->fitted.apply(cat.model, m, styled);
         }
-        if (!buffer(look ? styled.data() : m.vertices, size_t(m.vertexCount) * sizeof(SCVertex), D3D11_BIND_VERTEX_BUFFER, c->vertices))
+        if (!rest || !buffer(rest, size_t(m.vertexCount) * sizeof(SCVertex), D3D11_BIND_VERTEX_BUFFER, c->vertices))
             return nullptr;
-        const auto *rest = look ? styled.data() : m.vertices;
         if (!cat.dog)
             c->faceValues = furValues(m, rest, cat.family == SCSpeciesRabbit ? .323f : .262f);
         if (cat.dog) {
@@ -1136,7 +1187,8 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         if (m.paints[i].kind == SCPaintOutline)
             std::copy_n(m.paints[i].colour, 4, c->line);
     auto contrast = c->faceValues;
-    if (f.coat) {
+    const bool recolored = c->fitted.recolor();
+    if (!recolored && f.coat) {
         const float value = luma(Finish::rgb(*f.coat).data());
         if ((f.setAction() == SCFlourishGnarp && !f.ownMemeCoat) || (!look && cat.name == L"Shadow"))
             contrast.fill(value);
@@ -1170,12 +1222,16 @@ Studio::Coat *Studio::coat(const Cat &cat) {
                 paint.partHint = 3;
         }
         if (p.kind == SCPaintDyed || p.kind == SCPaintByAngle) {
+            if (recolored && p.kind == SCPaintByAngle)
+                paint.room[0] = 11;
             // A dog's nose is the first small part after his trunk, tail and head, and stays as it is.
             if (i == 2) {
                 paint.partHint = cat.dog ? 2 : cat.family == SCSpeciesRabbit ? 6 : 1;
                 paint.muzzleTone = contrast[2];
+                if (!cat.dog && c->fitted.regions[FurColors::Nose])
+                    tint(paint.colour, *c->fitted.regions[FurColors::Nose], 2.f);
             }
-            if (!look && f.coat && !(cat.dog && i == 3)) {
+            if (!recolored && !look && f.coat && !(cat.dog && i == 3)) {
                 tint(paint.colour, *f.coat);
                 paint.room[0] = markings(cat.name);
             }
@@ -1299,8 +1355,9 @@ void Studio::clear(Canvas &c, Colour k) {
     const float v[] = {k.r * k.a, k.g * k.a, k.b * k.a, k.a};
     context->ClearRenderTargetView(c.target.get(), v);
 }
-bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y, bool outline, bool body, const RECT *within, bool mouthInk) {
-    return render(stage, samples, cat, p, to, x, y, outline, body, within, mouthInk);
+bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y, bool outline, bool body,
+                  const RECT *within, bool mouthInk, int artTool) {
+    return render(stage, samples, cat, p, to, x, y, outline, body, within, mouthInk, false, artTool);
 }
 bool Studio::piece(const Cat &cat, int slot, Canvas &to, double magnification) {
     if (slot < SCSetHead || slot > SCSetBack || !cat.finish.wearing()[slot])
@@ -1318,7 +1375,7 @@ bool Studio::piece(const Cat &cat, int slot, Canvas &to, double magnification) {
     return render(stage, samples, cat, p, to, x, y, false, false, nullptr, false, true);
 }
 bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y,
-                    bool outline, bool body, const RECT *within, bool mouthInk, bool pieceOnly) {
+                    bool outline, bool body, const RECT *within, bool mouthInk, bool pieceOnly, int artTool) {
     Coat *c = coat(cat);
     if (!c || p.boneCount <= 0 || (pieceOnly && !c->kitCount))
         return false;
@@ -1342,8 +1399,16 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
     std::copy_n(c->shape, 4, v.shape);
     std::copy_n(c->lidL.data(), 4, v.lidL);
     std::copy_n(c->lidR.data(), 4, v.lidR);
-    v.area[3] = p.face.articulation;
-    v.feeling[0] = p.face.pupil, v.feeling[1] = p.face.glint, v.feeling[2] = p.face.joy, v.feeling[3] = p.face.jaw;
+    const auto *held = body && artTool != SCArtNone && p.impactAlpha <= 0 && !p.reaction && p.desk <= 0
+                           ? c->implement(d3d.get(), cat, artTool)
+                           : nullptr;
+    auto drawn = p;
+    if (held) {
+        drawn.face.jaw = c->headCount ? .27f : .16f;
+        drawn.face.articulation = 0;
+    }
+    v.area[3] = drawn.face.articulation;
+    v.feeling[0] = p.face.pupil, v.feeling[1] = p.face.glint, v.feeling[2] = p.face.joy, v.feeling[3] = drawn.face.jaw;
 
     auto *d = context.get();
     ID3D11ShaderResourceView *const none[2] = {};
@@ -1363,11 +1428,15 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
 
     // His shape.
     const float nothing[4] = {};
-    auto drawn = p;
     if (body && c->headCount) sc_muzzle_pose(c->fit, &drawn);
     if ((body || pieceOnly) && c->kitCount) {
         v.origin[2] = -c->kit.tipY;
         v.origin[3] = sc_meme_pose(c->kit, &drawn);
+    }
+    if (body && !cat.imported) {
+        const auto &shape = cat.finish.proportions;
+        if (shape[BodyShape::Head] || shape[BodyShape::Ears])
+            sc_shape_head(cat.model, shape[BodyShape::Head], shape[BodyShape::Ears], &drawn);
     }
     pour(d, viewData.get(), &v, sizeof v);
     pour(d, skinData.get(), drawn.skin, size_t(drawn.boneCount) * 48);
@@ -1420,6 +1489,14 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
         d->IASetVertexBuffers(0, 1, c->kitV.list(), &stride, &offset);
         d->IASetIndexBuffer(c->kitI.get(), DXGI_FORMAT_R32_UINT, 0);
         d->DrawIndexed(c->kitCount, 0, 0);
+    }
+    if (held) {
+        Paint paint{};
+        paint.kind = 9;
+        pour(d, paintData.get(), &paint, sizeof paint);
+        d->IASetVertexBuffers(0, 1, held->vertices.list(), &stride, &offset);
+        d->IASetIndexBuffer(held->indices.get(), DXGI_FORMAT_R32_UINT, 0);
+        d->DrawIndexed(held->count, 0, 0);
     }
     if (body && c->trimCount) {
         pour(d, paintData.get(), &c->trim, sizeof c->trim);

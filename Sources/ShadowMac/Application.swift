@@ -96,6 +96,16 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
             self?.desktop?.refresh()
             self?.menuBar?.update()
         }
+        prefs.studio.celebrate = { [weak engine] id in engine?.perform(id) }
+        prefs.studio.updateMenu = { [weak self] in self?.menuBar?.update() }
+        prefs.studio.canVisit = { [weak engine] in engine?.canVisit ?? false }
+        prefs.studio.onVisit = { [weak self] in
+            guard let prefs = self?.prefs, prefs.visitingPets.count >= 2 else { return false }
+            return prefs.visitNext()
+        }
+        prefs.studio.scheduleVisit()
+        NotificationCenter.default.addObserver(self, selector:#selector(clockChanged),
+            name:NSNotification.Name.NSSystemClockDidChange, object:nil)
         engine.start()
         ShadowUpdates.shared.start { [weak self] in
             guard let prefs = self?.prefs else { return false }
@@ -226,6 +236,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
             withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         NSApp.mainMenu = main
     }
+    @objc private func clockChanged() { prefs.studio.update() }
     @MainActor @objc private func checkForUpdates() {
         ShadowUpdates.shared.check(alert: true)
     }

@@ -2,23 +2,23 @@
 
 Run everything from the folder with `Package.swift`. For a ready-to-run copy, use the [release downloads](https://github.com/DaSilverFire/Shadow/releases/latest).
 
-## The 0.4.4 desktop apps
+## The 0.5.0 desktop apps
 
-[Room layout and preview](../Art/Handoff/Home044.md) · [Mac builds and updates](../Art/Pipeline/Updates/README.md) · [Windows builds and updates](../Windows/Updates/README.md)
+[Studio and preview](../Art/Handoff/Hearth050.md) · [Mac builds and updates](../Art/Pipeline/Updates/README.md) · [Windows builds and updates](../Windows/Updates/README.md)
 
-Distribution builds use the shared pet collection below. Mac build 62 and Windows build 63 use separate increasing counters. A Room Preview build is for testing the interface in a separate profile. Use the normal desktop build for the cursor and updater.
+Distribution builds use the shared pet collection below. Mac build 77 and Windows build 76 use separate increasing counters. A Room Preview build is for testing the interface in a separate profile. Use the normal desktop build for the cursor and updater.
 
-## Build the 0.4.3 collection
+## Build the 0.5.0 collection
 
-The 0.4.4 apps keep the 0.4.3 catalog, pack name and download URL. Both desktop apps share the same pet catalog, body data and pose channels. A source build can use the full set. Distribution builds include twelve bodies, all fourteen families of movement and a catalog of optional models. The starter Mac app is checked against a 100 MB limit.
+Both desktop apps share the same pet catalog, body data and pose channels. A source build can use the full set. Distribution builds include twelve bodies, all fourteen families of movement and a catalog of optional models. The starter Mac app is checked against a 100 MB limit.
 
 ```sh
-python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats staging/pets 0.4.3
-python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats staging/pets 0.4.3
+python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats staging/pets 0.5.0
+python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats staging/pets 0.5.0
 Art/Checks/check-studio.sh staging/pets staging/studio
 ```
 
-The studio check runs offline on macOS. [FamilyBatch](../Art/Checks/FamilyBatch.swift) covers mixed selections, cancellation, damaged entries, recovery and the full library. [FamilyInterface](../Art/Checks/FamilyInterface.swift) uses local events to exercise both native layouts, keyboard navigation, in-place downloads and a mixed outfit. It renders only the hidden test window. The suite also checks import, poses, cursor effects and audio. For distribution, follow [Mac updates](../Art/Pipeline/Updates/README.md) and the [Windows guide](../Windows/Readme.txt). Distribute `Shadow-Pets-0.4.3.shadowpack` as its own asset. Read each model from its declared byte range and verify the digest in the bundled catalog before opening it.
+The studio check runs offline on macOS. [FamilyBatch](../Art/Checks/FamilyBatch.swift) covers mixed selections, cancellation, damaged entries, recovery and the full library. [FamilyInterface](../Art/Checks/FamilyInterface.swift) uses local events to exercise both native layouts, keyboard navigation, in-place downloads and a mixed outfit. It renders only the hidden test window. The suite also checks import, poses, cursor effects and audio. For distribution, follow [Mac updates](../Art/Pipeline/Updates/README.md) and the [Windows guide](../Windows/Readme.txt). Distribute `Shadow-Pets-0.5.0.shadowpack` as its own asset. Read each model from its declared byte range and verify the digest in the bundled catalog before opening it.
 
 ## Sets and file exchange in 0.4.3
 

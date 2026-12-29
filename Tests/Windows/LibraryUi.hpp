@@ -5,6 +5,15 @@ void libraryUI(Studio &studio, const wstring &folder) {
     const int start = checks;
     auto &supply = PetSupply::shared();
     expect(!supply.adjacent().empty() && !supply.ready(L"Honey"), "private offline pack");
+    const std::set<wstring> arrivals{L"Bramble", L"Briar", L"Chili", L"Chips", L"Cocoa", L"Dahlia",
+                                     L"Dottie", L"Flint", L"Luna", L"Mint", L"Orson", L"Plum",
+                                     L"Puddle", L"Scout", L"Toast", L"Toffee"};
+    uint64_t arrivalBytes = 0;
+    for (const auto &name : arrivals) {
+        const auto *entry = supply.find(name);
+        expect(entry && !entry->included, "every newcomer is available in the optional pack");
+        arrivalBytes += entry->length;
+    }
     const auto family = [](int i) { return id("family tile", i); };
     const auto tab = [](int i) { return Ui::choiceKey(id("library tabs"), i); };
     const auto item = [](const wstring &pet) { return id("library pet") ^ std::hash<wstring>{}(pet); };
@@ -122,6 +131,41 @@ void libraryUI(Studio &studio, const wstring &folder) {
             s.key(VK_RETURN);
             expect(s.pages.browsing && s.prefs.cat == L"Frankie",
                    "All pets opens library in the same surface");
+            click(tab(5));
+            expect(control(s, tab(5)).checked && control(s, tab(5)).name == L"New" &&
+                       control(s, item(L"Bramble")).enabled && !queue.busy(),
+                   "New opens the gallery of arrivals without starting a transfer");
+            save(s, prefix + L"New");
+            click(id("add shown"));
+            expect(control(s, id("confirm library")).name ==
+                       L"Get " + number(std::ceil(arrivalBytes / 100000.) / 10.) + L" MB",
+                   "Get all in New offers only the 16 newcomers");
+            click(id("cancel library"));
+            click(id("select pets"));
+            expect(control(s, tab(2)).checked && control(s, tab(2)).name == L"New",
+                   "Select preserves the New filter");
+            click(id("select shown"));
+            expect(queue.selected() == arrivals, "exact newcomer identities across all 14 families");
+            click(tab(1));
+            click(mark(L"Jun"));
+            click(tab(2));
+            click(id("select shown"));
+            expect(queue.selected() == std::set<wstring>{L"Jun"},
+                   "clearing New keeps choices made in Favorites");
+            click(id("library family"));
+            click(family(SCSpeciesDog));
+            click(id("find pet"));
+            s.type(L"collie");
+            click(id("select shown"));
+            expect(queue.selected() == std::set<wstring>{L"Jun", L"Scout"},
+                   "New combines with family and breed search, excluding the older collie");
+            click(tab(3));
+            expect(control(s, mark(L"Jun")).checked && control(s, mark(L"Scout")).checked,
+                   "Selected shows picks outside New and the active search");
+            click(id("select pets"));
+            expect(!queue.busy() && queue.selected().empty() && control(s, tab(5)).checked &&
+                       s.prefs.cat == L"Frankie",
+                   "cancel returns to New without switching pets");
             click(id("back from library"));
             click(id("kinds"));
             invoke(s, family(SCSpeciesBear));
@@ -165,8 +209,8 @@ void libraryUI(Studio &studio, const wstring &folder) {
             expect(!ui.selected(id("find pet")) && queue.selecting() && queue.selected().size() == 3,
                    "Escape leaves an empty search field without cancelling selection");
             click(id("select shown"));
-            expect(queue.selected().size() == 7,
-                   "add only the five visible red pandas without duplicates");
+            expect(queue.selected().size() == 8 && queue.selected().contains(L"Chili"),
+                   "add only the six visible red pandas without duplicates");
             click(id("select shown"));
             expect(queue.selected() == std::set<wstring>{L"Berry", L"Bjorn"},
                    "clear shown keeps the two bears");
@@ -180,7 +224,7 @@ void libraryUI(Studio &studio, const wstring &folder) {
             click(tab(0));
             click(id("find pet"));
             s.type(L"fox");
-            click(tab(2));
+            click(tab(3));
             expect(queue.selected().size() == 3 && control(s, mark(L"Berry")).checked &&
                        control(s, mark(L"Jun")).checked && control(s, id("get selected")).enabled,
                    "review shows even hidden choices");
@@ -201,7 +245,7 @@ void libraryUI(Studio &studio, const wstring &folder) {
             expect(queue.selected().empty(), "explicit clear all");
             s.pages.ui.focusKey(id("library tabs"));
             s.key('A', false, true);
-            expect(queue.selected().size() == 78 && !queue.selected().contains(L"Shadow") &&
+            expect(queue.selected().size() == 94 && !queue.selected().contains(L"Shadow") &&
                        !queue.selected().contains(L"Frankie"),
                    "select all skips starters");
             s.key(VK_TAB);
@@ -227,22 +271,30 @@ void libraryUI(Studio &studio, const wstring &folder) {
     s.frame();
     invoke(s, id("pet library"));
     invoke(s, id("select pets"));
-    queue.mark({L"Shadow", L"NotAPet", L"Jun", L"Honey", L"Jun", L"Timber"}, true);
+    queue.mark({L"Shadow", L"NotAPet", L"Jun", L"Honey", L"Jun", L"Timber", L"Toast"}, true);
     s.frame();
-    expect(queue.selected().size() == 3, "skip installed, invalid and duplicate picks");
+    expect(queue.selected().size() == 4, "skip installed, invalid and duplicate picks");
     invoke(s, id("get selected"));
     wait(s);
     expect(s.prefs.cat == L"Shadow" && queue.issue.empty() && queue.selected().empty() &&
-               !queue.selecting() && queue.notice == L"3 pets added" && supply.ready(L"Jun") &&
-               supply.ready(L"Honey") && supply.ready(L"Timber") && !supply.ready(L"Berry"),
-           "only three selected pets installed with no active change");
+               !queue.selecting() && queue.notice == L"4 pets added" && supply.ready(L"Jun") &&
+               supply.ready(L"Honey") && supply.ready(L"Timber") && supply.ready(L"Toast") &&
+               !supply.ready(L"Berry"),
+           "only four selected pets installed with no active change");
     save(s, L"Panel-Complete");
+    invoke(s, tab(5));
+    expect(control(s, item(L"Toast")).name == L"Use Toast",
+           "New still shows the installed newcomer first");
     invoke(s, id("select pets"));
     invoke(s, id("select shown"));
-    expect(queue.selected().size() == 75, "skip three newly installed pets");
+    expect(queue.selected().size() == 15 && !queue.selected().contains(L"Toast"),
+           "New selects only the 15 remaining newcomers");
+    invoke(s, tab(0));
+    invoke(s, id("select shown"));
+    expect(queue.selected().size() == 90, "skip four newly installed pets");
     const auto requested = queue.selected();
     invoke(s, id("get selected"));
-    expect(queue.busy() && control(s, id("cancel pets")).enabled && queue.count() == 75,
+    expect(queue.busy() && control(s, id("cancel pets")).enabled && queue.count() == requested.size(),
            "batch shows cancellation");
     const auto deadline = now() + 40;
     while (queue.busy() && !queue.completed() && now() < deadline)
@@ -255,7 +307,7 @@ void libraryUI(Studio &studio, const wstring &folder) {
            "cancelled selection keeps partial success");
     for (const auto &pet : requested)
         expect(rest.contains(pet) != supply.ready(pet), "keep exactly the unfinished pets");
-    expect(control(s, tab(2)).checked && s.prefs.cat == L"Shadow",
+    expect(control(s, tab(3)).checked && s.prefs.cat == L"Shadow",
            "review unfinished choices automatically");
     save(s, L"Panel-Retry");
     invoke(s, id("get selected"));
@@ -266,6 +318,6 @@ void libraryUI(Studio &studio, const wstring &folder) {
     for (const auto &pet : supply.entries())
         expect(supply.ready(pet.name), "complete offline collection");
     std::printf(
-        "PASS %d library checks including group install, partial cancellation, retry and all 90 pets\n",
-        checks - start);
+        "PASS %d library checks including group install, partial cancellation, retry and all %zu pets\n",
+        checks - start, supply.entries().size());
 }

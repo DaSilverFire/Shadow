@@ -12,6 +12,11 @@ final class CatView: NSView {
     private var canvases: [CatRenderer.Canvas] = []
     private var turn = 0
     var followsPointer = false
+    /// Transient per-view prop. A pending frame from the previous tool
+    /// must not replace the new image after an app or tool switch.
+    var artTool: Int32 = 0 {
+        didSet { if oldValue != artTool { cancelDrawing() } }
+    }
     private weak var showing: CatModel?
     private var latestRoot = CGPoint.zero
     private var imageOrigin = CGPoint.zero
@@ -83,7 +88,8 @@ final class CatView: NSView {
         let here = CGPoint(x: origin.x * k, y: Double(next.high) - origin.y * k)
         let revision = generation
         drawing = true
-        let submitted = studio.draw(model, portrait, on: next, root: here, pixels: k, outline: outline) {
+        let submitted = studio.draw(model, portrait, on: next, root: here, pixels: k,
+                                    outline: outline, artTool: artTool) {
             [weak self] success in
             guard let self, self.generation == revision else { return }
             self.drawing = false
@@ -148,7 +154,8 @@ final class CatView: NSView {
         // The first frame establishes a visible pet before the arrow is hidden.
         guard let canvas = canvas(studio, wide: wide, high: high) else { return false }
         let here = CGPoint(x: (root.x - x) * k, y: Double(canvas.high) - (root.y - y) * k)
-        guard studio.draw(model, portrait, on: canvas, root: here, pixels: k, outline: outline) else { return false }
+        guard studio.draw(model, portrait, on: canvas, root: here, pixels: k, outline: outline,
+                          artTool: split == nil && repeatY == nil ? artTool : 0) else { return false }
         showing = live ? model : nil
         imageOrigin = origin
         page.contentsScale = k

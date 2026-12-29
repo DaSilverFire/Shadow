@@ -30,30 +30,41 @@ extension RoomPainter {
         CGColor(srgbRed: value.x, green: value.y, blue: value.z, alpha: alpha)
     }
 
-    private func gradient(
-        _ start: CGPoint, _ end: CGPoint, _ colors: [CGColor],
-        stops: [CGFloat]? = nil
-    ) {
-        let gradient = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            colors: colors as CFArray, locations: stops)!
-        c.drawLinearGradient(
-            gradient, start: start, end: end,
-            options: [.drawsAfterEndLocation, .drawsBeforeStartLocation])
+    /// Place the floor at the real pet anchor. The wall and window can be
+    /// cropped on a short screen, but the rug never follows a head or tail.
+    private func miniature(x: Double, y: Double, space: PetRoom.Space, scene: PlayScene, look: Look) -> Bool {
+        let height = space == .home ? 466.0 : min(482, max(442, w / 1.60))
+        let frame = CGRect(x: x - height*0.8, y: y - height*0.76, width: height*1.6, height: height)
+        let base = cg(look.ground)
+        let clear = cg(look.ground, alpha:0)
+        c.saveGState()
+        defer { c.restoreGState() }
+        c.setFillColor(base)
+        c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        guard RoomPlates.alcove(scene, night:night, in:frame, on:c) else { return false }
+        // Feather the walls into the control surface on very wide or tall canvases.
+        let left = frame.minX - 1
+        let right = frame.maxX + 1
+        if space == .home {
+            gradient(CGPoint(x:x-296,y:0), CGPoint(x:x-153,y:0),
+                     [base,cg(look.ground,alpha:0.93),clear], stops:[0,0.28,1])
+        } else if left >= -1 {
+            gradient(CGPoint(x:left,y:0),CGPoint(x:left+66,y:0),[base,clear])
+        }
+        if right < w+2 {
+            gradient(CGPoint(x:right-66,y:0),CGPoint(x:right,y:0),[clear,base])
+        }
+        if frame.minY > -2 {
+            gradient(CGPoint(x:0,y:frame.minY-1),CGPoint(x:0,y:frame.minY+61),[base,clear])
+        }
+        if frame.maxY < h+2 {
+            gradient(CGPoint(x:0,y:y+39),CGPoint(x:0,y:frame.maxY+1),[clear,base])
+        }
+        return true
     }
 
-    func glow(_ x: Double, _ y: Double, _ radius: Double, _ n: Int, _ opacity: Double) {
-        let g = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            colors: [color(n, opacity), color(n, 0)] as CFArray, locations: [0, 1])!
-        let p = CGPoint(x: x, y: y)
-        c.drawRadialGradient(
-            g, startCenter: p, startRadius: 0, endCenter: p, endRadius: radius, options: [])
-    }
-
-    /// The window seat uses the same painted details as Play. Only the view
-    /// outdoors changes with the player's chosen landscape.
     func seat(x: Double, y: Double, space: PetRoom.Space, scene: PlayScene, look: Look) {
+        if miniature(x:x, y:y, space:space, scene:scene, look:look) { return }
         c.setLineJoin(.round)
         c.setLineCap(.round)
         let horizon = y - 112
@@ -153,170 +164,7 @@ extension RoomPainter {
         for sign in [-1.0, 1] { paw(148 * sign, 3, 0.85, border, 0.6) }
     }
 
-    func bay(_ scene: PlayScene) {
-        // The arched window frames a view of the environment chosen in Play.
-        func arch(_ inset: Double) -> CGPath {
-            let p = CGMutablePath()
-            let r = 135 - inset
-            p.move(to: CGPoint(x: -r, y: -inset))
-            p.addLine(to: CGPoint(x: -r, y: -95))
-            p.addArc(
-                center: CGPoint(x: 0, y: -95), radius: r, startAngle: .pi, endAngle: 2 * .pi,
-                clockwise: false)
-            p.addLine(to: CGPoint(x: r, y: -inset))
-            p.closeSubpath()
-            return p
-        }
-        func fillArch(_ inset: Double, _ n: Int) {
-            c.addPath(arch(inset))
-            c.setFillColor(color(n))
-            c.fillPath()
-        }
-        let shade = tone(0xa75d41, 0x36213b)
-        let trim = tone(0xfff7dd, 0xf2b780)
-        let frame = tone(0xebbc80, 0xa36659)
-        at(0, 5) { fillArch(-3, shade) }
-        fillArch(-2, frame)
-        fillArch(1, trim)
-        fillArch(9, frame)
-        fillArch(13, shade)
-        c.saveGState()
-        c.addPath(arch(16))
-        c.clip()
-        gradient(
-            CGPoint(x: 0, y: -231), .zero,
-            [color(tone(0x7ac9f3, 0x212447)), color(tone(0xfceacb, 0x71649b))])
-        if night { at(-118, 0) { stars(225, -204, 145) } }
-        at(-62, -161, 0.63) { cloud(0, 0, 1) }
-        glow(44, -165, 71, 0xffefbe, 0.41)
-        skyLight(44, -165, 19)
-        if !night { cloud(99, -122, 0.76) }
-        outside(scene)
-        fill([-100, -240, -58, -240, -200, 0, -242, 0], 0xffffff, 0.08)
-        fill([26, -218, 49, -218, -76, 0, -99, 0], 0xffffff, 0.07)
-        fill([57, -218, 63, -218, -62, 0, -68, 0], 0xffffff, 0.1)
-        for x in [-70.0, 70] {
-            rect(x - 4, -230, 8, 230, 2, frame)
-            rect(x - 3, -230, 4.2, 230, 1, trim)
-        }
-        rect(-134, -116, 268, 8, 0, frame)
-        rect(-134, -116, 268, 4, 0, trim)
-        c.restoreGState()
-        rect(-147, -7, 294, 20, 6, shade)
-        rect(-148, -11, 296, 13, 6, frame)
-        rect(-148, -11, 296, 6, 3, trim)
-        for side in [-1.0, 1.0] {
-            at(0, 0) {
-                c.scaleBy(x: side, y: 1)
-                drape()
-            }
-        }
-        garland()
-    }
 
-    private func outside(_ scene: PlayScene) {
-        for (j, shade) in [tone(0x80b8ab, 0x625b8c), tone(0x6f9b85, 0x514d77)].enumerated() {
-            for i in -2...2 {
-                let y = (j == 0 ? -29.0 : -20.0) + 18 * cos(Double(i) * 1.4 + Double(j))
-                oval(Double(i) * 124 + Double(j) * 61, y, 99, 57, shade)
-            }
-        }
-        if scene == .coast {
-            c.saveGState()
-            c.clip(to: CGRect(x: -140, y: -78, width: 280, height: 78))
-            gradient(
-                CGPoint(x: 0, y: -78), .zero,
-                [color(tone(0x4eabc7, 0x3a4e79)), color(tone(0x98e0d9, 0x576d9a))])
-            c.restoreGState()
-            for i in 0..<20 {
-                rect(Double((i * 69) % 222) - 103, -76 + Double(i) * 3, 23, 1.6, 0.8, 0xffedce, 0.49)
-            }
-            fill([76, -71, 115, -71, 106, -64, 83, -64], tone(0xb25a39, 0x803854))
-            fill([90, -73, 90, -110, 73, -73], 0xffe3af)
-            fill([93, -73, 93, -107, 109, -73], 0xd36756)
-        } else {
-            for i in 0..<11 {
-                let x = Double(i * 28 - 140)
-                let y = -50 - Double((i * 41) % 37)
-                let forest = tone(
-                    i.isMultiple(of: 2) ? 0x528b6e : 0x649d75, i.isMultiple(of: 2) ? 0x35395f : 0x42476c)
-                if scene == .orchard {
-                    oval(x, y, 28, 24, forest)
-                    oval(x - 8, y - 12, 15, 17, forest)
-                    for j in 0..<3 {
-                        oval(
-                            x - 13 + 11 * Double(j), y + (j == 0 ? 2 : -6), 3.6, 4.2,
-                            tone(0xe66844, 0xc76157))
-                    }
-                } else {
-                    fill([x - 23, y + 32, x, y - 31, x + 23, y + 32], forest)
-                }
-                rect(x - 2, y + 17, 4, 30, 2, 0x725057)
-            }
-            oval(0, 0, 200, 53, tone(0x89b575, 0x354562))
-            if scene == .sunroom {
-                for x in [-86.0, 13, 99] {
-                    rect(x - 17, -68, 34, 30, 2, tone(0xffcc90, 0x9d6571))
-                    fill([x - 23, -68, x, -89, x + 23, -68], tone(0xbf614a, 0x633f5f))
-                    for dx in [-10.0, 4] { rect(x + dx, -61, 7, 9, 1, tone(0x845550, 0xffd57a)) }
-                }
-            }
-        }
-    }
-
-    private func drape() {
-        let left = tone(0xb74f3e, 0x663952)
-        let cloth = tone(0xf49362, 0x9d5572)
-        let stripe = tone(0xffb478, 0xbe7780)
-        rect(90, -184, 73, 6, 3, tone(0xb27144, 0x854858))
-        oval(162, -181, 6, 6, tone(0xd79754, 0xecaf69))
-        func fold(_ x: Double, _ width: Double, _ shade: Int) {
-            let shape = CGMutablePath()
-            shape.move(to: CGPoint(x: x, y: -179))
-            shape.addQuadCurve(
-                to: CGPoint(x: 132 + (x - 94) * 0.20, y: -66),
-                control: CGPoint(x: x - 5, y: -112))
-            shape.addQuadCurve(to: CGPoint(x: x + 14, y: -6), control: CGPoint(x: x + 17, y: -45))
-            shape.addQuadCurve(to: CGPoint(x: x + width, y: -6), control: CGPoint(x: x + 22, y: 2))
-            shape.addLine(to: CGPoint(x: x + width, y: -179))
-            shape.closeSubpath()
-            c.addPath(shape)
-            c.setFillColor(color(shade))
-            c.fillPath()
-        }
-        fold(96, 58, left)
-        fold(99, 51, cloth)
-        fold(109, 31, stripe)
-        fold(117, 25, cloth)
-        rect(128, -70, 30, 9, 4.5, 0xffcd70)
-        rect(129, -69, 27, 3, 1.5, 0xffecab)
-        stroke([156, -64, 159, -52, 158, -47], 0xf7be53, 2.2)
-        oval(158, -46, 3.3, 5, 0xfed889)
-    }
-
-    private func garland() {
-        for side in [-1.0, 1.0] {
-            at(0, 0) {
-                c.scaleBy(x: side, y: 1)
-                let cord = (0...20).flatMap { i -> [Double] in
-                    let t = Double(i) / 20
-                    return [32 + t * 204, -225 + 55 * t + sin(t * .pi) * 23]
-                }
-                stroke(cord, tone(0xae6748, 0x2c2139), 1.7, 0.82)
-                for i in [2, 5, 8, 11, 14, 17, 20] {
-                    let x = cord[2 * i]
-                    let y = cord[2 * i + 1]
-                    stroke([x, y, x, y + 5], tone(0xac6947, 0x2c2139), 2.2)
-                    if night { glow(x, y + 9, 17, 0xffbf55, 0.6) }
-                    if i == 5 || i == 14 {
-                        spark(x, y + 10, 8, 0xffe186)
-                    } else {
-                        oval(x, y + 9, 3.5, 4.7, tone(0xfff6cb, 0xffdf81))
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// The sample pet stands on a desk at the current size. Its feet can move
@@ -339,6 +187,18 @@ struct DeskScene: View, Equatable {
 
 extension RoomPainter {
     func desk(scene: PlayScene, look: Look) {
+        let height = max(h*1.29,w*0.315)
+        let frame = CGRect(x:w*0.694-height*0.8, y:h*0.93-height*0.76,
+                           width:height*1.6, height:height)
+        c.setFillColor(cg(look.paper))
+        c.fill(CGRect(x:0, y:0, width:w, height:h))
+        if RoomPlates.alcove(scene, night:night, in:frame, on:c) {
+            gradient(CGPoint(x:max(w*0.28,frame.minX+1),y:0), CGPoint(x:w*0.58,y:0),
+                     [cg(look.paper),cg(look.paper,alpha:0)])
+            if frame.maxX < w { gradient(CGPoint(x:frame.maxX-24,y:0), CGPoint(x:frame.maxX,y:0),
+                                       [cg(look.paper,alpha:0),cg(look.paper)]) }
+            return
+        }
         c.setLineJoin(.round)
         c.setLineCap(.round)
         let k = min((h - 16) / 244, w / 655)

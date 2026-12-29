@@ -53,7 +53,7 @@ class Stage {
     bool decorate(POINT, UINT dpi, const DotStyle &, bool click, double now);
     /// With `aside` he is only drawn, for the pointer to wear. The window stays as it is.
     bool show(const Cat &, const SCPortrait &, const SCOutput &, double scale, const SCDisplay &display, bool aside = false,
-              bool confined = false, double repeatY = 0, const Wander::Frame *adventure = nullptr);
+              bool confined = false, double repeatY = 0, const Wander::Frame *adventure = nullptr, int artTool = SCArtNone);
     void hide();
     /// Only his window, as he can be seen elsewhere. A ring that is still spreading stays.
     void withdraw() { him.hide(); }

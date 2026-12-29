@@ -112,6 +112,7 @@ final class Desktop: NSObject {
     let homes = NSHashTable<NSWindow>.weakObjects()
     private let engine: OpaquePointer
     private let cursor = CursorLease()
+    private let artWatch = ArtToolWatch()
     private let gameMarker = GameMarker()
     private var usingSight = false
     private var edges = EdgePlay()
@@ -139,6 +140,8 @@ final class Desktop: NSObject {
     private var pendingAction: Clip?
     private var pendingPop = false
     private var pendingMeme: (PetMeme, Double)?
+    private var deskTricks = DeskTricks()
+    private var readyToVisit = false
     private var menuDepth = 0
     /// He came from a window of ours, to be on a menu that covers it.
     private var lent = false
@@ -224,6 +227,7 @@ final class Desktop: NSObject {
         sc_use_model(engine, chosen.motionHandle)
         sc_dog_bubbles(engine, 1)
         sc_nap_after(engine, preferences.activeNap)
+        artWatch.changed = { [weak self] in self?.expedite() }
         surroundings.changed = { [weak self] in
             guard let self, self.reason == .active else { return }
             if self.surroundings.screenshot { self.yieldForScreenshot() }
@@ -357,6 +361,7 @@ final class Desktop: NSObject {
         expedite()
     }
     @objc private func workspaceChanged(_ note: Notification) {
+        readyToVisit = false
         typingSpace.clear()
         textMouse = TextMouse()
         forgetArrows()
@@ -364,6 +369,7 @@ final class Desktop: NSObject {
         case NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification: screenAsleep = true
         case NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification:
             screenAsleep = false
+            preferences.studio.update()
             pad?.restart()
         case NSWorkspace.sessionDidResignActiveNotification: away = true
         case NSWorkspace.sessionDidBecomeActiveNotification: away = false
@@ -428,7 +434,7 @@ final class Desktop: NSObject {
     }
     /// What goes on around him, as far as he is allowed to care.
     private var mayType: Bool {
-        route.follower == nil && preferences.typing && !lofty && !IsSecureEventInputEnabled()
+        (route.follower == nil || route.drawing) && preferences.typing && !lofty && !IsSecureEventInputEnabled()
     }
     private func world(typing: Bool) -> SCWorld {
         SCWorld(
@@ -531,10 +537,11 @@ final class Desktop: NSObject {
             application: front, settings: preferences,
             displayAsleep: sleeping, ownCursor: manners.makingWay, fullscreen: covered,
             avoidVideo: movieDisplay != nil, pausedVideo: resumed)
+        artWatch.follow(proposed.drawing && preferences.drawingMode == .auto ? front : nil)
         let next = proposed.reason
         let changed = route != proposed || preferences.suspension != next
         if changed {
-            if proposed.follower != route.follower || proposed.inGame != route.inGame {
+            if proposed.follower != route.follower || proposed.inGame != route.inGame || proposed.drawing != route.drawing {
                 edges.stop(engine)
                 typingSpace.clear()
                 textMouse = TextMouse()
@@ -603,6 +610,23 @@ final class Desktop: NSObject {
         pendingPop = true
         expedite()
     }
+    func perform(_ id: Int32) {
+        guard reason == .active, route.follower == nil, !route.inGame,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        deskTricks.picked = (id,preferences.cat,ProcessInfo.processInfo.systemUptime+5)
+        expedite()
+    }
+
+    var canVisit: Bool {
+        reason == .active && !route.inGame && route.follower == nil && readyToVisit &&
+            !preferences.customizing && !preferences.importing && !preferences.collectionOpen &&
+            !NSApp.isActive && !homes.allObjects.contains(where:{ $0.isVisible }) &&
+            menuDepth == 0 && NSEvent.pressedMouseButtons == 0 && !IsSecureEventInputEnabled() &&
+            !selectingScreenshot && !suppressed && !surroundings.takesOver && !surroundings.screenshot &&
+            !pendingPop && pendingAction == nil && deskTricks.picked == nil && pendingMeme == nil &&
+            NSEvent.mouseLocation == lastPoint && !transition.active(at: ProcessInfo.processInfo.systemUptime)
+    }
+
     func playCostume() {
         guard reason == .active, let style = model.meme,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
@@ -819,6 +843,8 @@ final class Desktop: NSObject {
     private func handOver() {
         selectingScreenshot = false
         transition = WorkspaceTransition()
+        deskTricks = DeskTricks()
+        readyToVisit = false
         forgetArrows()
         clearLoading()
         edges.stop(engine)
@@ -1088,7 +1114,8 @@ final class Desktop: NSObject {
     /// dot needs his window on its own display, even while he is still on another.
     private func present(_ frame: SCOutput, dotted: Bool, home: Int?, now: Double,
                          only: Int? = nil, repeatY: Double? = nil, text: TextMouse.Phase = .plain,
-                         mark: CursorGlyph? = nil, roaming: SCRoamFrame? = nil, clicked: Bool = false)
+                         mark: CursorGlyph? = nil, roaming: SCRoamFrame? = nil, clicked: Bool = false,
+                         artTool: Int32 = 0)
         -> (any: Bool, first: Int?, onSpace: Bool, playing: Bool)
     {
         let room = CatView.room(tile: frame.tile)
@@ -1122,6 +1149,7 @@ final class Desktop: NSObject {
             panel.surface.dotStyle = preferences.dotStyle
             panel.surface.textCursor = dotted ? text : .plain
             panel.surface.pointerMark = dotted ? mark : nil
+            panel.surface.artTool = artTool
             panel.surface.dreamsEnabled = frame.clip == Clip.sleep.rawValue && preferences.tricks
                 && (reason == .active || roaming?.asleep == true)
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -1160,6 +1188,8 @@ final class Desktop: NSObject {
     /// A screenshot often starts without changing the frontmost application.
     /// Release *before* evaluating home, Dock and app-specific pointer rules.
     private func yieldForScreenshot() {
+        readyToVisit = false
+        deskTricks.picked = nil
         guard !selectingScreenshot else { return }
         selectingScreenshot = true
         cursor.release(revoke: true, preserveShape: true)
@@ -1176,6 +1206,7 @@ final class Desktop: NSObject {
     }
 
     private func tick() {
+        readyToVisit = false
         switch outing {
         case .none: break
         case .leaving, .watching:
@@ -1298,6 +1329,8 @@ final class Desktop: NSObject {
             && TypingSpace.available(after: gesture, now: now)
         if !canStepOut { typingSpace.clear() }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let drawing = route.drawing && !covering && !transitioning && goal == 1 && menuDepth == 0
+            && !lofty && !IsSecureEventInputEnabled()
         let allowLoading = home == nil && !covered && !route.inGame && route.follower == nil &&
             !surroundings.overDialog && menuDepth == 0 && !self.edges.animated && !typingSpace.parkedForWriting
         var input = SCInput()
@@ -1323,6 +1356,19 @@ final class Desktop: NSObject {
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && gesture.live == 0
             self.edges.prepare(engine,$0,options:options,home:limits[index],displays:limits,
                                habits:preferences.edges,allowed:safe && route.allowsEdgePlay && wait == 0 && !chase.active)
+            let quiet = safe && !route.inGame && route.follower == nil && wait == 0 &&
+                !transitioning && !chase.active && !self.edges.animated && pendingMeme == nil &&
+                !typingSpace.recentlyTyped(now) && (typing || !IsSecureEventInputEnabled())
+            let busy = $0.pressed != 0 || $0.held != 0 || $0.scroll != 0
+            let life = preferences.studio
+            let priorTrick = sc_trick_active(engine)
+            if let id = deskTricks.decide(now: now, idle: now - lastMoved, pet: preferences.cat,
+                automatic: preferences.tricks && life.occasional && life.session?.until == nil,
+                pose: life.favorite, stand: preferences.activeDelay,
+                permitted: quiet && sc_flourish_active(engine) == 0 && priorTrick == 0,
+                input:busy) {
+                sc_trick(engine,id,Bool.random() ? 1:-1)
+            }
             if let (style, deadline) = pendingMeme {
                 if now >= deadline || model.meme != style || $0.pressed != 0 || $0.scroll != 0 {
                     pendingMeme = nil
@@ -1330,7 +1376,17 @@ final class Desktop: NSObject {
                     sc_flourish(engine, style.kind, -1)
                 }
             }
-            return sc_step(engine, options, $0)
+            if drawing && preferences.drawingMode == .auto {
+                artWatch.sample(at: CGPoint(x: mouse.x, y: ceiling - mouse.y),
+                                pressed: $0.pressed & 1 != 0, now: now)
+            }
+            let result = route.drawing ? sc_art_step(engine, options, $0) : sc_step(engine, options, $0)
+            let playing = sc_trick_active(engine)
+            if playing > 0 && playing != priorTrick { deskTricks.started(playing, now: now) }
+            let resting = result.clip == Clip.idle.rawValue || result.clip == Clip.sit.rawValue
+            readyToVisit = quiet && resting && !busy && now-lastMoved >= 0.75 && playing == 0 &&
+                sc_flourish_active(engine) == 0 && deskTricks.picked == nil
+            return result
         }
         if pendingMeme != nil, sc_flourish_active(engine) != 0 { pendingMeme = nil }
         self.edges.finish(engine,&frame,now:now,size:options.size)
@@ -1348,8 +1404,12 @@ final class Desktop: NSObject {
             pressed: input.pressed, scrolled: input.scroll != 0 || input.trailCount > 0)
         let hint = cursorMark(at: mouse, now: now, buttons: input.held, text: text, home: home,
                          enabled: cursorMode && !transitioning && !covered && !route.inGame && route.follower == nil)
+        let carrying = drawing && !picture.isText && !typingSpace.parkedForWriting && !self.edges.animated
+            && model.imported == nil && !picture.isBusy && sc_trick_active(engine) == 0 && sc_flourish_active(engine) == 0
+        let tool = carrying ? preferences.drawingMode.tool(automatic: artWatch.automaticTool, clip: frame.clip) : 0
         let seen = present(frame, dotted:cursorMode, home:index, now:now,
-                           only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text,mark:hint,clicked:input.pressed & 7 != 0)
+                           only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text,mark:hint,
+                           clicked:input.pressed & 7 != 0,artTool:tool)
         if let here = panels[index], surroundings.overDialog {
             surroundings.confirmDialogOrder(here, now: now)
         }

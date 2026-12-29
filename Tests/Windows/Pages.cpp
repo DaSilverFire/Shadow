@@ -1,13 +1,14 @@
 // Any page of the Windows app as a picture, without opening a window:
 //   Pages.exe <folder> <scale> window:cats:Mochi:dark panel:settings:Mango:light ...
-// After the page (cats, play, settings), the pet and the light there can be more:
+// After the page (cats, play, studio, settings), the pet and the light there can be more:
+//   studio: tool=0..3 trick=1..8 camera focus=minutes  starterlook=0..11
 //   help programs paused switched excused                                          what is on the page
 //   dot outer=459fff outline= inner=ff557f dotsize=14 ratio=65                      the page for the
 //   dot, and how it looks customize features christmas outfit hats clothes glasses back personality
 //   where he gets his looks, and which sheet import=fig | import=acorn | import=glb examples under
 //   Art/Creator, draft only sets newset=0..5 | christmas set=0..5 matching outfits starter library=0..13
-//   shelf=0..4 loved=Jun needed=Jun                         starter applies to the whole invocation
-//   preview orchard coast topic=0..3                                              Room Preview,
+//   shelf=0..5 loved=Jun needed=Jun                         starter applies to the whole invocation
+//   preview orchard coast alpine pond topic=0..3 drawing=0..3                     Art Studio,
 //   landscape, settings topic poses=0..5 | styles tipstyle=6,3 trail=3,3 clicks=2 pose and cursor
 //   editors create looks design=shiba                                                      choose a coat
 //   in the new pet creator fullsets setkey=geeble own=1 regular=1 set, own colors, regular greeting
@@ -40,6 +41,7 @@
 //                                                                                   doesn't know that
 // Says afterwards what the settings have become.
 #include "../../Windows/App/Pages.hpp"
+#include "StudioPresets.hpp"
 #include "Encode.hpp"
 #include <psapi.h>
 namespace win { extern bool preloadTestLibrary; }
@@ -96,7 +98,7 @@ int wmain(int argc, wchar_t **argv) {
         Pages::Rack rack = Pages::Rack::Neck;
         bool fresh = false, made = false, pose = false;
         const Where where = words[0] == L"panel" ? Where::Panel : Where::Window;
-        const Page page = words[1] == L"play" ? Page::Play : words[1] == L"settings" ? Page::Settings : Page::Cats;
+        const Page page = words[1] == L"play" ? Page::Play : words[1] == L"studio" ? Page::Studio : words[1] == L"settings" ? Page::Settings : Page::Cats;
         int soak = 0, what_ = 0;
         double w = where == Where::Panel ? Pages::panelWide : 862, h = where == Where::Panel ? Pages::height(page) : 541, wait = 2;
         bool excused = false;
@@ -112,6 +114,7 @@ int wmain(int argc, wchar_t **argv) {
         Pages pages(*studio, prefs, house);
         here = &pages;
         pages.page = page;
+        int trick = 0, startFocus = 0, outfit = -1;
         struct Move {
             Event event;
             double wait = 0; // or only time goes by
@@ -165,10 +168,28 @@ int wmain(int argc, wchar_t **argv) {
                 prefs.playScene = 1;
             else if (what == L"coast")
                 prefs.playScene = 2;
+            else if (what == L"alpine")
+                prefs.playScene = 3;
+            else if (what == L"pond")
+                prefs.playScene = 4;
+            else if (what == L"tool")
+                pages.openTool(Pages::Tool(std::clamp(int(x), 0, 3)));
+            else if (what == L"camera")
+                pages.openPhoto();
+            else if (what == L"trick")
+                trick = int(x);
+            else if (what == L"focus")
+                startFocus = std::clamp(int(x), 1, 120);
+            else if (what == L"starterlook")
+                outfit = std::clamp(int(x), 0, int(std::size(studioOutfits)) - 1);
             else if (what == L"nosolo")
                 prefs.independentPlay = false;
             else if (what == L"topic")
                 pages.topic = std::clamp(int(x), 0, 3);
+            else if (what == L"drawing") {
+                prefs.drawing.mode = DrawingMode(std::clamp(int(x), 0, 3));
+                pages.openDrawing();
+            }
             else if (what == L"dot") pages.editing = true;
             else if (what == L"arrows") pages.arrowsTab(), prefs.dot.arrows.open = x > 0;
             else if (what == L"arrowlength") prefs.dot.arrows.length = x;
@@ -226,7 +247,7 @@ int wmain(int argc, wchar_t **argv) {
             else if (what == L"starter" || what == L"preview")
                 continue;
             else if (what == L"library") pages.browse(rest.empty() ? -1 : int(x));
-            else if (what == L"shelf") pages.libraryTab = std::clamp(int(x), 0, 4);
+            else if (what == L"shelf") pages.libraryTab = std::clamp(int(x), 0, 5);
             else if (what == L"loved") prefs.favoritePets.insert(rest);
             else if (what == L"needed") prefs.restoreID = rest;
             else if (what == L"poses") {
@@ -362,6 +383,17 @@ int wmain(int argc, wchar_t **argv) {
             prefs.choose(L"custom-this");
         } else if (!fresh)
             prefs.keep(prefs.cat, looks);
+        if (outfit >= 0) {
+            const auto example = studioOutfits[outfit].look(prefs);
+            prefs.keep(prefs.cat, example.dressed(prefs.profile()));
+            prefs.lookbook.capture(prefs, example.title);
+        }
+        if (trick)
+            house.life->play(prefs.cat, trick, 100);
+        if (startFocus) {
+            prefs.routines.minutes = startFocus;
+            house.life->focus.start(100 - startFocus * 21, prefs.routines);
+        }
         if (const auto *file = prefs.file(); !looks.finish.plain() && !fresh)
             prefs.pets[prefs.cat].face = studio->face(*dressed(file->open(), looks.finish), file->brow);
         if (!imported.empty()) {
@@ -436,7 +468,7 @@ int wmain(int argc, wchar_t **argv) {
         std::fill(least, least + 4, INT64_MAX), std::fill(fewest, fewest + 4, INT64_MAX);
         for (int i = 0; i < soak; i++) {
             if (what_ & 1)
-                pages.turn(Page((int(pages.page) + 1) % 3));
+                pages.turn(Page((int(pages.page) + 1) % 4));
             if (what_ & 2 && i % 4 == 0)
                 prefs.choose(CatFile::all()[size_t(i / 4) % CatFile::all().size()].name);
             if (what_ & 4) {

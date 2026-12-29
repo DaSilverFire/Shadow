@@ -5,13 +5,13 @@ import UniformTypeIdentifiers
 /// The chooser stores two names and a cursor setting. It does not keep an
 /// installation path or need continuing access to the application bundle.
 @MainActor enum FollowPicker {
-    static func choose() -> [FollowedApp] {
+    static func choose(message: String = "Choose where your pet should follow the pointer.") -> [FollowedApp] {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.applicationBundle]
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.message = "Choose where your pet should follow the pointer."
+        panel.message = message
         panel.prompt = "Add"
         guard panel.runModal() == .OK else { return [] }
         return panel.urls.compactMap(FollowedApp.init(url:))

@@ -571,13 +571,17 @@ import SwiftUI
             SetChecks.framing(CatModel.files())
             return
         }
-        precondition(WindowPage.allCases.map(\.title) == ["Pets", "Play", "Settings"])
+        precondition(WindowPage.allCases.map(\.title) == ["Pets", "Play", "Studio", "Settings"])
+        if CommandLine.arguments.contains("--profiles") {
+            checkProfiles(CatModel.files())
+            return
+        }
         testIdleMigration()
         ClickChecks.check()
         testDot()
         print("Dot colors, sizes, exact center, typing, persistence and reset checked")
         let files = CatModel.files()
-        precondition(files.count == 90)
+        precondition(files.count == 106)
         SpaceChecks.check(CatModel(url: files[0])!)
         EdgeChecks.check(files)
         ZoomChecks.check(files)
@@ -595,7 +599,12 @@ import SwiftUI
         FamilyChecks.check(files)
         try! ExchangeChecks.check(files)
         LoadingChecks.check(files)
-        let totals = [13, 19, 10, 10, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3]
+        checkProfiles(files)
+    }
+
+    static func checkProfiles(_ files: [URL]) {
+        let totals = [15, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4]
+        precondition(totals.reduce(0, +) == files.count)
         precondition(totals.count == PetSpecies.allCases.count)
         for (family, total) in zip(PetSpecies.allCases, totals) {
             precondition(files.filter { CatModel.family(named: CatModel.name($0)) == family }.count == total)

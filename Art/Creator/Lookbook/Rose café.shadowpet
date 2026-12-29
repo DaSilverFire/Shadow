@@ -1,0 +1,25 @@
+{
+  "accent" : 15969726,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 6761025,
+      "clothes" : "Cafe apron",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Beret",
+      "hatTint" : 12538730,
+      "mark" : "Original",
+      "pack" : "Bouquet",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Rose café",
+  "template" : "Latte",
+  "version" : 1
+}

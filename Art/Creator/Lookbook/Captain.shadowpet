@@ -1,0 +1,24 @@
+{
+  "accent" : 16761975,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 3561364,
+      "clothes" : "Sailor",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Sailor cap",
+      "hatTint" : 15986649,
+      "mark" : "Original",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "dog",
+  "name" : "Captain",
+  "template" : "Biscuit",
+  "version" : 1
+}

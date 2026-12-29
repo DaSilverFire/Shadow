@@ -2,6 +2,10 @@
 
 On Mac, open **Pets** and press **+** at the end of a family. Start with a face you like, give your pet a name, and use **Moves like** to choose a different walk, run, voice, greeting, treat and dream rotation. Drag the pet to see the other side. **Create** saves your copy. **Cancel** leaves the desktop as it was.
 
+## Choose the build and individual colors
+
+In the 0.5.0 preview, try the [four Custom Studio recipes](CustomStudio/README.md). The Shape page has nine adjustable proportions. Colors includes fifteen new regions and a one-paw preview for the toe beans.
+
 ## Give your pet a move
 
 1. Start with [Mittens](Mittens.shadowpet). This small file uses Shadow’s body and adds one wave. All the other movements come from the cat family.

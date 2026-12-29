@@ -20,6 +20,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 ln -s "$PWD/Assets/Cats" "$app/Contents/Resources/Cats"
+ln -s "$PWD/Art/Rooms" "$app/Contents/Resources/Rooms"
+python3 -B Art/Pipeline/Audio/stage.py "$app/Contents/Resources/Sounds"
 cp -X Assets/Tangerine.png "$app/Contents/Resources/"
 printf 'module ShadowCore { header "%s" export * }\n' "$PWD/Sources/ShadowCore/include/ShadowCore.h" \
   > "$area/ShadowCore/module.modulemap"

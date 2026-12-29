@@ -1,0 +1,25 @@
+{
+  "accent" : 13956503,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 10249027,
+      "clothes" : "Argyle",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Sprout",
+      "hatTint" : 10998880,
+      "mark" : "Original",
+      "spectacles" : "Bookworm",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Bookshop",
+  "template" : "Atlas",
+  "version" : 1
+}

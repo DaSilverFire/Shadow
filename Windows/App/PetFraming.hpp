@@ -11,6 +11,7 @@ struct Framing {
     int costume = SCFlourishNone, reaction = SCFlourishNone;
     SetSelection pieces{};
     Eyewear glasses = Eyewear::none;
+    int headSize = 0, earSize = 0;
     double yaw = 0, scale = 1;
     Spot middle;
     static double first(int clip) { return clip == SCDuck ? .405 : clip == SCBoth ? .191 : .085; }
@@ -20,8 +21,11 @@ struct Framing {
         const auto worn = c.finish.wearing();
         const bool raised = c.finish.tall() || worn[SCSetBack];
         if (body == c.body && clip == what && yaw == to && tall == raised &&
-            costume == c.finish.setAction() && pieces == worn && glasses == c.finish.glasses && reaction == replay)
+            costume == c.finish.setAction() && pieces == worn && glasses == c.finish.glasses && reaction == replay &&
+            headSize == c.finish.proportions[BodyShape::Head] && earSize == c.finish.proportions[BodyShape::Ears])
             return;
+        headSize = c.finish.proportions[BodyShape::Head];
+        earSize = c.finish.proportions[BodyShape::Ears];
         body = c.body, clip = what, yaw = to, tall = raised;
         costume = c.finish.setAction();
         pieces = worn;
@@ -95,6 +99,7 @@ struct Framing {
         // further three percent at each edge for the leaves, lens and ink.
         if (reaction && reaction == costume)
             scale *= .94;
+        scale /= c.finish.proportions.headroom(c.longEars());
         middle = {.5 + (left - right) * scale * .5 / tile, .5 + (up - down) * scale * .5 / tile};
     }
 };

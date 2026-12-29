@@ -2,6 +2,7 @@
 """Build a separate, local UI preview using a starter application’s existing resources."""
 import os
 import platform
+import json
 import plistlib
 import subprocess
 import sys
@@ -15,14 +16,21 @@ def run(*parts):
 
 def main():
     if len(sys.argv) != 3:
-        raise SystemExit("Usage: python3 Art/Checks/room_preview.py STARTER.app FRESH_OUTPUT.dmg")
+        raise SystemExit("Usage: SHADOW_COLLECTION=/path/to/Collection python3 Art/Checks/room_preview.py STARTER.app FRESH_OUTPUT.dmg")
     root = Path(__file__).resolve().parents[2]
     resources = Path(sys.argv[1]).resolve() / "Contents" / "Resources"
     dest = Path(sys.argv[2]).absolute()
     if dest.exists() or dest.is_symlink() or dest.suffix not in (".app", ".dmg"):
         raise SystemExit("Choose a new .app or .dmg path.")
-    if not (resources / "Cats" / "PetCatalog.json").is_file():
-        raise SystemExit("The starter app needs the pet catalog.")
+    if not os.getenv("SHADOW_COLLECTION"):
+        raise SystemExit("Set SHADOW_COLLECTION to the folder created by bundle.py make.")
+    collection = Path(os.environ["SHADOW_COLLECTION"]).resolve()
+    catalog = json.loads((collection / "Cats" / "PetCatalog.json").read_text())
+    if catalog["version"] != "0.5.0" or len(catalog["pets"]) != 106:
+        raise SystemExit("Point SHADOW_COLLECTION at the verified 0.5.0 pack and Cats folder.")
+    pack = collection / "Shadow-Pets-0.5.0.shadowpack"
+    if pack.stat().st_size != catalog["size"]:
+        raise SystemExit("Use the verified 0.5.0 pet pack.")
     os.chdir(root)
     with tempfile.TemporaryDirectory(prefix="ShadowRoomBuild.") as temp:
         staging = Path(temp)
@@ -31,18 +39,22 @@ def main():
             "-j", os.getenv("SHADOW_JOBS", "3"))
         product = build / "out" / "Products" / "Debug"
         volume = staging / "Volume"
-        app = volume / "Shadow Room Preview.app"
+        app = volume / "Shadow Custom Studio Preview.app"
         contents = app / "Contents"
         (contents / "MacOS").mkdir(parents=True)
         (contents / "Resources").mkdir()
-        for item in ["Cats", "Sounds", "Shadow.icns", "Tangerine.png"]:
+        run(sys.executable, "-B", root / "Art/Pipeline/Rooms/stage.py", contents / "Resources/Rooms")
+        run("ditto", "--norsrc", "--noextattr", collection / "Cats", contents / "Resources" / "Cats")
+        run("ditto", "--norsrc", "--noextattr", pack, volume / pack.name)
+        for item in ["Sounds", "Shadow.icns", "Tangerine.png"]:
             run("ditto", "--norsrc", "--noextattr", resources / item, contents / "Resources" / item)
-        title = "Shadow Room Preview"
+        run(sys.executable, "-B", root / "Art/Pipeline/Audio/stage.py", contents / "Resources/Sounds")
+        title = "Shadow Custom Studio Preview"
         with (contents / "Info.plist").open("wb") as fp:
-            plistlib.dump(dict(CFBundleIdentifier="local.shadowcat.room.preview",
+            plistlib.dump(dict(CFBundleIdentifier="local.shadowcat.custom75.preview050",
                                CFBundleExecutable=title, CFBundleDisplayName=title, CFBundleName=title,
                                CFBundlePackageType="APPL", CFBundleIconFile="Shadow.icns",
-                               CFBundleVersion="1", CFBundleShortVersionString="0.4.4",
+                               CFBundleVersion="75", CFBundleShortVersionString="0.5.0",
                                NSHighResolutionCapable=True, LSMinimumSystemVersion="14.0",
                                LSApplicationCategoryType="public.app-category.utilities"), fp)
         executable = contents / "MacOS" / title
@@ -62,17 +74,37 @@ def main():
         run(executable, "--verify-window")
         dest.parent.mkdir(exist_ok=True, parents=True)
         if dest.suffix == ".dmg":
+            samples = sorted((root / "Art/Creator/CustomStudio").glob("*.shadowpet"))
+            if len(samples) != 4:
+                raise SystemExit("Missing Custom Studio recipes")
+            (volume / "Examples").mkdir()
+            for recipe in samples:
+                target = volume / "Examples" / recipe.name
+                target.write_bytes(recipe.read_bytes())
+                if target.read_bytes() != recipe.read_bytes():
+                    raise SystemExit("Recipe copy changed")
             (volume / "Read me.txt").write_text(
-                "Shadow Room Preview 0.4.4\n\n"
-                "Open Shadow Room Preview here. No installation is needed.\n"
+                "Shadow Custom Studio Preview 0.5.0\n\n"
+                "Open Shadow Custom Studio Preview here. No installation is needed.\n"
                 "Use the house in the menu bar to try the compact panel.\n"
-                "Change the room in Play, then visit Pets or Customize.\n\n"
+                "Use File → Import Pet to open one of the four sample designs in Examples.\n"
+                "Open Pets and choose +. In Shape, try Slim or Chunky and tune each part.\n"
+                "Scroll through Colors to mix the coat, face, ears, markings, paws and tail.\n"
+                "Choose Toe beans or Show paw pads to see the new one-paw pose.\n"
+                "Choose Settings → Reactions → Drawing tools. Draw on the practice pad and switch tools.\n"
+                "This separate preview demonstrates the controls inside Shadow, without tracking other apps.\n"
+                "Sound starts off. Enable Sounds in Settings → Reactions and choose a comfortable level.\n"
+                "Choose Studio to play tricks, save a look or make a postcard.\n"
+                "Switch rooms and day or night in Play. See the view change in Pets.\n"
+                "Play now includes Moon Bells, Star Catch and Paw Post.\n"
+                "Choose Pet library → New for the sixteen new companions.\n"
+                "The adjacent pet pack supplies all optional pets offline.\n\n"
                 "The preview uses separate pets and settings. It leaves the desktop cursor and installed "
                 "copy alone. Automatic installation is unavailable in this preview. "
                 "Close the window to quit, then eject the disk.\n\n"
                 "Built locally for this Mac. Keep this development copy on this Mac.\n", encoding="utf-8")
-            image = staging / "Shadow Room Preview.dmg"
-            run("hdiutil", "create", "-volname", "Shadow Room Preview", "-fs", "HFS+",
+            image = staging / "Shadow Custom Studio Preview.dmg"
+            run("hdiutil", "create", "-volname", "Shadow Custom Studio Preview", "-fs", "HFS+",
                 "-format", "UDZO", "-srcfolder", volume, image)
             run("ditto", "--norsrc", "--noextattr", image, dest)
             run("hdiutil", "verify", dest)

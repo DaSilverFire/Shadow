@@ -56,6 +56,18 @@ $(OUT)/PetFiles.exe: $(core) $(testParts) $(OUT)/o/test-PetFiles.o $(OUT)/o/Shad
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Grove.exe: $(core) $(testParts) $(OUT)/o/test-Grove.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+tools: $(OUT)/Sounds.exe $(OUT)/AudioDevice.exe $(OUT)/ArtRoutes.exe $(OUT)/Drawing.exe $(OUT)/Custom.exe
+$(OUT)/Custom.exe: $(core) $(testParts) $(OUT)/o/test-Custom.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/ArtRoutes.exe: $(core) $(testParts) $(OUT)/o/test-ArtRoutes.o $(OUT)/o/Shadow.res
+	$(CXX) -static -s -o $@ $^ $(LIBS)
+$(OUT)/Drawing.exe: $(core) $(testParts) $(OUT)/o/test-Drawing.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+# A simulated endpoint, linked with the same two workers, never a physical device.
+$(OUT)/AudioDevice.exe: $(core) $(filter-out $(OUT)/o/Foley.o $(OUT)/o/Voice.o,$(testParts)) $(OUT)/o/test-AudioDevice.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/Sounds.exe: $(core) $(testParts) $(OUT)/o/test-Sounds.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/GroveBridge.exe: $(core) $(testParts) $(OUT)/o/test-GroveBridge.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Features.exe: $(core) $(testParts) $(OUT)/o/test-Features.o $(OUT)/o/Shadow.res
@@ -97,7 +109,8 @@ $(OUT)/o/test-%.o: ../Tests/Windows/%.cpp | $(OUT)/o
 	$(CXX) $(FLAGS) -c $< -o $@
 $(OUT)/o/Behavior.o: ../Tests/Core/Behavior.cpp | $(OUT)/o
 	$(CXX) $(FLAGS) -std=c++17 -c $< -o $@
-$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest Version.h $(OUT)/pets/Cats.rc $(OUT)/dreams/Dreams.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
+roomImages = $(foreach t,day night,$(foreach s,sunroom orchard coast alpine pond,../Art/Rooms/$(s)-$(t).jpg) ../Art/Rooms/alcove-$(t).png ../Art/Rooms/accents-$(t).png)
+$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest Version.h ../Art/Audio/Companion.sfx $(roomImages) $(OUT)/pets/Cats.rc $(OUT)/dreams/Dreams.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
 	$(RC) -I $(OUT)/pets -I $(OUT)/dreams -O coff $< -o $@
 $(OUT)/dreams/Dreams.rc: ../Sources/ShadowMac/DreamTiles.swift $(wildcard Art/Dream-*.png) ../script/windows_dreams.py | $(OUT)/o
 	$(PYTHON) -B ../script/windows_dreams.py $(OUT)/dreams
@@ -114,8 +127,8 @@ $(OUT)/o:
 
 # The UI preview uses the same renderer and a separate profile. Link only the
 # per-window cursor, and omit the desktop, raw input and update installer.
-roomFiles = Front UpdatePage Pointer Prefs PetStorage PetSupply
-desktopFiles = Desktop Senses Stage Updates UpdateInstall
+roomFiles = Front StudioTray UpdatePage Pointer Prefs PetStorage PetSupply
+desktopFiles = Desktop Senses Stage ArtWatch Updates UpdateInstall UpdateTransport
 roomParts = $(filter-out $(addprefix $(OUT)/o/,$(addsuffix .o,$(roomFiles) $(desktopFiles))),$(parts)) $(addprefix $(OUT)/o/preview-,$(addsuffix .o,$(roomFiles)))
 $(OUT)/o/preview-%.o: App/%.cpp App/ProfileRoot.hpp | $(OUT)/o
 	$(CXX) $(FLAGS) -DSHADOW_ROOM_PREVIEW -c $< -o $@

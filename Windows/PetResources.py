@@ -1,4 +1,5 @@
 """Build the Windows starter resources from the cross-platform pet bundle."""
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PIPELINE = ROOT / "Art/Pipeline/Library/bundle.py"
+# Counts follow the SCSpecies order. Keep the old catalog available to the
+# desktop compatibility builds without accepting it for the 0.5.0 preview.
+FAMILIES = {
+    "0.4.3": (13, 19, 10, 10, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3),
+    "0.5.0": (15, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4),
+}
 
 
 def main(source, dest):
@@ -26,13 +33,19 @@ def main(source, dest):
         if index["version"] != version or index["filename"] != f"Shadow-Pets-{version}.shadowpack":
             raise ValueError("Pet bundle does not match the pinned catalog version")
         entries = index["pets"]
-        if len(entries) != 90 or sum(e["included"] for e in entries) != 12 or sorted(e["name"] for e in entries) != sorted(p.stem for p in source.glob("*.cat")):
-            raise ValueError("Use the complete 0.4.3 pet library")
+        names = [e["name"] for e in entries]
+        if (
+            Counter(e["species"] for e in entries) != dict(enumerate(FAMILIES[version]))
+            or Counter(e["species"] for e in entries if e["included"]) != {0: 6, 1: 6}
+            or names != sorted(p.stem for p in source.glob("*.cat"))
+            or len(set(name.upper() for name in names)) != len(names)
+        ):
+            raise ValueError(f"Use the complete {version} pet library with six starter cats and six starter dogs")
         # A supplied pack must be for these exact models. Validate bytes
         # before embedding any metadata that the client will trust.
         if shared:
             subprocess.run([sys.executable, "-B", PIPELINE, "check", source, folder, version], check=True)
-        rows = []
+        rows, actors = [], []
         def add(key, kind, file):
             target = dest / file.name
             shutil.copyfile(file, target)
@@ -47,8 +60,9 @@ def main(source, dest):
                 add(key, "CAT", cats / (name + ".cat"))
             elif (actor := cats / (name + ".actor")).exists():
                 add(key, "ACTOR", actor)
-        if len(rows) != 116 or len({row.split("_")[0] for row in rows if " ACTOR " in row}) != 12:
-            raise ValueError("Missing movement resources")
+                actors.append(family)
+        if sorted(actors) != list(range(2, len(FAMILIES[version]))) or len(rows) != 2 + len(entries) + 12 + len(actors):
+            raise ValueError("Incomplete starter or movement resources")
         pack = folder / index["filename"]
         # Keep the exact packed page color available to the library even
         # when the body is not on this machine. Order is the signed index's.

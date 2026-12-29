@@ -267,6 +267,8 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
     if (const auto stroke = petting.take(root, portrait); stroke && s.pettable && !s.asleep)
         sc_pet(engine, stroke->side, stroke->up, stroke->back);
     sc_gesture(engine, !s.asleep && ui.in.inside ? c.touch : SCGesture{});
+    if (const int kind = std::exchange(queuedTrick, 0); kind && !ui.reduced && !s.asleep)
+        sc_trick(engine, kind, trickSide);
     const SCOutput f = sc_step(engine, o, in);
     if (const bool now_ = f.clip == SCPurr; now_ != petted) {
         petted = now_;
@@ -276,6 +278,9 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
     voice.match(cat, o.speed);
     voice.react(f, engine, c.prefs.sound, c.prefs.effectsVolume);
     sc_portrait(engine, &portrait);
+    if (ui.reduced && selectedTrick && !s.asleep)
+        sc_model_trick(cat->motion(), selectedTrick, sc_trick_peak(selectedTrick), trickSide,
+                       .085, -.24, s.size * k, &portrait);
     root = {f.anchor.x, f.anchor.y};
     paint(ui, marks, *cat, portrait, f, a, s.outline, spare);
     seen = true;
@@ -288,36 +293,8 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
 Room::Room(Studio &s) : engine(sc_create(seed())), marks(s) { sc_dog_bubbles(engine, 1); }
 Room::~Room() { sc_destroy(engine); }
 void Room::scenery(Ui &ui, const Box &b, int scene) {
-    // Choose the closest composition, then crop evenly about the centre.
-    // Keep a single D2D texture alive across frames and DPI changes.
-    const double ratio = b.w / b.h;
-    const int type = ratio < 1.22 ? 0 : ratio < 1.82 ? 1 : ratio < 2.55 ? 2 : 3;
-    const int key = (scene * 4 + type) * 2 + int(ui.look.dark);
-    if (key != backdropKey) {
-        backdropKey = key;
-        backdrop = nullptr;
-        static const wchar_t *const scenes[] = {L"SUNROOM", L"ORCHARD", L"COAST"};
-        static const wchar_t *const shapes[] = {L"COMPACT", L"REGULAR", L"WIDE", L"LONG"};
-        const wstring name = wstring(L"PLAY_") + scenes[std::clamp(scene, 0, 2)] + L"_" + shapes[type] +
-                             (ui.look.dark ? L"_NIGHT" : L"_DAY");
-        int w = 0, h = 0;
-        const auto px = decode(Resource::find(name.c_str(), L"PNG"), w, h);
-        const auto format = D2D1::BitmapProperties1(
-            D2D1_BITMAP_OPTIONS_NONE,
-            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
-        if (!px.empty())
-            ui.studio.pen()->CreateBitmap(D2D1_SIZE_U{UINT32(w), UINT32(h)}, px.data(), UINT32(w * 4),
-                                          &format, backdrop.put());
-    }
-    if (!backdrop) {
+    if (!ui.studio.rooms.view(ui, b, scene, ui.look.dark))
         ui.fill(b, ui.look.room());
-        return;
-    }
-    const auto size = backdrop->GetPixelSize();
-    const double factor = std::max(b.w / size.width, b.h / size.height);
-    ui.clip(b);
-    ui.picture(backdrop.get(), Box::around(b.middle(), factor * size.width, factor * size.height));
-    ui.unclip();
 }
 void Room::ask(int clip) { sc_request(engine, clip); }
 void Room::give(Item t, const Spot *at) {
@@ -326,6 +303,7 @@ void Room::give(Item t, const Spot *at) {
 }
 void Room::start(RoomGame game) {
     edges.stop(engine);
+    leaveRoute();
     sc_lure(engine, {});
     onFloor = false;
     rounds.start(game);
@@ -333,7 +311,11 @@ void Room::start(RoomGame game) {
 void Room::resetToys() {
     start(RoomGame::None);
 }
+void Room::leaveRoute() {
+    if (std::exchange(guided, false)) sc_send(engine, {});
+}
 void Room::stop() {
+    leaveRoute();
     dreams.stop();
     edges.stop(engine);
     ball.stop();
@@ -353,7 +335,7 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
         return;
     const double k = ui.k, now = ui.now, dt = ui.elapsed;
     const Floor floor{k, a.w, a.h};
-    const SCOptions options = c.prefs.options();
+    SCOptions options = c.prefs.options();
     const auto &art = ToyArt::get(ui);
     if (area.w > 0 && (a.w != area.w || a.h != area.h))
         point = {std::clamp(point.x, 0., a.w), std::clamp(point.y, 0., a.h)};
@@ -378,7 +360,9 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     }
     if (!live) {
         live = true;
-        point = {a.w / 2 - .24 * options.size, a.h / 2 + .39 * options.size};
+        // Before any real input, start at the projected rug or dock. The
+        // first pointer event below takes over in unmodified coordinates.
+        point = {a.w / 2 - .24 * options.size, RoomArt::startY(a.w, a.h)};
         sc_cursor_mode(engine, mode = pointerMode);
         sc_reset(engine);
     }
@@ -387,6 +371,7 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     // own clicks.
     const bool over = ui.enabled && ui.over(a), below = over && ui.in.at.y > a.y + Ball::head;
     const bool busy_ = ball.isBusy() || toys.isBusy() || rounds.busy() || onFloor;
+    const auto previousPoint = point;
     if (over || busy_) {
         const Spot p{std::clamp(ui.in.at.x - a.x, 0., a.w), std::clamp(ui.in.at.y - a.y, 0., a.h)};
         if (p.x != point.x || p.y != point.y) {
@@ -400,7 +385,12 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     rounds.setup(at, now, ui.reduced, c.prefs.independentPlay);
     if (over && (ui.in.wheel || ui.in.held || ui.in.pressed))
         rounds.input();
-    auto response = rounds.handle(ui.in, at, below);
+    auto gameInput = ui.in;
+    // Windows can send WM_MOUSEMOVE without a change in position. A parked
+    // pointer must not restart the shower or undo a key press.
+    if (rounds.challenge() && previousPoint.x == point.x && previousPoint.y == point.y)
+        gameInput.movedAt = -1;
+    auto response = rounds.handle(gameInput, at, below);
     if (response == Ball::Ignored && rounds.showsBall() && !toys.isBusy())
         response = ball.handle(ui.in, at, below, now, ui.reduced);
     if (response == Ball::Ignored && !rounds.progress().active() && !ball.isBusy())
@@ -434,8 +424,20 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
                          !ball.needsFrame() && !toys.needsFrame() && response == Ball::Ignored &&
                          !c.touch.live;
     edges.prepare(engine, in, options, room, {}, c.prefs.edges, allowed);
+    // Only the pet follows these destinations. Keep the input hotspot and
+    // pointer trail in their normal full-room coordinates even at high DPI.
+    if (const auto target = rounds.guide()) {
+        const SCPoint at = floor.down(*target), look{at.x, at.y + 140 * k};
+        const double cap = std::max(50., std::min({110., a.w / 5.7, a.h / 3.6}));
+        options.size = std::min(options.size, cap);
+        sc_send(engine, {SCErrandWatch, at, look, look, 0});
+        guided = true;
+    } else {
+        leaveRoute();
+    }
     SCOutput f = sc_step(engine, options, in);
     edges.finish(engine, f, now, options.size * k);
+    if (guided) f.marker = 1;
     sc_portrait(engine, &portrait);
     ball.grip(portrait, now);
     dreams.update(*cat, portrait, f, in.screen, k, now, c.prefs.tricks && c.prefs.enabled && !ui.reduced);
@@ -447,13 +449,13 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     rounds.update(floor, f, dt);
     if (!chased)
         lure = rounds.lure(floor, toy);
+    voice.match(cat, options.speed);
     if (const auto noise = rounds.effect(); noise != Noise::None && c.prefs.sound && volume > 0)
-        Foley::play(noise, volume * .9, SCFlourishNone, true);
+        Foley::play(noise, volume, true, .9);
     sc_lure(engine, lure);
     // With the arrow beside him he goes after them all the same.
     if (const int wanted = lure.kind != SCLureNone || ball.carrying() ? 2 : pointerMode; wanted != mode)
         sc_retarget(engine, mode = wanted, options.size);
-    voice.match(cat, options.speed);
     voice.react(f, engine, c.prefs.sound, volume);
 
     ui.clip(a);

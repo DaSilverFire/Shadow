@@ -114,7 +114,7 @@ struct PetFile: Codable {
         if let coat { appearance.coat = try color(coat) }
         if let eyes { appearance.eyes = try color(eyes) }
         if let beans { appearance.beans = try color(beans) }
-        guard appearance.lookKey == nil || appearance.look?.base == template,
+        guard appearance.furColors.valid, appearance.lookKey == nil || appearance.look?.base == template,
             appearance.validSet(for: model.family),
             mesh == nil || appearance == PetFinish()
         else { throw PetFileError.profile }

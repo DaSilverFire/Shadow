@@ -86,6 +86,7 @@ enum WritingField: Equatable {
 /// asynchronous geometry lookup. A pointer move, tap or app switch cancels stale replies.
 final class TypingSpace {
     var parkedForWriting: Bool { parked != nil }
+    func recentlyTyped(_ now: Double) -> Bool { now-lastHit < 1.4 }
     typealias Lookup = (pid_t, Double) -> WritingField
     private let queue = DispatchQueue(label: "Shadow.typingSpace", qos: .utility)
     private let lookup: Lookup

@@ -18,7 +18,7 @@ constexpr bool desktopLinked = false;
 constexpr bool desktopLinked = true;
 #endif
 constexpr wchar_t className[] = SHADOW_WINDOW_CLASS;
-constexpr UINT petDialog = WM_APP + 40, petIssue = WM_APP + 41;
+constexpr UINT petDialog = WM_APP + 40, petIssue = WM_APP + 41, photoDialog = WM_APP + 43;
 constexpr double usualWide = 862, usualHigh = 541, leastWide = 762, leastHigh = 500, margin = 12;
 constexpr auto home = SHADOW_SETTINGS;
 
@@ -158,6 +158,7 @@ bool Front::wake() {
         h.update = [this](updates::Action action) { pendingUpdate = action; };
     }
     h.changed = program.changed;
+    h.life = life;
     h.downloads = downloads;
     const auto post = [this](UINT message, WPARAM action) {
         const HWND owner = isWindowOpen() ? window.handle : panel.handle;
@@ -165,6 +166,12 @@ bool Front::wake() {
             PostMessageW(owner, message, action, 0);
     };
     h.copy = [this] { copyPet = true; };
+    h.photo = [this, post](PhotoOutput output) {
+        if (!photo) {
+            photo = std::move(output);
+            post(photoDialog, 0);
+        }
+    };
     h.geometryOnly = [post] { post(petDialog, 4); };
     h.resume = [this](PetDraft pending) { resumePet(std::move(pending)); };
     h.pick = [post](bool clips) { post(petDialog, clips ? 3 : 2); };
@@ -356,6 +363,7 @@ double Front::tick() {
     if (!painting && !busy && importing.valid() && importing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         finishImport();
     const double t = now();
+    const double nextStudio = studioTick(t);
     for (Pane *p : {&window, &panel}) {
         if (!desktop && p->where == Where::Window && panel.handle && IsWindowVisible(panel.handle))
             continue; // Compact preview owns input and rendering while it is open.
@@ -363,7 +371,7 @@ double Front::tick() {
             continue;
         if (t >= p->due || (pages && pages->ui.hasNews()))
             paint(*p);
-        const double wait = std::clamp(p->due - now(), 0., importing.valid() ? .04 : 3600.);
+        const double wait = std::clamp(p->due - now(), 0., std::min(nextStudio, importing.valid() ? .04 : 3600.));
         LARGE_INTEGER l;
         l.QuadPart = -LONGLONG(wait * 1e7) - 1;
         SetWaitableTimer(timer, &l, 0, nullptr, nullptr, FALSE);
@@ -374,10 +382,10 @@ double Front::tick() {
     // A minimized creator can hold unsaved work. Suspend draws until restore,
     // and release the pages only after the actual window is closed.
     if (window.handle)
-        return 3600;
+        return nextStudio;
     if (studio && t - closedAt > 60 && !busy)
         sleep();
-    return studio ? 15 : 3600;
+    return studio ? std::min(15., nextStudio) : nextStudio;
 }
 void Front::refresh() {
     dark = isDark();
@@ -404,7 +412,7 @@ void Front::makeWindow() {
     static const ATOM known_ = [&] {
         WNDCLASSEXW c{};
         c.cbSize = sizeof c;
-        c.lpfnWndProc = procedure;
+        c.lpfnWndProc = procedure<Where::Window>;
         c.hInstance = self;
         c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         c.lpszClassName = className;
@@ -512,7 +520,7 @@ void Front::close() {
 void Front::makePanel() {
     WNDCLASSEXW c{};
     c.cbSize = sizeof c;
-    c.lpfnWndProc = procedure;
+    c.lpfnWndProc = procedure<Where::Panel>;
     c.hInstance = GetModuleHandleW(nullptr);
     c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     c.lpszClassName = SHADOW_PANEL_CLASS;
@@ -541,7 +549,7 @@ void Front::hang() {
     GetDpiForMonitor(display, MDT_EFFECTIVE_DPI, &dpi, &same);
     const double k = dpi / 96., gap = margin * k;
     double most = 0;
-    for (const Page p : {Page::Cats, Page::Play, Page::Settings})
+    for (const Page p : {Page::Cats, Page::Play, Page::Studio, Page::Settings})
         most = std::max(most, Pages::height(p));
     // Smaller if the display is so low that it would not fit.
     panel.k = std::min(k, (work.bottom - work.top - 2 * gap) / most);
@@ -557,7 +565,8 @@ bool Front::fromTray(const RECT &r) {
     if (!desktop && (busy || painting || importing.valid()))
         return false;
     if (window.handle && (IsWindowVisible(window.handle) || IsIconic(window.handle)) &&
-        (desktop || (pages && (pages->isCustomizing() || pages->browsing || pages->choosingFamily()))))
+        (desktop || (pages && (pages->isCustomizing() || pages->browsing || pages->choosingFamily() ||
+                               pages->inPhoto() || pages->inDrawing()))))
         return open();
     if (panel.handle && IsWindowVisible(panel.handle)) {
         dismiss();
@@ -596,15 +605,15 @@ void Front::dismiss() {
 }
 
 // ---- What Windows has to say ---------------------------------------------------------------------------------
-LRESULT CALLBACK Front::procedure(HWND w, UINT m, WPARAM a, LPARAM b) {
+template <Where target> LRESULT CALLBACK Front::procedure(HWND w, UINT m, WPARAM a, LPARAM b) {
     if (m == WM_NCCREATE)
         SetWindowLongPtrW(w, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW *>(b)->lpCreateParams));
     auto *self = reinterpret_cast<Front *>(GetWindowLongPtrW(w, GWLP_USERDATA));
     if (!self)
         return DefWindowProcW(w, m, a, b);
-    wchar_t kind[32] = {};
-    GetClassNameW(w, kind, 32);
-    Pane &p = std::wcscmp(kind, className) ? self->panel : self->window;
+    // Bind the destination at class registration. A long class name must
+    // never make the main window overwrite the tray panel's handle.
+    Pane &p = target == Where::Window ? self->window : self->panel;
     if (m == WM_NCCREATE)
         p.handle = w;
     // On its way out it means nothing to anybody any more.
@@ -835,6 +844,13 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
             else petFile(a != 0);
         }
         return 0;
+    case photoDialog:
+        if (photo && !busy && !painting && pages && pages->inPhoto() && IsWindowVisible(w))
+            finishPhoto(w);
+        else
+            photo.reset();
+        p.due = 0;
+        return 0;
     case petIssue:
         if ((isWindow || IsWindowVisible(w)) && !issue.empty()) {
             const auto message = std::exchange(issue, {});
@@ -868,7 +884,11 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         return 0;
     }
     case WM_KEYDOWN:
-        if (isWindow && (a == 'O' || a == 'S') && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) {
+        if (pages && pages->inPhoto() && GetKeyState(VK_CONTROL) < 0 &&
+            (a == 'O' || ((a == 'S' || a == 'C') && (b & (1LL << 30)))))
+            return 0;
+        if (isWindow && !(pages && pages->inPhoto()) && (a == 'O' || a == 'S') &&
+            GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) {
             if (pages && pages->choosingFamily())
                 return 0;
             if (!(b & (1LL << 30)))
@@ -1036,13 +1056,16 @@ bool Front::followFromTray(HWND owner, bool installed) {
     return before != prefs.followed.size();
 }
 vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromInstalled) {
-    const bool follow = tray || (pages && pages->pickingFollow());
+    const bool art = !tray && pages && pages->inDrawing();
+    const bool follow = tray || art || (pages && pages->pickingFollow());
     const bool installed = tray ? fromInstalled : follow && pages->pickingInstalled;
     auto programs = installed ? installedPrograms() : runningPrograms(follow);
     const auto self = win::Program::fileId(thisFile());
     vector<std::pair<wstring, wstring>> all;
     for (const auto &[key, name] : programs) {
-        if (follow ? key == self || prefs.followed.contains(key)
+        if (art ? key == self || prefs.drawing.extra.contains(key) ||
+                      DrawingTools::fallback(key.substr(key.find_last_of(L'\\') + 1), key)
+            : follow ? key == self || prefs.followed.contains(key)
                    : prefs.excluded.contains(key) ||
                          (pages && pages->aiming && prefs.sight.games.contains(key)))
             continue;
@@ -1098,7 +1121,8 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromIn
         return out;
     const COMDLG_FILTERSPEC kinds[] = {{L"Programs", L"*.exe"}};
     dialog->SetFileTypes(1, kinds);
-    dialog->SetTitle(follow                   ? L"Follow this app"
+    dialog->SetTitle(art                      ? L"Add a drawing app"
+                     : follow                   ? L"Follow this app"
                      : pages && pages->aiming ? L"Add a game"
                                               : L"Make way in this app");
     dialog->SetOkButtonLabel(L"Add");

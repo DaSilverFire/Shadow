@@ -43,8 +43,14 @@ final class MenuBar: NSObject, NSMenuDelegate {
     func remove() { NSStatusBar.system.removeStatusItem(item) }
     func update() {
         item.button?.image = Self.icon(for: prefs.family)
+        item.button?.title = prefs.studio.badge
+        item.button?.imagePosition = prefs.studio.session == nil ? .imageOnly : .imageLeading
         item.button?.toolTip = prefs.displayName + " · " + prefs.status
+        if prefs.studio.session != nil {
+            item.button?.toolTip = prefs.displayName + " · " + prefs.studio.timerStatus
+        }
         item.button?.setAccessibilityLabel("Shadow")
+        item.button?.setAccessibilityValue(prefs.studio.timerStatus)
         item.button?.appearsDisabled = prefs.suspension != .active && !prefs.watching
     }
     static func symbol() -> NSImage {
@@ -164,6 +170,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
         parent.submenu = menu
         return parent
     }
+    @objc private func playTrick(_ row:NSMenuItem) { desktop.perform(Int32(row.tag)) }
+    @objc private func focusStart() { prefs.studio.start(.focus) }
+    @objc private func focusToggle() { prefs.studio.toggle() }
+    @objc private func focusEnd() { prefs.studio.stop() }
+    @objc private func nextVisitor() { _ = prefs.visitNext() }
     @MainActor func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let title = NSMenuItem(
@@ -224,6 +235,33 @@ final class MenuBar: NSObject, NSMenuDelegate {
             }
             who.submenu = choices
             menu.addItem(who)
+        }
+        let perform = NSMenuItem()
+        perform.title = "Perform a Trick"
+        let moves = NSMenu(title:perform.title)
+        moves.autoenablesItems = false
+        for trick in StudioTrick.all {
+            let entry = action(trick.name,trick.icon,#selector(playTrick(_:)))
+            entry.tag = Int(trick.id)
+            entry.state = prefs.studio.favorite == trick.id ? .on:.off
+            entry.isEnabled = desktop.reason == .active && prefs.gameFollower == nil &&
+                !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            moves.addItem(entry)
+        }
+        perform.submenu = moves
+        menu.addItem(perform)
+        if let session = prefs.studio.session {
+            if !session.done {
+                menu.addItem(action(session.paused ? "Resume Timer":"Pause Timer","timer",#selector(focusToggle)))
+            }
+            menu.addItem(action(session.done ? "Dismiss Timer":"End Timer","stop.circle",#selector(focusEnd)))
+        } else {
+            menu.addItem(action("Focus for \(prefs.studio.minutes) Minutes","timer",#selector(focusStart)))
+        }
+        if prefs.visitingPets.count >= 2 {
+            let visit = action("Next Favorite","heart",#selector(nextVisitor))
+            visit.isEnabled = !prefs.customizing && !prefs.collectionOpen && !prefs.importing
+            menu.addItem(visit)
         }
         menu.addItem(action("Pet Library…", "square.grid.2x2", #selector(chooseLibrary)))
         menu.addItem(action("Customize…", "slider.horizontal.3", #selector(customize)))

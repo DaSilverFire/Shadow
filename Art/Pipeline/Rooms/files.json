@@ -1,0 +1,86 @@
+{
+  "accents-day.png": {
+    "bytes": 265918,
+    "height": 520,
+    "sha256": "6a6336715c6e5a6d88eb12fdc8cb1cce7318acf4888d46a8cc2bc10d1731ed81",
+    "width": 832
+  },
+  "accents-night.png": {
+    "bytes": 255893,
+    "height": 520,
+    "sha256": "488370b51734394e10abe5feaab1042c0c285d6a2b2ef315ad2508419b43d693",
+    "width": 832
+  },
+  "alcove-day.png": {
+    "bytes": 2511796,
+    "height": 1200,
+    "sha256": "353dccc68aa66909bd4456529ff8e027803b9d2458c3e20a59a4e5fd67677fd7",
+    "width": 1920
+  },
+  "alcove-night.png": {
+    "bytes": 2617900,
+    "height": 1200,
+    "sha256": "853965fd74ee76d4f368168b262a85e2f9ed6b097e63041dd8f2986d7448cde0",
+    "width": 1920
+  },
+  "alpine-day.jpg": {
+    "bytes": 419828,
+    "height": 1200,
+    "sha256": "10b031e99a646e187bb0ac09add4aa51bb397625f4b33f012b84fa2d17cfd27c",
+    "width": 3840
+  },
+  "alpine-night.jpg": {
+    "bytes": 484485,
+    "height": 1200,
+    "sha256": "7a5c5a2a1a6ce703525ef3893ba2d8fb9e24fd7f245b0e87bf4a9c8a5efeeb6f",
+    "width": 3840
+  },
+  "coast-day.jpg": {
+    "bytes": 369358,
+    "height": 1200,
+    "sha256": "8d86c101a6a2c7b1e4c7b0e59b2b3e73f48b0d9323526e16073a7e94c3ba6cde",
+    "width": 3840
+  },
+  "coast-night.jpg": {
+    "bytes": 397421,
+    "height": 1200,
+    "sha256": "3b741266d4aa8f22eb02eb8ecf24a0edc772c6dd0738603ad5204a545466f6a4",
+    "width": 3840
+  },
+  "orchard-day.jpg": {
+    "bytes": 503910,
+    "height": 1200,
+    "sha256": "bb39f05f3a1a5494db464dfb59f1d18d6ee2805a58044351b670762659bc0e80",
+    "width": 3840
+  },
+  "orchard-night.jpg": {
+    "bytes": 493405,
+    "height": 1200,
+    "sha256": "1d8eee5ee5c6e3c9aca6847a7ccc8607f6b94a57bb5781a0c5265a700ca94d9f",
+    "width": 3840
+  },
+  "pond-day.jpg": {
+    "bytes": 467023,
+    "height": 1200,
+    "sha256": "751fd45f53787f6868d72b39336296a8c703ad936ad2b94d2f2e9345a7ed9499",
+    "width": 3840
+  },
+  "pond-night.jpg": {
+    "bytes": 502609,
+    "height": 1200,
+    "sha256": "6fd08b271f2449adc86c1893bc5e1c98ab3924183725406356fe03fbdb7a880c",
+    "width": 3840
+  },
+  "sunroom-day.jpg": {
+    "bytes": 583214,
+    "height": 1200,
+    "sha256": "945a11f5490af429c90db4a0ce967575786a26b05637f2d6b7f65883d7bbdcb3",
+    "width": 3840
+  },
+  "sunroom-night.jpg": {
+    "bytes": 556197,
+    "height": 1200,
+    "sha256": "479c218b0a2ff2cd08b7cd09cdf5236696e79b4be4a3b97a94b90dfde96434e1",
+    "width": 3840
+  }
+}

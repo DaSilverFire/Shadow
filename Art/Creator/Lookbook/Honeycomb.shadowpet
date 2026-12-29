@@ -1,0 +1,25 @@
+{
+  "accent" : 16768118,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 16758325,
+      "clothes" : "Bumblebee",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Daisy",
+      "hatTint" : 16774867,
+      "mark" : "Original",
+      "pack" : "Bee wings",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "dog",
+  "name" : "Honeycomb",
+  "template" : "Frankie",
+  "version" : 1
+}

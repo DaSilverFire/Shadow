@@ -195,6 +195,9 @@ struct PetFinish: Equatable, Codable {
                 && ears == .natural && tail == .natural && face == .natural && mark == .natural
         }
     }
+    // Both optional recipe groups are absent on all earlier pets.
+    var regions: FurColors?
+    var proportions: BodyShape?
     var lookKey: String?
     var memeKey: String?
     var setPieces: [String: String]?
@@ -237,7 +240,7 @@ struct PetFinish: Equatable, Codable {
         SIMD3(Float((value >> 16) & 255), Float((value >> 8) & 255), Float(value & 255)) / 255
     }
     var isPlain: Bool {
-        lookKey == nil && memeKey == nil && setPieces == nil && coat == nil && eyes == nil && otherEye == nil && beans == nil && wear == .none && wardrobe.isPlain
+        regions == nil && proportions == nil && lookKey == nil && memeKey == nil && setPieces == nil && coat == nil && eyes == nil && otherEye == nil && beans == nil && wear == .none && wardrobe.isPlain
             && tip == .natural && glint == .natural
     }
 }
@@ -460,7 +463,11 @@ final class CatRenderer {
             } else { return nil }
             guard let kit = made else { return nil }
             defer { sc_meme_free(kit) }
-            guard let v = device.makeBuffer(bytes: mesh.vertices,
+            self.init(mesh, device)
+        }
+        init?(_ mesh: SCMemeMesh, _ device: MTLDevice) {
+            guard mesh.vertexCount > 0, mesh.indexCount > 0,
+                  let v = device.makeBuffer(bytes: mesh.vertices,
                                            length: Int(mesh.vertexCount) * MemoryLayout<SCVertex>.stride),
                   let i = device.makeBuffer(bytes: mesh.indices, length: Int(mesh.indexCount) * 4)
             else { return nil }
@@ -489,7 +496,8 @@ final class CatRenderer {
         private static func furValues(_ mesh: SCMesh, _ buffer: MTLBuffer, eye: Float) -> SIMD3<Float> {
             guard mesh.partCount > 2 else { return .zero }
             let head = mesh.parts[2]
-            guard mesh.paints[Int(head.paint)].kind == SCPaintDyed.rawValue else { return .zero }
+            let pigment = mesh.paints[Int(head.paint)].kind
+            guard pigment == SCPaintDyed.rawValue || pigment == SCPaintByAngle.rawValue else { return .zero }
             let v = buffer.contents().assumingMemoryBound(to: SCVertex.self)
             var total = SIMD3<Float>.zero, count = SIMD3<Float>.zero
             for j in stride(from: Int(head.first), to: Int(head.first + head.count), by: 5) {
@@ -520,6 +528,22 @@ final class CatRenderer {
             return SIMD4(1, ink.x, ink.y, ink.z)
         }
         var costume: Costume?
+        // One lazy upload per tool and fitted head. Never bind a prop to an
+        // imported body whose face has no known muzzle landmarks.
+        private var implements: [Int32: Costume] = [:]
+        func implement(_ tool: Int32) -> Costume? {
+            guard tool == Int32(SCArtBrush.rawValue) || tool == Int32(SCArtPencil.rawValue),
+                  let model, model.imported == nil else { return nil }
+            if let ready = implements[tool] { return ready }
+            var mesh = SCMemeMesh()
+            let fitted = vertices.contents().assumingMemoryBound(to: SCVertex.self)
+            let count = sc_model_mesh(model.handle).vertexCount
+            guard let kit = sc_art_make(model.handle, tool, fitted, count, &mesh) else { return nil }
+            defer { sc_art_free(kit) }
+            let result = Costume(mesh, vertices.device)
+            implements[tool] = result
+            return result
+        }
         var headPaint: Paint?
         let ink: SIMD3<Float>
         /// The line around him, and how strong it is. Pale, unless his file says otherwise.
@@ -578,10 +602,16 @@ final class CatRenderer {
             let marking = UInt32(PetFinish.Mark.allCases.firstIndex(of: outfit.mark)!)
             let design = model.design
             ink = PetFinish.rgb(finish.coat ?? design?.coat ?? sc_model_ink(model.handle))
-            // A model owns the same source mesh throughout editing. Only a
-            // change of the base coat can require a new shaped vertex buffer.
-            if let shared, shared.model?.design?.id == design?.id,
-               design == nil || shared.model?.appearance.coat == finish.coat {
+            // Reuse geometry only when the fitted mesh, including pigment
+            // data, has not changed. An eye or outfit edit stays inexpensive.
+            let alien = (model.meme == .gnarp || model.meme == .geeble) && model.finish.keepMemeCoat != true
+            let regions = alien ? nil : finish.regions
+            let recolor = !alien && (regions != nil || (design == nil && finish.coat != nil))
+            let body = finish.bodyShape
+            if let shared, let previous = shared.model, previous.design?.id == design?.id,
+               previous.appearance.coat == finish.coat, previous.appearance.regions == finish.regions,
+               previous.appearance.proportions == finish.proportions,
+               previous.meme == model.meme, previous.finish.keepMemeCoat == model.finish.keepMemeCoat {
                 vertices = shared.vertices
                 muzzle = shared.muzzle
                 if let first = shared.model, model.allowsCostumes == first.allowsCostumes,
@@ -595,10 +625,20 @@ final class CatRenderer {
                     let out = buffer.contents().bindMemory(to: SCVertex.self, capacity: Int(m.vertexCount))
                     guard sc_model_look(model.handle, design.index, finish.coat.map { Int32($0 & 0xffffff) } ?? -1,
                                         out, m.vertexCount) != 0 else { return nil }
-                    #if arch(x86_64)
-                    if buffer.storageMode == .managed { buffer.didModifyRange(0..<buffer.length) }
-                    #endif
                 }
+                if recolor || body.fitted {
+                    let out = buffer.contents().assumingMemoryBound(to: SCVertex.self)
+                    if recolor {
+                        let palette = finish.furColors.pigments(coat: design == nil ? finish.coat : nil)
+                        guard sc_fur_colors(model.handle,palette,out,m.vertexCount) == 1 else { return nil }
+                    }
+                    if body.fitted && sc_shape_body(model.handle,body.form,out,m.vertexCount) != 1 { return nil }
+                }
+                #if arch(x86_64)
+                if buffer.storageMode == .managed && (design != nil || recolor || body.fitted) {
+                    buffer.didModifyRange(0..<buffer.length)
+                }
+                #endif
                 vertices = buffer
                 if model.isDog { muzzle = DogHead(model, device, buffer, count: m.vertexCount) }
             }
@@ -645,7 +685,7 @@ final class CatRenderer {
                 }
             }
             var contrast = faceValues
-            if let tint = finish.coat {
+            if !recolor, let tint = finish.coat {
                 let value = simd_dot(PetFinish.rgb(tint), SIMD3<Float>(0.32, 0.56, 0.12))
                 if model.meme == .gnarp && model.finish.keepMemeCoat != true {
                     contrast = SIMD3(repeating: value)
@@ -682,7 +722,11 @@ final class CatRenderer {
                     if joint == 8 || joint == 13 { paint.feature = 3 }
                 }
                 if p.kind == SCPaintDyed.rawValue || p.kind == SCPaintByAngle.rawValue {
+                    if recolor && p.kind == SCPaintByAngle.rawValue { paint.room.x = 11 }
                     if n == 2 {
+                        if !model.isDog, let nose = regions?.nose {
+                            paint.colour = SIMD4(PetFinish.rgb(nose), 2)
+                        }
                         paint.feature = model.isDog ? 2 : model.family == .rabbit ? 6 : 1
                         paint.muzzleTone = contrast.z
                     }
@@ -695,7 +739,7 @@ final class CatRenderer {
                         paint.extra.y = ((outfit.markTint ?? 0xffefcf) << 8) | (UInt32(n) << 4) | marking
                     }
                     // The nose is the first separate fur detail after trunk, tail and head.
-                    if let tint = finish.coat, design == nil, !model.isDog || n != 3 {
+                    if !recolor, let tint = finish.coat, design == nil, !model.isDog || n != 3 {
                         paint.colour = SIMD4(PetFinish.rgb(tint), 1)
                         switch model.name {
                         case "Shadow": paint.room.x = 1
@@ -941,7 +985,7 @@ final class CatRenderer {
     func draw(
         _ model: CatModel, _ portrait: SCPortrait, on canvas: Canvas, root: CGPoint, pixels: Double,
         outline: Bool = true, body whole: Bool = true, mouthInk: Bool = true, pieceOnly: Bool = false,
-        completion: ((Bool) -> Void)? = nil
+        artTool: Int32 = 0, completion: ((Bool) -> Void)? = nil
     ) -> Bool {
         let key = ObjectIdentifier(model)
         if coats[key]?.model !== model {
@@ -953,9 +997,20 @@ final class CatRenderer {
             let commands = queue.makeCommandBuffer()
         else { return false }
         var p = portrait
+        let carrying = whole && artTool != 0 && p.impactAlpha <= 0 && p.reaction == 0 && p.desk <= 0
+            ? coat.implement(artTool) : nil
+        if carrying != nil {
+            // A slight grip keeps the tongue behind the handle throughout
+            // the stride. Never change the actor or a concurrently drawn pose.
+            p.face.jaw = coat.muzzle == nil ? 0.16 : 0.27
+            p.face.articulation = 0
+        }
         var nose: Float = 0
         if whole, let muzzle = coat.muzzle { sc_muzzle_pose(muzzle.fit, &p) }
         if whole || pieceOnly, let kit = coat.costume { nose = sc_meme_pose(kit.fit, &p) }
+        if whole, model.imported == nil, let proportions = model.finish.proportions {
+            sc_shape_head(model.handle, Int32(proportions.head), Int32(proportions.ears), &p)
+        }
         let unit = p.span * pixels
         let c = cos(p.yaw), s = sin(p.yaw)
         let ce = cos(p.elevation), se = sin(p.elevation)
@@ -1024,13 +1079,15 @@ final class CatRenderer {
             body.drawIndexedPrimitives(type: .triangle, indexCount: extra.count, indexType: .uint32,
                                        indexBuffer: extra.indices, indexBufferOffset: 0)
         }
-        if whole || pieceOnly, let kit = coat.costume {
+        func drawKit(_ kit: Costume) {
             var material = Paint(colour: .zero, kind: 9, picture: 0, room: .zero)
             body.setVertexBuffer(kit.vertices, offset: 0, index: 0)
             body.setFragmentBytes(&material, length: MemoryLayout<Paint>.stride, index: 0)
             body.drawIndexedPrimitives(type: .triangle, indexCount: kit.count, indexType: .uint32,
                                        indexBuffer: kit.indices, indexBufferOffset: 0)
         }
+        if whole || pieceOnly, let kit = coat.costume { drawKit(kit) }
+        if let carrying { drawKit(carrying) }
         body.endEncoding()
 
         // The shade under him, the line around him, and the small signs about him.
@@ -1621,7 +1678,8 @@ final class CatRenderer {
             bool bunny=paint.feature==6;
             float accent=bunny ? 1. : max(grin,smoothstep(.083,.29,f.jaw));
             float seen=accent*smoothstep(.074,.377,facing);
-            if(seen<.001) return fur;
+            bool paintedNose = paint.colour.w == 2.;
+            if(seen<.001 && !paintedNose) return fur;
 
             float call=max(0.,f.articulation);
             float lick=max(0.,-f.articulation);
@@ -1668,7 +1726,13 @@ final class CatRenderer {
             float3 pink=mix(float3(.935,.357,.426),float3(1.,.633,.635),smoothstep(0.,.05,tip-z));
             color=mix(color,depth,smoothstep(.005,.03,top-z)*gap);
             color=mix(color,mix(depth,pink,blush),cavity);
-            return mix(fur,color,seen*(1.-smoothstep(-aa,aa,dist)));
+            float3 result = mix(fur,color,seen*(1.-smoothstep(-aa,aa,dist)));
+            if (paintedNose) {
+                float shape = max(y-.019+5.*x*x,.68*x-.76*y-.024);
+                float coverage = (1.-smoothstep(-aa,aa,shape))*smoothstep(.074,.377,facing);
+                result = mix(result,paint.colour.rgb*(.90+.10*saturate(.5+y*25.)),coverage);
+            }
+            return result;
         }
         // Fallback for a dog whose fitted mesh could not be loaded.
         float3 dogFallback(float3 fur, float3 at, float3 dye, float facing, constant Paint &paint, Face f) {
@@ -1721,7 +1785,9 @@ final class CatRenderer {
                 const float3 n = normalize(in.normal);
                 const float3 light = picture.sample(s, float2(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5)).rgb;
                 float3 fur=paint.kind==3 ? light*in.dye : light;
-                if (paint.room.x) fur=dyedFur(fur,in.dye,paint.colour.rgb,n,paint.room.x);
+                if (paint.kind == 0 && paint.room.x == 11)
+                    fur += in.dye*(.78+.22*saturate(dot(n,float3(-.38,.61,.67))+.28));
+                else if (paint.room.x) fur=dyedFur(fur,in.dye,paint.colour.rgb,n,paint.room.x);
                 if (paint.extra.y) fur=marking(fur,in.rest,n,paint.extra.y);
                 if (paint.extra.x & 128) {
                     float u=in.tail;

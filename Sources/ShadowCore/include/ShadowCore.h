@@ -304,6 +304,45 @@ enum SCFlourish {
 double sc_flourish_seconds(int32_t kind);
 void sc_flourish(SCCompanion *, int32_t kind, double side);
 int32_t sc_flourish_active(const SCCompanion *);
+
+// Voluntary tricks, numbered 1…sc_trick_count() in their own namespace.
+// These are shared by all movement families. No clip or costume is required.
+// Phase and peak are normalized. The sign of side chooses the leading paw.
+enum SCTrick {
+    SCTrickNone, SCTrickPeekaboo, SCTrickHighFive, SCTrickTiptoe, SCTrickCurtsy,
+    SCTrickStarJump, SCTrickWiggle, SCTrickBalance, SCTrickHeartPaws
+};
+int32_t sc_trick_count(void);
+const char *sc_trick_name(int32_t kind);
+double sc_trick_seconds(int32_t kind);
+double sc_trick_peak(int32_t kind);
+// Request one performance before sc_step. A click, drag or movement takes
+// priority. Returns to idle at the end. Active is zero outside the action.
+void sc_trick(SCCompanion *, int32_t kind, double side);
+int32_t sc_trick_active(const SCCompanion *);
+// Audio IDs are stable across both adapters and the offline PCM bank.
+enum SCEffectID {
+    SCFXNone = 0,
+    SCFXPaw, SCFXPaws, SCFXRoll, SCFXSpin, SCFXLand, SCFXPop,
+    SCFXNibble, SCFXBoop, SCFXLeap, SCFXStretch, SCFXHighPing, SCFXLowPing,
+    SCFXTonic, SCFXThird, SCFXFifth, SCFXSixth, SCFXChord, SCFXSniff,
+    SCFXDrumL, SCFXDrumR, SCFXFlam, SCFXQuestion, SCFXClink, SCFXSqueak,
+    SCFXYipUp, SCFXYipDown, SCFXSnow, SCFXShutter, SCFXLeaves, SCFXFlip,
+    SCFXCrunch, SCFXChime, SCFXDough, SCFXBuzz, SCFXTin, SCFXBubble,
+    SCFXRustle, SCFXTwinkle, SCFXClap,
+    SCFXCount
+};
+enum { SCSoundRate = 24000, SCSoundTakes = 3 };
+// Zero-initialize per engine. Retain the last sampled phase between ticks.
+typedef struct { int32_t kind; double phase; } SCTrickSound;
+int32_t sc_sound_trick(const SCCompanion *engine, SCTrickSound *track);
+// Mono PCM16. A null output queries the frame count. Zero indicates unavailable
+// data, an incompatible cue, or an undersized output buffer.
+int32_t sc_sound_effect(const void *bytes, int32_t length, int32_t effect, int32_t take,
+                        int16_t *out, int32_t capacity);
+int32_t sc_sound_voice(const void *bytes, int32_t length, int32_t family, int32_t cue,
+                       const char *pet, double speed, int16_t *out, int32_t capacity);
+
 // Progress for optional sound accents. Values 1–6 and 10–67 are SCFlourish.
 // Free Roam reports the equivalent wearable cue and its performance phase
 // only when the act has a sound track. It never equips the wearable.
@@ -324,6 +363,8 @@ void sc_sprint_pose(SCCompanion *, double phase, double speed, SCPoint anchor, d
 // the one in a window and the one on the desktop be the same cat.
 void sc_take_over(SCCompanion *, const SCCompanion *from, SCPoint shift);
 SCOutput sc_step(SCCompanion *, SCOptions options, SCInput input);
+// Drawing app only. Same pursuit and hotspot, no click, yarn, shake or wheel reactions.
+SCOutput sc_art_step(SCCompanion *, SCOptions options, SCInput input);
 // Play one performance on the spot, eased out of whatever he was doing before.
 SCOutput sc_act(SCCompanion *, SCOptions options, int32_t clip, double phase, SCPoint anchor, double yaw,
                 double now);
@@ -543,6 +584,26 @@ typedef struct {
 } SCMemeMesh;
 int32_t sc_meme_species(int32_t kind); // SCSpecies, or -1 for a non-costume gesture
 SCMemeKit *sc_meme_make(const SCModel *, int32_t kind, const SCVertex *fitted, int32_t count, SCMemeMesh *);
+// Transient drawing tools use the same dyed mesh layout as a costume.
+// Copy the buffers before freeing. Bound to the head with no extra joints.
+enum SCArtTool { SCArtNone, SCArtBrush, SCArtPencil };
+typedef struct SCArtKit SCArtKit;
+SCArtKit *sc_art_make(const SCModel *, int32_t tool, const SCVertex *fitted, int32_t count, SCMemeMesh *out);
+void sc_art_free(SCArtKit *);
+
+// Creator edits are local to a fitted copy. Zero proportions and -1 pigments
+// preserve the original. Apply after sc_model_look, colors before proportions.
+typedef struct { int32_t build, chest, belly, hips, legs, paws, tail; } SCBodyShape;
+typedef struct {
+    int32_t coat, light, dark, head, muzzle, nose, ears, innerEars, chest, belly, back;
+    int32_t frontLegs, backLegs, frontPaws, backPaws, tail;
+} SCFurColors;
+int32_t sc_shape_body(const SCModel *, SCBodyShape, SCVertex *fitted, int32_t count);
+int32_t sc_fur_colors(const SCModel *, SCFurColors, SCVertex *fitted, int32_t count);
+// On the render copy, after muzzle and costume transforms. Each value -100..100.
+void sc_shape_head(const SCModel *, int32_t head, int32_t ears, SCPortrait *drawing);
+// Voluntary paw presentation for the color editor. A phase of one holds the pose.
+void sc_model_beans(const SCModel *, double phase, double yaw, double size, SCPortrait *out);
 // Independent set pieces. Each nonzero value is an SCFlourish ID belonging
 // to this pet. Ordinary garments and dyes use the adapter's wardrobe.
 typedef struct {
@@ -576,6 +637,10 @@ void sc_portrait(const SCCompanion *, SCPortrait *);
 int sc_foresee(const SCCompanion *, double ahead, SCPortrait *);
 // Any moment of any performance, for the sprite sheet and the settings.
 void sc_model_portrait(const SCModel *, int32_t clip, double phase, double yaw, double size, SCPortrait *);
+// Deterministic photo and preview sample. Phases 0 and 1 exactly match
+// idlePhase. Invalid IDs return an empty portrait.
+void sc_model_trick(const SCModel *, int32_t kind, double phase, double side, double idlePhase,
+                    double yaw, double size, SCPortrait *);
 void sc_model_flourish(const SCModel *, int32_t kind, double phase, double side, double idlePhase,
                        double yaw, double size, SCPortrait *);
 void sc_model_sprint(const SCModel *, double phase, double speed, double yaw, double size, int32_t finish,

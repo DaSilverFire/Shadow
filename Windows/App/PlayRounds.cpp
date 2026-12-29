@@ -28,15 +28,18 @@ const wchar_t *Round::title(RoomGame game) {
         return L"Target Toss";
     case RoomGame::Find:
         return L"Peekaboo";
+    case RoomGame::Bells:
+        return L"Moon Bells";
+    case RoomGame::Stars:
+        return L"Star Catch";
+    case RoomGame::Post:
+        return L"Paw Post";
     default:
         return L"";
     }
 }
 const wchar_t *Round::prompt() const {
-    if (finished())
-        return game == RoomGame::Find      ? L"Found all three!"
-               : game == RoomGame::Bubbles ? L"All twelve popped!"
-                                           : L"All three targets hit!";
+    if (finished()) return newBest ? L"New best!" : L"You did it!";
     switch (game) {
     case RoomGame::Bubbles:
         return L"Pop twelve bubbles together";
@@ -46,9 +49,46 @@ const wchar_t *Round::prompt() const {
         if (found.has_value())
             return *found ? L"Found it!" : L"Here it is! Watch again";
         return picking ? L"Which box is it in?" : L"Watch where the mouse hides";
+    case RoomGame::Bells:
+        return L"Watch the bells and echo the tune with 1–3. Press R to repeat.";
+    case RoomGame::Stars:
+        return L"Steer the basket under the stars with the pointer or 1–3.";
+    case RoomGame::Post:
+        return L"Use the arrow keys or tap a nearby stone to deliver three letters.";
     default:
         return L"";
     }
+}
+int Round::result() const {
+    if (game == RoomGame::Bubbles || game == RoomGame::Toss)
+        return int(std::lround(std::clamp(seconds * 10, 1., double(INT_MAX))));
+    return attempts;
+}
+wstring Round::resultLabel(RoomGame game, int n) {
+    const auto value = std::to_wstring(n);
+    switch (game) {
+    case RoomGame::Bubbles:
+    case RoomGame::Toss:
+        return std::to_wstring(n / 10) + L"." + std::to_wstring(n % 10) + L"s";
+    case RoomGame::Find: return value + L" guesses";
+    case RoomGame::Bells: return n == 0 ? L"Perfect" : value + (n == 1 ? L" replay" : L" replays");
+    case RoomGame::Stars: return n == 0 ? L"Perfect" : value + (n == 1 ? L" miss" : L" misses");
+    case RoomGame::Post: return value + (n == 1 ? L" step" : L" steps");
+    default: return {};
+    }
+}
+bool PlayRecords::record(const Round &round) {
+    if (!round.finished() || size_t(round.game) >= scores.size()) return false;
+    auto &best = scores[size_t(round.game)];
+    const auto result = round.result();
+    if (result < 0 || (best && *best <= result)) return false;
+    best = result;
+    return true;
+}
+bool PlayRounds::saveResult(PlayRecords &records) {
+    if (!round.finished() || std::exchange(round.recorded, true)) return false;
+    round.newBest = records.record(round);
+    return round.newBest;
 }
 const wchar_t *PlayRounds::name(Item i, SCSpecies kind) {
     if (i == SCRoamBox)
@@ -126,6 +166,7 @@ void PlayRounds::setup(Spot mouse, double time, bool reduce, bool solo) {
 void PlayRounds::reset() {
     release();
     round = {};
+    activity.reset();
     guest = attending = SCRoamNone;
     attention = quiet = delay = curtain = jingle = windRest = axleTurns = 0;
     bubbles.clear();
@@ -156,6 +197,7 @@ bool PlayRounds::needsFrame() const {
     // Keep easing back to the full floor after the last guess or Leave.
     if (showingBoxes() ? rowProgress < 1 : rowProgress > 0)
         return true;
+    if (activity) return !sparks.empty() || activity->animating(reduced);
     return !sparks.empty() || windup || plumed || !bubbles.empty() ||
            (round.active() && !round.finished() && !round.picking);
 }
@@ -239,6 +281,8 @@ void PlayRounds::place(Item i, const Spot *at) {
 void PlayRounds::start(RoomGame game) {
     reset();
     round.game = game;
+    if (game == RoomGame::Bells || game == RoomGame::Stars || game == RoomGame::Post)
+        activity.emplace(game, rng);
     if (game == RoomGame::Bubbles)
         blow(nullptr, 5);
     if (game == RoomGame::Find)
@@ -250,6 +294,8 @@ void PlayRounds::assist(int index) {
     if (!round.active() || round.finished())
         return;
     input();
+    if (activity)
+        return beat(activity->choose(index, {w, h}, reduced));
     if (round.game == RoomGame::Bubbles && !bubbles.empty())
         pop(0);
     if (round.game == RoomGame::Toss && !ball.isBusy()) {
@@ -267,17 +313,28 @@ void PlayRounds::burst(Spot p) {
         sparks.erase(sparks.begin());
     sparks.push_back({p});
 }
-void PlayRounds::win(Spot p) {
+std::optional<Spot> PlayRounds::guide() const {
+    if (!activity || w <= 120 || h <= 120) return {};
+    return activity->guide({w, h});
+}
+void PlayRounds::beat(const GameBeat &event) {
+    if (event.count && round.attempts < INT_MAX) ++round.attempts;
+    if (event.mark) burst(*event.mark);
+    if (event.point) win(*event.point, event.sound);
+    else if (event.sound != Noise::None) sound = event.sound;
+}
+void PlayRounds::win(Spot p, Noise cue) {
     if (!round.active() || round.finished())
         return;
     ++round.score;
     if (round.finished()) {
         sound = Noise::Chord;
+        activity.reset();
         bubbles.clear();
         for (int i = 0; i < 4; ++i)
             burst({w * (.18 + i * .21), safe() * (i % 2 ? .65 : .35)});
     } else {
-        sound = round.game == RoomGame::Bubbles ? Noise::Bubble : Noise::HighPing;
+        sound = cue != Noise::None ? cue : round.game == RoomGame::Bubbles ? Noise::Bubble : Noise::HighPing;
         burst(p);
     }
 }
@@ -357,6 +414,12 @@ bool PlayRounds::swept(Spot a, Spot b, Spot center, double scale) {
     return std::hypot(x + t * u, y + t * v) <= 1;
 }
 Ball::Response PlayRounds::handle(const Input &in, Spot p, bool here) {
+    if (activity && here && !in.control) {
+        if (const auto key = activity->key({w, h}, p, in, reduced)) {
+            assist(*key);
+            return Ball::Taken;
+        }
+    }
     if (here && (in.pressed & SCPrimary) && !in.control) {
         input();
         if (round.game == RoomGame::Find) {
@@ -426,6 +489,8 @@ void PlayRounds::update(const Floor &floor, const SCOutput &f, double elapsed) {
     const double dt = std::clamp(elapsed, 0., .08);
     rowProgress = nextRow(dt);
     clock += dt;
+    if (round.active() && !round.finished()) round.seconds += dt;
+    if (activity) beat(activity->advance(dt, {w, h}, round.score, reduced, rng));
     const auto paw = floor.up(f.paws), head = floor.up(f.crown);
     std::optional<Spot> landed;
     for (const auto &ring : f.rings)
@@ -567,6 +632,7 @@ Spot PlayRounds::crate(int i) const {
 void PlayRounds::below(Ui &ui, const Floor &floor) const {
     if (round.finished())
         return;
+    if (activity) return activity->below(ui, floor);
     const auto &art = ToyArt::get(ui);
     if (round.game == RoomGame::Toss)
         ui.place(art[ToyArt::Target], floor.page(target), unit, 1, 0, delay > 0 ? 1 - delay / .48 : .96);
@@ -590,6 +656,7 @@ PlayRounds::Peek PlayRounds::peek(int i) const {
 }
 void PlayRounds::above(Ui &ui, const Floor &floor) const {
     const auto &art = ToyArt::get(ui);
+    if (activity) activity->above(ui, floor, clock, reduced);
     if (showingBoxes()) {
         // Only the clue goes inside. The painted back includes its own shadow.
         // In ordinary Play the pet can still climb between the layers of Toys::boxPart.

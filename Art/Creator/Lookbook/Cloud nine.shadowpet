@@ -1,0 +1,25 @@
+{
+  "accent" : 12052991,
+  "finish" : {
+    "additions" : {
+      "clothTint" : 8170196,
+      "clothes" : "Sweater",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Halo",
+      "hatTint" : 16234304,
+      "mark" : "Original",
+      "pack" : "Angel",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "dog",
+  "name" : "Cloud nine",
+  "template" : "Sunny",
+  "version" : 1
+}

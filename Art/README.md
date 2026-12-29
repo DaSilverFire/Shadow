@@ -4,6 +4,44 @@
 
 [Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
 
+## Custom Studio · 0.5.0
+
+[![Tea Cake, Sea Glass, Night Sky and Honey Bun](Preview/CustomExamples050.png)](Preview/Custom050.mp4)
+
+[Watch the new pets beside their originals](Preview/Custom050.mp4) · [Try the four editable recipes](Creator/CustomStudio/README.md) · [Compare the builds](Preview/CustomBody050.png) · [See the paw lift](Preview/CustomPaws050.png)
+
+Choose **Pets → +** and open **Shape** or **Colors**. Pick a build, adjust individual proportions, then paint sections of the coat. In **Legs & paws**, choose **Show paw pads** to compare toe-bean colors on a steady raised paw.
+
+## Drawing tools · 0.5.0
+
+[![Shadow carrying a paintbrush on the practice pad](Preview/Drawing050.png)](Preview/Drawing050.mp4)
+
+[Watch the painting companions](Preview/Drawing050.mp4) · [Drawing settings and supported apps](Handoff/Drawing050.md)
+
+Choose **Settings → Reactions → Drawing tools** and sketch on the pad. In Auto, switch between the brush and pencil to see your pet change tools. The desktop adapter keeps the drawing program’s precision cursor and gives each pet a fitted grip.
+
+## Sound · 0.5.0
+
+[Listen to Shadow and friends](Audio/Shadow050.mp3) · [How the sounds work](Audio/README.md)
+
+Open **Settings → Reactions → Sounds** and choose a comfortable volume. Pet Shadow to hear two slow breaths of purring, give a dog a toy or play a tune in Moon Bells. Each action has three variations. In Studio, each of the eight tricks has its own rhythm, from tiny Tiptoe steps to Star jump's lift, glint and landing.
+
+## 3D rooms · 0.5.0
+
+[![Shadow sits in a miniature room looking out on the orchard](Preview/RoomsHome050.png)](Preview/Rooms050.mp4)
+
+[Watch the new film](Preview/Rooms050.mp4) · [Compare the five sets](Preview/Rooms050.png) · [Window views](Preview/Bay050.png) · [Edit the sets in Blender](Pipeline/Rooms/README.md)
+
+Change the scene and lighting in **Play**. The selected landscape also appears through the window in Pets and Studio. The four postcard backgrounds come from the same 3D sets.
+
+## Studio · 0.5.0
+
+[![Sixteen new neighbors in Photo studio](Preview/Hearth050.png)](Preview/Studio050.mp4)
+
+[Watch the tricks](Preview/Studio050.mp4) · [Explore the update](Handoff/Hearth050.md) · [Try the twelve outfits](Creator/Lookbook) · [Make a sticker](Handoff/PhotoStudio.md)
+
+Open **Studio** to teach your pet a favorite trick, save a look or start a focus timer. **Play** adds three games and two new rooms. The offline preview includes all 106 pets.
+
 ## A room for Shadow · 0.4.4
 
 [![Shadow watches from a rug under the moonlit window](Preview/Pets044.png)](Handoff/Home044.md)

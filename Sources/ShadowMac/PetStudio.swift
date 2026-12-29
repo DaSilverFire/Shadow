@@ -99,7 +99,7 @@ struct PetStudio: View {
         if page == .outfit { return rack == .sets || rack == .pieces || rack == .clothes || rack == .back ? .idle : .sit }
         if page == .motion || page == .model || choosingMovement { return audition }
         if page == .looks { return .sit }
-        return paws ? (model.isDog ? .both : .duck) : .idle
+        return .idle
     }
     private func save() {
         do {
@@ -211,7 +211,8 @@ struct PetStudio: View {
                 reaction = 0
             }
             if active != nil {
-                if page == .colors && (new.coat != old.coat || new.eyes != old.eyes || new.otherEye != old.otherEye) {
+                if page == .colors && (new.coat != old.coat || new.eyes != old.eyes || new.otherEye != old.otherEye
+                    || new.furColors != old.furColors) {
                     draft.finish.keepMemeCoat = true
                 }
             }
@@ -224,7 +225,7 @@ struct PetStudio: View {
                 if !dressed.allowsCostumes && rack == .pieces { rack = .sets }
                 if dressed.allowsCostumes && !draft.finish.pieceKeys.isEmpty { rack = .pieces }
             }
-            turning = page == .motion ? -1.16 : page == .outfit ? rack.yaw : -0.38
+            turning = page == .motion ? -1.16 : page == .outfit ? rack.yaw : page == .features ? -0.88 : -0.38
         }
         .onChange(of: rack) { _, new in turning = new.yaw }
         .onChange(of: reduced) { _, yes in if yes { paused = true } }
@@ -289,12 +290,12 @@ struct PetStudio: View {
                 PetRoom(space: .fitting, look: theme, scene: prefs.playScene,
                         center: CGPoint(x: side / 2, y: side * 0.85), scale: side / 468)
                     .equatable().clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
-                if still != nil {
+                if still != nil && !paws {
                     StudioPreview.still(dressed, clip: clip, yaw: turning, side: side)
                 } else {
                     StudioPreview(model: dressed, clip: clip, yaw: turning, speed: speed,
-                                  play: !paused && running && !paws, reaction:reaction, take:take,
-                                  audible: prefs.sound && !reduced)
+                                  play: !paused && running, reaction: paws ? 0 : reaction, take:take,
+                                  audible: prefs.sound && !reduced, level: prefs.effectVolume, showPads: paws)
                 }
             }
             .frame(width: side, height: side).contentShape(Rectangle())
@@ -397,7 +398,7 @@ struct PetStudio: View {
     }
 
     private var features: some View {
-        ShapeShelf(model: model, finish: $draft.finish)
+        ShapeShelf(model: model, finish: $draft.finish, turning: $turning)
         .onChange(of: draft.finish.wardrobe.ears) { _, _ in turning = -0.16 }
         .onChange(of: draft.finish.wardrobe.tail) { _, _ in turning = -1.08 }
         .onChange(of: draft.finish.wardrobe.face) { _, _ in turning = -0.14 }
@@ -413,7 +414,7 @@ struct PetStudio: View {
                             selection:$draft.finish.glint,label:\.rawValue,height:27)
             }
             DyeRow(name:"Glint",family:.pointer,tint:$draft.finish.glintColor,picked:{
-                if draft.finish.glint == .natural { draft.finish.glint = .sparkle }
+                if draft.finish.glint == .natural && draft.finish.glintColor != nil { draft.finish.glint = .sparkle }
                 turning = -0.05
                 reaction = 0
             },original:0xfff8de).frame(height:32)
@@ -423,7 +424,7 @@ struct PetStudio: View {
                             selection:$draft.finish.tip,label:\.rawValue,height:27)
             }
             DyeRow(name:"Tip",family:.coat,tint:$draft.finish.tipColor,picked:{
-                if draft.finish.tip == .natural { draft.finish.tip = .tip }
+                if draft.finish.tip == .natural && draft.finish.tipColor != nil { draft.finish.tip = .tip }
                 turning = -1.12
                 reaction = 0
             },original:0xfff2d2).frame(height:32)
@@ -495,42 +496,7 @@ struct PetStudio: View {
     }
 
     private var colors: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Color palette").font(.round(19, .heavy)).accessibilityAddTraits(.isHeader)
-            Text("Pick a swatch or click the color on the right to mix your own.")
-                .font(.round(13, .medium)).foregroundStyle(theme.soft)
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-            row("Coat", .coat, $draft.finish.coat)
-            Divider().opacity(0.45)
-            row(draft.finish.otherEye == nil ? "Eyes" : "Left eye", .eyes, $draft.finish.eyes)
-            if draft.finish.otherEye != nil {
-                row("Right eye", .eyes, $draft.finish.otherEye)
-            }
-            Toggle("Different eye colors", isOn: Binding(get: {
-                draft.finish.otherEye != nil
-            }, set: { split in
-                paws = false
-                turning = 0
-                draft.finish.otherEye = split ? (draft.finish.eyes == 0x62c9ff ? 0xffb741 : 0x62c9ff) : nil
-            }))
-            .font(.round(13.5)).toggleStyle(.switch).controlSize(.small)
-            .accessibilityLabel("Different eye colors")
-            .tint(theme.dark ? Color.accentColor : theme.ink)
-            .padding(.bottom, 9)
-            Divider().opacity(0.45)
-            row("Toe beans", .beans, $draft.finish.beans)
-            Divider().opacity(0.45)
-            row("Room", .page, $draft.accent)
-        }
-    }
-    private func row(_ name: String, _ family: Dye, _ tint: Binding<UInt32?>) -> some View {
-        let design = draft.finish.look
-        let original: UInt32? = family == .eyes ? design?.iris : family == .coat ? design?.coat :
-            family == .page ? design?.accent : nil
-        return DyeRow(name: name, family: family, tint: tint, picked: {
-            paws = family == .beans
-            if paws || family == .eyes { turning = 0 }
-        },original:original)
+        MakerPalette(draft: $draft, turning: $turning, paws: $paws)
     }
 
     private var outfit: some View {

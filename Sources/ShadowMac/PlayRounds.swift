@@ -2,28 +2,42 @@ import AppKit
 import ShadowCore
 
 enum RoomGame: String, CaseIterable, Identifiable {
-    case bubbles, toss, find
+    case bubbles, toss, find, bells, stars, post
     var id: Self { self }
     var title: String {
         switch self {
         case .bubbles: return "Bubble Pop"
         case .toss: return "Target Toss"
         case .find: return "Peekaboo"
+        case .bells: return "Moon Bells"
+        case .stars: return "Star Catch"
+        case .post: return "Paw Post"
         }
     }
-    var symbol: PlayItem {
+    var symbol: PlayItem? {
         switch self {
         case .bubbles: return .bubbles
         case .toss: return .ball
         case .find: return .box
+        case .bells, .stars, .post: return nil
         }
     }
-    var goal: Int { self == .bubbles ? 12 : 3 }
+    var goal: Int {
+        switch self {
+        case .bubbles: return 12
+        case .bells: return 4
+        case .stars: return 8
+        default: return 3
+        }
+    }
     var prompt: String {
         switch self {
         case .bubbles: return "Pop twelve bubbles together"
         case .toss: return "Roll the ball through each target"
         case .find: return "Watch the mouse, then pick its box"
+        case .bells: return "Watch the bells and echo the tune"
+        case .stars: return "Steer the basket under the stars"
+        case .post: return "Guide your pet to deliver three letters"
         }
     }
 }
@@ -34,6 +48,8 @@ struct RoundProgress: Equatable {
     var attempts = 0
     var found: Bool?
     var picking = false
+    var hint: GameHint?
+    var seconds = 0.0
     var finished: Bool { score == game.goal }
 }
 
@@ -75,6 +91,13 @@ final class PlayRounds {
     private(set) var offered: PlayItem?
     private var bag = ToyBag()
     private var clock = 0.0
+    private var played = 0.0
+    private(set) var challenge: RoomChallenge?
+    private var board: GameBoard { GameBoard(size: size) }
+    var guide: CGPoint? {
+        guard let challenge, size.width > 120, size.height > 120 else { return nil }
+        return challenge.guide(board)
+    }
     private var celebrate = 0.0
     private var dragged: PlayItem?
     private var grab = CGPoint.zero
@@ -131,7 +154,10 @@ final class PlayRounds {
     var needsFrames: Bool {
         if showingBoxes ? rowProgress < 1 : rowProgress > 0 { return true }
         if !bursts.isEmpty || celebrate > 0 { return true }
-        if let round, !round.finished { return round.game != .find || !round.picking }
+        if let round, !round.finished {
+            if let challenge { return challenge.animating(reduced: reduced) }
+            return round.game != .find || !round.picking
+        }
         return !active.isEmpty
     }
 
@@ -155,6 +181,8 @@ final class PlayRounds {
     func reset() {
         release()
         round = nil
+        played = 0
+        challenge = nil
         autonomy = 0
         focus = nil
         attention = 0
@@ -239,7 +267,8 @@ final class PlayRounds {
             place(toy, at: spot, pointer: pointer, props: props, toys: toys)
         case .start(let game):
             end(props, toys)
-            round = RoundProgress(game: game)
+            challenge = RoomChallenge(game)
+            round = RoundProgress(game: game, hint: challenge?.hint(reduced: reduced))
             props.isHidden = game != .toss
             if game == .bubbles { blow(at: nil, count: 5) }
             if game == .find { hide() }
@@ -252,6 +281,7 @@ final class PlayRounds {
                 if let i = bubbles.indices.min(by: { bubbles[$0].life > bubbles[$1].life }) { pop(i) }
             case .toss: props.toss(toward: target)
             case .find: pick(n)
+            case .bells, .stars, .post: choose(n)
             }
         case .invite:
             guard !playing else { return }
@@ -358,14 +388,16 @@ final class PlayRounds {
         }
         if bubbles.isEmpty { active.remove(.bubbles) }
     }
-    private func win(at p: CGPoint) {
+    private func win(at p: CGPoint, cue: PetEffect? = nil) {
         guard var progress = round, !progress.finished else { return }
         progress.score += 1
-        sound?(progress.finished ? .chord : progress.game == .bubbles ? .bubble : .highPing)
+        sound?(progress.finished ? .chord : (cue ?? (progress.game == .bubbles ? .bubble : .highPing)))
         if progress.finished {
             active.removeAll()
             bubbles.removeAll()
             celebrate = 0.92
+            // Keep the last destination until the pet arrives and the confetti settles.
+            progress.seconds = played
             for i in 0..<4 {
                 burst(
                     CGPoint(
@@ -410,9 +442,33 @@ final class PlayRounds {
         previousBall = nil
     }
 
+    /// Resolve the same choice whether it came from a painted prop, a
+    /// keyboard shortcut or an accessibility button in the shelf.
+    private func choose(_ index: Int) {
+        guard let challenge, let progress = round, !progress.finished else { return }
+        beat(challenge.choose(index, in: board, reduced: reduced))
+    }
+    private func beat(_ beat: GameBeat) {
+        guard let challenge, var progress = round, !progress.finished else { return }
+        if beat.count { progress.attempts += 1 }
+        let hint = challenge.hint(reduced: reduced)
+        if progress.hint != hint || beat.count {
+            progress.hint = hint
+            round = progress
+        }
+        if let sound = beat.sound, beat.point == nil { self.sound?(sound) }
+        if let mark = beat.mark { burst(mark) }
+        if let p = beat.point { win(at: p, cue: beat.sound) }
+    }
+
     // MARK: Direct play
     func handle(_ event: NSEvent, at point: CGPoint) -> PlayProps.Response {
         input()
+        if let challenge, !event.modifierFlags.contains(.control),
+           let i = challenge.key(at: point, in: board, event: event.type, reduced: reduced) {
+            choose(i)
+            return .taken
+        }
         switch event.type {
         case .leftMouseDown:
             guard !event.modifierFlags.contains(.control) else { return .ignored }
@@ -475,6 +531,7 @@ final class PlayRounds {
         let step = min(0.08, max(0, dt))
         rowProgress = nextRow(step)
         clock += step
+        if round?.finished == false { played += step }
         let paw = CGPoint(x: frame.paws.x, y: size.height - frame.paws.y)
         let head = CGPoint(x: frame.crown.x, y: size.height - frame.crown.y)
         let landed = PointerMark.active(frame).first { $0.age == 0 }.map {
@@ -507,6 +564,12 @@ final class PlayRounds {
             SCLure(kind: Int32(kind.rawValue), at: SCPoint(x: p.x, y: size.height - p.y), high: high)
         }
         var aim: SCLure?
+        if let challenge, let progress = round {
+            if !progress.finished {
+                beat(challenge.advance(step, in: board, score: progress.score, reduced: reduced))
+            }
+            challenge.paint(on: board, floor: floor, front: cover, time: clock, reduced: reduced)
+        }
         if showingBoxes {
             curtain += step
             if choice < 0 && curtain > 1.35 { round?.picking = true }
@@ -677,6 +740,11 @@ final class PlayRounds {
             cover.show("plume", false)
         }
         celebrate = max(0, celebrate - step)
+        if celebrate == 0, round?.finished == true, challenge != nil {
+            challenge = nil
+            floor.trim("joy", to: 0)
+            cover.trim("joy", to: 0)
+        }
         for i in bursts.indices { bursts[i].time += step }
         bursts.removeAll { $0.time > 0.48 }
         cover.trim("spark", to: bursts.count * 5)

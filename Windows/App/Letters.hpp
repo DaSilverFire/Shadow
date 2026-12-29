@@ -14,5 +14,6 @@ std::vector<size_t> stops(const std::wstring &text);
 std::vector<std::pair<size_t, size_t>> emojiRanges(const std::wstring &text);
 std::wstring clean(const std::wstring &name, size_t bytes = byteLimit);
 /// Replace a selection, leaving the unselected suffix intact. Returns the new caret.
-size_t replace(std::wstring &text, size_t first, size_t last, const std::wstring &input, size_t limit);
+size_t replace(std::wstring &text, size_t first, size_t last, const std::wstring &input, size_t limit,
+               size_t budget = byteLimit);
 } // namespace win::letters

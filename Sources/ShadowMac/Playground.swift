@@ -7,6 +7,8 @@ import SwiftUI
 /// the clicks addressed to it. The independent desktop panels cannot take focus.
 struct PreviewCommand: Equatable {
     let clip: Clip
+    var trick: Int32 = 0
+    var side = 1.0
     let identifier = UUID()
 }
 
@@ -88,6 +90,13 @@ final class PlayView: NSView {
     private var props: PlayProps?
     private let toys = Toys()
     private let rounds = PlayRounds()
+    private var onRoute = false
+    private func leaveRoute() {
+        if onRoute {
+            sc_send(engine, SCErrand())
+            onRoute = false
+        }
+    }
     /// 1 at his own size. He is still small when he comes back from a menu.
     private(set) var stature = 1.0
     /// Where this view was when he left it for the desktop, to be on a menu over it.
@@ -291,6 +300,14 @@ final class PlayView: NSView {
         addTrackingArea(tracking)
         area = tracking
     }
+    /// Before the first pointer event the paws belong on the projected floor.
+    /// The camera fills the view and crops equally at both edges on wide displays.
+    static func startingPoint(in bounds: CGRect, size: CGFloat) -> CGPoint {
+        let cameraHeight = max(bounds.height, bounds.width / 3.2)
+        return CGPoint(x: bounds.midX - 0.24 * size,
+                       y: max(bounds.minY + 0.12 * bounds.height, bounds.midY - 0.26 * cameraHeight))
+    }
+
     override func layout() {
         super.layout()
         stage.frame = bounds
@@ -300,7 +317,11 @@ final class PlayView: NSView {
             toys.setArea(bounds.size)
             rounds.resize(bounds.size)
             if let p = point, room != nil {
-                point = CGPoint(x: min(bounds.maxX, max(0, p.x)), y: min(bounds.maxY, max(0, p.y)))
+                if lastEvent == 0 && !rounds.playing && lentAt == nil {
+                    point = Self.startingPoint(in: bounds, size: options.size)
+                } else {
+                    point = CGPoint(x: min(bounds.maxX, max(0, p.x)), y: min(bounds.maxY, max(0, p.y)))
+                }
             }
             render()
         }
@@ -325,7 +346,9 @@ final class PlayView: NSView {
         if command != self.command {
             self.command = command
             if let command, portraitStyle != nil || room != nil {
-                sc_request(engine, command.clip.rawValue)
+                if command.trick > 0 {
+                    sc_trick(engine, command.trick, command.side)
+                } else { sc_request(engine, command.clip.rawValue) }
                 pulse.quicken()
             } else if let command {
                 script = Self.performance(command.clip)
@@ -396,6 +419,7 @@ final class PlayView: NSView {
             return nil
         }
         border.stop(engine)
+        leaveRoute()
         sc_take_over(other, engine, corner)
         lentAt = corner
         stage.clear()
@@ -691,7 +715,7 @@ final class PlayView: NSView {
             room == nil ? min(2.55, min(bounds.width, bounds.height) / sc_tile_for_size(132)) : 1.0
         if room != nil && !live {
             live = true
-            point = CGPoint(x: bounds.midX - 0.24 * options.size, y: bounds.midY - 0.39 * options.size)
+            point = Self.startingPoint(in: bounds, size: options.size)
             sample = MouseSample()
             sc_reset(engine)
         }
@@ -707,6 +731,17 @@ final class PlayView: NSView {
             if abs(1 - stature) < 0.002 { stature = 1 }
             var adjusted = options
             adjusted.size *= stature
+            // The guide is a destination for the pet, never for the pointer.
+            // The engine keeps the real hotspot and walks there with its normal gait.
+            if let target = rounds.guide {
+                let destination = SCPoint(x: target.x, y: height - target.y)
+                let gaze = SCPoint(x: destination.x, y: destination.y + 140)
+                let sizeLimit = min(110, min(bounds.width / 5.7, height / 3.6))
+                adjusted.size = min(adjusted.size, max(50, sizeLimit))
+                sc_send(engine, SCErrand(kind: Int32(SCErrandWatch.rawValue), at: destination,
+                                         look: gaze, eye: gaze, pressed: 0))
+                onRoute = true
+            } else { leaveRoute() }
             let stageHeight = room == nil ? height : rounds.petHeight(height, elapsed: dt)
             let corner = window.map { $0.convertPoint(toScreen: convert(CGPoint.zero, to: nil)) } ?? .zero
             var clicked = false
@@ -728,6 +763,7 @@ final class PlayView: NSView {
                 return sc_step(engine, adjusted, input)
             }
             if room != nil { border.finish(engine,&f,now:now,size:adjusted.size*magnification) }
+            if onRoute { f.marker = 1 }
             tap = false
             if let props {
                 var picture = SCPortrait()

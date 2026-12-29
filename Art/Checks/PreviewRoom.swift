@@ -26,7 +26,7 @@ import ShadowCore
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard Bundle.main.bundleIdentifier == "local.shadowcat.room.preview" else {
+        guard Bundle.main.bundleIdentifier == "local.shadowcat.custom75.preview050" else {
             fatalError("Use a dedicated preview bundle.")
         }
         let supply = PetSupply.shared
@@ -34,6 +34,7 @@ import ShadowCore
         let trial = "local.shadowcat.preview.check." + UUID().uuidString
         let store = smoke ? UserDefaults(suiteName: trial)! : .standard
         prefs = Preferences(store: store, library: PetLibrary(folder), supply: supply)
+        prefs.studio.roomPreview = true
         if smoke { prefs.sound = false }
         if supply.file(prefs.base) == nil { prefs.cat = "Shadow" }
         guard let url = supply.file(prefs.base), let first = CatModel(url: url) else {
@@ -43,7 +44,7 @@ import ShadowCore
         let chosen = (try? prefs.resolve(first)) ?? first
         album = CatAlbum(chosen)
         mainWindow = AppWindow(prefs: prefs, album: album, sounds: sounds, transport: transport)
-        mainWindow.window.title = "Shadow 0.4.4 · Room preview"
+        mainWindow.window.title = "Shadow 0.5.0 · Custom Studio"
         mainWindow.didClose = { NSApp.terminate(nil) }
         installCommands()
         prefs.openEditor = { [weak self] in
@@ -60,13 +61,33 @@ import ShadowCore
             return
         }
         menuPanel = MenuPanel(prefs: prefs, album: album, sounds: sounds, transport: transport)
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.item = item
         item.button?.image = NSImage(
-            systemSymbolName: "house.fill", accessibilityDescription: "Shadow room preview")
-        item.button?.toolTip = "Shadow room preview"
+            systemSymbolName: "house.fill", accessibilityDescription: "Shadow Custom Studio preview")
+        item.button?.toolTip = "Shadow Custom Studio preview"
         item.button?.target = self
         item.button?.action = #selector(openPanel)
+        prefs.studio.updateMenu = { [weak self] in
+            guard let self, let life = self.prefs?.studio else { return }
+            self.item?.button?.title = life.badge
+            self.item?.button?.imagePosition = life.session == nil ? .imageOnly : .imageLeading
+            self.item?.button?.toolTip = life.session == nil ? "Shadow Custom Studio preview" : life.timerStatus
+        }
+        prefs.studio.celebrate = { [weak self] id in
+            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+            self?.prefs.studio.previewCue = PreviewCommand(clip:.idle,trick:id)
+        }
+        prefs.studio.canVisit = { [weak self] in
+            guard let self else { return false }
+            return !self.mainWindow.window.isKeyWindow && !self.menuPanel.isVisible &&
+                !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && self.prefs.enabled
+        }
+        prefs.studio.onVisit = { [weak self] in
+            guard let self, self.prefs.visitingPets.count >= 2 else { return false }
+            return self.prefs.visitNext()
+        }
+        prefs.studio.scheduleVisit()
         mainWindow.open(.cats)
     }
 
@@ -87,6 +108,7 @@ import ShadowCore
         }
         prefs.suspension = prefs.enabled ? .active : .disabled
         sounds.level = prefs.effectVolume
+        if !prefs.sound { sounds.quiet() }
         sounds.match(album.model, speed: prefs.activeSpeed)
     }
 
@@ -97,9 +119,9 @@ import ShadowCore
             menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = part
             return part
         }
-        let app = section("Shadow Room Preview")
+        let app = section("Shadow Custom Studio Preview")
         app.addItem(
-            withTitle: "Quit Shadow Room Preview", action: #selector(NSApplication.terminate(_:)),
+            withTitle: "Quit Shadow Custom Studio Preview", action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q")
         let file = section("File")
         file.addItem(withTitle: "Pet Library…", action: #selector(library), keyEquivalent: "l").target =
@@ -177,6 +199,20 @@ import ShadowCore
                 exit(1)
             }
         }
+        require(!prefs.sound, "Verification must run muted")
+        for effect in PetEffect.allCases {
+            for take in 0..<Int32(SCSoundTakes) {
+                let pcm = CompanionAudio.shared?.effect(effect.rawValue,take:take)
+                require(pcm?.isEmpty == false, "Missing sound variation")
+            }
+        }
+        print("Verified all 117 sound takes without audio output")
+        for name in RoomPlates.catalog {
+            let pieces = name.split(separator: "-")
+            let image = RoomPlates.image(String(pieces[0]), night: pieces[1].hasPrefix("night"), height: 180)
+            require(image != nil, "Missing 3D room " + name)
+        }
+        print("Loaded", RoomPlates.catalog.count, "3D images from the app")
         func check(_ state: String) {
             mainWindow.activity.visible = true
             let before = CatRenderer.shared!.drawings
@@ -215,6 +251,14 @@ import ShadowCore
         click(389, 476)
         require(prefs.creating, "New design")
         check("Creator")
+        click(383, 134)
+        click(768, 156)
+        check("Chunky preset")
+        click(514, 156)
+        check("Slim preset")
+        click(383, 175)
+        click(716, 165)
+        check("Colors")
         click(712, 29)
         require(!prefs.customizing, "Cancel")
         click(788, 29)
@@ -224,19 +268,47 @@ import ShadowCore
         click(218, 210)
         print("Size", size, "to", prefs.size)
         require(prefs.size < size, "Motion slider")
+        func carries(_ tool: Int32, _ view: NSView) -> Bool {
+            if let pet = view as? CatView, pet.artTool == tool { return true }
+            return view.subviews.contains { carries(tool, $0) }
+        }
+        click(634, 80)
+        click(629, 479)
+        require(carries(1,host), "Default art brush")
+        click(158, 487)
+        require(carries(2,host), "Sketching pencil")
+        click(629, 218)
+        require(prefs.drawingMode == .brush && carries(1,host), "Fixed paintbrush")
+        click(553, 218)
+        require(prefs.drawingMode == .auto, "Automatic tools")
+        click(806, 79)
+        require(!carries(2,host), "Leave drawing tools")
+        print("Drawing tools opened, brush and pencil switched, returned to Auto and exited")
         click(671, 29)
+        require(prefs.page == .studio, "Studio navigation")
+        check("Studio")
+        click(560, 29)
         require(prefs.page == .play, "Play navigation")
         check("Play")
         guard let room = PlayView.current,
             let props = room.subviews.compactMap({ $0 as? PlayProps }).first
         else { exit(1) }
-        let scene = prefs.playScene
-        click(246, 439)
-        require(prefs.playScene == scene.next, "Room control")
+        let firstScene = prefs.playScene
         let originalLight = prefs.playInverted
-        click(368, 439)
-        require(prefs.playInverted != originalLight, "Light switch")
-        require(PlayView.current === room && !props.isHidden, "Stable Play stage")
+        for _ in PlayScene.allCases {
+            let scene = prefs.playScene
+            for _ in 0..<2 {
+                let light = prefs.playInverted
+                click(368, 439)
+                require(prefs.playInverted != light, "Light switch in " + scene.name)
+                require(PlayView.current === room && !props.isHidden, "Stable Play stage")
+            }
+            click(246, 439)
+            require(prefs.playScene == scene.next, "Room control")
+            require(PlayView.current === room && !props.isHidden, "Stable room switch")
+        }
+        require(prefs.playScene == firstScene && prefs.playInverted == originalLight, "Return to first room")
+        print("Toured all 5 rooms, switching each light twice on one live Metal surface")
         click(119, 439)
         click(99, 499)
         require(props.isHidden, "Bubble Pop")

@@ -6,8 +6,8 @@
 #include "Wander.hpp"
 
 namespace win {
-// "Beside" and "Dot" are always attached to an exact application identity.
-// They are never global defaults, even when loading a pre-3.8.4 profile.
+// Saved Follow apps choices belong to one exact application identity.
+// Drawing tools also use Beside temporarily to keep the native pointer.
 enum class GameMode { Away, Beside, Dot, Crosshair };
 struct FollowRule {
     wstring name;

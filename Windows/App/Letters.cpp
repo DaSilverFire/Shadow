@@ -125,7 +125,7 @@ std::wstring clean(const std::wstring &name, size_t budget) {
     return line(s, true);
 }
 
-size_t replace(std::wstring &s, size_t first, size_t last, const std::wstring &input, size_t limit) {
+size_t replace(std::wstring &s, size_t first, size_t last, const std::wstring &input, size_t limit, size_t budget) {
     // Only consider complete input clusters. A pasted accent, emoji modifier or
     // joiner may attach to the character before or after the insertion point.
     const auto insert = line(input, false);
@@ -134,7 +134,7 @@ size_t replace(std::wstring &s, size_t first, size_t last, const std::wstring &i
     for (;;) {
         auto candidate = s.substr(0, first) + insert.substr(0, ends[n]) + s.substr(last);
         const auto places = stops(candidate);
-        if (places.size() <= limit + 1 && bytes(candidate) <= byteLimit) {
+        if (places.size() <= limit + 1 && bytes(candidate) <= budget) {
             s.swap(candidate);
             return *std::lower_bound(places.begin(), places.end(), first + ends[n]);
         }

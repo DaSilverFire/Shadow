@@ -75,6 +75,10 @@ void roomControls(Studio &studio) {
             s.key(VK_DOWN);
             expect(checked(s, key("sheets", 1)), "arrow navigates to Shape");
             inside(s, size);
+            expect(visible(s, key("build presets", 0)), "illustrated build controls");
+            click(s, id("jump shape", 0));
+            s.frame();
+            inside(s, size);
             click(s, key("ears", 2));
             click(s, key("tail", 3));
             expect(pages.portable().profile.finish.ears == Finish::Tall &&

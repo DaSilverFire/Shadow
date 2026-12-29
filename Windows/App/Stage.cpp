@@ -160,7 +160,8 @@ void Stage::marker(const Cat &cat, const GameSight &style, HWND game, const vect
     if (game != GetForegroundWindow() || !g.part(g, lastGame, 0, lastOpacity / 100))
         unmark();
 }
-bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display, bool aside, bool confined, double repeatY, const Wander::Frame *adventure) {
+bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display,
+                 bool aside, bool confined, double repeatY, const Wander::Frame *adventure, int artTool) {
     drawn = false;
     if (!protectedScreens.empty()) {
         // A trailing paw or tail must not cross the monitor seam either.
@@ -251,7 +252,8 @@ bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double 
         const bool ok = drawWander(*paints, cat, p, *adventure, {root.x, root.y}, {0, 0, double(need.wide), double(need.high)});
         if (!paints->end() || !ok)
             return false;
-    } else if (!split && !studio.draw(cat, p, *him.canvas, root.x, root.y))
+    } else if (!split && !studio.draw(cat, p, *him.canvas, root.x, root.y, true, true, nullptr, true,
+                                     adventure || aside ? SCArtNone : artTool))
         return false;
     if (aloud || dreams.active()) {
         pen->SetTarget(him.canvas->page.get());

@@ -76,10 +76,12 @@ struct PetCollection: View {
         case loved = "Favorites"
         case more = "Available"
         case mine = "Mine"
+        case fresh = "New"
     }
     private enum SelectionTab: String, CaseIterable {
         case available = "Available"
         case loved = "Favorites"
+        case fresh = "New"
         case selected = "Selected"
     }
     private var selecting: Bool { shelf.selection != nil }
@@ -109,9 +111,11 @@ struct PetCollection: View {
             if let family, item.family != family { return false }
             if selecting {
                 guard shelf.available(item) else { return false }
+                if chooseTab == .fresh && CatModel.hearth[item.name] == nil { return false }
                 if chooseTab == .loved && !prefs.favoritePets.contains(item.name) { return false }
             } else { switch tab {
             case .all: break
+            case .fresh: if CatModel.hearth[item.name] == nil { return false }
             case .mine: return false
             case .here: if !shelf.installed.contains(item.name) { return false }
             case .loved: if !prefs.favoritePets.contains(item.name) { return false }
@@ -137,7 +141,7 @@ struct PetCollection: View {
     }
     private func heading(_ list: [Entry], available: [Entry]) -> some View {
         let extras = entries.filter { !$0.included && shelf.installed.contains($0.name) }
-        let shown = !query.isEmpty || family != nil || chooseTab == .loved
+        let shown = !query.isEmpty || family != nil || chooseTab == .loved || chooseTab == .fresh
         let allMarked = !available.isEmpty && available.allSatisfy { shelf.selection?.contains($0.name) == true }
         let availableText = "\(list.count) " + (list.count == 1 ? "pet" : "pets")
         return HStack(spacing: compact ? 8 : 10) {
@@ -176,7 +180,7 @@ struct PetCollection: View {
             } else if canDownload && shelf.installed.count < entries.count && shelf.current == nil {
                 Button {
                     searching = false
-                    chooseTab = tab == .loved && !available.isEmpty ? .loved : .available
+                    chooseTab = tab == .fresh ? .fresh : (tab == .loved && !available.isEmpty ? .loved : .available)
                     shelf.beginSelection()
                 } label: {
                     HStack(spacing: 5) {
@@ -240,7 +244,14 @@ struct PetCollection: View {
         } else {
             PetSegments(title: "Show", items: Filter.allCases.filter {
                 (canDownload || $0 != .more) && (!prefs.customIDs.isEmpty || $0 != .mine)
-            }, selection: $tab, label: { $0.rawValue }, height: compact ? 27 : 30)
+            }, selection: $tab, label: { item in
+                if compact && !prefs.customIDs.isEmpty {
+                    if item == .here { return "Here" }
+                    if item == .loved { return "Loved" }
+                    if item == .more { return "Get" }
+                }
+                return item.rawValue
+            }, spoken: { $0.rawValue }, height: compact ? 27 : 30)
         }
     }
 

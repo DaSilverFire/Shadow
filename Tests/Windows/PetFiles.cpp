@@ -82,8 +82,8 @@ void roundTrip(Studio &studio, bool warp, const char *stage, const Cat &a, const
 // Share the editor and recipe camera. Only faint contact shadows may reach
 // the three-pixel border. Exercise the cached view with glasses on and off.
 void margins(Studio &studio, const fs::path &out) {
-    if (CatFile::all().size() != 90)
-        return;
+    const auto dogs = CatFile::kind(SCSpeciesDog);
+    test(CatFile::all().size() == 106 && dogs.size() == 21, "complete catalog for dog camera checks");
     constexpr int width = 312;
     constexpr struct Shot { int clip; double phase, yaw; } shots[] = {
         {SCIdle, .08, -.67}, {SCIdle, .10, 1.57}, {SCIdle, .31, 2.67}, {SCWalk, .21, -1.14},
@@ -97,10 +97,11 @@ void margins(Studio &studio, const fs::path &out) {
         // The microphone sits beyond the tip of the muzzle on the longer
         // dogs. In particular, keep Flynn visible on the last walking shot.
         const bool singing = pass == 2;
-        const int rows = singing ? 19 : 16;
+        const int rows = singing ? int(dogs.size()) : 16;
         sheet.resize(across * width * rows * 4);
         int row = 0;
         const auto inspect = [&](const CatRef &base, const wstring &name, const Finish &f, const Finish &other) {
+            test(base && row < rows, "valid dog and camera sheet row");
             const auto pet = dressed(base, f);
             for (int j = 0; j < int(std::size(shots)); ++j) {
                 const auto &shot = shots[j];
@@ -140,7 +141,7 @@ void margins(Studio &studio, const fs::path &out) {
             Finish solo, previous;
             solo.wearMeme(costume(SCFlourishSolo));
             previous.wearMeme(costume(SCFlourishBonk));
-            for (const auto *file : CatFile::kind(SCSpeciesDog))
+            for (const auto *file : dogs)
                 inspect(file->open(), file->name, solo, previous);
         } else {
             for (const auto &d : PetDesign::all()) {

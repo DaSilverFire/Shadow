@@ -1,6 +1,7 @@
-// A local companion to the Mac Room Preview. No desktop engine, cursor guard,
+// A local companion to the Mac custom studio preview. No desktop engine, cursor guard,
 // global input, automatic updater or entry point for applying a package.
 #include "Front.hpp"
+#include "EffectMixer.hpp"
 #include "PetFiles.hpp"
 #include "ProfileRoot.hpp"
 #include <shellapi.h>
@@ -11,7 +12,7 @@
 namespace win {
 namespace {
 constexpr UINT trayMessage = WM_APP + 72, reopen = WM_APP + 73;
-constexpr wchar_t controller[] = L"ShadowRoomPreview044";
+constexpr wchar_t controller[] = L"ShadowCustomStudioPreview074";
 
 // The little lit house is distinct from the installed pet in either taskbar theme.
 HICON houseIcon() {
@@ -73,7 +74,7 @@ struct Preview {
         if (icon)
             DestroyIcon(icon);
     }
-    void showHouse() {
+    void showHouse(bool update = false) {
         if (!icon)
             return;
         tray.cbSize = sizeof tray;
@@ -82,8 +83,29 @@ struct Preview {
         tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         tray.uCallbackMessage = trayMessage;
         tray.hIcon = icon;
-        lstrcpynW(tray.szTip, L"Shadow Room Preview · Open compact view", 128);
-        Shell_NotifyIconW(NIM_ADD, &tray);
+        const auto tip = L"Shadow Custom Studio Preview · Open compact view" + front->timerLabel();
+        lstrcpynW(tray.szTip, tip.c_str(), 128);
+        Shell_NotifyIconW(update ? NIM_MODIFY : NIM_ADD, &tray);
+    }
+    void menu() {
+        const auto menu = CreatePopupMenu();
+        AppendMenuW(menu, MF_STRING, 1, L"Open preview");
+        front->studioMenu(menu);
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, 2, L"Quit preview");
+        POINT at{};
+        GetCursorPos(&at);
+        SetForegroundWindow(controllerWindow);
+        const auto id = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, at.x, at.y,
+                                         controllerWindow, nullptr);
+        PostMessageW(controllerWindow, WM_NULL, 0, 0);
+        DestroyMenu(menu);
+        if (id == 1)
+            front->open();
+        else if (id == 2)
+            PostQuitMessage(0);
+        else if (id)
+            front->studioCommand(id);
     }
     static LRESULT CALLBACK respond(HWND w, UINT msg, WPARAM a, LPARAM b) {
         if (msg == WM_NCCREATE)
@@ -107,7 +129,9 @@ struct Preview {
                 rc = {point.x - 8, point.y - 8, point.x + 8, point.y + 8};
             }
             self->front->fromTray(rc);
-        } else if (msg == reopen || (msg == trayMessage && LOWORD(b) == WM_RBUTTONUP))
+        } else if (msg == trayMessage && LOWORD(b) == WM_RBUTTONUP)
+            self->menu();
+        else if (msg == reopen)
             self->front->open();
         else if (msg == WM_CLOSE)
             PostQuitMessage(0);
@@ -133,7 +157,7 @@ struct Preview {
                                                                   prefs.save();
                                                                   front->refresh();
                                                               },
-                                                              quit, quit, nullptr});
+                                                              quit, quit, nullptr, [this] { showHouse(true); }});
         if (!front->open())
             return 1;
         showHouse();
@@ -159,42 +183,272 @@ int checkRoom() {
     const auto studio = Studio::open();
     if (!studio)
         return 1;
+    // Exercise all ten JPEGs and both transparent alcoves in the extracted
+    // executable. The regular page test alone can pass with a solid fallback.
+    {
+        const Size size{320, 100};
+        auto target = studio->canvas(size);
+        if (!target || !target->page)
+            return 1;
+        Ui ink(*studio);
+        for (bool night : {false, true}) {
+            const auto name = night ? L"ROOM_ACCENTS_NIGHT" : L"ROOM_ACCENTS_DAY";
+            int width = 0, height = 0;
+            if (decode(Resource::find(name, L"PNG"), width, height).empty() || width != 832 || height != 520)
+                return 1;
+            for (int scene = RoomArt::Sunroom; scene <= RoomArt::Pond; ++scene) {
+                ink.begin(*target, 1, 0, {});
+                bool complete = studio->rooms.view(ink, {0, 0, 320, 100}, scene, night);
+                if (scene == RoomArt::Orchard)
+                    complete &= studio->rooms.alcove(ink, {80, 0, 160, 100}, RoomArt::Sunroom, night);
+                if (!ink.end() || !complete)
+                    return 1;
+            }
+        }
+        if (studio->rooms.uploads() != 12)
+            return 1;
+    }
     Prefs prefs;
     prefs.sound = false;
     House house;
     house.preview = true;
-    Pages pages(*studio, prefs, house);
+    auto session = std::make_unique<Pages>(*studio, prefs, house);
+    auto &pages = *session;
     pages.ui.reduced = true;
     double t = 10;
     int frames = 0;
     for (bool compact : {false, true})
         for (bool dark : {false, true})
-            for (Page p : {Page::Cats, Page::Settings, Page::Play}) {
+            for (Page p : {Page::Cats, Page::Play, Page::Settings, Page::Studio}) {
                 const auto size = compact ? Size{380, int(Pages::height(p))} : Size{862, 541};
                 const auto canvas = studio->canvas(size);
                 if (!canvas)
                     return 1;
+                prefs.playScene = dark ? 3 : 4;
                 pages.turn(p);
-                pages.draw(*canvas, 1, t += .04, compact ? Where::Panel : Where::Window, dark);
-                vector<uint8_t> bytes(size_t(size.wide) * size.high * 4);
-                if (!pages.isFine() || !studio->read(*canvas, size, bytes.data(), size_t(size.wide) * 4))
-                    return 1;
-                size_t ink = 0;
-                for (size_t i = 4; i < bytes.size(); i += 4)
-                    ink += std::abs(int(bytes[i]) - int(bytes[0])) > 22;
-                if (ink < size_t(size.wide * size.high / 100))
-                    return 1;
-                ++frames;
+                for (int view = 0; view < (p == Page::Studio ? 5 : 1); ++view) {
+                    if (p == Page::Studio) {
+                        if (view == 4)
+                            pages.openPhoto();
+                        else
+                            pages.openTool(Pages::Tool(view));
+                        if (view == 0)
+                            house.life->play(prefs.cat, SCTrickHeartPaws, t);
+                    }
+                    pages.draw(*canvas, 1, t += .04, compact ? Where::Panel : Where::Window, dark);
+                    vector<uint8_t> bytes(size_t(size.wide) * size.high * 4);
+                    if (!pages.isFine() || !studio->read(*canvas, size, bytes.data(), size_t(size.wide) * 4))
+                        return 1;
+                    size_t ink = 0;
+                    for (size_t i = 4; i < bytes.size(); i += 4)
+                        ink += std::abs(int(bytes[i]) - int(bytes[0])) > 22;
+                    if (ink < size_t(size.wide * size.high / 100))
+                        return 1;
+                    ++frames;
+                }
             }
-    const std::string line = "PASS Shadow Room Preview " SHADOW_LABEL ", " + std::to_string(frames) +
-                             " app pages, two sizes and themes, no desktop session\r\n";
+    // Exercise quitting while the camera still owns the last print and
+    // all four scene thumbnails. Only report success after final release.
+    if (!pages.inPhoto())
+        return 1;
+    session.reset();
+    const std::string line = "PASS Shadow Custom Studio Preview " SHADOW_LABEL ", " + std::to_string(frames) +
+                             " views, 10 panoramas, 2 alcoves and 2 detail sheets, four pages plus Studio tools and Photo, "
+                             "two sizes and themes, closed with Photo open, no desktop session\r\n";
     DWORD bytes = 0;
     WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &bytes, nullptr);
     return 0;
 }
 
+// Read the actual packaged bank through both the engine and the adapter.
+// This command never starts a device, opens a window or saves preferences.
+int checkSound() {
+    const auto bank = Foley::bank();
+    if (!bank || bank.size > INT32_MAX || Prefs{}.sound)
+        return 1;
+    const int bytes = int(bank.size);
+    size_t count = 0;
+    for (int id = SCFXPaw; id < SCFXCount; ++id)
+        for (int take = 0; take < SCSoundTakes; ++take) {
+            const int frames = sc_sound_effect(bank.data, bytes, id, take, nullptr, 0);
+            if (frames <= 0 || frames > SCSoundRate)
+                return 1;
+            vector<int16_t> reference(size_t(frames), 0);
+            if (sc_sound_effect(bank.data, bytes, id, take, reference.data(), frames) != frames)
+                return 1;
+            balance(reference, id == SCFXPaw || id == SCFXPaws || id == SCFXNibble);
+            if (Foley::sample(Noise(id), take, bank) != reference)
+                return 1;
+            ++count;
+        }
+    for (const auto family : families)
+        for (bool call : {true, false}) {
+            Cat pet;
+            pet.family = family;
+            pet.name = speciesInfo(family).favorite;
+            const auto actor = narrow(pet.name);
+            const int cue = Voice::cueFor(family, call);
+            const int frames = sc_sound_voice(bank.data, bytes, family, cue, actor.c_str(), 1, nullptr, 0);
+            if (frames <= 0 || frames > 3 * SCSoundRate)
+                return 1;
+            vector<int16_t> reference(size_t(frames), 0);
+            if (sc_sound_voice(bank.data, bytes, family, cue, actor.c_str(), 1, reference.data(), frames) != frames)
+                return 1;
+            balance(reference, cue == SCVoicePurr);
+            const auto voice = Voice::sample(pet, cue, 1, bank);
+            if (voice.rate != SCSoundRate || voice.channels != 1 || voice.samples != reference)
+                return 1;
+            ++count;
+        }
+    if (count != 145)
+        return 1;
+    const std::string line = "PASS Shadow Custom Studio Preview " SHADOW_LABEL
+                             ", 117 effect takes and 28 voices, 24000 Hz mono, muted by default, silent readback\r\n";
+    DWORD written = 0;
+    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
+    return 0;
+}
+
+// Exercise the actual skinned geometry, button handlers and practice pad
+// without starting the desktop or connecting to any other application.
+int checkDrawing() {
+    auto studio = Studio::open();
+    if (!studio)
+        return 1;
+    constexpr int side = 224;
+    auto tile = studio->canvas({side, side});
+    if (!tile)
+        return 1;
+    int count = 0;
+    for (const auto &file : CatFile::all()) {
+        if (!file.inside)
+            continue;
+        const auto cat = file.open();
+        if (!cat)
+            return 1;
+        SCPortrait p{};
+        sc_model_portrait(cat->motion(), SCIdle, .085, -.24, side * .83, &p);
+        vector<uint8_t> brush(side * side * 4), pencil(brush.size());
+        for (auto tool : {SCArtBrush, SCArtPencil}) {
+            studio->clear(*tile);
+            auto &bytes = tool == SCArtBrush ? brush : pencil;
+            if (!studio->draw(*cat, p, *tile, side * .5, side * .635, true, true, nullptr, true, tool) ||
+                !studio->read(*tile, tile->size, bytes.data(), side * 4))
+                return 1;
+        }
+        int different = 0;
+        for (size_t i = 0; i < brush.size(); i += 4)
+            different += std::abs(int(brush[i + 2]) - pencil[i + 2]) + std::abs(int(brush[i]) - pencil[i]) > 40;
+        if (different < 45)
+            return 1;
+        ++count;
+    }
+    if (count != 12)
+        return 1;
+    Prefs prefs;
+    House house;
+    house.preview = true;
+    double t = 15;
+    for (bool panel : {false, true})
+        for (bool dark : {false, true}) {
+            const auto size = panel ? Size{380, int(Pages::height(Page::Settings))} : Size{762, 500};
+            auto canvas = studio->canvas(size);
+            if (!canvas)
+                return 1;
+            Pages pages(*studio, prefs, house);
+            pages.ui.reduced = true;
+            pages.turn(Page::Settings);
+            pages.topic = 2;
+            const auto frame = [&] {
+                pages.draw(*canvas, 1, t += .03, panel ? Where::Panel : Where::Window, dark);
+                return pages.isFine();
+            };
+            const auto use = [&](Id key) { return pages.ui.assist(key, true) && frame() && frame(); };
+            if (!frame() || !use(id("drawing tools")) || !pages.inDrawing())
+                return 1;
+            const auto p = pages.practicePad()->paper.middle();
+            pages.ui.feed({Event::Down, p, SCPrimary});
+            pages.ui.feed({Event::Move, p + Spot{22, 19}});
+            pages.ui.feed({Event::Up, p + Spot{50, 5}, SCPrimary});
+            if (!frame() || !frame() || pages.practicePad()->ink.size() != 1 ||
+                pages.practicePad()->ink.front().points.size() != 3 || !use(id("practice tool", 1)) ||
+                pages.practicePad()->brush || !use(id("turn artist")) || !use(id("undo stroke")) ||
+                !pages.practicePad()->ink.empty() || !use(id("drawing done")) || pages.inDrawing())
+                return 1;
+        }
+    const std::string line = "PASS Shadow Custom Studio Preview " SHADOW_LABEL
+                             ", two 3D tools on 12 starters, sketch, turn, undo, exit, both themes and sizes\r\n";
+    DWORD written = 0;
+    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
+    return 0;
+}
+
+// Open each starter recipe in the real editor, using only this copy's
+// adjacent samples. This check never creates a window or saves preferences.
+int checkCustom() {
+    const auto studio = Studio::open();
+    if (!studio)
+        return 1;
+    House house;
+    house.preview = true;
+    double time = 3.;
+    int index = 0;
+    for (const auto *name : {L"Tea Cake", L"Sea Glass", L"Night Sky", L"Honey Bun"}) {
+        try {
+            const wstring path = folderOf(thisFile()) + L"Creator\\CustomStudio\\" + name + L".shadowpet";
+            auto recipe = exchange::read(path, SCSpeciesCat);
+            const auto original = recipe.profile;
+            if (!recipe.pet || recipe.mesh || original.nickname != name ||
+                original.finish.regions.empty() || original.finish.proportions.empty())
+                return 1;
+            const bool dark = index++ % 2 != 0;
+            const auto size = dark ? Size{762, 500} : Size{862, 541};
+            const auto canvas = studio->canvas(size);
+            if (!canvas)
+                return 1;
+            Prefs p;
+            Pages pages(*studio, p, house);
+            pages.ui.reduced = true;
+            pages.imported(std::move(recipe));
+            const auto step = [&] {
+                pages.draw(*canvas, 1, time += .05, Where::Window, dark);
+                return pages.isFine() && pages.isCustomizing();
+            };
+            const auto use = [&](Id key) { return pages.ui.assist(key, true) && step() && step(); };
+            const auto sheet = [&](const wchar_t *title) {
+                for (const auto &control : pages.ui.controls)
+                    if (control.group == id("sheets") && control.name == title)
+                        return use(control.key);
+                return false;
+            };
+            if (!step() || !sheet(L"Shape") ||
+                !use(Ui::choiceKey(id("build presets"), 2)) ||
+                pages.portable().profile.finish.proportions[BodyShape::Build] != 100 ||
+                pages.portable().profile.finish.regions != original.finish.regions ||
+                !sheet(L"Colors") || !use(Ui::choiceKey(id("preview paws"), 1)) ||
+                pages.pawPreview() != 1. || !use(Ui::choiceKey(id("dye", 3), 2)) ||
+                pages.portable().profile.finish.beans != 0xf3736bu || pages.pawPreview() != 1. ||
+                !use(Ui::choiceKey(id("preview paws"), 0)) || pages.pawPreview() != 0.)
+                return 1;
+        } catch (const std::exception &) {
+            return 1;
+        }
+    }
+    const std::string line = "PASS Shadow Custom Studio Preview " SHADOW_LABEL
+        ", four custom recipes, build presets, color zones retained, hold and recolor paw pads, both layouts and themes\r\n";
+    DWORD written = 0;
+    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
+    return 0;
+}
+
 int launch(int argc, wchar_t **argv) {
     if (argc > 1) {
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-custom"))
+            return checkCustom();
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-drawing"))
+            return checkDrawing();
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-sound"))
+            return checkSound();
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-room"))
             return checkRoom();
         if (!std::wcscmp(argv[1], L"--pet-guide") || !std::wcscmp(argv[1], L"--check-pet") ||
@@ -202,7 +456,7 @@ int launch(int argc, wchar_t **argv) {
             return exchange::command(argc - 1, argv + 1);
         return 2;
     }
-    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowRoomPreview044");
+    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowCustomStudioPreview074");
     if (!mutex)
         return 1;
     int result = 0;

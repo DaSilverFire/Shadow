@@ -74,6 +74,8 @@ class Performer {
     }
     void show(Ui &, const Box &area, const Style &, const Company &, Voice &);
     void ask(int clip) { sc_request(engine, clip); }
+    void trick(int kind, double side) { selectedTrick = queuedTrick = kind; trickSide = side; }
+    int activeTrick() const { return sc_trick_active(engine); }
     void pat() { patted = true; }
     bool isPetted() const { return petted; }
 
@@ -98,6 +100,8 @@ class Performer {
         std::optional<Petting::Target> part;
     };
     std::optional<Petting::NosePress> nosePress;
+    int selectedTrick = 0, queuedTrick = 0;
+    double trickSide = -1;
     int turn = 0;
     std::optional<Click> asked; // a click that something over him may still take
     double lastMoved = -10;
@@ -120,6 +124,7 @@ class Room {
     void start(RoomGame);
     void assist(int i = 0) { rounds.assist(i); }
     const PlayRounds &games() const { return rounds; }
+    bool saveResult(PlayRecords &records) { return rounds.saveResult(records); }
     void resetToys();
     void stop();
     void scenery(Ui &, const Box &, int scene);
@@ -138,8 +143,8 @@ class Room {
     Ball ball;
     Toys toys;
     PlayRounds rounds{ball, toys};
-    Ref<ID2D1Bitmap1> backdrop;
-    int backdropKey = -1;
+    bool guided = false;
+    void leaveRoute();
     bool live = false, inside = false, onFloor = false;
     int mode = -1;
     double lastMoved = -10;

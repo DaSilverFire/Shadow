@@ -1,13 +1,16 @@
 import SwiftUI
+import ImageIO
 
 enum PlayScene: String, CaseIterable, Identifiable {
-    case sunroom, orchard, coast
+    case sunroom, orchard, coast, alpine, pond
     var id: Self { self }
     var name: String {
         switch self {
         case .sunroom: return "Sunroom"
         case .orchard: return "Orchard"
         case .coast: return "Seaside"
+        case .alpine: return "Alpine"
+        case .pond: return "Pond"
         }
     }
     var icon: String {
@@ -15,13 +18,17 @@ enum PlayScene: String, CaseIterable, Identifiable {
         case .sunroom: return "house.fill"
         case .orchard: return "tree.fill"
         case .coast: return "water.waves"
+        case .alpine: return "mountain.2.fill"
+        case .pond: return "leaf.fill"
         }
     }
     var next: Self {
         switch self {
         case .sunroom: return .orchard
         case .orchard: return .coast
-        case .coast: return .sunroom
+        case .coast: return .alpine
+        case .alpine: return .pond
+        case .pond: return .sunroom
         }
     }
 }
@@ -41,6 +48,122 @@ struct PlayScenery: View, Equatable {
                 art.draw(scene)
             }
         }.accessibilityHidden(true).allowsHitTesting(false)
+    }
+}
+
+/// A baked camera for each miniature set. Only still room art is cached.
+/// The live Metal view owns all pet animation, toys and input.
+enum RoomPlates {
+    static var catalog: [String] {
+        (PlayScene.allCases.map(\.rawValue) + ["alcove", "accents"]).flatMap { key in
+            ["day","night"].map { "\(key)-\($0)." + (key == "alcove" || key == "accents" ? "png":"jpg") }
+        }
+    }
+
+    static let folder: URL = {
+        let root = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("Rooms")
+        #if DEBUG
+        // Bare SwiftPM and offscreen renderer tools can run from the checkout.
+        // Packaged apps, including the isolated preview, use their resources only.
+        if Bundle.main.bundleURL.pathExtension != "app" {
+            return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent("Art/Rooms")
+        }
+        #endif
+        return root
+    }()
+
+    private static let cache: NSCache<NSString, CGImage> = {
+        let c = NSCache<NSString, CGImage>()
+        c.name = "Shadow · room art"
+        c.totalCostLimit = 32 * 1024 * 1024
+        c.countLimit = 14
+        return c
+    }()
+
+    static func image(_ name: String, night: Bool, height: CGFloat) -> CGImage? {
+        let target = [180, 384, 640, 960].first(where: { CGFloat($0) >= height }) ?? 1200
+        let key = "\(name)-" + (night ? "night" : "day")
+        let id = "\(key)/\(target)" as NSString
+        if let image = cache.object(forKey: id) { return image }
+        let transparent = name == "alcove" || name == "accents"
+        let file = folder.appendingPathComponent(key).appendingPathExtension(transparent ? "png" : "jpg")
+        let size = target * (transparent ? 8 : 16) / 5
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: size
+        ]
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let result = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        // Full-size photo exports are one-shot and should never evict a small panel.
+        if height <= 1200 {
+            cache.setObject(result, forKey: id, cost: result.bytesPerRow * result.height)
+        }
+        return result
+    }
+
+    /// Upper-left logical coordinates in the SwiftUI, postcard and film contexts.
+    static func paint(_ image: CGImage, in rect: CGRect, on c: CGContext) {
+        c.saveGState()
+        c.interpolationQuality = .high
+        c.translateBy(x: rect.minX, y: rect.maxY)
+        c.scaleBy(x: 1, y: -1)
+        c.draw(image, in: CGRect(origin: .zero, size: rect.size))
+        c.restoreGState()
+    }
+
+    @discardableResult
+    static func landscape(_ scene: PlayScene, night: Bool, in bounds: CGRect, on c: CGContext) -> Bool {
+        let height = max(bounds.height, bounds.width / 3.2)
+        guard height > 0, let view = image(scene.rawValue, night: night,
+                                       height: height * hypot(c.ctm.c,c.ctm.d)) else { return false }
+        c.saveGState()
+        c.clip(to: bounds)
+        paint(view, in: CGRect(x: bounds.midX-height*1.6, y: bounds.midY-height*0.5,
+                               width: height*3.2, height: height), on: c)
+        c.restoreGState()
+        return true
+    }
+
+    /// Cutouts of the same modeled objects decorate the small library and settings headers.
+    static func accent(shelf: Bool, night: Bool, on c: CGContext) -> Bool {
+        guard let sheet = image("accents", night: night, height: 520) else { return false }
+        let split = sheet.width / 3
+        let r = CGRect(x: shelf ? split : 0, y: sheet.height / 5,
+                       width: shelf ? sheet.width - split : split, height: sheet.height * 3 / 5)
+        guard let cutout = sheet.cropping(to: r) else { return false }
+        let width: CGFloat = shelf ? 206 : 102
+        let height = width * r.height / r.width
+        paint(cutout, in: CGRect(x: -width/2, y: -height * (shelf ? 0.70 : 0.5),
+                                 width: width, height: height), on: c)
+        return true
+    }
+
+    static func alcove(_ scene: PlayScene, night: Bool, in r: CGRect, on c: CGContext) -> Bool {
+        guard r.height > 0, let room = image("alcove", night: night,
+                                            height: r.height * hypot(c.ctm.c,c.ctm.d)) else { return false }
+        // Thin joints between the modeled floorboards let a little light through.
+        // Back them with the same timber tone on transparent and opaque surfaces.
+        c.saveGState()
+        c.setFillColor(night ? CGColor(srgbRed:0.28,green:0.15,blue:0.21,alpha:1)
+                             : CGColor(srgbRed:0.65,green:0.34,blue:0.21,alpha:1))
+        c.fill(r)
+        c.restoreGState()
+        // The mullions, string lights and pleated curtains have real alpha.
+        // Place a second camera behind the opening without stretching the landscape.
+        let viewHeight = r.height * 0.64
+        let view = CGRect(x: r.midX-viewHeight*1.6, y: r.minY+r.height*0.055,
+                          width: viewHeight*3.2, height: viewHeight)
+        c.saveGState()
+        c.clip(to: CGRect(x:r.minX+r.width*0.28, y:r.minY+r.height*0.06,
+                          width:r.width*0.44, height:r.height*0.41))
+        let ok = landscape(scene == .sunroom ? .orchard : scene, night: night, in: view, on: c)
+        c.restoreGState()
+        guard ok else { return false }
+        paint(room, in:r, on:c)
+        return true
     }
 }
 
@@ -128,6 +251,10 @@ struct RoomPainter {
         }
     }
     func draw(_ scene: PlayScene) {
+        if RoomPlates.landscape(scene, night: night, in: CGRect(x: 0, y: 0, width: w, height: h), on: c) {
+            return
+        }
+        // A source-only renderer fixture can still run without the app resource bundle.
         c.setLineCap(.round)
         c.setLineJoin(.round)
         c.clip(to: CGRect(x: 0, y: 0, width: w, height: h))
@@ -135,6 +262,7 @@ struct RoomPainter {
         case .sunroom: interior()
         case .orchard: garden()
         case .coast: seaside()
+        case .alpine, .pond: hearthLandscape(scene)
         }
         // Clear space for the titlebar, with a soft transition into the scene.
         let top = tone(scene == .sunroom ? 0xffeac0 : 0xe3f5fc, 0x262239)
@@ -247,6 +375,7 @@ struct RoomPainter {
     /// A small gouache of Shadow at the lookout. Everything inside the
     /// mount is clipped, right down to the highlights along the tail.
     func portrait() {
+        if RoomPlates.accent(shelf:false, night:night, on:c) { return }
         let frame = tone(0x864432,0x32233e)
         let light = tone(0xf2ac67,0xb97567)
         let metal = tone(0xffdb82,0xf3bb78)
@@ -379,6 +508,7 @@ struct RoomPainter {
         }
     }
     func shelf() {
+        if RoomPlates.accent(shelf:true, night:night, on:c) { return }
         let wood = tone(0xa9613d, 0x352843)
         rect(-100, 5, 200, 10, 4, ink, 0.18)
         for x in [-65.0, 65] { rect(x, 7, 10, 21, 4, wood) }

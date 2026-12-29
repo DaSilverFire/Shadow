@@ -13,6 +13,7 @@ extension WindowPage {
         switch self {
         case .cats: return "pawprint"
         case .play: return "tennisball"
+        case .studio: return "camera.aperture"
         case .settings: return "gearshape"
         #if DEBUG || SHADOW_AUDIT
         case .sheet: return "square.grid.3x3"
@@ -24,6 +25,7 @@ extension WindowPage {
         switch self {
         case .cats: return "Pets"
         case .play: return "Play"
+        case .studio: return "Studio"
         case .settings: return "Settings"
         #if DEBUG || SHADOW_AUDIT
             case .sheet: return "Sprites"
@@ -48,6 +50,7 @@ struct AppPages: View {
     /// The pointer is on the names of the pages, or beside them.
     @State private var atHead = false
     @State private var familyPicker: FamilyDestination?
+    @State private var takingPhoto = false
 
     private func present(_ target: FamilyDestination?) {
         withAnimation(reduced ? nil : .easeOut(duration: 0.14)) { familyPicker = target }
@@ -62,6 +65,7 @@ struct AppPages: View {
         switch page {
         case .cats: return 598
         case .play: return 620
+        case .studio: return 620
         case .settings: return 616
         #if DEBUG || SHADOW_AUDIT
             case .sheet: return 578
@@ -98,6 +102,15 @@ struct AppPages: View {
                     } else { panel }
                 }
             }
+            .opacity(takingPhoto ? 0 : 1)
+            .disabled(takingPhoto)
+            .allowsHitTesting(!takingPhoto)
+            .accessibilityHidden(takingPhoto)
+            .overlay {
+                if takingPhoto {
+                    PhotoStudio(prefs:prefs,album:album,compact:place == .panel) { takingPhoto = false }
+                }
+            }
             .disabled(familyPicker != nil)
             .accessibilityHidden(familyPicker != nil)
             .allowsHitTesting(familyPicker == nil)
@@ -112,8 +125,8 @@ struct AppPages: View {
                     .transition(.opacity)
                 }
             }
-            .onChange(of: activity.visible) { _, visible in if !visible { familyPicker = nil } }
-            .onChange(of: prefs.page) { _, _ in familyPicker = nil }
+            .onChange(of: activity.visible) { _, visible in if !visible { familyPicker = nil; if place == .panel { takingPhoto = false } } }
+            .onChange(of: prefs.page) { _, _ in familyPicker = nil; takingPhoto = false }
             .onChange(of: prefs.customizing) { _, _ in familyPicker = nil }
             .onChange(of: prefs.collectionOpen) { _, _ in familyPicker = nil }
             .onContinuousHover { at in
@@ -135,6 +148,9 @@ struct AppPages: View {
             PlayField(
                 place: place, prefs: prefs, album: album, sounds: sounds, running: running,
                 atHead: atHead, switched: $prefs.playInverted, volume: $prefs.effectVolume)
+        case .studio:
+            HearthStudio(prefs:prefs,album:album,life:prefs.studio,sounds:sounds,
+                         compact:place == .panel,running:running && !takingPhoto) { takingPhoto = true }
         case .settings:
             CompanionSettings(place: place, prefs: prefs, album: album, sounds: sounds, running: running)
         #if DEBUG || SHADOW_AUDIT
@@ -172,7 +188,7 @@ struct AppPages: View {
                 }.padding(.horizontal, 18).padding(.bottom, 18)
             }
         }
-        .frame(width: Self.panelWidth, height: Self.height(prefs.page))
+        .frame(width: Self.panelWidth, height: prefs.page == .studio ? min(activity.panelHeight, Self.height(.studio)) : Self.height(prefs.page))
     }
 }
 
@@ -186,11 +202,11 @@ private struct PageNames: View {
         Choice(name: "Pages", items: WindowPage.allCases, chosen: $page, gap: 3, words: {
             $0 == .settings && ready ? "Settings, update available" : $0.title
         }) { item, chosen, lit, focused in
-            HStack(spacing: 6) {
+            HStack(spacing: wide ? 4:6) {
                 Image(systemName: item == .settings && ready ? "arrow.down.circle.fill" : item.icon)
                     .symbolVariant(chosen ? .fill : .none)
-                    .font(.system(size: 14, weight: .semibold))
-                Text(item.title).font(.round(15, .bold))
+                    .font(.system(size: wide ? 12:14, weight: .semibold))
+                Text(item.title).font(.round(wide ? 13.5:15, .bold)).lineLimit(1).minimumScaleFactor(0.84)
             }
             .foregroundStyle(chosen ? look.onStrong : look.ink)
             .padding(.horizontal, wide ? 0 : 13)

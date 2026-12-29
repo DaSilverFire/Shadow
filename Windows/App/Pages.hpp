@@ -9,14 +9,18 @@
 #include "PetFiles.hpp"
 #include "PetSupply.hpp"
 #include "CursorDecor.hpp"
+#include "PhotoBooth.hpp"
+#include "DrawingPad.hpp"
 
 namespace win {
-enum class Page { Cats, Play, Settings };
+enum class Page { Cats, Play, Studio, Settings };
 enum class Where { Window, Panel };
 
 /// What the pages want from the app around them.
 struct House {
     bool preview = false;
+    std::shared_ptr<StudioLife> life = std::make_shared<StudioLife>();
+    std::function<void(PhotoOutput)> photo = [](PhotoOutput) {};
     std::function<updates::View()> updateView = [] { return updates::View{}; };
     std::function<void(updates::Action)> update = [](updates::Action) {};
     std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
@@ -59,6 +63,13 @@ class Pages {
     PetDraft portable() const;
     bool importing = false;
     bool isCustomizing() const { return draft != nullptr; }
+    bool inPhoto() const { return booth != nullptr; }
+    void photoFeedback(const wstring &text) { if (booth) booth->feedback(text); }
+    bool visitSafe(double t) const;
+    enum class Tool { Tricks, Looks, Focus, Desk };
+    void openTool(Tool);
+    void openPhoto();
+    int activeTrick() const { return stage ? stage->activeTrick() : 0; }
     /// What they are painted in, where nothing else is.
     Tone ground(bool dark) const { return Look{eye, dark}.ground(); }
     /// Nobody can see them any more.
@@ -90,6 +101,10 @@ class Pages {
     void gamesPage(int tab);
     bool pickingInstalled = false;
     bool pickingFollow() const { return aiming && sightPage < 0 && gamesTab == 2; }
+    void openDrawing();
+    bool inDrawing() const { return pad.has_value(); }
+    double pawPreview() const;
+    const DrawingPad *practicePad() const { return pad ? &*pad : nullptr; }
     int spareDemo = -1;
     Item previewToy() const { return sparePreview ? Item(sparePreview->plan.frame().item) : SCRoamNone; }
     int previewAct() const { return sparePreview ? sparePreview->plan.frame().meme : 0; }
@@ -139,6 +154,22 @@ class Pages {
     void roundControls(const Box &, const Round &);
     void strip(const Box &);
     void howTo();
+    void studioPage();
+    void showTime(Box, bool);
+    void lookbook(Box, bool);
+    void focusSession(Box, bool);
+    void deskStyle(Box, bool);
+    bool wearLook(const SavedLook &);
+    Tool tool = Tool::Tricks;
+    std::unique_ptr<PhotoBooth> booth;
+    wstring lookName, workingPet, lookIssue;
+    std::optional<SavedLook> lastLook;
+    std::optional<DotStyle> lastStyle;
+    std::array<Art, 6> cursorSamples{};
+    uint64_t badgePet = 0;
+    vector<photo::Image> trickBadges;
+    double performedAt = -100, interactedAt = 0;
+    DeskTricks occasional;
     void settings();
     void updateButton(const Box &);
     void updatePage();
@@ -146,6 +177,10 @@ class Pages {
     void controlRoom();
     void desk(Box);
     void reactions(Box);
+    void drawingTools();
+    void drawingApps();
+    void paper(Box);
+    std::optional<DrawingPad> pad;
     void links(Box, bool apps);
     void pointers(const Box &);
     void programCard();

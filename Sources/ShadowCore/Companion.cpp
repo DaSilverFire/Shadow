@@ -11,6 +11,7 @@
 #include "RoamMotion.hpp"
 #include "Sprint.hpp"
 #include "Transitions.hpp"
+#include "Tricks.hpp"
 #include "WindowClosures.hpp"
 #include <cstring>
 #include <new>
@@ -226,9 +227,11 @@ struct SCCompanion {
         V3 point{}, pressure{};
         double began = 0;
     } stroke;
+    // Positive IDs are legacy flourishes. Negative IDs are voluntary
+    // tricks. Never expose the latter through costume or sound APIs.
     struct Greeting {
         int request = 0, active = 0;
-        double side = 1, target = 1, phase = 0;
+        double side = 1, target = 1, phase = 0, previous = 0;
         SCPoint from{};
     } greeting;
     struct IdleBeat {
@@ -521,7 +524,7 @@ struct SCCompanion {
         answer = r.kind;
         armed = false;
     }
-    void moved(SCPoint to, double at, double gain) {
+    void moved(SCPoint to, double at, double gain, bool drawing) {
         const double step = distance(to, pointer) / scale;
         if (step <= 0)
             return;
@@ -538,11 +541,20 @@ struct SCCompanion {
             }
         }
         track.add(at, pointer);
-        if (!elsewhere && strokes.add(at, {pointer.x / scale, pointer.y / scale}))
+        if (!drawing && !elsewhere && strokes.add(at, {pointer.x / scale, pointer.y / scale}))
             notice(strokes.read(at, gain));
         movedAt = at;
     }
-    void sense(const SCInput &in, const SCOptions &opt) {
+    void sense(const SCInput &in, const SCOptions &opt, bool drawing) {
+        // Brush marks follow the usual pointer path. Keep the pen down for
+        // wake and idle logic, but never turn a stroke into a toy or shake.
+        if (drawing) {
+            strokes.clear();
+            shake = {};
+            answer = Shake::None;
+            held = 0;
+            wobbleAt = -10;
+        }
         const double gain = std::sqrt(opt.sensitivity);
         if (in.trail)
             for (int i = 0, n = std::clamp(in.trailCount, 0, int(SCTrailCount)); i < n; i++) {
@@ -550,17 +562,17 @@ struct SCCompanion {
                 // Only what is new, recent and on this clock.
                 if (std::isfinite(s.p.x) && std::isfinite(s.p.y) && s.at > movedAt && s.at <= now &&
                     now - s.at < .30)
-                    moved(s.p, s.at, gain);
+                    moved(s.p, s.at, gain, drawing);
             }
-        moved(in.pointer, now, gain);
+        moved(in.pointer, now, gain, drawing);
         const auto down = in.held & 7u;
-        if (const auto clicks = (in.pressed & 7u) | (down & ~buttons)) {
+        if (const auto clicks = (in.pressed & 7u) | (down & ~buttons); clicks && !drawing) {
             if ((clicks & SCMiddle) || (clicks & 3u) == 3u)
                 click(SCBoth);
             else
                 click(clicks & SCPrimary ? SCLeft : SCRight);
         }
-        if (!(down & SCPrimary))
+        if (drawing || !(down & SCPrimary))
             pulling = false;
         else if ((in.pressed & SCPrimary) || !(buttons & SCPrimary)) {
             pulling = false;
@@ -575,7 +587,7 @@ struct SCCompanion {
             grab(SCHoldNote);
         else
             holding = SCHoldNothing;
-        if (std::isfinite(in.scroll) && std::abs(in.scroll) > .001) {
+        if (!drawing && std::isfinite(in.scroll) && std::abs(in.scroll) > .001) {
             wheel += std::clamp(in.scroll, -600., 600.);
             wheelWay = in.scroll > 0 ? 1 : -1;
             wheelUntil = now + .16;
@@ -1981,8 +1993,9 @@ struct SCCompanion {
             lift[i] += (want - lift[i]) * closing(dt, want < lift[i] ? .017 : .045);
         }
         droop += ((world.tired && gait == Still && !strike.on ? 1. : 0.) - droop) * closing(dt, .35);
-        if (greeting.active || mode != Mode::Stand || gait != Still || called || strike.on || queued || afterDash || body.dash.active ||
-            body.orbit.active || held > 0 || holding || grasp > 0 || meow >= 0)
+        if (greeting.active || greeting.request < 0 || mode != Mode::Stand || gait != Still || called ||
+            strike.on || queued || afterDash || body.dash.active || body.orbit.active || held > 0 ||
+            holding || grasp > 0 || meow >= 0)
             return;
         if (posing && !loading) {
             if (now > amuseDue && quiet > 4.) {
@@ -2227,6 +2240,18 @@ struct SCCompanion {
                           !roaming && !writing.away && !writing.returning && !after && meow < 0 &&
                           errand.kind == SCErrandNone && gait == Still;
         if (ask && free && fitsSpecies(model, ask)) {
+            if (ask < 0) {
+                if (loadingNow()) return;
+                if (asleepOrSettling(mode) || mode == Mode::Aside)
+                    rouse(true);
+                if (mode == Mode::Wake || (mode == Mode::Stand && posture.active())) {
+                    // Keep the same request through the rise. A real input
+                    // still cancels it on the very next step.
+                    g.request = ask;
+                    still();
+                    return;
+                }
+            }
             if (memeSeconds(ask) && !posing && asleepOrSettling(mode))
                 rouse(true);
             if (posing && (stroke.active || mode == Mode::Aside || mode == Mode::Sit))
@@ -2235,6 +2260,7 @@ struct SCCompanion {
                 if (g.active)
                     easing.begin(.14);
                 g.active = ask;
+                if (ask < 0) still();
                 g.side = g.target;
                 g.phase = 0;
                 g.from = in.pointer;
@@ -2244,13 +2270,16 @@ struct SCCompanion {
         }
         if (!g.active)
             return;
-        if (!free || mode != Mode::Stand || distance(in.pointer, g.from) > 3.5 * scale) {
+        if (!free || mode != Mode::Stand || distance(in.pointer, g.from) > 3.5 * scale ||
+            (g.active < 0 && loadingNow())) {
             g.active = 0;
             if (mode == Mode::Stand)
                 easing.begin(.13);
             return;
         }
-        g.phase += dt * opt.speed / flourishSeconds(g.active);
+        const double duration = g.active < 0 ? tricks::entry(-g.active).seconds : flourishSeconds(g.active);
+        g.previous = g.phase;
+        g.phase += dt * opt.speed / duration;
         if (g.phase >= 1)
             g.active = 0;
     }
@@ -2343,10 +2372,20 @@ struct SCCompanion {
             b = std::max(b, .44 * droop);
         if (idleBeat.phase>=0)
             idle_act::play(p,*model,idleBeat.phase,idleBeat.side);
-        if (greeting.active)
-            flourish(p, *model, greeting.active, greeting.phase, greeting.side);
-        const auto thought = Expression::take(p, dog(), clip, at, greeting.active, greeting.phase,
-                                              greeting.side, stroke.active, after);
+        unsigned freePads = 0;
+        Expression thought;
+        if (greeting.active < 0) {
+            const auto result = tricks::perform(p, *model, -greeting.active, greeting.phase, greeting.side, at);
+            thought = result.face;
+            freePads = result.lifted;
+        } else {
+            if (greeting.active) {
+                flourish(p, *model, greeting.active, greeting.phase, greeting.side);
+                freePads = flourishLifted(greeting.active, greeting.phase, greeting.side);
+            }
+            thought = Expression::take(p, dog(), clip, at, greeting.active, greeting.phase,
+                                       greeting.side, stroke.active, after);
+        }
         // The cached sleep and music loops are sampled out of order. Their
         // expression must be a function of phase alone, including act(0).
         if (clip == SCGroove || clip == SCSleep)
@@ -2366,8 +2405,7 @@ struct SCCompanion {
         s.lifted = mode == Mode::Stand ? striking() | (grasp > .02 ? 3u : 0u) : 0u;
         if (idleBeat.phase>=0)
             s.lifted |= idle_act::lifted(*model,idleBeat.phase,idleBeat.side);
-        if (greeting.active)
-            s.lifted |= flourishLifted(greeting.active, greeting.phase, greeting.side);
+        s.lifted |= freePads;
         if (mode == Mode::Purr && !dog() && !wild())
             s.lifted |= purrLifted(phase, cheek, petting);
         feet.place(p, dt, s);
@@ -2692,7 +2730,7 @@ struct SCCompanion {
         else
             rouse(true);
     }
-    SCOutput step(SCOptions options, SCInput in) {
+    SCOutput step(SCOptions options, SCInput in, bool drawing = false) {
         const auto opt = sc_sanitize(options);
         scale = sane(in.scale, .5, 24., 1.); // large on a page, and on a fine display at that
         now = std::isfinite(in.now) ? std::max(0., std::max(in.now, last)) : std::max(0., last);
@@ -2783,7 +2821,7 @@ struct SCCompanion {
         // Clocks may catch up after a slow refresh. Movement never lurches.
         const double clock = std::min(dt, .30), motion = std::min(dt, .05);
         makeRoom(in);
-        sense(in, opt);
+        sense(in, opt, drawing);
         decide(clock, opt);
         move(motion, opt);
         walk(motion, clock, opt);
@@ -3258,6 +3296,43 @@ void roamingMarks(SCPortrait &out, const SCModel &model, const Bones &bones,
     case 54:
         pop(shift(head,-s*.52,-.11),SCMarkStreak,.547,.208,-.38*s,-.119,.336);
         break;
+    }
+}
+
+// Place accents against the posed hands, keeping the face readable
+// when a portrait is turned sideways. They never move the cursor anchor.
+void trickMarks(SCPortrait &out, const SCModel &model, const Bones &bones, int id, double t, double side) {
+    if (!(t > 0 && t < 1)) return;
+    const auto wrist = [&](int i) { return seen(bones[model.rig.hand[i]].at, out.yaw, out.span); };
+    const double u = out.span;
+    const int lead = side < 0 ? 1 : 0;
+    const double front = std::cos(out.yaw);
+    const auto shine = [&](int hand, double start, double duration, double drift, double height) {
+        const double x = (t - start) / duration;
+        if (!(x > 0 && x < 1)) return;
+        const auto at = wrist(hand);
+        const double turn = front + (hand ? -1. : 1.) * std::sin(out.yaw);
+        const double glow = std::sin(pi * x) * ramp(-.14, .51, turn);
+        add(out, SCMarkStar, {at.x + drift * (.29 + .31 * x) * u, at.y - u * height * (.18 + .28 * x)},
+            .315 * glow * u, glow, drift * (x - .51));
+    };
+    switch (id) {
+    case SCTrickHighFive:
+        shine(lead, .371, .207, lead ? -1 : 1, .71);
+        shine(lead, .425, .231, lead ? -.35 : .35, 1.44);
+        break;
+    case SCTrickStarJump:
+        for (int i = 0; i < 2; ++i) shine(i, .337 + i * .028, .265, i ? -1. : 1., 1.02);
+        break;
+    case SCTrickHeartPaws: {
+        const double x = (t - .354) / .406;
+        if (!(x > 0 && x < 1)) break;
+        const double glow = ramp(0, .27, x) * (1 - ramp(.704, 1, x)) * ramp(0, .41, front);
+        const auto a = wrist(0), b = wrist(1);
+        add(out, SCMarkHeart, {(a.x + b.x) * .5, (a.y + b.y) * .5 - (.041 + .092 * x) * u},
+            u * (.408 + .065 * std::sin(tau * (x - .243))) * glow, glow, .12 * std::sin(tau * x));
+        break;
+    }
     }
 }
 
@@ -3736,7 +3811,9 @@ void SCCompanion::marks(SCPortrait &out) const {
     const auto headBone = bones[model->rig.head];
     const SCPoint head = out.head = seen(headBone.at, body.yaw, span);
     const auto [clip, at] = showing();
-    if (greeting.active) {
+    if (greeting.active < 0) {
+        trickMarks(out, *model, bones, -greeting.active, greeting.phase, greeting.side);
+    } else if (greeting.active) {
         reactionMarks(out, *model, bones, greeting.active, greeting.phase, greeting.side);
     } else if (stroke.active) {
         // Leave the eyes and the hand clear. A little heart lifts off
@@ -3981,7 +4058,56 @@ void sc_flourish(SCCompanion *c, int32_t kind, double side) {
         c->greeting.target = std::clamp(side, -1., 1.);
     }
 }
-int32_t sc_flourish_active(const SCCompanion *c) { return c ? c->greeting.active : 0; }
+int32_t sc_flourish_active(const SCCompanion *c) { return c ? std::max(0, c->greeting.active) : 0; }
+int32_t sc_trick_count() { return SCTrickHeartPaws; }
+const char *sc_trick_name(int32_t kind) { return tricks::entry(kind).name; }
+double sc_trick_seconds(int32_t kind) { return tricks::entry(kind).seconds; }
+double sc_trick_peak(int32_t kind) { return tricks::entry(kind).peak; }
+void sc_trick(SCCompanion *c, int32_t kind, double side) {
+    if (c && c->model && !c->edgeVisit.away && tricks::valid(kind) && std::isfinite(side)) {
+        c->greeting.request = -kind;
+        c->greeting.target = side < 0 ? -1 : 1;
+    }
+}
+int32_t sc_trick_active(const SCCompanion *c) { return c ? std::max(0, -c->greeting.active) : 0; }
+// Read only the interval just posed by greet(). A missed update, a rewind
+// or a fresh listener starts silently at the current pose. There is no queue
+// to drain after a click, a change of pet, or a spell with sound disabled.
+int32_t sc_sound_trick(const SCCompanion *engine, SCTrickSound *track) {
+    if (!track) return SCFXNone;
+    const int kind = sc_trick_active(engine);
+    if (!kind || engine->acting >= 0 || engine->edgeVisit.away) {
+        *track = {};
+        return SCFXNone;
+    }
+    const auto &g = engine->greeting;
+    const auto heard = *track;
+    *track = {kind, g.phase};
+    // This is a direct copy of the previous sample on this engine, never
+    // a second estimate of phase from wall time.
+    if (heard.kind != kind || heard.phase != g.previous || !(g.phase > g.previous))
+        return SCFXNone;
+
+    // Contacts and reveals from Tricks.hpp. Even the fastest leap leaves
+    // at least 150 ms between cues at double speed before frame rounding.
+    struct Beat { double at; SCEffectID sound; };
+    static constexpr Beat score[][3] = {
+        {},
+        {{.283, SCFXRustle}, {.489, SCFXLowPing}, {.670, SCFXHighPing}}, // peek, then reveal
+        {{.450, SCFXClap}, {.910, SCFXPaw}},                            // high five, paw down
+        {{.259, SCFXPaw}, {.479, SCFXPaw}, {.791, SCFXPaws}},           // diagonal steps
+        {{.366, SCFXRustle}, {.845, SCFXPaw}},                          // sweeping bow
+        {{.305, SCFXLeap}, {.483, SCFXTwinkle}, {.661, SCFXLand}},     // lift, apex, landing
+        {{.428, SCFXRustle}, {.803, SCFXBoop}},                         // wiggle, head tilt
+        {{.537, SCFXQuestion}, {.808, SCFXPaws}},                       // wobble, recover
+        {{.377, SCFXThird}, {.589, SCFXChord}},                         // gather and offer
+    };
+    static_assert(std::size(score) == SCTrickHeartPaws + 1);
+    for (const auto &beat : score[kind])
+        if (g.previous < beat.at && beat.at <= g.phase) return beat.sound;
+    return SCFXNone;
+}
+
 int32_t sc_motion_progress(const SCCompanion *c, double *phase) {
     if (!phase)
         return 0;
@@ -4002,9 +4128,9 @@ int32_t sc_motion_progress(const SCCompanion *c, double *phase) {
         *phase = e.phase;
         return e.pose;
     }
-    if (c->greeting.active)
+    if (c->greeting.active > 0)
         *phase = c->greeting.phase;
-    return c->greeting.active;
+    return sc_flourish_active(c);
 }
 void sc_pet(SCCompanion *c, double side, double up, double back) {
     if (c && c->posing && std::isfinite(side + up + back)) {
@@ -4095,6 +4221,9 @@ void sc_model_roam_meme(const SCModel *m, int32_t kind, double phase, double sid
 SCOutput sc_step(SCCompanion *c, SCOptions o, SCInput in) {
     return c ? c->step(o, in) : SCOutput{};
 }
+SCOutput sc_art_step(SCCompanion *c, SCOptions o, SCInput in) {
+    return c ? c->step(o, in, true) : SCOutput{};
+}
 void sc_portrait(const SCCompanion *c, SCPortrait *out) {
     if (c && out)
         c->portrait(*out);
@@ -4121,6 +4250,61 @@ void sc_model_sprint(const SCModel *m, double phase, double speed, double yaw, d
     SCCompanion::paint(*m, p, bones, yaw, size, *out);
     out->face = expression.material(p);
     SCCompanion::sprintDetails(*m, bones, speed, finish, endingPhase, *out);
+}
+// A patient paw offer for the creator. Start with the actor's own
+// stance, settle over three feet, then turn one wrist toward the camera.
+void sc_model_beans(const SCModel *m, double phase, double yaw, double size, SCPortrait *out) {
+    if (!out) return;
+    *out = {};
+    if (!m || !(size > 0) || !std::isfinite(phase + yaw + size)) return;
+    const double t = std::clamp(phase, 0., 1.);
+    const double lean = detail::eased(0., .72, t);
+    const double lift = detail::eased(.15, .94, t);
+    const double tilt = detail::eased(.37, 1., t);
+    const double tuck = 4 * lean * (1 - lean);
+    Pose p = m->at(SCIdle, .062, false);
+    p.shiftHip({-.058*lean, .036*lean, -.052*lean-.028*tuck});
+    p.shiftChest({-.096*lean, .015*lean, .022*lean-.077*tuck});
+    p.head = p.head + V3{-.14*lean, .042*lean, .048*lean-.064*tuck};
+    p.face = p.face*(1-lean) + V3{-6.,-6.,-3.}*lean;
+    p.gaze = p.gaze*(1.-lean) + V3{.32,.15,.32}*lean;
+    p.blink[0] *= 1-lean;
+    p.blink[1] *= 1-lean;
+    auto &arm = p.legs[ForeLeft];
+    const V3 goal = arm.root + V3{.343, -.616, -.055};
+    const V3 bend = arm.root + V3{.232, -.144, -.268};
+    p.shiftPaw(ForeLeft, (goal-arm.paw)*lift+V3{0.,.02,.09}*(4*lift*(1-lift)));
+    arm.bend = arm.bend*(1-lift)+bend*lift;
+    arm.toe = arm.toe*(1-tilt) + V3{-106.,-5.,4.}*tilt;
+    auto face = Expression::take(p, m->dog, SCIdle, .062);
+    face.joy = .36 * lift;
+    face.shine = .41 * lift;
+    face.perform(p,*m);
+    Bones bones{};
+    solve(m->rig,p,bones);
+    face.finish(m->rig,p,bones);
+    SCCompanion::paint(*m,p,bones,yaw,size,*out);
+    out->face = face.material(p);
+    out->head = seen(bones[m->rig.head].at,yaw,out->span);
+}
+
+void sc_model_trick(const SCModel *m, int32_t kind, double phase, double side, double idlePhase,
+                    double yaw, double size, SCPortrait *out) {
+    if (!out) return;
+    std::memset(out, 0, sizeof *out);
+    if (!m || !tricks::valid(kind) || !(size > 0) ||
+        !std::isfinite(phase + side + idlePhase + yaw + size)) return;
+    idlePhase -= std::floor(idlePhase);
+    Pose p = m->at(SCIdle, idlePhase);
+    const auto act = tricks::perform(p, *m, kind, phase, side, idlePhase);
+    act.face.perform(p, *m);
+    Bones bones{};
+    solve(m->rig, p, bones);
+    act.face.finish(m->rig, p, bones);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    out->face = act.face.material(p);
+    out->head = seen(bones[m->rig.head].at, yaw, out->span);
+    trickMarks(*out, *m, bones, kind, phase, side);
 }
 void sc_model_flourish(const SCModel *m, int32_t kind, double phase, double side, double idlePhase,
                        double yaw, double size, SCPortrait *out) {

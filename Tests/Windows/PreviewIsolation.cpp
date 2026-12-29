@@ -2,6 +2,7 @@
 // preview root below LocalAppData. The regular Shadow data is never opened.
 #include "Front.hpp"
 #include "ProfileRoot.hpp"
+#include "StudioPresets.hpp"
 #include <shlobj.h>
 #ifndef SHADOW_ROOM_PREVIEW
 #error Preview profile test requires isolated objects
@@ -31,33 +32,84 @@ struct ScratchKey {
     }
 };
 
-void run(const Path &root, const Path &sample) {
+void run(const Path &root, const Path &sample, bool all) {
     ScratchKey key;
     constexpr auto sentinel = L"Software\\ShadowCat\\Companion";
-    constexpr auto preview = L"Software\\ShadowCat\\RoomPreview044";
+    constexpr auto earlier = L"Software\\ShadowCat\\RoomPreview044";
+    constexpr auto illustrated = L"Software\\ShadowCat\\RoomPreview050";
+    constexpr auto threeD = L"Software\\ShadowCat\\RoomPreview3D050";
+    constexpr auto sound = L"Software\\ShadowCat\\SoundPreview050";
+    constexpr auto firstArt = L"Software\\ShadowCat\\ArtStudioPreview050";
+    constexpr auto art = L"Software\\ShadowCat\\ArtStudioPreview072";
+    constexpr auto preview = L"Software\\ShadowCat\\CustomStudioPreview074";
     PWSTR app = nullptr;
     require(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &app)), "local profile");
-    const auto expected = Path(app) / L"Shadow Room Preview 0.4.4";
+    const auto expected = Path(app) / L"Shadow Custom Studio Preview 0.5.0 (74)";
     CoTaskMemFree(app);
     require(root == expected && !updates::fs::exists(root), "use a fresh preview profile");
     const DWORD previousSize = 58;
     require(RegSetKeyValueW(HKEY_CURRENT_USER, sentinel, L"Size", REG_DWORD, &previousSize,
                             sizeof previousSize) == ERROR_SUCCESS,
             "seed regular settings");
+    require(RegSetKeyValueW(HKEY_CURRENT_USER, earlier, L"Size", REG_DWORD, &previousSize,
+                            sizeof previousSize) == ERROR_SUCCESS, "seed previous preview");
+    require(RegSetKeyValueW(HKEY_CURRENT_USER, illustrated, L"Size", REG_DWORD, &previousSize,
+                            sizeof previousSize) == ERROR_SUCCESS, "seed illustrated preview");
+    require(RegSetKeyValueW(HKEY_CURRENT_USER, threeD, L"Size", REG_DWORD, &previousSize,
+                            sizeof previousSize) == ERROR_SUCCESS, "seed 3D Rooms");
+    require(RegSetKeyValueW(HKEY_CURRENT_USER, sound, L"Size", REG_DWORD, &previousSize,
+                            sizeof previousSize) == ERROR_SUCCESS, "seed Sound Preview");
+    require(RegSetKeyValueW(HKEY_CURRENT_USER, firstArt, L"Size", REG_DWORD, &previousSize,
+                            sizeof previousSize) == ERROR_SUCCESS, "seed first Art Studio Preview");
+    require(RegSetKeyValueW(HKEY_CURRENT_USER, art, L"Size", REG_DWORD, &previousSize,
+                            sizeof previousSize) == ERROR_SUCCESS, "seed Art Studio 72");
     Prefs p = Prefs::load();
-    require(p.size != previousSize && p.cat == L"Shadow" && !p.sound,
+    require(p.size != previousSize && p.cat == L"Shadow" && !p.sound &&
+                p.drawing.mode == DrawingMode::Auto && p.drawing.extra.empty(),
             "preview starts with independent defaults");
+    const wstring extra = Program::fileId(L"C:\\Art\\TestPad.exe");
+    p.drawing.mode = DrawingMode::Pencil;
+    require(p.drawing.add(extra, L"Test pad") && p.drawing.add(L"app:example_abc!pad", L"Second app"),
+            "extra drawing apps");
     p.size = 84;
-    p.playScene = 2;
+    p.playScene = 4;
+    p.routines = {true, 117, 5, SCTrickWiggle};
+    p.dot = studioPalettes[3].sample(p.dot);
+    for (const auto game : roomGames) {
+        Round round{game};
+        round.score = round.goal();
+        round.seconds = 13;
+        round.attempts = (game == RoomGame::Bells || game == RoomGame::Stars) ? 0 : 3;
+        require(p.playRecords.record(round), "first score");
+    }
     p.favoritePets.insert(L"Honey");
     p.choose(L"Biscuit");
     Profile custom;
     custom.nickname = L"Cinnamon";
     custom.base = L"Biscuit";
     custom.made = 300;
+    for (int i = 0; i < FurColors::Count; ++i)
+        custom.finish.regions[i] = i == 0 ? 0 : i == 1 ? 0xffffff : 0x13406c + i * 21;
+    custom.finish.proportions.amounts = {-100, 100, -1, 1, 2, 49, -83, 90, -97};
     const auto pet = Prefs::newId();
     p.keep(pet, custom);
     p.choose(pet);
+    p.favoritePets.insert(custom.base);
+    require(p.lookbook.capture(p, L"Original"), "first look");
+    auto second = custom;
+    second.nickname = L"Sage";
+    second.made++;
+    second.finish.regions[FurColors::Head] = 0x568165;
+    second.finish.proportions[BodyShape::Build] = 74;
+    const auto other = Prefs::newId();
+    p.keep(other, second);
+    p.choose(other);
+    require(p.lookbook.capture(p, L"Original"), "separate design and shelf on the same body");
+    p.choose(pet);
+    p.save();
+    const auto outfit = studioOutfits[7].look(p);
+    p.keep(pet, outfit.dressed(custom));
+    require(p.lookbook.capture(p, L"Rose café"), "second look");
     p.save();
     const auto readSize = [](const wchar_t *name) {
         DWORD value = 0, n = sizeof value;
@@ -66,7 +118,10 @@ void run(const Path &root, const Path &sample) {
                 "read saved size");
         return value;
     };
-    require(readSize(preview) == 84 && readSize(sentinel) == previousSize, "separate size");
+    require(readSize(preview) == 84 && readSize(sentinel) == previousSize && readSize(earlier) == previousSize &&
+                readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
+                readSize(firstArt) == previousSize && readSize(art) == previousSize,
+            "separate size");
     HKEY normal = nullptr;
     require(RegOpenKeyExW(HKEY_CURRENT_USER, sentinel, 0, KEY_READ, &normal) == ERROR_SUCCESS);
     DWORD children = 0, values = 0;
@@ -74,14 +129,71 @@ void run(const Path &root, const Path &sample) {
                                        &values, nullptr, nullptr, nullptr, nullptr);
     RegCloseKey(normal);
     require(info == ERROR_SUCCESS && children == 0 && values == 1, "the regular hive is unchanged");
-    const auto again = Prefs::load();
-    require(again.size == 84 && again.playScene == 2 && again.cat == pet &&
+    auto again = Prefs::load();
+    require(again.profile(pet).finish.regions == custom.finish.regions &&
+                again.profile(pet).finish.proportions == custom.finish.proportions &&
+                again.favoritePets.contains(custom.base) && again.profile(other).finish == second.finish &&
+                again.lookbook.forPet(other).size() == 1 &&
+                again.lookbook.forPet(other).front().finish == second.finish,
+            "separate designs, all pigments and adjustments, catalog favorite");
+    require(again.drawing.mode == DrawingMode::Pencil && again.drawing.extra == p.drawing.extra &&
+                again.followed.empty(), "independent drawing preferences");
+    again.drawing.mode = DrawingMode::Off;
+    again.drawing.extra.erase(extra);
+    again.save();
+    const auto reapplied = Prefs::load().drawing;
+    require(reapplied.mode == DrawingMode::Off && reapplied.extra.size() == 1 &&
+                !reapplied.extra.contains(extra), "app removal and off mode survive restart");
+    std::puts("PASS independent drawing defaults, tool choice, extra app identities and removal");
+    require(again.size == 84 && again.playScene == 4 && again.cat == pet &&
                 again.called() == L"Cinnamon" && again.favoritePets.contains(L"Honey"),
             "reopen preview settings");
+    require(again.routines.minutes == 117 && again.routines.every == 5 &&
+                again.routines.favorite == SCTrickWiggle && again.routines.idleTricks &&
+                again.dot == p.dot, "Studio settings and cursor saved");
+    for (const auto game : roomGames)
+        require(again.playRecords.best(game) && again.playRecords.best(game) == p.playRecords.best(game),
+                "reopen six records, including perfect zero scores");
+    require(again.lookbook.shelves == p.lookbook.shelves && outfit.matches(again) &&
+                again.lookbook.forPet(pet).size() == 2, "only named visuals persisted");
+    const auto removed = again.lookbook.remove(pet, 0);
+    require(bool(removed), "delete a look");
+    again.save();
+    auto restored = Prefs::load();
+    require(restored.lookbook.forPet(pet).size() == 1 && restored.lookbook.restore(*removed),
+            "persist deletion and restore in the same session");
+    restored.save();
+    require(Prefs::load().lookbook.shelves == p.lookbook.shelves, "restored look survives restart");
+    auto neutral = restored.profile(pet);
+    neutral.finish.regions = {};
+    neutral.finish.proportions = {};
+    restored.keep(pet, neutral);
+    restored.save();
+    restored = Prefs::load();
+    require(restored.profile(pet).finish.regions.empty() &&
+                restored.profile(pet).finish.proportions.empty() &&
+                restored.lookbook.shelves == p.lookbook.shelves,
+            "reset erases previous preferences without changing saved looks");
+    const auto original = restored.lookbook.forPet(pet).front().dressed(restored.profile(pet));
+    require(original.finish.regions == custom.finish.regions &&
+                original.finish.proportions == custom.finish.proportions, "reapply custom body");
+    std::puts("PASS 15 regions including black and white, 9 signed adjustments, reset and saved looks");
+    restored.remove(pet);
+    restored.save();
+    restored = Prefs::load();
+    require(restored.lookbook.forPet(pet).empty() && restored.lookbook.forPet(other).size() == 1 &&
+                restored.profile(other).finish == second.finish && restored.favoritePets.contains(custom.base),
+            "deleting one design preserves the other and its template");
+    restored.remove(other);
+    restored.save();
+    std::puts("PASS independent designs and same-named looks on one template, catalog favorite preserved");
+    require(Prefs::load().lookbook.shelves.empty(), "forget looks when deleting a custom pet");
     auto &supply = PetSupply::shared();
     const auto file = supply.adjacent();
     require(!file.empty() && !supply.ready(L"Jun"), "starter and local pack");
-    supply.install(L"Jun", supply.slice(L"Jun", file), updates::Work{});
+    int callbacks = 0;
+    supply.acquire(L"Jun", {}, updates::Work{}, [&](double done) { callbacks += done == 1; });
+    require(callbacks == 1, "acquire from adjacent offline pack");
     require(supply.ready(L"Jun") && updates::isPlain(root / L"Companions" / L"Jun.cat", false),
             "preview library location");
     const auto model = exchange::read(sample.wstring(), SCSpeciesCat);
@@ -91,8 +203,28 @@ void run(const Path &root, const Path &sample) {
     require(updates::isPlain(root / L"Models" / (id.substr(7) + L".mesh"), false) &&
                 bool(exchange::stored(id)),
             "preview model location");
-    std::puts("PASS independent registry and LocalAppData folders, regular hive unchanged, saved "
-              "design, favorite and scene reopened, verified Jun and Acorn in the preview only.");
+    std::puts("PASS isolated data, desktop and all six earlier previews unchanged, 6 records, focus, rotation, "
+              "trick, cursor, named looks, deletion, undo, Jun from offline pack and Acorn model.");
+    if (all) {
+        size_t included = 0, optional = 0;
+        for (const auto &entry : supply.entries()) {
+            if (entry.included)
+                ++included;
+            else {
+                if (!supply.ready(entry.name))
+                    supply.acquire(entry.name, {}, updates::Work{}, [](double) {});
+                require(updates::isPlain(root / L"Companions" / (entry.name + L".cat"), false),
+                        "offline preview body is inside the isolated folder");
+                ++optional;
+            }
+            require(supply.ready(entry.name), "reopen every local body");
+        }
+        require(included == 12 && optional == 94 && readSize(sentinel) == previousSize &&
+                    readSize(earlier) == previousSize && readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
+                readSize(firstArt) == previousSize && readSize(art) == previousSize,
+                "separate full library");
+        std::puts("PASS 12 starters and 94 optional pets through the preview offline reader.");
+    }
 }
 } // namespace
 
@@ -106,9 +238,15 @@ struct PreviewWindowTests {
         int changed = 0;
         Front f(prefs, {[&] { ++changed; }, [] {}, [] {}, nullptr});
         require(f.wake(), "preview studio");
+        const auto routed = [](HWND handle) {
+            return (SendMessageW(handle, WM_GETDLGCODE, 0, 0) & DLGC_WANTALLKEYS) != 0;
+        };
         f.makeWindow();
+        require(f.window.handle && !f.panel.handle && routed(f.window.handle),
+                "main window owns its messages before the tray panel exists");
         f.makePanel();
-        require(f.window.handle && f.panel.handle && !f.desktop && !f.program.updates,
+        require(f.window.handle && f.panel.handle && f.window.handle != f.panel.handle &&
+                    routed(f.window.handle) && routed(f.panel.handle) && !f.desktop && !f.program.updates,
                 "independent preview surfaces");
         f.pages->ui.reduced = true;
         const auto paint = [&](Front::Pane &p) {
@@ -141,9 +279,12 @@ struct PreviewWindowTests {
         f.pages->customize(true);
         paint(window);
         press(window, id("rename pet"));
+        wstring expected;
         for (const wchar_t c : wstring(L"River")) {
+            expected += c;
             SendMessageW(window.handle, WM_CHAR, c, 0);
             paint(window);
+            require(f.pages->portable().profile.nickname == expected, "each typed character reaches the draft");
         }
         SendMessageW(window.handle, WM_KEYDOWN, VK_RETURN, 0);
         paint(window);
@@ -167,7 +308,33 @@ struct PreviewWindowTests {
                 "discarded controls are no longer actionable");
         paint(window);
         require(!f.pages->isCustomizing() && prefs.called() == L"Shadow", "cancel restored draft");
-        for (const auto destination : {Page::Cats, Page::Settings, Page::Play}) {
+        f.pages->openTool(Pages::Tool::Focus);
+        paint(window);
+        press(window, id("start focus"));
+        require(f.life->focus.running() && !f.timerLabel().empty(), "start timer from window");
+        const auto clockAt = f.life->focus.end;
+        SendMessageW(window.handle, WM_SIZE, SIZE_MINIMIZED, 0);
+        const auto count = f.pictures;
+        const auto wait = f.tick();
+        require(wait > 0 && wait <= 60 && f.pictures == count, "minimized timer wakes without drawing");
+        f.studioTick(clockAt + .1);
+        require(f.life->focus.phase == FocusClock::Done && f.life->performer.empty() &&
+                    !f.life->focus.advance(clockAt + 1), "silent hidden completion once");
+        SendMessageW(window.handle, WM_SIZE, SIZE_RESTORED, 0);
+        paint(window);
+        press(window, id("next focus"));
+        require(f.life->focus.phase == FocusClock::Break, "optional five minute break");
+        press(window, id("end focus"));
+        require(!f.life->focus.running() && f.timerLabel().empty(), "stop timer");
+        const HMENU menu = CreatePopupMenu();
+        f.studioMenu(menu);
+        require(GetMenuItemCount(menu) == 3 && GetMenuItemCount(GetSubMenu(menu, 1)) == sc_trick_count(),
+                "manual tray trick choices");
+        const auto command = GetMenuItemID(GetSubMenu(menu, 2), 2);
+        require(f.studioCommand(command) && f.life->focus.running(), "start from hidden tray menu");
+        f.life->focus.reset();
+        DestroyMenu(menu);
+        for (const auto destination : {Page::Cats, Page::Play, Page::Studio, Page::Settings}) {
             f.pages->turn(destination);
             f.page = destination;
             f.hang();
@@ -176,11 +343,18 @@ struct PreviewWindowTests {
         }
         f.shown(window, false);
         DestroyWindow(std::exchange(window.handle, nullptr));
+        const auto previousPanel = panel.handle;
+        f.makeWindow();
+        require(previousPanel && panel.handle == previousPanel && window.handle != previousPanel &&
+                    routed(panel.handle) && routed(window.handle),
+                "reopening the main window preserves both message routes");
+        DestroyWindow(std::exchange(window.handle, nullptr));
+        std::puts("PASS distinct main and tray input routes, each typed character, close and reopen");
         f.closedAt = now() - 61;
         f.tick();
         require(!f.pages && !f.studio, "closed window releases the render device");
         std::printf("PASS %llu hidden paints, two swap chains, accessibility, Pause and Resume, "
-                    "window input, retained draft, no hidden draws and release after close.\n",
+                    "retained draft, tray commands, minimized timer, break and release after close.\n",
                     static_cast<unsigned long long>(f.pictures));
     }
 };
@@ -189,10 +363,22 @@ struct PreviewWindowTests {
 int wmain(int n, wchar_t **args) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     try {
-        if (n == 2 && wstring(args[1]) == L"--windows")
+        if (n == 2 && !std::wcscmp(args[1], L"--windows"))
             PreviewWindowTests::run();
-        else if (n == 3)
-            run(args[1], args[2]);
+        else if (n == 2 && !std::wcscmp(args[1], L"--missing-pack")) {
+            ScratchKey isolate;
+            PetSupply supply(updates::Path(folderOf(thisFile())) / L"OfflineCheck");
+            require(supply.adjacent().empty() && !supply.ready(L"Orson"), "use an empty folder");
+            bool told = false;
+            try {
+                supply.acquire(L"Orson", {}, updates::Work{}, [](double) {});
+            } catch (const std::exception &e) {
+                told = std::string(e.what()).find("Choose pack") != std::string::npos;
+            }
+            require(told && !supply.ready(L"Orson"), "missing pack needs a local file");
+            std::puts("PASS missing pack requests local selection, no network fallback or mutation.");
+        } else if (n == 3 || (n == 4 && !std::wcscmp(args[3], L"--all")))
+            run(args[1], args[2], n == 4);
         else
             return 2;
         return 0;

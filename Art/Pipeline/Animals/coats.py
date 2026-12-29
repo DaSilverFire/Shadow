@@ -6,6 +6,7 @@ from pigments import blend, rgb, spot
 import forest
 import riverside
 import grove
+import hearth
 
 BASES={
     "Koda": (.092,.554,1.,.826,.255),
@@ -134,6 +135,8 @@ BOOK={
 BOOK.update(riverside.designs(Design))
 GROVE = grove.designs(Design, BOOK)
 BOOK.update(GROVE)
+HEARTH = hearth.designs(BOOK)
+BOOK.update(HEARTH)
 
 def dapple(points,amount,seed,limit):
     rng=np.random.default_rng(seed)
@@ -171,6 +174,8 @@ def body(points,name):
     socks=smooth(.347,.27,z)
     if name in riverside.names:
         return riverside.coat(points,name,design)
+    if name in HEARTH:
+        return hearth.body(points,name,design)
     if name in GROVE:
         return grove.coat(points,name,design)
     if name in forest.names:
@@ -215,6 +220,8 @@ def head(local,name):
     design=BOOK[name]
     if name in riverside.names:
         return riverside.face(local,name,design)
+    if name in HEARTH:
+        return hearth.face(local,name,design)
     if name in GROVE:
         return grove.face(local,name,design)
     if name in forest.names:
@@ -314,6 +321,8 @@ def tail(t,name):
     design=BOOK[name]
     if name in riverside.names:
         return riverside.tail(t,name,design)
+    if name in HEARTH:
+        return hearth.tail(t,name,design)
     if name in GROVE:
         return grove.tail(t,name,design)
     if name in forest.names:

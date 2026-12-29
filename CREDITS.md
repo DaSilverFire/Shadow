@@ -12,7 +12,7 @@ Shadow has its own code, models, art and animations.
 
 - Blender 5.2.2 LTS for the model, bones and performances, and Cycles for the rendered sheets.
 - Pillow and NumPy for textures, packing and checks. FFmpeg for the short films.
-- OpenAI Sound for the meow and the purr, trimmed and levelled here.
+- OpenAI Sound for the meow, purr and [source samples](Art/Audio/README.md). The other voices, instruments and effects use local mixing and synthesis.
 - Swift, AppKit, SwiftUI, Metal and Core Animation on the Mac, with system fonts and symbols.
 - The public [CursorHide example](https://github.com/ggreer/CursorHide/blob/master/CursorHide/AppDelegate.m) showed that an app can hide the pointer from the background. The code here is its own.
 - MinGW-w64, GCC, Direct3D 11, Direct2D and DirectWrite for the Windows app, and Wine with DXVK to try it on a Mac.

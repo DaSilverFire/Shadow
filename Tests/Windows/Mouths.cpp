@@ -327,7 +327,7 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     // catalog separately from the renders so missing views still fail.
     const auto &files = CatFile::all();
     const auto &looks = PetDesign::all();
-    require(files.size() == 90 && looks.size() == 32, "incomplete model or coat catalog");
+    require(files.size() == 106 && looks.size() == 32, "incomplete model or coat catalog");
     const int rows = int(files.size() + looks.size());
     int canineRows = 0;
     for (const auto &file : files)

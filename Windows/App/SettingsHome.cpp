@@ -179,13 +179,13 @@ void Pages::links(Box area, bool apps) {
 }
 
 void Pages::reactions(Box area) {
-    const double height = area.h / 6;
+    const double height = area.h / 7;
     bool any = false;
     int i = 0;
     const auto toggle = [&](const char *key, Icon icon, const wchar_t *name, const wchar_t *note,
                             bool &on, const wstring &help = {}) {
         const Box row{area.x, area.y + height * i, area.w - (i == 5 ? 40 : 0), height};
-        if (++i < 6)
+        if (++i < 7)
             rule(ui, row);
         const auto control = id(key);
         ui.describe(control, row, name, Ui::Role::Check, on);
@@ -216,7 +216,7 @@ void Pages::reactions(Box area) {
             voice.quiet();
         changed();
     }
-    const Box volume{area.right() - 32, area.bottom() - height * .5 - 16, 32, 32};
+    const Box volume{area.right() - 32, area.bottom() - height * 1.5 - 16, 32, 32};
     auto button = Press::disc(32);
     button.size = 14;
     const auto label =
@@ -225,5 +225,16 @@ void Pages::reactions(Box area) {
     if (ui.press(id("open effects"), volume, button, L"",
                  prefs.effectsVolume > 0 ? Icon::Sound : Icon::Mute, label))
         effectsOpen = true;
+    const Box row{area.x, area.bottom() - height, area.w, height};
+    const auto drawing = id("drawing tools");
+    ui.describe(drawing, row, L"Drawing tools");
+    ui.help(drawing, row, L"Choose a tool for drawing apps or try it on the practice pad.");
+    if (ui.press(drawing, row.in(-3, 1), {Press::Bare, height, 0, 14, 700, false, false, 12},
+                 [&](const Box &, Colour ink) {
+                     ui.icon(Icon::Palette, {row.x + 14, row.middle().y}, 21, ui.look.strong());
+                     caption(ui, {row.x - 3, row.y, row.w - 20, row.h}, L"Drawing tools", prefs.drawing.description());
+                     ui.icon(Icon::Next, {row.right() - 12, row.middle().y}, 14, ink);
+                 }))
+        openDrawing();
 }
 } // namespace win

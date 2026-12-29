@@ -73,17 +73,20 @@ void groveUI(Studio &studio) {
     expect(s.pages.browsing && live(id("library pet") ^ std::hash<wstring>{}(L"Timber")),
            "uninstalled family opens its filter");
     press(id("back from library"));
-    PetDraft pending;
-    pending.profile.base = L"Hazel";
-    pending.profile.nickname = L"Pat";
-    s.pages.browse(SCSpeciesSquirrel, pending);
-    s.frame();
-    press(id("restore pet"));
-    wait([&] { return s.pages.isCustomizing(); });
-    expect(s.prefs.cat == L"Shadow" && s.pages.portable().profile == pending.profile,
-           "resume draft in place without applying it");
-    s.key(VK_ESCAPE);
-    expect(s.prefs.cat == L"Shadow" && !s.pages.isCustomizing(), "cancel import");
+    for (const auto *body : {L"Hazel", L"Briar"}) {
+        PetDraft pending;
+        pending.profile.base = body;
+        pending.profile.nickname = L"Pat";
+        s.pages.browse(SCSpeciesSquirrel, pending);
+        s.frame();
+        press(id("restore pet"));
+        wait([&] { return s.pages.isCustomizing(); });
+        expect(library.ready(body) && s.prefs.cat == L"Shadow" &&
+                   s.pages.portable().profile == pending.profile,
+               "resume draft in place without applying it");
+        s.key(VK_ESCAPE);
+        expect(s.prefs.cat == L"Shadow" && !s.pages.isCustomizing(), "cancel import");
+    }
     std::puts(
         "PASS UI search, favorite, get, removal, filtered batch, missing family, resume and cancel");
     std::fflush(stdout);

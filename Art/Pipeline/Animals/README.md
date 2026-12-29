@@ -1,6 +1,6 @@
 # Shadow’s animal workshop
 
-[Open the 73 editable models](../../Blender/Animals) · [New portraits](../../Preview/NewPets041.png) · [Riverside film](../../Preview/Riverside.mp4) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4)
+[Open the 89 editable models](../../Blender/Animals) · [New portraits](../../Preview/NewPets041.png) · [Riverside film](../../Preview/Riverside.mp4) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4)
 
 Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Editor on **Shadow • puppet**. Search for **Bright Eyes** to select a performance. The first 59 takes correspond to the desktop movement slots. The remaining actions include greetings and the costume poses. The Text Editor contains a list of takes with their frame ranges. Keep automatic script execution off.
 
@@ -17,6 +17,21 @@ Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Edi
 | Long and wire coats | [Schnitzel](../../Blender/Animals/Schnitzel.blend) | 83 | Loading, Stretch and spin |
 
 The rigs keep all 48 bone names, the original bind matrices and the paw contacts. Dogs, foxes, red pandas and raccoons have a hinged lower jaw. **Jaw** Y scale opens the mouth. Its **Articulation** property mixes pant, call and lick. Rabbits have nine fitted **Sniff and nibble** shapes and a short tail. The Mac renderer adds fine face shading. For editable props and cloth, open a standalone costume scene.
+
+## The 0.5.0 cast
+
+[Sixteen portraits](../../Preview/Hearth050.png) · [Studio guide](../../Handoff/Hearth050.md) · [Coat recipes](hearth.py) · [Rebuild and check](hearth.sh)
+
+Open [Dahlia](../../Blender/Animals/Dahlia.blend) to study the smoke calico markings, [Dottie](../../Blender/Animals/Dottie.blend) for the lemon beagle’s ears, or [Orson](../../Blender/Animals/Orson.blend) for the eye patches. The 16 files include 1,262 actions in total. The [eight new tricks](../../Handoff/Tricks050.md) run on top of the loaded rig at runtime.
+
+From the repository root, use Python with NumPy, Blender 5.2.2 LTS, a C++17 compiler and zstd. The first command recreates live meshes in a fresh folder. Compare them with the reviewed assets before using changed recipes. The second rebuilds the Blender scenes from the reviewed live files, rewrites texture hints to relative paths, then reopens each portable file to check its rig.
+
+```sh
+scratch="$(mktemp -d)"
+python3 -B Art/Pipeline/Animals/sculpt.py Assets/Cats "$scratch/live" \
+    Dahlia Toast Scout Dottie Flint Cocoa Chili Bramble Puddle Mint Briar Plum Chips Toffee Luna Orson
+bash Art/Pipeline/Animals/hearth.sh "$scratch/scenes"
+```
 
 ## The 0.4.3 cast
 

@@ -32,6 +32,11 @@ import ShadowCore
         let suite = "local.shadowcat.playchecks." + UUID().uuidString
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
+        checkRecords(store)
+        for size in [CGSize(width: 380, height: 402), CGSize(width: 762, height: 368),
+                     CGSize(width: 862, height: 409), CGSize(width: 1680, height: 877)] {
+            for reduced in [false, true] { challenges(size, reduced) }
+        }
         let prefs = Preferences(store: store)
         precondition(prefs.playScene == .sunroom && prefs.independentPlay && !prefs.playInverted)
         prefs.independentPlay = false
@@ -53,7 +58,7 @@ import ShadowCore
             rehearse(pet, size)
         }
         print(
-            "Play • \(PetSpecies.allCases.count) families, all toys, direct hits, misses, assists, wins, replay, resize, solo play and reset"
+            "Play • \(PetSpecies.allCases.count) families, all toys, six games, records, misses, assists, wins, replay, resize, solo play and reset"
         )
     }
 
@@ -290,5 +295,180 @@ import ShadowCore
         step(7)
         precondition(!rounds.needsFrames && rounds.round == nil && rounds.active.isEmpty)
         precondition(rounds.petHeight(maximum, elapsed: 0) == maximum)
+    }
+
+    private static func checkRecords(_ store: UserDefaults) {
+        var window = PlayRecords(store: store)
+        var panel = PlayRecords(store: store)
+        precondition(window.best.isEmpty)
+        for (i, game) in RoomGame.allCases.enumerated() {
+            var progress = RoundProgress(game: game)
+            precondition(!window.save(progress, to: store))
+            progress.score = game.goal
+            progress.attempts = 12
+            progress.seconds = 24.15
+            if i % 2 == 0 { precondition(window.save(progress, to: store)) }
+            else { precondition(panel.save(progress, to: store)) }
+            precondition(!panel.save(progress, to: store))
+            progress.attempts += 2
+            progress.seconds += 1
+            precondition(!window.save(progress, to: store))
+            progress.attempts = 6
+            progress.seconds = 12.38
+            precondition(panel.save(progress, to: store))
+            let saved = PlayRecords(store: store)
+            precondition(saved.best[game.rawValue] == progress.result && saved.best.count == i + 1)
+            precondition(!game.resultLabel(progress.result).isEmpty)
+        }
+        precondition(RoomGame.allCases.count == 6)
+    }
+
+    /// Find the route separately from the game. Every obstacle and wraparound
+    /// must be respected in both orientations and at every surface size.
+    private static func route(_ post: GardenPost, to destination: Int) -> [Int] {
+        var visited: Set<Int> = [post.cell]
+        var queue: [(Int, [Int])] = [(post.cell, [])]
+        while !queue.isEmpty {
+            let (at, path) = queue.removeFirst()
+            if at == destination { return path }
+            for (dir, step) in [-1, 5, -5, 1].enumerated() {
+                let next = at + step
+                if !(0..<15).contains(next) || post.flowers.contains(next) { continue }
+                if abs(next % 5 - at % 5) + abs(next / 5 - at / 5) != 1 { continue }
+                if visited.insert(next).inserted { queue.append((next, path + [dir])) }
+            }
+        }
+        preconditionFailure("Paw Post map is disconnected.")
+    }
+
+    private static func challenges(_ size: CGSize, _ reduced: Bool) {
+        let rounds = PlayRounds()
+        let props = PlayProps(frame: .zero)
+        let toys = Toys()
+        props.setArea(size, reset: true)
+        toys.setArea(size)
+        rounds.resize(size)
+        rounds.reduced = reduced
+        var frame = SCOutput()
+        frame.paws = SCPoint(x: -600, y: -600)
+        frame.crown = frame.paws
+        var wins = 0
+        var latest: RoundProgress?
+        rounds.report = {
+            if latest?.finished != true && $0?.finished == true { wins += 1 }
+            latest = $0
+        }
+        func act(_ request: RoomAction.Kind) {
+            rounds.action(request, props: props, toys: toys, pointer: .zero)
+            precondition(rounds.round == latest)
+        }
+        func step(_ count: Int = 1) {
+            for _ in 0..<count {
+                _ = rounds.tick(1.0 / 30, frame: frame, pointer: .zero, props: props, toys: toys)
+                if let p = rounds.guide { precondition(CGRect(origin: .zero, size: rounds.size).contains(p)) }
+            }
+        }
+        func press(_ point: CGPoint, _ type: NSEvent.EventType = .leftMouseDown) {
+            let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 3,
+                                       windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            precondition(rounds.handle(e, at: point) == .taken)
+        }
+        func solved(_ game: RoomGame, count: Int) {
+            precondition(rounds.round?.game == game && rounds.round?.finished == true)
+            precondition(rounds.round?.attempts == count)
+            act(.assist(0))
+            precondition(rounds.round?.attempts == count)
+            step(36)
+            precondition(!rounds.needsFrames && rounds.guide == nil)
+            act(.start(game))
+            precondition(rounds.round?.score == 0 && rounds.guide != nil)
+            act(.finish)
+            step()
+            precondition(!props.isHidden && rounds.round == nil && rounds.guide == nil)
+            for layer in [rounds.floor, rounds.cover] {
+                precondition((layer.layer?.sublayers ?? []).allSatisfy(\.isHidden))
+            }
+        }
+
+        act(.start(.bells))
+        func listen() -> [Int] {
+            var notes = [Int]()
+            // The player's last key may still be lit during the interlude.
+            var preceding = rounds.round?.hint?.pressed
+            for _ in 0..<210 {
+                step()
+                guard let hint = rounds.round?.hint else { preconditionFailure() }
+                if hint.ready { return notes }
+                if let playing = hint.pressed, preceding != playing { notes.append(playing) }
+                preceding = hint.pressed
+            }
+            preconditionFailure("The bells never offered the player a turn.")
+        }
+        act(.assist(1))
+        let first = listen()
+        precondition(first.count == 2 && rounds.round?.attempts == 0)
+        act(.assist((first[0]+1)%3))
+        precondition(listen() == first && rounds.round?.attempts == 1)
+        act(.assist(3))
+        for verse in 0..<RoomGame.bells.goal {
+            let notes = listen()
+            precondition(notes.count == verse + 2 && Array(notes.prefix(2)) == first)
+            for (position, key) in notes.enumerated() {
+                if position % 2 == 0 { press(GameBoard(size: rounds.size).lane(key)) }
+                else { act(.assist(key)) }
+            }
+            precondition(rounds.round?.score == verse + 1)
+        }
+        solved(.bells, count: 2)
+
+        act(.start(.stars))
+        step(120)
+        let drops = rounds.challenge!.stars
+        precondition(!drops.started && drops.progress == 0)
+        let lane = drops.lucky
+        act(.assist((lane+1)%3))
+        for _ in 0..<80 where drops.rest <= 0 { step() }
+        precondition(drops.missed && rounds.round?.attempts == 1)
+        step(100)
+        precondition(!drops.started && !rounds.needsFrames && rounds.round?.attempts == 1)
+        for index in 0..<RoomGame.stars.goal {
+            let key = drops.lucky
+            if index.isMultiple(of: 2) {
+                press(GameBoard(size: rounds.size).lane(key), reduced ? .leftMouseDown : .mouseMoved)
+            } else { act(.assist(key)) }
+            for _ in 0..<80 where drops.rest <= 0 { step() }
+            precondition(!drops.missed && rounds.round?.score == index + 1)
+            step(17)
+        }
+        solved(.stars, count: 1)
+
+        act(.start(.post))
+        let post = rounds.challenge!.post
+        act(.assist(-1))
+        act(.assist(4))
+        precondition(rounds.round?.attempts == 0)
+        var total = 0
+        for number in 0..<RoomGame.post.goal {
+            for fetch in [true, false] {
+                let path = route(post, to: fetch ? post.letter : post.box)
+                for dir in path {
+                    let board = GameBoard(size: rounds.size)
+                    let target = post.cell + GardenPost.steps[dir]
+                    precondition(post.directions.contains(dir))
+                    if total.isMultiple(of: 2) { act(.assist(dir)) }
+                    else { press(board.stone(target), total % 4 == 1 ? .leftMouseDown : .leftMouseDragged) }
+                    total += 1
+                    precondition(post.cell == target && rounds.round?.attempts == total)
+                    step(2)
+                }
+                precondition(post.carrying)
+            }
+            precondition(rounds.round?.score == number + 1)
+            rounds.resize(CGSize(width: rounds.size.width * 0.85, height: rounds.size.height * 0.9))
+            step(30)
+            rounds.resize(size)
+        }
+        solved(.post, count: total)
+        precondition(wins == 3)
     }
 }

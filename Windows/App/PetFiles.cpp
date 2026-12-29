@@ -54,6 +54,24 @@ Finish finishFrom(const Json &j) {
     f.eyes = dye(j, "eyes");
     f.otherEye = dye(j, "otherEye");
     f.beans = dye(j, "beans");
+    if (has(j, "regions")) {
+        const auto &areas = j.at("regions");
+        require(areas.is_object(), profile);
+        for (size_t i = 0; i < FurColors::keys.size(); ++i)
+            f.regions[i] = dye(areas, FurColors::keys[i]);
+    }
+    if (has(j, "proportions")) {
+        const auto &body = j.at("proportions");
+        require(body.is_object(), profile);
+        for (size_t i = 0; i < BodyShape::keys.size(); ++i) {
+            const auto *key = BodyShape::keys[i];
+            if (!body.contains(key))
+                continue;
+            const double n = numberOf(body.at(key));
+            require(n >= -100 && n <= 100 && n == std::floor(n), profile);
+            f.proportions[i] = int(n);
+        }
+    }
     f.tipColor = dye(j, "tipColor");
     f.glintColor = dye(j, "glintColor");
     if (has(j, "lookKey"))
@@ -110,6 +128,13 @@ Json appearance(const Finish &f) {
     if (f.eyes) j["eyes"] = *f.eyes;
     if (f.otherEye) j["otherEye"] = *f.otherEye;
     if (f.beans) j["beans"] = *f.beans;
+    require(f.regions.valid() && f.proportions.valid(), profile);
+    for (size_t i = 0; i < FurColors::keys.size(); ++i)
+        if (f.regions[i])
+            j["regions"][FurColors::keys[i]] = *f.regions[i];
+    for (size_t i = 0; i < BodyShape::keys.size(); ++i)
+        if (f.proportions[i])
+            j["proportions"][BodyShape::keys[i]] = f.proportions[i];
     if (f.tipColor) j["tipColor"] = *f.tipColor;
     if (f.glintColor) j["glintColor"] = *f.glintColor;
     if (f.tip) j["paintedTail"] = tip[f.tip];
@@ -264,6 +289,8 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
             if (has(j, "beans")) p.finish.beans = hex(j.at("beans"));
             require(has(j, "fit") == has(j, "mesh"), profile);
             if (has(j, "mesh")) {
+                if (has(j, "finish"))
+                    require(!has(j.at("finish"), "regions") && !has(j.at("finish"), "proportions"), profile);
                 const auto &f = j.at("fit");
                 p.fit = ModelFit{SCBindMode(named(f.at("mode"), fits)), integer(f.at("turns"), 3),
                                  numberOf(f.at("scale")), f.at("zUp").get<bool>()};
@@ -404,7 +431,7 @@ string guide() {
     for (int clip = 0; clip < SCClipCount; ++clip) text += string(sc_clip(clip).key) + " ";
     return text + "\n\nStart from an exported pet for clothing. For models use a self-contained GLB 2.0 or colored OBJ "
                   "in a standing pose facing +Z with +Y up. Use up to 160,000 vertices, 240,000 triangles and 24 MB.\n"
-                  "Run Shadow.exe --check-pet FILE --out NEW_FOLDER to create Preview.png and Pet.shadowpet. "
+                  "Run this executable with --check-pet FILE --out NEW_FOLDER to create Preview.png and Pet.shadowpet. "
                   "Use --check-clips FILE --out NEW_FOLDER to test just the animation. The first assigned take also produces Motion.png. "
                   "Review each pose before importing. In Pets choose Import, preview the draft and press Create.\n";
 }

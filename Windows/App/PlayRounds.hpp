@@ -1,15 +1,19 @@
 #pragma once
-#include "Foley.hpp"
-#include "Toys.hpp"
+#include "RoomChallenge.hpp"
 
 namespace win {
-enum class RoomGame { None, Bubbles, Toss, Find };
 struct Round {
     RoomGame game = RoomGame::None;
     int score = 0, attempts = 0;
     bool picking = false;
     std::optional<bool> found;
-    int goal() const { return game == RoomGame::Bubbles ? 12 : 3; }
+    bool recorded = false, newBest = false;
+    double seconds = 0;
+    int goal() const {
+        return game == RoomGame::Bubbles ? 12 : game == RoomGame::Bells ? 4 : game == RoomGame::Stars ? 8 : 3;
+    }
+    int result() const;
+    static wstring resultLabel(RoomGame, int);
     bool active() const { return game != RoomGame::None; }
     bool finished() const { return active() && score == goal(); }
     const wchar_t *prompt() const;
@@ -46,6 +50,9 @@ class PlayRounds {
     Item focus() const { return attending; }
     Item offered() const { return guest; }
     const Round &progress() const { return round; }
+    const RoomChallenge *challenge() const { return activity ? &*activity : nullptr; }
+    std::optional<Spot> guide() const;
+    bool saveResult(PlayRecords &);
     Spot boxCenter(int i) const;
     // Predict the same boundary update() will apply, without advancing the game.
     double petHeight(double height, double elapsed) const;
@@ -70,6 +77,7 @@ class PlayRounds {
     Ball &ball;
     Toys &toys;
     Round round;
+    std::optional<RoomChallenge> activity;
     std::mt19937 rng;
     std::map<wstring, ToyBag> bags;
     wstring pet;
@@ -117,7 +125,8 @@ class PlayRounds {
     void burst(Spot);
     void blow(const Spot *, int);
     void pop(int);
-    void win(Spot);
+    void beat(const GameBeat &);
+    void win(Spot, Noise cue = Noise::None);
     void pick(int);
     void hide();
     void nextTarget();
