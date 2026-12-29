@@ -40,6 +40,8 @@ class MakerList {
     }
     void end() {
         ui.unclip();
+        // A newly opened modal may have discarded the underlying controls.
+        if (ui.controls.size() < first) return;
         Id chosen = 0;
         auto start = ui.controls.begin() + first;
         for (auto it = start; it != ui.controls.end(); ++it) {

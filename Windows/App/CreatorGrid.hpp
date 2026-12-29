@@ -12,6 +12,7 @@ struct CreatorGrid {
     };
     wstring query;
     bool reveal = true, wornOnly = false;
+    double wheelRemainder = 0, rowStep = 0;
 
     static wstring fold(wstring s) {
         if (!s.empty())
@@ -136,15 +137,26 @@ struct CreatorGrid {
                                     145.);
         const double step = h + gap, total = rows * step - gap;
         const auto key = [&](int index) { return items[order[index]].key; };
-        if (std::exchange(reveal, false) || reset) {
+        if (std::exchange(reveal, false) || reset || (pieces && rowStep != step)) {
             const double row = reset || first < 0 ? 0 : first / columns * step;
             ui.jump(list, row);
+            rowStep = step;
+            wheelRemainder = 0;
         }
         if (wrote.done) {
             focused = 0;
             ui.focusKey(key(0));
         }
         const bool wheel = ui.over(view) && ui.in.wheel;
+        if (pieces && wheel) {
+            // Front converts one wheel detent to 100 points. Move one
+            // complete row and keep partial deltas from precision wheels.
+            if (wheelRemainder * ui.in.wheel < 0) wheelRemainder = 0;
+            wheelRemainder += ui.in.wheel;
+            const double rows = std::trunc(wheelRemainder / 100.);
+            wheelRemainder -= rows * 100.;
+            ui.in.wheel = rows * step;
+        }
         if (focused >= 0 && !ui.in.held) {
             const int next = ui.take(VK_HOME)    ? 0
                              : ui.take(VK_END)   ? n - 1

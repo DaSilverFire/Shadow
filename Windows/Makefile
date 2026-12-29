@@ -134,7 +134,7 @@ $(OUT)/o:
 
 # The UI preview uses the same renderer and a separate profile. Link only the
 # per-window cursor, and omit the desktop, raw input and update installer.
-roomFiles = Front StudioTray UpdatePage Pointer Prefs PetStorage PetSupply
+roomFiles = Front StudioTray UpdatePage Pointer Prefs PetStorage PetSupply CreatorStore
 desktopFiles = Desktop Senses Stage ArtWatch Updates UpdateInstall UpdateTransport
 roomParts = $(filter-out $(addprefix $(OUT)/o/,$(addsuffix .o,$(roomFiles) $(desktopFiles))),$(parts)) $(addprefix $(OUT)/o/preview-,$(addsuffix .o,$(roomFiles)))
 $(OUT)/o/preview-%.o: App/%.cpp App/ProfileRoot.hpp | $(OUT)/o
@@ -153,3 +153,15 @@ $(OUT)/o/preview-isolation.o: ../Tests/Windows/PreviewIsolation.cpp App/ProfileR
 	$(CXX) $(FLAGS) -DSHADOW_ROOM_PREVIEW -c $< -o $@
 $(OUT)/PreviewIsolation.exe: $(core) $(roomParts) $(OUT)/o/preview-isolation.o $(OUT)/o/RoomPreview.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+# Local Creator checks only. Link the same preview objects without the
+# launcher, substituting a private library populated from the pinned pack.
+$(OUT)/CreatorTools.exe: $(core) $(filter-out $(OUT)/o/PetHome.o,$(roomParts)) $(OUT)/o/test-TestLibrary.o $(OUT)/o/test-CreatorTools.o $(OUT)/o/RoomPreview.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+tools: $(OUT)/CreatorTools.exe
+# The same private offscreen harness linked to the desktop objects. Keep
+# production settings redirected and use the test library in both modes.
+$(OUT)/CreatorDesktop.exe: $(core) $(testParts) $(OUT)/o/test-CreatorTools.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+tools: $(OUT)/CreatorDesktop.exe
+$(OUT)/Bench.exe: $(core) $(testParts) $(OUT)/o/test-Bench.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS) -lpsapi

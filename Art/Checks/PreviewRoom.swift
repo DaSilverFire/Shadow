@@ -19,6 +19,11 @@ import ShadowCore
 
     static func main() {
         let app = NSApplication.shared
+        let args = Array(CommandLine.arguments.dropFirst())
+        if let flag=args.first, ["--pet-guide","--check-pet","--check-clips"].contains(flag) {
+            app.setActivationPolicy(.prohibited)
+            exit(PetCheck.run(args))
+        }
         let delegate = PreviewRoom()
         _ = app.setActivationPolicy(delegate.smoke ? .prohibited : .regular)
         app.delegate = delegate
@@ -26,7 +31,7 @@ import ShadowCore
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard Bundle.main.bundleIdentifier == "local.shadowcat.wild79.preview051" else {
+        guard Bundle.main.bundleIdentifier == "local.shadowcat.faces89.preview052" else {
             fatalError("Use a dedicated preview bundle.")
         }
         let supply = PetSupply.shared
@@ -44,7 +49,7 @@ import ShadowCore
         let chosen = (try? prefs.resolve(first)) ?? first
         album = CatAlbum(chosen)
         mainWindow = AppWindow(prefs: prefs, album: album, sounds: sounds, transport: transport)
-        mainWindow.window.title = "Shadow 0.5.1 · Wild Studio"
+        mainWindow.window.title = "Shadow 0.5.2 · Faces"
         mainWindow.didClose = { NSApp.terminate(nil) }
         installCommands()
         prefs.openEditor = { [weak self] in
@@ -64,15 +69,15 @@ import ShadowCore
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.item = item
         item.button?.image = NSImage(
-            systemSymbolName: "house.fill", accessibilityDescription: "Shadow Wild Studio preview")
-        item.button?.toolTip = "Shadow Wild Studio preview"
+            systemSymbolName: "house.fill", accessibilityDescription: "Shadow Faces preview")
+        item.button?.toolTip = "Shadow Faces preview"
         item.button?.target = self
         item.button?.action = #selector(openPanel)
         prefs.studio.updateMenu = { [weak self] in
             guard let self, let life = self.prefs?.studio else { return }
             self.item?.button?.title = life.badge
             self.item?.button?.imagePosition = life.session == nil ? .imageOnly : .imageLeading
-            self.item?.button?.toolTip = life.session == nil ? "Shadow Wild Studio preview" : life.timerStatus
+            self.item?.button?.toolTip = life.session == nil ? "Shadow Faces preview" : life.timerStatus
         }
         prefs.studio.celebrate = { [weak self] id in
             guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
@@ -122,9 +127,9 @@ import ShadowCore
             menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = part
             return part
         }
-        let app = section("Shadow Wild Studio Preview")
+        let app = section("Shadow Faces Preview")
         app.addItem(
-            withTitle: "Quit Shadow Wild Studio Preview", action: #selector(NSApplication.terminate(_:)),
+            withTitle: "Quit Shadow Faces Preview", action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q")
         let file = section("File")
         file.addItem(withTitle: "Pet Library…", action: #selector(library), keyEquivalent: "l").target =
@@ -281,12 +286,57 @@ import ShadowCore
         // Preset thumbnails arrive on separate turns of the main loop.
         settle(1.8)
         snapshot("Shape")
-        click(768, 156)
+        func findBoard(_ v:NSView) -> CreatorBoard? {
+            if let view=v as? CreatorBoard {return view}
+            for child in v.subviews { if let match=findBoard(child) {return match} }
+            return nil
+        }
+        click(564,98)
+        settle(0.42)
+        snapshot("Workshop")
+        guard let view=findBoard(host) else {require(false,"Enter face workshop");return}
+        let editor=view.session
+        require(editor.mode == .face && editor.image != nil, "Face surface")
+        editor.designingFace=true
+        editor.chooseCut(2)
+        settle()
+        snapshot("Eyes")
+        require(editor.cut==2 && editor.image != nil && !editor.renderFailed, "3D eyes")
+        editor.chooseCut(-1)
+        editor.chooseTrack(-2)
+        editor.addFrame(copy:true)
+        editor.addFrame(copy:false)
+        editor.editFrame { frame in
+            let lid=InkLine(color:0x371824,width:0.085,points:[
+                InkPoint(x:0.16,y:0.46),InkPoint(x:0.21,y:0.54),InkPoint(x:0.25,y:0.56),
+                InkPoint(x:0.29,y:0.54),InkPoint(x:0.34,y:0.46)])
+            frame.strokes=[lid,lid.reflected]
+        }
+        settle()
+        snapshot("Drawn")
+        require(editor.sequenceIndices.count==2 && editor.viewingFrame?.index==2, "Two blink frames")
+        editor.removeFrame(all:true)
+        require(editor.frames.count==1 && editor.viewingFrame==nil, "Automatic blink")
+        editor.reset()
+        require(editor.style.expressions==nil, "Reset face art")
+        editor.select(.paint)
+        settle()
+        snapshot("WorkshopPaint")
+        editor.select(.wear)
+        editor.add(0)
+        editor.add(1)
+        settle()
+        require(editor.style.parts.count == 2,"Pair of custom parts")
+        snapshot("WorkshopAccessory")
+        click(814,28)
+        require(findBoard(host) == nil,"Return to Shape")
+        print("Workshop and layered collar returned to pet editor")
+        click(768, 200)
         check("Chunky preset")
-        click(514, 156)
+        click(514, 200)
         check("Slim preset")
         click(383, 175)
-        click(716, 165)
+        click(716, 209)
         check("Colors")
         click(712, 29)
         require(!prefs.customizing, "Cancel")

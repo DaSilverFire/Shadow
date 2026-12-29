@@ -1,8 +1,9 @@
-// A local companion to the Mac custom studio preview. No desktop engine, cursor guard,
+// A local companion to the Mac Faces preview. No desktop engine, cursor guard,
 // global input, automatic updater or entry point for applying a package.
 #include "Front.hpp"
 #include "EffectMixer.hpp"
 #include "PetFiles.hpp"
+#include "CreatorRoom.hpp"
 #include "ProfileRoot.hpp"
 #include <shellapi.h>
 #ifndef SHADOW_ROOM_PREVIEW
@@ -12,7 +13,7 @@
 namespace win {
 namespace {
 constexpr UINT trayMessage = WM_APP + 72, reopen = WM_APP + 73;
-constexpr wchar_t controller[] = L"ShadowPreview084";
+constexpr wchar_t controller[] = L"ShadowFacesPreview088";
 
 // The little lit house is distinct from the installed pet in either taskbar theme.
 HICON houseIcon() {
@@ -83,7 +84,7 @@ struct Preview {
         tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         tray.uCallbackMessage = trayMessage;
         tray.hIcon = icon;
-        const auto tip = L"Shadow 0.5.1 Preview · Open compact view" + front->timerLabel();
+        const auto tip = L"Shadow Faces Preview · Open compact view" + front->timerLabel();
         lstrcpynW(tray.szTip, tip.c_str(), 128);
         Shell_NotifyIconW(update ? NIM_MODIFY : NIM_ADD, &tray);
     }
@@ -461,8 +462,113 @@ int checkCustom(bool wild = false) {
     return 0;
 }
 
+// Both examples use starters. This path must stay usable offline in a fresh
+// profile. No controller, input hooks, settings save or visible windows.
+int checkWorkshop() {
+    try {
+        const auto studio = Studio::open();
+        if (!studio) return 1;
+        double seconds = 3;
+        for (int i = 0; i < 2; ++i) {
+            const wstring path = folderOf(thisFile()) + L"Creator\\Workshop\\" +
+                                 (i ? L"Valentine.shadowpet" : L"Eclipse.shadowpet");
+            auto design = exchange::read(path, SCSpeciesCat);
+            const auto original = design.profile;
+            const auto &details = original.finish.creator.get();
+            if (!design.pet || design.mesh || details.dabs.empty() || details.parts.empty() ||
+                details.face.empty() || !details.matches(design.pet->model)) return 1;
+            const auto page = studio->canvas(i ? Size{1152, 720} : Size{762, 500});
+            if (!page) return 1;
+            House house;
+            house.preview = true;
+            Prefs preferences;
+            // Exercise the same editor, but give it an unused scratch key.
+            preferences.modelDirectory = (updates::fs::temp_directory_path() / Prefs::newId()).wstring();
+            Pages pages(*studio, preferences, house);
+            pages.ui.reduced = true;
+            pages.imported(std::move(design));
+            const auto frame = [&] {
+                pages.draw(*page, 1., seconds += .024, Where::Window, i != 0);
+                return pages.isFine() && pages.isCustomizing();
+            };
+            const auto use = [&](Id key) { return pages.ui.assist(key, true) && frame() && frame(); };
+            const auto tab = [&](int n) { return use(Ui::choiceKey(id("work pages"), n)); };
+            if (!frame() || !use(id("open creator", CreatorRoom::Paint)) ||
+                !use(id("work raise")) || pages.portable().profile.finish == original.finish ||
+                !use(id("work undo")) || !tab(CreatorRoom::Face) ||
+                !use(id("work feature", 1)) || !tab(CreatorRoom::Wearables) ||
+                !use(id("work motion")) || !use(id("work act", 5)) ||
+                !use(id("work edit")) || !use(id("work apply")) ||
+                pages.portable().profile != original) return 1;
+        }
+        const std::string line = "PASS Shadow Faces Preview " SHADOW_LABEL
+            ", Eclipse and Valentine, editable paint layers, undo, face, accessories, blink, unchanged drafts and two themes\r\n";
+        DWORD written = 0;
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
+        return 0;
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "FAIL workshop check: %s\n", e.what());
+        return 1;
+    }
+}
+
+// Headless readback of the files next to this exact executable. Avoid the
+// settings store and the real preview profile even if the app is open.
+int checkFaces() {
+    try {
+        const auto studio = Studio::open();
+        if (!studio) return 1;
+        const auto page = studio->canvas({940, 652});
+        if (!page) return 1;
+        int sample = 0;
+        for (const auto *name : {L"Solstice", L"Truffle", L"Sorbet"}) {
+            const auto path = folderOf(thisFile()) + L"Creator\\Faces\\" + name + L".shadowpet";
+            auto design = exchange::read(path, SCSpeciesCat);
+            const auto original = design.profile;
+            const auto &art = original.finish.creator->expressions;
+            if (!design.pet || design.mesh || !art.active() || !art.valid()) return 1;
+            Prefs preferences;
+            preferences.modelDirectory = (updates::fs::temp_directory_path() / Prefs::newId()).wstring();
+            House house;
+            house.preview = true;
+            Pages pages(*studio, preferences, house);
+            pages.ui.reduced = true;
+            pages.imported(std::move(design));
+            double time = 1;
+            const auto frame = [&] {
+                pages.draw(*page, 1., time += .024, Where::Window, sample == 1);
+                return pages.isFine() && pages.isCustomizing();
+            };
+            const auto use = [&](Id key) { return pages.ui.assist(key, true) && frame() && frame(); };
+            if (!frame() || !use(id("open creator", CreatorRoom::Face))) return 1;
+            for (int c = 0; c < 3; ++c) {
+                if (!use(Ui::choiceKey(id("art feature"), c))) return 1;
+                const int swap = art.kind(c) < 0 ? 1 : 2;
+                if (!use(id("art mode", swap)) || pages.portable().profile.finish == original.finish ||
+                    !use(id("work undo")) || pages.portable().profile.finish != original.finish) return 1;
+            }
+            if (!use(id("work motion")) || !use(id("work act", 5)) || !use(id("work act", 6)) ||
+                !use(id("work edit")) || !use(id("work apply")) ||
+                pages.portable().profile != original) return 1;
+            ++sample;
+        }
+        const std::string line = "PASS Shadow Faces Preview " SHADOW_LABEL
+            ", three v3 pets, 9 feature swaps and undos, blink and voice, unchanged designs\r\n";
+        DWORD written = 0;
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
+        return 0;
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "FAIL faces check: %s\n", e.what());
+        return 1;
+    }
+}
+
 int launch(int argc, wchar_t **argv) {
     if (argc > 1) {
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-faces"))
+            return checkFaces();
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-creator"))
+            return checkWorkshop();
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-wild"))
             return checkCustom(true);
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-custom"))
@@ -478,7 +584,7 @@ int launch(int argc, wchar_t **argv) {
             return exchange::command(argc - 1, argv + 1);
         return 2;
     }
-    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowPreview084");
+    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowFacesPreview088");
     if (!mutex)
         return 1;
     int result = 0;

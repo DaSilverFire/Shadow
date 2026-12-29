@@ -8,6 +8,7 @@
 #include "PetFiles.hpp"
 #include "Pointer.hpp"
 #include "CreatorGrid.hpp"
+#include "CreatorRoom.hpp"
 #include "MakerList.hpp"
 
 namespace win {
@@ -50,6 +51,14 @@ struct Pages::Draft {
     Profile profile;
     MeshRef mesh;
     std::unique_ptr<PoseEditor> poses;
+    std::unique_ptr<CreatorRoom> workshop;
+    std::shared_ptr<CreatorStore> recovery;
+    void discardBackup() {
+        if (recovery) {
+            try { recovery->discard(); } catch (const std::exception &) { note("Could not clear the private Creator draft"); }
+            recovery.reset();
+        }
+    }
     bool choosingMovement = false, guide = false, copied = false;
     int audition = SCWalk;
     CatRef dressed;
@@ -139,6 +148,10 @@ Pages::~Pages() = default;
 void Pages::putAside() {
     if (draft && draft->fetching)
         house.downloads->cancel();
+    if (draft && draft->workshop) {
+        ui.keepPath = false;
+        studio.releaseContact();
+    }
     draft.reset();
     mixing.row = -1;
 }
@@ -195,7 +208,8 @@ void Pages::imported(PetDraft incoming) {
     d.base = d.profile.base;
     d.mesh = std::move(incoming.mesh);
     d.dressed = std::move(incoming.pet);
-    d.sheet = d.mesh ? Sheet::Model : Sheet::Personality;
+    d.sheet = d.mesh ? Sheet::Model : !d.profile.finish.creator->expressions.empty() ? Sheet::Features
+                                      : d.profile.finish.creator ? Sheet::Colours : Sheet::Personality;
     d.paused = ui.reduced;
     d.yaw = -.84;
     ui.again();
@@ -207,6 +221,7 @@ PetDraft Pages::portable() const {
     if (draft) {
         p = draft->profile;
         if (draft->poses) p.animations = draft->poses->actions();
+        if (draft->workshop) p.finish = draft->workshop->finish();
         p.base = draft->base;
         result.mesh = draft->mesh;
     } else {
@@ -306,6 +321,7 @@ void Pages::done() {
     known = false;
     portraits.erase(as);
     portraits.erase(L"album/" + as);
+    d.discardBackup();
     draft.reset();
     ui.forget();
     changed();
@@ -338,6 +354,35 @@ void Pages::tailor() {
                 d.wanted = nullptr;
         }
         ui.again(.05);
+    }
+    if (d.workshop) {
+        const auto choice = d.workshop->draw(ui, house, all, top, prefs.size);
+        if (choice == CreatorRoom::Editing) return;
+        if (choice == CreatorRoom::Apply || choice == CreatorRoom::SaveCopy) {
+            d.profile.finish = d.workshop->finish();
+            d.recovery = d.workshop->backup();
+            d.sheet = d.workshop->tab() == CreatorRoom::Paint ? Sheet::Colours :
+                      d.workshop->tab() == CreatorRoom::Face ? Sheet::Features : Sheet::Outfit;
+            d.dressed = customized(d.dressed, d.profile, {});
+            d.paused = ui.reduced;
+            d.paws = false;
+            d.offer = 0;
+            d.clip = SCIdle;
+            d.reaction = 0;
+            d.yaw = -.22;
+            d.phase = Framing::first(SCIdle);
+            if (choice == CreatorRoom::SaveCopy) {
+                d.fresh = d.duplicate = true;
+                d.profile.made = 0;
+                d.profile.nickname = d.workshop->copyName();
+                d.profile.base = d.base;
+            }
+        }
+        d.workshop.reset();
+        ui.forget();
+        ui.again();
+        if (choice == CreatorRoom::SaveCopy) done();
+        return;
     }
     if (d.poses) {
         const auto outcome = d.poses->draw(ui, studio, house, all, top);
@@ -387,7 +432,7 @@ void Pages::tailor() {
     const double left = (all.w - w) * .5, top_ = 58 + (all.h - h - 76) * .5;
     const Box card{left + w - form, top_, form, h};
     const double rail = compact ? 111 : 123, padding = compact ? 11 : 14;
-    const Box inner{card.x + rail + padding, card.y + 15, form - rail - padding * 2, h - 30};
+    Box inner{card.x + rail + padding, card.y + 15, form - rail - padding * 2, h - 30};
     ui.enabled = mixing.row < 0 && !d.leaving && !d.guide && !d.wanted;
     // The right end of the title bar always belongs to Windows.
     const wstring title = d.duplicate ? L"New copy" : d.fresh ? (d.mesh ? L"Import a pet" : L"Create " + speciesInfo(d.dressed->family).withArticle()) : L"Customize";
@@ -534,6 +579,54 @@ void Pages::tailor() {
                                               : -.38;
         ui.again();
     }
+    if (!d.mesh && !d.choosingMovement &&
+        (d.sheet == Sheet::Features || d.sheet == Sheet::Colours || d.sheet == Sheet::Outfit)) {
+        const bool color = d.sheet == Sheet::Colours, face = d.sheet == Sheet::Features;
+        const auto tab = color ? CreatorRoom::Paint : face ? CreatorRoom::Face : CreatorRoom::Wearables;
+        const wchar_t *title = color ? L"Paint markings" : face ? L"Face studio" : L"Make an accessory";
+        const wchar_t *detail = color ? L"Brushes, stamps and layers" : face ? L"Sculpt, 3D parts and frames" : L"Fit and layer parts";
+        const auto key = id("open creator", tab);
+        // At minimum height the full-width action would cover the captions
+        // in the third row of Pieces. Use the open space above Reset there.
+        const bool beside = tab == CreatorRoom::Wearables && inner.h < 436;
+        const double gapAboveReset = reset.y - boxes.back().bottom();
+        const double buttonHeight = std::min(46., gapAboveReset - 8);
+        const Box entry = beside ? Box{reset.x, boxes.back().bottom() + (gapAboveReset - buttonHeight) / 2.,
+                                       reset.w, buttonHeight}
+                                 : Box{inner.x, inner.y, inner.w, 39};
+        ui.describe(key, entry, title);
+        if (ui.press(key, entry, {Press::Pale, entry.h, 8, 14, 720, false, false, 12},
+                     [&](const Box &b, Colour fg) {
+                         if (beside) {
+                             ui.icon(Icon::Plus, {b.x + 14, b.middle().y}, 14, fg);
+                             const Box line{b.x + 25, b.middle().y - 15, b.w - 28, 15};
+                             ui.words(L"Make an", line, {12.5, 740}, fg);
+                             ui.words(L"accessory", line.moved(0, 15), {12.5, 740}, fg);
+                             return;
+                         }
+                         ui.icon(color ? Icon::Pencil : face ? Icon::Paw : Icon::Shirt, {b.x + 21, b.middle().y}, 18, fg);
+                         const double width = ui.wide(title, {14.5, 820});
+                         ui.words(title, {b.x + 39, b.y, width, b.h}, {14.5, 820}, fg);
+                         const Box text{b.x + 51 + width, b.y, b.w - width - 84, b.h};
+                         ui.words(detail, text, ui.fitted(detail, {12.5, 560}, text.w, .8), ui.look.soft());
+                         ui.icon(Icon::Next, {b.right() - 15, b.middle().y}, 13, fg);
+                     }) && d.dressed->name == d.base) {
+            try {
+                d.silence();
+                const auto keyName = d.fresh ? L"new-" + d.profile.nickname : d.who;
+                d.workshop = std::make_unique<CreatorRoom>(d.dressed, d.profile, keyName, prefs.modelDirectory, tab,
+                                  d.fresh && !d.profile.nickname.empty() ? d.profile.nickname : prefs.newName());
+                ui.forget();
+                ui.again();
+                ui.look = outer;
+                return;
+            } catch (const std::exception &e) { house.issue(wide(e.what())); }
+        }
+        if (!beside) {
+            inner.y += 48;
+            inner.h -= 48;
+        }
+    }
     if (d.choosingMovement)
         movement(inner);
     else
@@ -639,6 +732,7 @@ void Pages::tailor() {
     if (save)
         done();
     else if (leave_) {
+        d.discardBackup();
         draft.reset();
         ui.forget();
         ui.again();
@@ -1644,6 +1738,10 @@ void Pages::looks(const Box &b) {
     if (change < 0)
         return;
     const auto &choice = choices[change];
+    if (d.base != choice.file->name && !d.profile.finish.creator->dabs.empty()) {
+        house.issue(L"The paint is attached to this body. Save a copy first, or clear its paint layers in Colors before switching bodies. Your draft is unchanged.");
+        return;
+    }
     if (choice.file->available()) {
         d.applyLook(*choice.file, choice.coat);
     } else if (!house.downloads->busy()) {

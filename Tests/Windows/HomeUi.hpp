@@ -103,8 +103,75 @@ void roomControls(Studio &studio) {
                 if (c.role == Ui::Role::Check && c.box.h >= 82 && c.box.w > 80)
                     ++full;
             expect(full >= 9, "three full rows with captions");
-            click(s, id("set piece", SCFlourishGnarp * 8 + SCSetHead));
+            const auto firstCard = id("set piece", SCFlourishGnarp * 8 + SCSetHead);
+            const auto accessory = id("open creator", 2);
+            const auto &ui = pages.ui;
+            const auto box = [&](Id one) {
+                for (const auto &c : ui.controls)
+                    if (c.key == one && c.enabled) return c.box;
+                throw std::runtime_error("missing outfit control " + std::to_string(one));
+            };
+            const auto button = box(accessory);
+            expect(button.h >= 32 && button.w >= 90 && button.shared(box(id("start over"))).h <= 0 &&
+                       button.shared(box(key("sheets", 6))).h <= 0, "accessory entry clear of Motion and Reset");
+            const auto cardHeight = box(firstCard).h;
+            vector<Id> catalog;
+            for (const auto &set : costumes) {
+                if (set.family != SCSpeciesCat) continue;
+                for (int slot = SCSetHead; slot <= SCSetNeck; ++slot)
+                    if (sc_set_piece_name(set.kind, slot))
+                        catalog.push_back(id("set piece", set.kind * 8 + slot));
+            }
+            expect(catalog.size() > 12 && catalog.front() == firstCard, "scrollable cat outfit grid");
+            const auto complete = [&](int minimum) {
+                int count = 0;
+                for (const auto &c : ui.controls) {
+                    if (std::find(catalog.begin(), catalog.end(), c.key) == catalog.end()) continue;
+                    expect(c.enabled && c.box.h >= cardHeight - 1 && c.box.w > 80 &&
+                               c.name.find(L", ") != wstring::npos && c.name.find(L" · ") != wstring::npos,
+                           "every visible piece retains both caption lines");
+                    ++count;
+                }
+                expect(count >= minimum, "complete visible piece cards");
+            };
+            complete(9);
+            const auto wheel = [&](double delta) {
+                const auto at = s.center(catalog[4]);
+                pages.ui.feed({Event::Move, at});
+                Event e{Event::Wheel, at};
+                e.wheel = delta;
+                pages.ui.feed(e);
+                s.frame();
+                s.frame();
+            };
+            wheel(100);
+            complete(9);
+            expect(!visible(s, firstCard) && visible(s, catalog[9]), "one wheel notch moves one row");
+            for (int step = 0; step < 4; ++step) wheel(-25);
+            complete(9);
+            expect(visible(s, firstCard), "fractional wheel events restore top row");
+            click(s, firstCard);
             expect(!pages.portable().profile.finish.setAction(), "a missing piece removes the reaction");
+            pages.ui.focusKey(firstCard);
+            s.frame();
+            s.key(VK_END);
+            complete(6 + int((catalog.size() - 1) % 3) + 1);
+            const auto lastCard = catalog.back();
+            expect(ui.focus(lastCard) && !checked(s, lastCard), "End reaches the final piece");
+            s.key(VK_RETURN);
+            expect(checked(s, lastCard), "final piece can be equipped by keyboard");
+            click(s, lastCard);
+            expect(!checked(s, lastCard), "final piece can be removed by pointer");
+            pages.ui.focusKey(lastCard);
+            s.frame();
+            s.key(VK_HOME);
+            complete(9);
+            expect(ui.focus(firstCard), "Home returns to the first piece");
+            s.prefs.modelDirectory = folderOf(thisFile()) + L"Tests.local\\" + updates::freshId();
+            click(s, accessory);
+            expect(visible(s, id("work apply")), "open the accessory maker at this size");
+            click(s, id("work apply"));
+            expect(visible(s, accessory), "return to the outfit shelf");
             s.sheet(L"Shape");
             expect(pages.portable().profile.finish.ears == Finish::Tall,
                    "visiting another section keeps shape edits");

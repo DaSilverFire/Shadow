@@ -1,7 +1,7 @@
 import Foundation
 import ShadowCore
 
-/// Version 1 is an inert UTF-8 JSON recipe. No absolute path, user identifier,
+/// Design files are inert UTF-8 JSON recipes. No absolute path, user identifier,
 /// timestamps, installed apps, passwords or desktop settings are serialized.
 struct PetFile: Codable {
     static let limit = 24 * 1024 * 1024
@@ -24,7 +24,7 @@ struct PetFile: Codable {
 
     init(name: String, template: String, profile: PetProfile = PetProfile(), mesh: PetMeshSource? = nil) {
         self.format = "shadow.pet"
-        self.version = 1
+        self.version = profile.finish.creator == nil ? 1 : profile.finish.creator?.expressions == nil ? 2 : 3
         self.name = name
         self.template = template
         self.movement = profile.movement ?? CatModel.family(named: template)
@@ -111,14 +111,21 @@ struct PetFile: Codable {
         guard url.isFileURL, url.pathExtension.lowercased() == Self.type else { throw PetFileError.format }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
-        let data = try encoder.encode(self)
+        var data = try encoder.encode(self)
+        // Dense freehand paths can be dominated by indentation.
+        if data.count > Self.limit && version == 3 {
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            data = try encoder.encode(self)
+        }
         guard data.count <= Self.limit else { throw PetFileError.large }
         try data.write(to: url, options: .atomic)
     }
 
+    var supportedRecipe: Bool { version == (finish?.creator == nil ? 1 : finish?.creator?.expressions == nil ? 2 : 3) && (finish?.creator == nil || mesh == nil) }
+
     func draft(files: [URL] = CatModel.files()) throws -> PetDraft {
         guard format == "shadow.pet" else { throw PetFileError.format }
-        guard version == 1 else { throw PetFileError.version }
+        guard supportedRecipe else { throw PetFileError.version }
         let assignments = try PetAction.checked(animations)
         if let fit, !fit.valid { throw PetFileError.rig }
         guard let url = files.first(where: { CatModel.name($0) == template }),
@@ -127,6 +134,11 @@ struct PetFile: Codable {
             name.utf8.count <= PetProfile.nameByteLimit
         else { throw PetFileError.profile }
         var appearance = finish ?? PetFinish()
+        if let art=appearance.creator, !art.dabs.isEmpty {
+            guard art.fits(model), let surface=sc_paint_make(model.handle,nil,0) else { throw PetFileError.profile }
+            defer { sc_paint_free(surface) }
+            guard art.dabs.allSatisfy({sc_paint_accepts(surface,$0.hit)==1}) else {throw PetFileError.profile}
+        }
         func color(_ hex: String) throws -> UInt32 {
             let value = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
             guard value.utf8.count == 6, let c = UInt32(value, radix: 16) else {
@@ -137,7 +149,7 @@ struct PetFile: Codable {
         if let coat { appearance.coat = try color(coat) }
         if let eyes { appearance.eyes = try color(eyes) }
         if let beans { appearance.beans = try color(beans) }
-        guard appearance.furColors.valid, appearance.lookKey == nil || appearance.look?.base == template,
+        guard appearance.workshop.fits(model), appearance.furColors.valid, appearance.lookKey == nil || appearance.look?.base == template,
             appearance.validSet(for: model.family),
             mesh == nil || appearance == PetFinish()
         else { throw PetFileError.profile }

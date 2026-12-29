@@ -1,0 +1,94 @@
+{
+  "format": "shadow.pet",
+  "version": 3,
+  "name": "Truffle",
+  "template": "Biscuit",
+  "movement": "dog",
+  "finish": {
+    "wear": 0,
+    "charm": 0,
+    "pattern": 1,
+    "fabric": 15222864,
+    "creator": {
+      "topology": "0bdff865477aeb2b",
+      "dabs": [
+        {
+          "triangle": 89807,
+          "u": 0.40000001,
+          "v": 0.2,
+          "radius": 0.237,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 15943510,
+          "shape": 1,
+          "mirror": true,
+          "erase": false,
+          "layer": 0
+        }
+      ],
+      "parts": [
+        {
+          "mount": 4,
+          "shape": 0,
+          "color": 3302248,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 4,
+          "shape": 2,
+          "color": 16279934,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 0,
+          "color": 9582915,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 3,
+          "color": 16678794,
+          "x": 0,
+          "y": 0,
+          "size": 85,
+          "tilt": 0,
+          "depth": 0
+        }
+      ],
+      "face": {
+        "cheeks": 0,
+        "muzzleWidth": 22,
+        "muzzleLength": 0,
+        "nose": 28,
+        "eyeSpacing": 13,
+        "eyeSize": 0,
+        "eyeHeight": 0,
+        "earSpread": 0,
+        "earTilt": 9
+      },
+      "expressions": {
+        "eyes": 2,
+        "iris": 3245449,
+        "otherIris": 10972229,
+        "nose": 1,
+        "noseTint": 4007216,
+        "mouth": 3,
+        "mouthTint": 6169658
+      }
+    }
+  }
+}

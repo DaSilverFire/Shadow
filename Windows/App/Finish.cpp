@@ -1,6 +1,41 @@
 #include "Finish.hpp"
 
 namespace win {
+bool Finish::coversMount(int mount) const {
+    const auto s = wearing();
+    switch (mount) {
+    case SCWearHat: return hat != Hat::none || s[SCSetHead] || s[SCSetDetail];
+    case SCWearGlasses:
+        return glasses != Eyewear::none || s[SCSetHead] == SCFlourishToast || s[SCSetHead] == SCFlourishDiver;
+    case SCWearCollar: return wear != Wear::none || s[SCSetNeck];
+    case SCWearBackpack: return back != Back::none || s[SCSetBack];
+    default: return true;
+    }
+}
+void Finish::uncoverMount(int mount) {
+    const auto s = wearing();
+    const auto remove = [&](int slot) { if (s[slot]) equip(slot, nullptr); };
+    switch (mount) {
+    case SCWearHat:
+        hat = Hat::none;
+        remove(SCSetHead);
+        remove(SCSetDetail);
+        break;
+    case SCWearGlasses:
+        glasses = Eyewear::none;
+        if (s[SCSetHead] == SCFlourishToast || s[SCSetHead] == SCFlourishDiver)
+            remove(SCSetHead);
+        break;
+    case SCWearCollar:
+        wear = Wear::none;
+        remove(SCSetNeck);
+        break;
+    case SCWearBackpack:
+        back = Back::none;
+        remove(SCSetBack);
+        break;
+    }
+}
 const vector<PetDesign> &PetDesign::all() {
     static const auto catalogue = [] {
         vector<PetDesign> v;

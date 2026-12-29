@@ -1,4 +1,4 @@
-SHADOW FOR WINDOWS 0.5.1 (BUILD 84)
+SHADOW FOR WINDOWS 0.5.2 (BUILD 92)
 =====================================
 
 START HIM
@@ -16,6 +16,26 @@ START HIM
   from a separate preview, export it there and press Ctrl+O here to open
   the .shadowpet file. Choose Create to keep a copy. If a design needs
   a preview-only feature, open it in the preview that created it.
+
+CREATE A PET
+  Choose Pets > Customize and start with a built-in pet or make a copy.
+  In Shape > Face studio > 3D & drawn, choose Eyes, Nose or Mouth.
+  Each feature can keep its original look, use a 3D part or show a drawing.
+  Draw one Rest frame and missing actions animate automatically. To draw
+  a blink, choose Eyes > Draw, open Rest and select Blink. Try Copy rest,
+  then change the drawing. Preview Blink shows the result on your pet.
+  Restore automatic animation removes just that action's custom frames.
+
+  In Shape > Face studio > Sculpt, drag the rings or use the sliders.
+  In Colors > Paint markings, paint the coat and add stamps on four layers.
+  In Outfit > Make an accessory, combine parts and save them in the drawer.
+  Ctrl+Z undoes an edit and Ctrl+Y redoes it. Apply returns to Customize.
+  Choose Create or Done to keep the pet. Ctrl+S exports a .shadowpet file.
+  Version 3 designs need Shadow 0.5.2 on both computers.
+
+  The separate Shadow-Creator-Kit-0.5.2.zip includes examples. Try
+  Solstice for a six-frame voice or Truffle for a 3D grin. Open a file
+  with Ctrl+O. See Creator\README.md for more on drawing and sharing.
 
 CUSTOM STUDIO
   In Pets, choose Customize > Shape. Pick a build or move the nine sliders
@@ -76,7 +96,7 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Windows 0.5.0 recognizes the 0.5.1 version number. For a manual update,
+  Windows 0.5.0 and 0.5.1 can update directly to 0.5.2. To update by hand,
   quit Shadow, extract the complete ZIP into a new folder and start the new copy.
   Your pets and settings carry over. Keep the old folder as a backup.
   The updater also understands four-part fixes.
@@ -105,7 +125,7 @@ PET LIBRARY
 
   Shadow reads just the selected pets from GitHub or an offline pack. To use
   the pack, select Choose pack, drop the file on Shadow or put the matching
-  Shadow-Pets-0.5.1.shadowpack next to Shadow.exe. The pack contains the 97
+  Shadow-Pets-0.5.2.shadowpack next to Shadow.exe. The pack contains the 97
   additional bodies. Each pet is verified before being added. All 14 ways
   of moving are built in, even when the matching bodies are still available
   to download.

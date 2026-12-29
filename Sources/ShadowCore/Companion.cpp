@@ -2971,6 +2971,9 @@ struct SCCompanion {
             return;
         out.anchor = shownAt;
         out.lift = hop * unit;
+        auto action = showing();
+        if (edgeVisit.sprint)
+            action = {edgeVisit.finish ? SCIdle : SCRun, edgeVisit.phase};
         if (balloon.playing())
             portraitOfPop(out);
         else if (longDog.active() && !edgeVisit.sprint) {
@@ -2980,7 +2983,7 @@ struct SCCompanion {
             solve(model->rig, running, around);
             longDog.fitBack(model->rig, around);
             expression.finish(model->rig, running, around);
-            paint(*model, running, around, longDog.view(body.yaw), size*longDog.scale(), out);
+            paint(*model, running, around, longDog.view(body.yaw), size*longDog.scale(), out, action);
             out.face = expression.material(running);
             out.elevation += longDog.pitch();
             const auto center = around[model->rig.head].at;
@@ -2988,7 +2991,7 @@ struct SCCompanion {
             out.head = {p.x, p.z*std::sin(out.elevation)-center.z*out.span*std::cos(out.elevation)};
         }
         else {
-            paint(*model, drawn, bones, body.yaw, size, out);
+            paint(*model, drawn, bones, body.yaw, size, out, action);
             out.face = expression.material(drawn);
             if (edgeVisit.sprint) {
                 sprintDetails(*model, bones, edgeVisit.speed, edgeVisit.finish, edgeVisit.endingPhase, out);
@@ -3013,7 +3016,7 @@ struct SCCompanion {
         solve(model->rig, p, there);
         here.finish(model->rig,p,there);
         std::memset(&out, 0, sizeof out);
-        paint(*model, p, there, body.yaw, size, out);
+        paint(*model, p, there, body.yaw, size, out, {clip, at-std::floor(at)});
         out.face = here.material(p);
         out.anchor = shownAt;
         dream(out, there, snooze + ahead / snoreSeconds);
@@ -3021,7 +3024,7 @@ struct SCCompanion {
     }
     void dream(SCPortrait &out, const Bones &there, double turns) const;
     static void paint(const SCModel &model, const Pose &pose, const Bones &bones, double yaw, double size,
-                      SCPortrait &out);
+                      SCPortrait &out, std::pair<int, double> action);
     static double sprintAngle(double speed, int finish, double t) {
         const double moving = sprintElevation(speed);
         if (!finish)
@@ -3754,7 +3757,13 @@ void flat(SCPortrait &out, double t, SCPoint head, double tile) {
 } // namespace
 
 void SCCompanion::paint(const SCModel &model, const Pose &pose, const Bones &bones, double yaw, double size,
-                        SCPortrait &out) {
+                        SCPortrait &out, std::pair<int, double> action) {
+    // Keep drawn features on the same action as the finished skeleton,
+    // including offscreen stills and frames cached ahead of playback.
+    out.expressionClip = action.first;
+    out.expressionPhase = action.second;
+    for (int side = 0; side < 2; ++side)
+        out.blink[side] = float(sane(pose.blink[side], 0., 1., 0.));
     skin(model.rig, bones, out.skin);
     out.boneCount = model.rig.count;
     out.yaw = yaw;
@@ -3780,7 +3789,6 @@ void SCCompanion::paint(const SCModel &model, const Pose &pose, const Bones &bon
     for (int i : {3, 6, 8, 10, 11})
         if (i < model.tailLength)
             pool(rig.tail[i], 0, .164, .089);
-    (void)pose;
 }
 
 void SCCompanion::sprintDetails(const SCModel &model, const Bones &bones, double speed, int finish, double at,
@@ -3818,7 +3826,7 @@ void SCCompanion::portraitOfPop(SCPortrait &out) const {
     // screen edges and leave the unused toy bones tiny after the pop.
     Bones there = bones;
     balloon.shape(model->rig, there, wild() ? model->earCrown : 0.);
-    paint(*model, drawn, there, body.yaw, size, out);
+    paint(*model, drawn, there, body.yaw, size, out, showing());
     out.face = expression.material(drawn);
     // A fresh click takes over the gaze immediately. Only the round mouth
     // and the shape ease out during the short interrupt window.
@@ -4240,7 +4248,7 @@ void sc_model_roam_meme(const SCModel *m, int32_t kind, double phase, double sid
     Bones bones{};
     solve(m->rig, p, bones);
     expression.finish(m->rig, p, bones);
-    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out, {SCIdle, idlePhase});
     out->face = expression.material(p);
     out->head = seen(bones[m->rig.head].at, yaw, out->span);
     roamingMarks(*out, *m, bones, kind, phase, side);
@@ -4274,7 +4282,7 @@ void sc_model_sprint(const SCModel *m, double phase, double speed, double yaw, d
     Bones bones{};
     solve(m->rig, p, bones);
     expression.finish(m->rig, p, bones);
-    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out, {finish ? SCIdle : SCRun, phase});
     out->face = expression.material(p);
     SCCompanion::sprintDetails(*m, bones, speed, finish, endingPhase, *out);
 }
@@ -4310,7 +4318,7 @@ void sc_model_beans(const SCModel *m, double phase, double yaw, double size, SCP
     Bones bones{};
     solve(m->rig,p,bones);
     face.finish(m->rig,p,bones);
-    SCCompanion::paint(*m,p,bones,yaw,size,*out);
+    SCCompanion::paint(*m,p,bones,yaw,size,*out,{SCIdle,.062});
     out->face = face.material(p);
     out->head = seen(bones[m->rig.head].at,yaw,out->span);
 }
@@ -4328,7 +4336,7 @@ void sc_model_trick(const SCModel *m, int32_t kind, double phase, double side, d
     Bones bones{};
     solve(m->rig, p, bones);
     act.face.finish(m->rig, p, bones);
-    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out, {SCIdle, idlePhase});
     out->face = act.face.material(p);
     out->head = seen(bones[m->rig.head].at, yaw, out->span);
     trickMarks(*out, *m, bones, kind, phase, side);
@@ -4347,7 +4355,7 @@ void sc_model_flourish(const SCModel *m, int32_t kind, double phase, double side
     Bones bones{};
     solve(m->rig, p, bones);
     expression.finish(m->rig, p, bones);
-    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out, {SCIdle, idlePhase - std::floor(idlePhase)});
     out->face = expression.material(p);
     out->head = seen(bones[m->rig.head].at, yaw, out->span);
     reactionMarks(*out, *m, bones, kind, phase, side);
@@ -4362,7 +4370,7 @@ void sc_model_portrait(const SCModel *m, int32_t clip, double phase, double yaw,
     Bones bones{};
     solve(m->rig, p, bones);
     expression.finish(m->rig, p, bones);
-    SCCompanion::paint(*m, p, bones, yaw, size, *out);
+    SCCompanion::paint(*m, p, bones, yaw, size, *out, {clip, phase});
     out->face = expression.material(p);
     const double span = spanFor(size), tile = sc_tile_for_size(size);
     const SCPoint head = out->head = seen(bones[m->rig.head].at, yaw, span);

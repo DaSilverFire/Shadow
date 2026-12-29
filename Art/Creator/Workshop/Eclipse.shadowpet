@@ -1,0 +1,177 @@
+{
+  "format": "shadow.pet",
+  "version": 2,
+  "name": "Eclipse",
+  "template": "Shadow",
+  "movement": "cat",
+  "finish": {
+    "wear": 0,
+    "charm": 0,
+    "pattern": 1,
+    "fabric": 15222864,
+    "creator": {
+      "topology": "1387bdd16c59d77c",
+      "dabs": [
+        {
+          "triangle": 115547,
+          "u": 0.05,
+          "v": 0.55,
+          "radius": 0.173,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": -0.647,
+          "color": 16768664,
+          "shape": 3,
+          "mirror": false,
+          "erase": false,
+          "layer": 0
+        },
+        {
+          "triangle": 107386,
+          "u": 0,
+          "v": 0.2,
+          "radius": 0.029,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16764554,
+          "shape": 0,
+          "mirror": true,
+          "erase": false,
+          "layer": 1
+        },
+        {
+          "triangle": 107906,
+          "u": 0.2,
+          "v": 0.2,
+          "radius": 0.03,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16764554,
+          "shape": 0,
+          "mirror": true,
+          "erase": false,
+          "layer": 1
+        },
+        {
+          "triangle": 106893,
+          "u": 0.40000001,
+          "v": 0.2,
+          "radius": 0.024,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16764554,
+          "shape": 0,
+          "mirror": true,
+          "erase": false,
+          "layer": 1
+        },
+        {
+          "triangle": 60655,
+          "u": 0.2,
+          "v": 0.2,
+          "radius": 0.204,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16772564,
+          "shape": 0,
+          "mirror": false,
+          "erase": false,
+          "layer": 2
+        },
+        {
+          "triangle": 32644,
+          "u": 0.40000001,
+          "v": 0.2,
+          "radius": 0.204,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16772564,
+          "shape": 0,
+          "mirror": false,
+          "erase": false,
+          "layer": 2
+        },
+        {
+          "triangle": 64826,
+          "u": 0.2,
+          "v": 0.40000001,
+          "radius": 0.204,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16772564,
+          "shape": 0,
+          "mirror": false,
+          "erase": false,
+          "layer": 2
+        },
+        {
+          "triangle": 21674,
+          "u": 0.40000001,
+          "v": 0.2,
+          "radius": 0.204,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16772564,
+          "shape": 0,
+          "mirror": false,
+          "erase": false,
+          "layer": 2
+        },
+        {
+          "triangle": 20589,
+          "u": 0.2,
+          "v": 0.40000001,
+          "radius": 0.204,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16772564,
+          "shape": 0,
+          "mirror": false,
+          "erase": false,
+          "layer": 2
+        }
+      ],
+      "parts": [
+        {
+          "mount": 3,
+          "shape": 0,
+          "color": 2375017,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 1,
+          "color": 16301113,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        }
+      ],
+      "face": {
+        "cheeks": 42,
+        "muzzleWidth": 0,
+        "muzzleLength": 0,
+        "nose": 0,
+        "eyeSpacing": 0,
+        "eyeSize": 12,
+        "eyeHeight": 0,
+        "earSpread": 21,
+        "earTilt": -12
+      }
+    }
+  }
+}

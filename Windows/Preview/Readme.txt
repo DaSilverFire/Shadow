@@ -1,10 +1,58 @@
-SHADOW 0.5.1 PREVIEW · WINDOWS X64 · BUILD 84
+SHADOW FACES PREVIEW · 0.5.2 · WINDOWS X64 · BUILD 88
 
-Extract the whole ZIP to a new folder and open Shadow 0.5.1 Preview.exe.
-You can leave Shadow 0.5.0 running. Keep the included .shadowpack
+Extract the whole ZIP to a new folder and open Shadow Faces Preview.exe.
+You can leave Shadow 0.5.1 running. Keep the included .shadowpack
 beside the preview so the pet library can read it offline.
 
-NEW IN THIS PREVIEW
+TRY A FACE
+
+  Press Ctrl+O and choose Creator\Faces\Solstice.shadowpet. In Shape,
+  open Face studio. Select Mouth, open Rest and choose Voice. Press
+  Play to loop the six drawings, or Preview Voice to watch them on
+  the pet. Change Duration to hold a particular frame longer.
+
+  Select Eyes and try 3D > Almond. Switch back to Draw to recover
+  your strokes. Use Expand for a larger drawing pad. Mirror draws
+  both eyes together. Trace shows the previous frame as a guide.
+
+  For a new design, open Customize > Shape > Face studio > 3D & drawn.
+  Choose Original, 3D or Draw separately for Eyes, Nose and Mouth.
+  Draw one Rest frame and missing actions animate automatically.
+  To draw your own blink, choose Blink > Copy rest. Choose Restore
+  automatic animation to remove the override.
+
+  Truffle has three 3D features. Sorbet pairs 3D eyes with a drawn
+  nose and mouth. All three Faces examples work offline immediately.
+  Open exported version 3 designs in Windows 88 or Mac 89. Earlier
+  previews cannot read them. See Creator\Faces\README.md for details.
+
+WORKSHOP
+
+  Press Ctrl+O and open Creator\Workshop\Eclipse.shadowpet. In Colors,
+  select Paint markings. Choose Moon and click the crescent above the eye
+  to move it. Rotate or resize it, then choose Apply stamp. Press Ctrl+Z
+  to undo a stroke or Ctrl+Y to redo it. Layer 4 is on top.
+
+  Use Turn or hold Space while dragging. Shift-drag pans and the wheel
+  zooms. The small monitor button toggles the desktop-size preview.
+  Show outfit restores clothing for a quick look at your pet.
+
+  In Face > Sculpt, choose a feature and drag its rings or use the sliders.
+  In Accessories, select a mount and add a base and decorations.
+  Save item keeps the current mount in your local drawer. An Outfit
+  or Set can hide a custom piece. Take off that item to see it again.
+
+  Check in motion previews nine actions. Apply returns to Customize.
+  Choose Create or Done to save, or Save a copy to make a second pet.
+  Ctrl+S exports an editable file. Workshop edits without face animation
+  or interchangeable features use version 2. Ordinary pets use version 1.
+
+  Valentine uses Biscuit. For Stardust, get Clover from the included
+  offline pack. If interrupted, return to the same pet and open the
+  workshop again to restore unfinished edits. The private Creator
+  folder also contains the recovery files and accessory drawer.
+
+ALSO IN THIS PREVIEW
 
   In Pets, open Pet library > New to meet Sola the tiger, Lumi the
   snow leopard and Leo the lion. Use Get to load each one offline.
@@ -126,8 +174,8 @@ Closing the preview window quits this copy and ends any active timer.
 
 The preview has 12 starter pets and 97 optional pets in the offline pack.
 It stores added pets and imported models in its own folder. Its locations
-are HKCU\Software\ShadowCat\Preview084 and
-%LOCALAPPDATA%\Shadow 0.5.1 Preview (84).
+are HKCU\Software\ShadowCat\FacesPreview088 and
+%LOCALAPPDATA%\Shadow Faces Preview 0.5.2 (88).
 
 This unsigned local preview has no desktop overlay, global cursor change,
 background updater or online pet download. Your other previews and installed app keep their own settings.

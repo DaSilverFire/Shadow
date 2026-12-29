@@ -2,13 +2,33 @@
 
 Open **Pets → Import** or press **Ctrl+O**. Dropping one file on the window works too. You can try a pet, turn it around and play different actions before saving. **Create** adds it to the family of its visible template. **Cancel** leaves your desktop alone.
 
+## Draw a face or choose 3D features
+
+Open **Shape → Face studio → 3D & drawn**. Choose **Original**, **3D** or **Draw** separately for the eyes, nose and mouth. A single Rest drawing follows your pet through actions you haven't drawn. You can replace a blink, a happy expression, a voice or a particular move with your own timed frames.
+
+The separate **Shadow-Creator-Kit-0.5.2.zip** includes Solstice for a six-frame voice, Truffle for three 3D features and Sorbet for a mix of both. All three use starter pets.
+
+To edit Solstice, choose **Mouth → Draw**, open **Rest** and choose **Voice**. Use the play button to loop the drawings or **Preview Voice** to see them on your pet. **Duration** gives a frame more or less time relative to the others. **Trace** shows the previous drawing as a guide. **Expand** opens a larger pad. Clear a frame to leave it blank or choose **Restore automatic animation** to remove the override for that action. Switching to **3D** keeps your drawings for later.
+
+## Workshop
+
+The Creator Kit also includes Eclipse, Valentine and Stardust. The first two use starter pets. Get Clover from the library for Stardust.
+
+1. In **Colors → Paint markings**, try a brush, an eraser or a stamp. **Mirror** previews the matching spot. **Pick** samples a visible coat color. Layer 4 is on top, and erasing reveals what lies underneath the active layer. Use the arrows to change layer order. Select a stamp on its own layer to adjust it again.
+2. **Shape → Face studio → Sculpt** opens a close-up. Choose a feature, then drag the rings or use the sliders. Use the arrow keys for small changes. **Before** and **After** keep the same camera while you compare.
+3. Choose **Outfit → Make an accessory**. Pick a mount, then add a base, a decoration or both. Select a part with the arrows, drag to place it and fine-tune its depth, size, rotation and color. **Save item** keeps the whole accessory in the drawer for other pets. Choose **Behind** or **In front** to change overlapping decorations. Ordinary wardrobe items and Sets can hide a custom part in the same slot. Replacing a required Set piece removes its special reaction.
+4. Right-drag or Space-drag to turn, Shift-drag to pan and scroll to zoom. The monitor button toggles the desktop-size view. **Check in motion** cycles through nine actions. Pause it to inspect a pose. **Ctrl+Z** and **Ctrl+Y** undo and redo whole edits.
+5. **Apply** returns to Customize without changing the saved pet. **Save a copy** creates another pet. **Ctrl+S** exports the current draft. If interrupted, open the same pet and workshop again for recovery. To change the body underlying a painted design, keep an export, then clear the paint from a copy before switching.
+
+Use Shadow 0.5.2 or later on both computers for version 3 designs. Workshop edits without facial artwork use version 2. Ordinary pets, GLB and OBJ imports use version 1. Custom paint, face features and mounted parts work on built-in templates and their copies.
+
 | Example | Try this |
 | --- | --- |
 | [Fig.shadowpet](Fig.shadowpet) | A rabbit with a fox’s walk. Choose **Moves like** to try a raccoon’s voice and paw wash. |
 | [Acorn.shadowpet](Acorn.shadowpet) | A chipmunk with a red panda’s rocking walk and branch hug. |
 | [Acorn.glb](Acorn.glb) | The original weighted 3D model. Select **Shadow rig** to retain the joints, then try the walk, run, affection and sleep previews. |
 
-The starter includes six cats and six dogs. For Fig, choose **Get Clover** when prompted. Acorn’s saved recipe needs Jun. Shadow holds the draft while you get its body. You can also open **Pets → Pet library → Choose pack** and pick `Shadow-Pets-0.5.1.shadowpack` to work offline.
+The starter includes six cats and six dogs. For Fig, choose **Get Clover** when prompted. Acorn’s saved recipe needs Jun. Shadow holds the draft while you get its body. You can also open **Pets → Pet library → Choose pack** and pick `Shadow-Pets-0.5.2.shadowpack` to work offline.
 
 To create a pet, choose **+** or **Make a copy**. In **Looks**, search one grid of breeds and coats by name. The caption names the underlying pet. **Shiba Inu** uses Yuzu’s body and **Shiba coat** uses Koda’s. A download arrow lets you check the size before getting a missing body. Trying another look keeps your draft’s name and movement. Choose **Create** or **Done** to save.
 
@@ -18,7 +38,7 @@ Choose **Shape → Features** to adjust fluff, face, ears, tail and coat pattern
 
 **Colors** has a row for each area. Try a swatch or mix a shade in the well at the right. **Paw pads** raises a front paw and scrolls to the leg and paw colors. Choose **Whole pet** to bring the paw down. A group’s **Reset** leaves other groups alone.
 
-Use **Studio → Looks** to save a combination of colors, shape and clothing for one pet. The twelve outfit presets leave your custom build and fur colors in place. **Export** writes the adjustments to the pet file. To keep the new features when sharing a design, use 0.5.1 on both computers. Older apps can discard extra fields when saving.
+Use **Studio → Looks** to save a combination of colors, shape and clothing for one pet. The twelve outfit presets leave your custom build and fur colors in place. **Export** writes the adjustments to the pet file. Older apps can discard extra fields when saving.
 
 **Moves like** below the portrait changes the walk, voice, reactions, treats and dreams. Your pet keeps its body. All fourteen movements are available offline. Sets fit when body and movement match. Imported models bring their own art. Frankie, Pretzel and Schnitzel keep their stretch-and-spin wait when renamed or given another walk.
 

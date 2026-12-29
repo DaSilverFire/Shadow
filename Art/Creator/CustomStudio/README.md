@@ -34,4 +34,4 @@ Start from an exported template recipe, keep format `shadow.pet` and version 1, 
 
 The full editor accepts template bodies and their fitted alternate looks. Imported 3D meshes keep the materials and shape supplied by the artist. A different movement family changes animation without repainting the body. A saved Studio look includes the current body and colors. Applying an outfit preset preserves them.
 
-Use a 0.5.0 build with these controls to reopen and export. Earlier readers may discard new fields. The full desktop CLI's `--check-pet` option is described in the [creator guide](../AGENTS.md). The isolated visual preview opens samples from its File menu. All four examples were validated and re-exported using the Mac desktop CLI with the same JSON values.
+Use Shadow 0.5.0 or later to reopen these examples. Use 0.5.2 or later if you add Workshop edits. Earlier readers may discard new fields. The full desktop CLI's `--check-pet` option is described in the [creator guide](../AGENTS.md). The isolated visual preview opens samples from its File menu. All four examples were validated and re-exported using the Mac desktop CLI with the same JSON values.

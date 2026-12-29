@@ -1,5 +1,5 @@
 #!/bin/bash
-# Native, offline verification for the small 0.5.1 Mac distribution.
+# Native, offline verification for the small 0.5.2 Mac distribution.
 # Pass a folder produced by bundle.py and an unused review directory.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -56,7 +56,7 @@ PLIST
 # Run the offscreen, local-only Wild Studio tests. Use the previous
 # Collection as a separate optional fixture for installed model upgrades.
 if [[ "${3:-}" == --wild ]]; then
-    [[ "$version" == 0.5.1 ]]
+    [[ "$version" == 0.5.1 || "$version" == 0.5.2 ]]
     run_fixture WildChecks "$PWD/Assets/Cats" "$PWD/Art/Creator/WildStudio"
     run_fixture Overlay051 "$PWD/Assets/Cats"
     run_fixture FoxFaces "$PWD/Assets/Cats" "$results/Foxes.png"

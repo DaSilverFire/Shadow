@@ -1,9 +1,9 @@
-# Testing Shadow 0.5.1 on Windows
+# Testing Shadow 0.5.2 on Windows
 
 Use a clean source copy, MinGW-w64 and an empty output directory. From the project root, run
 `script/test_core.sh` and set `SHADOW_WINDOWS_AREA` to an absolute build path. If the shared library has
 already been built, point `SHADOW_PETS_BUNDLE` at the folder containing `Cats/PetCatalog.json` and
-`Shadow-Pets-0.5.1.shadowpack`. The resource builder checks that folder against all 109 source models.
+`Shadow-Pets-0.5.2.shadowpack`. The resource builder checks that folder against all 109 source models.
 With the variable unset it builds a fresh library from the same sources.
 
 ```bash
@@ -17,13 +17,19 @@ portable folder. Use a disposable profile or Wine prefix for packaged app checks
 with `TestLibrary.cpp` use a private directory under `Tests.local`. The regular helpers verify and read
 the full pack, while the starter tests begin with six cats and six dogs.
 
-## Wild Studio Preview
+## Desktop Creator and Faces checks
 
-The release is the regular desktop executable. The optional build 84 test preview uses separate preferences, model directory and window classes.
+Build 92 uses the desktop entry point, existing profile and 16-file updater layout. Run the CreatorTools cases below with `CreatorDesktop.exe` to exercise the regular desktop objects using a private test library and offscreen targets. The harness keeps the production launcher out of the test. Give each invocation its own new output directory. Keep test executables out of the portable ZIP.
+
+Run `CreatorDesktop.exe --faces-rigs-warp <Creator> <new-folder>` on Windows for six software-rendered controls including Briar. Every repeated render and restored face must match byte for byte. The full hardware test checks all 109 models, compares seven-draw medians and requires identical coverage, geometry, material, pose and framing. Run `Creator.exe --home` for the compact Outfit grid, including wheel and keyboard navigation, the last row and the accessory editor in both themes.
+
+## Faces preview
+
+Build 88 is the earlier local preview. It uses separate preferences, model directory and window classes.
 Build it in the same workspace as the regular app. Choose a new output folder for each ZIP.
 
 ```bash
-make -C Windows OUT="$SHADOW_WINDOWS_AREA" preview "$SHADOW_WINDOWS_AREA/PreviewIsolation.exe"
+make -C Windows OUT="$SHADOW_WINDOWS_AREA" preview "$SHADOW_WINDOWS_AREA/PreviewIsolation.exe" "$SHADOW_WINDOWS_AREA/CreatorTools.exe"
 python3 -B Windows/Preview/package.py "$SHADOW_WINDOWS_AREA/RoomPreview.exe" "$SHADOW_WINDOWS_AREA/local-preview"
 ```
 
@@ -32,6 +38,19 @@ in the source tree. The four Custom Studio and three Wild Studio examples use st
 
 | Check | Coverage |
 | --- | --- |
+| `CreatorTools.exe --faces-files <Creator> <new-folder>` | V1–3 exchange, boundary values, 240,000 points, invalid files, profile chunks and reset. |
+| `CreatorTools.exe --faces-rigs <Creator> <new-folder>` | 109 models, stock, drawings, meshes and mixed features, action priority, inherited colors, rest poses and reset. |
+| `CreatorTools.exe --faces-layout <Creator> <new-folder>` | Three pets, both themes, four window sizes, 100–150% scale and enlarged editor. |
+| `CreatorTools.exe --faces-ui <Creator> <new-folder>` | Direct editor events, interrupted strokes on both pads, action timing, mirrored drawing, recovery, export and redo. |
+| `CreatorTools.exe --faces-pages <Creator> <new-folder>` | All three designs in the tray panel, home, editor, Play, Studio and two photo exports. |
+| `"Shadow Faces Preview.exe" --check-faces` | Reopen the three packaged designs, change each feature, undo and preview actions offscreen. |
+| `CreatorTools.exe --files <Creator> <new-folder>` | Version 1 and 2 exchange, conflicting slots, the full limits, precision, malformed files, local preservation after a mesh change, Lookbook and private profile readback. |
+| `CreatorTools.exe --layout <Creator> <new-folder>` | All three examples, three sizes, both themes and 150% scaling on offscreen Direct3D pages. |
+| `CreatorTools.exe --pages <Creator> <new-folder>` | Open a saved design from the tray panel, follow it to Pets, Play and Studio, render a 2K photo and a transparent sticker. |
+| `CreatorTools.exe --ui <Creator> <new-folder>` | Window events, fast painting, erasing, picking, layer order, edited stamps, feature drags, all nine motion samples, part placement, interruption recovery, a copy and cross-pet drawer reuse. |
+| `CreatorTools.exe --surfaces <Creator> <new-folder>` | All 109 bodies with extreme face controls. Projected picks and actual pigment under the brush, eight portraits per pet, both drawing tools at every practice-pad angle and clipping checks. |
+| `"Shadow Faces Preview.exe" --check-creator` | Extract the whole archive first. Exercise the adjacent Eclipse and Valentine files, editor pages, layer order, Undo and motion without displaying a window. |
+| `Bench.exe` | Build the same test source against both revisions. Compare cache-warm pose draws and readback at 30 Hz with the editor closed. This measure excludes the desktop compositor. |
 | `Custom.exe --files <Creator> <new-folder>` | Cross-platform v1 recipes, sparse and legacy files, boundaries, malformed values, imports, set overrides and named looks. |
 | `Custom.exe --ui <Creator> <new-folder>` | Real editor controls at four window sizes, both themes, scrolling, keyboard and pointer edits, paw timing, creation, sharing, copy and cancel. |
 | `Custom.exe --render <Creator> <new-folder>` | Direct3D material changes, camera clearance, editor and paw poses, 109 templates, 32 looks and four recipes. |
@@ -39,12 +58,12 @@ in the source tree. The four Custom Studio and three Wild Studio examples use st
 | `Custom.exe --rhythm-ui <Creator> <new-folder>` | Check the desktop settings controls in both themes and the compact panel, including per-game consent, tap tempo, pause and removal. |
 | `RhythmDevice.exe` | Test the audio worker using simulated Windows interfaces and no live output. |
 | `Custom.exe --wild <Creator> <new-folder>` | Render 109 groomed pets, the three new cats, eight Brush and fluff combinations and three starter examples with the real editor camera. |
-| `"Shadow 0.5.1 Preview.exe" --check-wild` | Open the three adjacent Wild Studio files, check grooming reset and preserved coat color. |
+| `"Shadow Faces Preview.exe" --check-wild` | Open the three adjacent Wild Studio files, check grooming reset and preserved coat color. |
 | `Grove.exe --upgrade <prior> <new-folder>` | Use a read-only folder of the 94 packed .cat payloads from 0.5.0, named by pet. Verify the 18 permitted replacements, 76 unchanged pets, interruption, bad data, retry and saved designs. |
 | `Creator.exe --refresh-library <prior> <new-folder>` | Use the same inputs to check separate Get and Update controls, mixed selection, current-pet replacement and pointer themes on both surfaces. |
 | `Overlay.exe --hardware` or `Overlay.exe --warp` | Exercise private transparent surfaces, resize and alpha guards, missed frames and protected monitors. No system cursor change or controller launch. |
 | `Custom.exe --render-warp <Creator> <new-folder>` | Repeat the same cases with the Windows software renderer. All repeated and restored pixels must match exactly. |
-| `"Shadow 0.5.1 Preview.exe" --check-custom` | Use the unmodified extracted app. Open all four examples, change the build, show the paw pads and recolor them. |
+| `"Shadow Faces Preview.exe" --check-custom` | Use the unmodified extracted app. Open all four examples, change the build, show the paw pads and recolor them. |
 
 Both render checks require exact restoration of the material settings, fitted geometry,
 pose and camera. For each material control, they compare seven draws of the same
@@ -67,19 +86,19 @@ Use the paper camera for this comparison. A square tightly cropped to the pet ca
 tip away even when it is visible in the practice area. In particular, check Flynn at turn
 two (yaw +0.67) and idle phase 20/48 in the largest layout.
 
-Extract the ZIP and run `"Shadow 0.5.1 Preview.exe" --check-drawing` for a silent
+Extract the ZIP and run `"Shadow Faces Preview.exe" --check-drawing` for a silent
 offscreen check of both tools on the 12 starters, the pad and its controls.
-Run `"Shadow 0.5.1 Preview.exe" --check-room` in the disposable profile.
+Run `"Shadow Faces Preview.exe" --check-room` in the disposable profile.
 The packaged executable renders four pages, including every Studio tool and Photo, at two sizes with both themes, with no desktop session. The preview ZIP also includes the offline pack. Copy only the test executable to a fresh directory and run `PreviewIsolation.exe --missing-pack` there to check the offline fallback.
 Use `PreviewIsolation.exe --windows` for the hidden Win32 window and panel test. It checks input routing
 before and after creating the tray panel, each typed letter, both swap chains, accessibility controls,
 suspension, draft retention, reopening the main window and release after close.
-In a fresh test profile run `PreviewIsolation.exe "%LOCALAPPDATA%\Shadow 0.5.1 Preview (84)" <Acorn.glb>`
+In a fresh test profile run `PreviewIsolation.exe "%LOCALAPPDATA%\Shadow Faces Preview 0.5.2 (88)" <Acorn.glb>`
 using Windows command prompt syntax and the path to the sample file. The helper refuses a populated
 preview folder. It uses its own registry and writes only the sample body and model under the test profile.
 Append `--all` to load every optional body through the offline reader for portable file tests.
 
-Run `"Shadow 0.5.1 Preview.exe" --check-sound` to compare all 145 entries in the packaged
+Run `"Shadow Faces Preview.exe" --check-sound` to compare all 145 entries in the packaged
 resource to the Windows adapter without using an audio device. `Sounds.exe` exercises
 the mixer, mute, timing, fallback and actor selection. Give it an optional new directory
 to write 153 mono WAV files for comparison, including eight timed trick mixes.
@@ -128,7 +147,7 @@ For a rollback trial, compile `GroveBridge.cpp` against the archived 0.4.2 build
 own resources. Name that helper `Reader56.exe` and place it beside the current `GroveBridge.exe`
 target. Run the latter once. Both helpers share only a disposable, redirected HKCU test key.
 
-For each optional frame export, supply an existing empty folder. Only the offscreen app canvas is exported. The queue test belongs in its own `remote` subdirectory with the 0.5.1 pack one level above. It links the local test transport in place of WinHTTP.
+For each optional frame export, supply an existing empty folder. Only the offscreen app canvas is exported. The queue test belongs in its own `remote` subdirectory with the 0.5.2 pack one level above. It links the local test transport in place of WinHTTP.
 
 ## Packaged app
 
@@ -146,8 +165,8 @@ leave production signing and release publication separate.
 For a local compatibility check, pass the portable folder to the fixture script in place of
 `Future.exe`. Compare the resulting ZIP with the private portable ZIP byte for byte. Use
 `Updates.exe --next-package <fixture folder> <new trial path>` with the production readers from
-earlier builds using the current fixture test and each reader's own version header. The 0.5.0 desktop
-reader should accept a later 0.5.1 desktop package. Builds 78 and 84 must decline a same-version update.
+earlier builds using the current fixture test and each reader's own version header. The 0.5.0 and 0.5.1 desktop
+readers should accept 0.5.2. Build 92 must reject reinstallation of the same version.
 The fixture key stays in the disposable test directory. Keep this record out of releases.
 
 After authorized signing, use `Updates.exe --inspect-pair <extracted portable folder> <folder with JSON and ZIP>`

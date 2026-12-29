@@ -136,6 +136,7 @@ struct Input {
     // A move and the button-up at the same point may share a picture. Preserve
     // their separate times so a pause before releasing a toy stays a pause.
     double mouseTime = -1, movedAt = -1;
+    bool space = false; // held when this window received the pointer event
 };
 struct Event {
     enum Kind { Move, Leave, Down, Up, Wheel, Key, Letter } kind = Move;
@@ -146,6 +147,7 @@ struct Event {
     UINT key = 0;
     bool shift = false, control = false;
     double time = -1;
+    bool space = false;
 };
 
 /// A picture that is kept in several sizes, as drawing a large one small makes it flicker.
@@ -187,7 +189,7 @@ class Ui {
     Look look;
     double k = 1, now = 0, elapsed = 0, wait = 1e9;
     Input in;
-    // Only the local sketch pad needs intermediate window mouse moves.
+    // The local sketch pad and surface brushes need intermediate window moves.
     bool keepPath = false;
     vector<Spot> path;
     vector<SCSample> trail; // where the mouse has been since the last picture, in pixels

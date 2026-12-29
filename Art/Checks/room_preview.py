@@ -39,7 +39,7 @@ def main():
             "-j", os.getenv("SHADOW_JOBS", "3"))
         product = build / "out" / "Products" / "Debug"
         volume = staging / "Volume"
-        app = volume / "Shadow Wild Studio Preview.app"
+        app = volume / "Shadow Faces Preview.app"
         contents = app / "Contents"
         (contents / "MacOS").mkdir(parents=True)
         (contents / "Resources").mkdir()
@@ -53,12 +53,13 @@ def main():
         for item in ["Shadow.icns", "Tangerine.png"]:
             run("ditto", "--norsrc", "--noextattr", resources / item, contents / "Resources" / item)
         run(sys.executable, "-B", root / "Art/Pipeline/Audio/stage.py", contents / "Resources/Sounds")
-        title = "Shadow Wild Studio Preview"
+        title = "Shadow Faces Preview"
         with (contents / "Info.plist").open("wb") as fp:
-            plistlib.dump(dict(CFBundleIdentifier="local.shadowcat.wild79.preview051",
+            plistlib.dump(dict(CFBundleIdentifier="local.shadowcat.faces89.preview052",
                                CFBundleExecutable=title, CFBundleDisplayName=title, CFBundleName=title,
                                CFBundlePackageType="APPL", CFBundleIconFile="Shadow.icns",
-                               CFBundleVersion="79", CFBundleShortVersionString="0.5.1",
+                               CFBundleVersion="89", CFBundleShortVersionString="0.5.2",
+                               NSAudioCaptureUsageDescription="Shadow can follow the selected game locally without saving audio or using the microphone.",
                                NSHighResolutionCapable=True, LSMinimumSystemVersion="14.0",
                                LSApplicationCategoryType="public.app-category.utilities"), fp)
         executable = contents / "MacOS" / title
@@ -79,7 +80,9 @@ def main():
         dest.parent.mkdir(exist_ok=True, parents=True)
         if dest.suffix == ".dmg":
             samples = sorted((root / "Art/Creator/CustomStudio").glob("*.shadowpet")) + sorted((root / "Art/Creator/WildStudio").glob("*.shadowpet"))
-            if len(samples) != 7:
+            samples += sorted((root / "Art/Creator/Workshop").glob("*.shadowpet"))
+            samples += sorted((root / "Art/Creator/Faces").glob("*.shadowpet"))
+            if len(samples) != 13:
                 raise SystemExit("Missing Custom Studio recipes")
             (volume / "Examples").mkdir()
             for recipe in samples:
@@ -88,11 +91,13 @@ def main():
                 if target.read_bytes() != recipe.read_bytes():
                     raise SystemExit("Recipe copy changed")
             (volume / "Read me.txt").write_text(
-                "Shadow Wild Studio Preview 0.5.1\n\n"
-                "Open Shadow Wild Studio Preview here. No installation is needed.\n"
+                "Shadow Faces Preview 0.5.2\n\n"
+                "Open Shadow Faces Preview here. No installation is needed.\n"
                 "Use the house in the menu bar to try the compact panel.\n"
-                "Use File → Import Pet to open one of the seven sample designs in Examples.\n"
-                "Open Pets and choose +. In Shape, adjust fluff, then pick a head, tail and coat pattern.\n"
+                "Choose File → Import Pet and open Solstice from Examples. Click Workshop → Face → Custom face.\n"
+                "Try Eyes → Draw, or select Mouth → Voice and loop the frames. Try moves previews automatic actions. Right-drag to turn, scroll to zoom and Shift-drag to pan.\n"
+                "Choose Apply to return to the editor, then Create to keep your copy. Export shares an editable .shadowpet.\n"
+                "The three Workshop examples need a 0.5.2 app. In the library, get Clover before importing Stardust.\n"
                 "Settings → Cursor → Cursor only previews six themes. This preview leaves the desktop pointer alone.\n"
                 "Scroll through Colors to mix the coat, face, ears, markings, paws and tail.\n"
                 "Choose Toe beans or Show paw pads to see the new one-paw pose.\n"
@@ -108,8 +113,8 @@ def main():
                 "copy alone. Automatic installation is unavailable in this preview. "
                 "Close the window to quit, then eject the disk.\n\n"
                 "Built locally for this Mac. Keep this development copy on this Mac.\n", encoding="utf-8")
-            image = staging / "Shadow Wild Studio Preview.dmg"
-            run("hdiutil", "create", "-volname", "Shadow Wild Studio Preview", "-fs", "HFS+",
+            image = staging / "Shadow Faces Preview.dmg"
+            run("hdiutil", "create", "-volname", "Shadow Faces Preview", "-fs", "HFS+",
                 "-format", "UDZO", "-srcfolder", volume, image)
             run("ditto", "--norsrc", "--noextattr", image, dest)
             run("hdiutil", "verify", dest)

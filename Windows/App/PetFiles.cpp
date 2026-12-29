@@ -1,5 +1,6 @@
 #include "PetFiles.hpp"
 #include "PetJson.hpp"
+#include "CreatorCodec.hpp"
 #include <charconv>
 #include <filesystem>
 #include <wincrypt.h>
@@ -46,6 +47,7 @@ uint32_t hex(const Json &v) {
 
 Finish finishFrom(const Json &j) {
     Finish f;
+    if (has(j, "creator")) f.creator = creatorFrom(j.at("creator"));
     f.wear = Wear(integer(j.at("wear"), int(std::size(racks::wears) - 1)));
     f.pattern = Pattern(integer(j.at("pattern"), int(std::size(racks::patterns) - 1)));
     f.charm = Charm(integer(j.at("charm"), int(std::size(racks::charms) - 1)));
@@ -137,6 +139,7 @@ Finish finishFrom(const Json &j) {
 
 Json appearance(const Finish &f) {
     Json j = {{"wear", int(f.wear)}, {"pattern", int(f.pattern)}, {"charm", int(f.charm)}, {"fabric", f.fabric}};
+    if (f.creator) j["creator"] = creatorJSON(f.creator.get());
     if (f.coat) j["coat"] = *f.coat;
     if (f.eyes) j["eyes"] = *f.eyes;
     if (f.otherEye) j["otherEye"] = *f.otherEye;
@@ -285,7 +288,15 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
         if (ext == L".shadowpet") {
             const auto j = parse(data);
             require(j.at("format") == "shadow.pet", format);
-            require(integer(j.at("version")) == 1, "This pet uses a different format version.");
+            const int version = integer(j.at("version"));
+            require(version >= 1 && version <= 3, "This pet uses a different format version.");
+            const bool creator = has(j, "finish") && j.at("finish").contains("creator");
+            const bool art = creator && j.at("finish").at("creator").contains("expressions");
+            require(version == (art ? 3 : creator ? 2 : 1),
+                    "Use version 3 for face artwork, version 2 for Workshop edits or version 1 for ordinary pets.");
+            if (creator)
+                require(has(j.at("finish"), "creator") && !has(j, "mesh") && !has(j, "fit"),
+                        "Creator designs require a built-in pet.");
             // Refuse unsupported preview designs before trying their template or
             // attachments. Falling back to the template loses the saved design.
             if (has(j, "finish")) {
@@ -377,6 +388,10 @@ PetDraft complete(PetDraft result) {
     require(file && file->name == p.base && p.finish.validSet(file->family), profile);
     const auto base = file->open();
     if (!base && !file->available()) throw MissingBody(std::move(result));
+    if (p.finish.creator) {
+        require(base && !p.fit && !result.mesh, badCreator);
+        validatePaint(p.finish.creator.get(), base->model);
+    }
     result.pet = customized(base, p, result.mesh);
     return result;
 }
@@ -391,7 +406,8 @@ void write(const wstring &path, const Profile &p, const MeshRef &mesh, bool repl
     const auto movement = p.movement.value_or(f->family);
     require(size_t(movement) < std::size(families), profile);
     const auto name = letters::clean(p.nickname);
-    Json j = {{"format", "shadow.pet"}, {"version", 1}, {"name", narrow(name.empty() ? p.base : name)},
+    const int version = !p.finish.creator ? 1 : p.finish.creator->expressions.empty() ? 2 : 3;
+    Json j = {{"format", "shadow.pet"}, {"version", version}, {"name", narrow(name.empty() ? p.base : name)},
               {"template", narrow(p.base)}, {"movement", narrow(speciesInfo(movement).noun)}};
     if (p.animations) j["animations"] = parse(encodeActions(p.animations));
     if (p.finish != Finish{})
@@ -410,7 +426,9 @@ void write(const wstring &path, const Profile &p, const MeshRef &mesh, bool repl
         j["fit"] = {{"mode", fits[int(v.mode)]}, {"turns", v.turns}, {"scale", v.scale}, {"zUp", v.zUp}};
         j["mesh"] = meshData(*mesh);
     }
-    const auto output = j.dump(2);
+    // Pretty printing hundreds of thousands of points can exceed the
+    // portable size limit even when the compact drawing is well within it.
+    const auto output = j.dump(version == 3 && p.finish.creator->expressions.points() > 12000 ? -1 : 2);
     saveBytes(path, output.data(), output.size(), replace);
 }
 
@@ -432,7 +450,14 @@ string guide() {
     text += "\nNames can have up to 18 characters. Colors take six RGB digits.\n"
                   R"(For a custom pace, include all four values, for example "motion":{"speed":1.05,"sensitivity":1.2,"delay":15,"napAfter":60}.)"
                   " Delay and napAfter count seconds since the last pointer movement.\n"
-                  "In Customize > Sets, choose Pieces to mix accessories. Only a complete set unlocks its reaction. "
+                  "To add surface paint, facial adjustments or modular accessories, open a built-in template in Customize. "
+                  "Choose Colors > Paint markings, Shape > Face studio or Outfit > Make an accessory. "
+                  "Choose 3D & drawn for independent eyes, nose and mouth. Draw Rest and let missing actions animate automatically. "
+                  "Files with finish.creator.expressions use version 3. Keep any hidden frames when changing styles. "
+                  "Other nonempty finish.creator designs use version 2. "
+                  "Preserve the template, 16-digit topology and triangle coordinates of every painted point. "
+                  "Use version 1 for ordinary designs and imported meshes. Keep each result under 24 MiB.\n"
+                  "In Customize > Outfit, choose Pieces to mix accessories. Only a complete set unlocks its reaction. "
                   "Use one lowercase key per slot for your template family. Omit empty slots. "
                   "Changing movement families suspends the pieces. Free Roam acts are independent.\n"
                   R"({"format":"shadow.pet","version":1,"name":"Pep","template":"Shadow","movement":"cat","finish":{"wear":0,"pattern":0,"charm":0,"fabric":15222864,"setPieces":{"head":"cheer","clothes":"bongo"}}})" "\n"

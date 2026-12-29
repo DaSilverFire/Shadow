@@ -87,7 +87,7 @@ struct PieceShelf: View {
                 GeometryReader { area in
                     // Fit complete rows so a piece never loses its set name at rest.
                     let count = area.size.height >= 418 ? 4.0 : 3.0
-                    let row = max(89, floor((area.size.height - 4 - 7 * (count - 1)) / count))
+                    let row = max(82, floor((area.size.height - 4 - 7 * (count - 1)) / count))
                     ScrollViewReader { proxy in
                         ScrollView {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3),
@@ -132,12 +132,12 @@ struct PieceShelf: View {
                     } else {
                         Image(systemName: "hanger").font(.title2).foregroundStyle(look.soft)
                     }
-                }.frame(maxWidth: .infinity).frame(height: max(42, height - 46))
-                Text(item.name).font(.round(13, .bold)).lineLimit(1).minimumScaleFactor(0.80)
+                }.frame(maxWidth: .infinity).frame(height: max(36, height - 46))
+                Text(item.name).font(.round(13, .bold)).lineLimit(1).allowsTightening(true).minimumScaleFactor(0.68)
                 Text(item.style.title).font(.round(11.5, .semibold)).foregroundStyle(look.soft)
                     .lineLimit(1).minimumScaleFactor(0.80)
             }
-            .frame(maxWidth: .infinity).padding(.horizontal, 5).frame(height: height)
+            .frame(maxWidth: .infinity).padding(.horizontal, 2).frame(height: height)
             .contentShape(Rectangle())
         }
         .buttonStyle(PieceButton(worn: worn))

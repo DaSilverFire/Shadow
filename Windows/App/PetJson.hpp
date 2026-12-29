@@ -9,9 +9,14 @@ using std::string;
 // Limit work on tiny nested values as well as bytes in large base64 fields.
 inline Json parse(std::string_view bytes) {
     size_t nodes = 0;
+    size_t budget = 400000;
     try {
-        return Json::parse(bytes.begin(), bytes.end(), [&](int depth, Json::parse_event_t, Json &) {
-            require(depth <= 64 && ++nodes <= 400000, large);
+        return Json::parse(bytes.begin(), bytes.end(), [&](int depth, Json::parse_event_t event, Json &item) {
+            // Each of 240,000 local drawing points emits six parser events.
+            // Keep the original ceiling for files without a drawing timeline.
+            if (event == Json::parse_event_t::key && depth <= 3 && item == "expressions")
+                budget = 2700000;
+            require(depth <= 64 && ++nodes <= budget, large);
             return true;
         });
     } catch (const Json::exception &) {

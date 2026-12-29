@@ -106,6 +106,7 @@ void Ui::begin(Studio::Canvas &c, double scale, double t, const Look &l) {
         const Event e = events.front();
         events.pop_front();
         in.shift = e.shift, in.control = e.control;
+        in.space = e.space;
         switch (e.kind) {
         case Event::Leave: in.inside = false; break;
         case Event::Move:

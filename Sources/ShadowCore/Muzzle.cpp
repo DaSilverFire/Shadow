@@ -7,6 +7,11 @@
 
 using shadow::V3;
 struct SCMuzzle {
+    // Retain the original surface addresses through a cut. The adapter can
+    // paint the lips' fur without tinting the inside of the mouth or tongue.
+    struct Source { uint32_t a, b; float t; };
+    int32_t sourceCount = 0;
+    std::vector<Source> paint;
     std::vector<SCVertex> vertices;
     std::vector<uint32_t> indices;
 };
@@ -81,6 +86,7 @@ struct Cut {
     }
     uint32_t add(SCVertex v) {
         mesh.vertices.push_back(v);
+        mesh.paint.push_back({UINT32_MAX, UINT32_MAX, 0});
         return uint32_t(mesh.vertices.size() - 1);
     }
     uint32_t coat(const SCVertex &v, double d, bool upper) {
@@ -101,8 +107,10 @@ struct Cut {
         return add(lip(p, unit(n), shade(v), upper ? 0 : move));
     }
     uint32_t original(uint32_t index, double d) {
-        if (used[index] == UINT32_MAX)
+        if (used[index] == UINT32_MAX) {
             used[index] = coat(base[index], d, d >= 0);
+            mesh.paint[used[index]] = {index, index, 0};
+        }
         return used[index];
     }
     // Intersect in a canonical order. Adjacent triangles share exactly the
@@ -159,6 +167,11 @@ struct Cut {
         auto a = original(ids[i], d[i]), b = original(ids[j], d[j]), c = original(ids[k], d[k]);
         auto l = boundary(ids[i], ids[j]), r = boundary(ids[i], ids[k]);
         auto lt = coat(l, 0, up), lb = coat(l, 0, !up), rt = coat(r, 0, up), rb = coat(r, 0, !up);
+        const auto source = [&](int v) {
+            return SCMuzzle::Source{ids[i],ids[v],float(d[i] / (d[i] - d[v]))};
+        };
+        mesh.paint[lt] = mesh.paint[lb] = source(j);
+        mesh.paint[rt] = mesh.paint[rb] = source(k);
         mesh.indices.insert(mesh.indices.end(), {a, lt, rt, lb, b, c, lb, c, rb});
         const auto left = rim(l), right = rim(r);
         for (size_t n = 1; n < left.size(); ++n)
@@ -221,6 +234,8 @@ SCMuzzle *sc_muzzle_make(const SCModel *model, const SCVertex *fitted, int32_t c
         return nullptr;
     const SCSnout fit{float(tip), float(.375 - .57 * (tip + 1.445)), float(.23 + 1.68 * (nose - .105))};
     auto m = std::make_unique<SCMuzzle>();
+    m->sourceCount = count;
+    m->paint.reserve(headPart.count / 5 + 3000);
     m->vertices.reserve(headPart.count / 5 + 3000);
     m->indices.reserve(headPart.count + 9600);
     Cut cut{fit, fitted, *m, std::vector<uint32_t>(count, UINT32_MAX), {}};
@@ -237,6 +252,21 @@ SCMuzzle *sc_muzzle_make(const SCModel *model, const SCVertex *fitted, int32_t c
     out->vertices = m->vertices.data();
     out->indices = m->indices.data();
     return m.release();
+}
+
+int32_t sc_muzzle_paint(const SCMuzzle *m, const uint8_t *rgba, int32_t count, uint8_t *out, int32_t vertexCount) {
+    if (!m || !rgba || !out || count != m->sourceCount || vertexCount != int32_t(m->vertices.size()))
+        return 0;
+    std::fill_n(out, 4 * size_t(vertexCount), uint8_t(0));
+    for (size_t i = 0; i < m->paint.size(); ++i) {
+        const auto &s = m->paint[i];
+        if (s.a == UINT32_MAX) continue;
+        for (int c = 0; c < 4; ++c) {
+            const int a = rgba[4*s.a+c], b = rgba[4*s.b+c];
+            out[4*i+c] = uint8_t(std::round(a + (b - a)*s.t));
+        }
+    }
+    return 1;
 }
 
 void sc_muzzle_free(SCMuzzle *m) { delete m; }

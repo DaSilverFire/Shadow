@@ -55,6 +55,33 @@ vector<wstring> within(const wchar_t *key) {
     RegCloseKey(k);
     return all;
 }
+// Keep large drawings in bounded pieces. A valid byte count is written
+// last, so a partial save can never be mistaken for a shorter timeline.
+constexpr DWORD faceBlock = 128 * 1024;
+wstring blockName(DWORD offset) { return L"Creator.v3." + std::to_wstring(offset / faceBlock); }
+CreatorRef readDrawing(const wstring &key) {
+    const auto length = ask(key, L"Creator.v3.Bytes");
+    if (!length || !*length || *length > (24u << 20)) return {};
+    std::string data(*length, '\0');
+    for (DWORD at = 0; at < *length; at += faceBlock) {
+        const auto expected = std::min(faceBlock, *length - at);
+        DWORD got = expected;
+        if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), blockName(at).c_str(), RRF_RT_REG_BINARY, nullptr,
+                         data.data() + at, &got) != ERROR_SUCCESS || got != expected) return {};
+    }
+    auto design = exchange::decodeCreator(data);
+    return design->expressions.empty() ? CreatorRef() : design;
+}
+bool saveDrawing(const wstring &key, const std::string &data) {
+    if (data.empty() || data.size() > (24u << 20)) return false;
+    const DWORD n = DWORD(data.size());
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Creator.v3.Bytes");
+    for (DWORD at = 0; at < n; at += faceBlock)
+        if (RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), blockName(at).c_str(), REG_BINARY,
+                            data.data() + at, std::min(faceBlock, n - at)) != ERROR_SUCCESS)
+            return false;
+    return RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Creator.v3.Bytes", REG_DWORD, &n, sizeof n) == ERROR_SUCCESS;
+}
 Profile profile(const wstring &key, const wstring &id) {
     Profile p;
     const auto dye = [&](const wchar_t *name) -> Finish::Dye {
@@ -136,6 +163,19 @@ Profile profile(const wstring &key, const wstring &id) {
         p.finish.regularReaction = one(L"RegularReaction", 2, 0) != 0;
     }
     p.page = dye(L"Page");
+    DWORD creatorSize = 0;
+    if (!p.fit && ask(key, L"Creator.v3.Bytes")) {
+        try { p.finish.creator = readDrawing(key); }
+        catch (const std::exception &) { note("Ignoring invalid face artwork"); }
+    } else if (!p.fit && RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Creator.v2", RRF_RT_REG_BINARY,
+                               nullptr, nullptr, &creatorSize) == ERROR_SUCCESS && creatorSize && creatorSize <= (2u << 20)) {
+        std::string data(creatorSize, '\0');
+        if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"Creator.v2", RRF_RT_REG_BINARY, nullptr,
+                         data.data(), &creatorSize) == ERROR_SUCCESS && creatorSize == data.size()) {
+            try { p.finish.creator = exchange::decodeCreator(data); }
+            catch (const std::exception &) { note("Ignoring an invalid creator design"); }
+        }
+    }
     if (const auto speed = ask(key, L"Speed"))
         p.motion = Motion{*speed / 100., ask(key, L"Sensitivity").value_or(100) / 100., double(ask(key, L"SitAfter").value_or(15)),
                           double(ask(key, L"SleepAfter").value_or(60))};
@@ -170,6 +210,14 @@ void write(const wstring &key, const Profile &p) {
             write(key, name, *d);
     };
     write(key, L"Name", p.nickname); // also makes the key
+    if (!p.fit && p.finish.creator) {
+        const auto data = exchange::encodeCreator(p.finish.creator.get());
+        const bool ok = !p.finish.creator->expressions.empty() ? saveDrawing(key, data)
+            : RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Creator.v2", REG_BINARY,
+                              data.data(), DWORD(data.size())) == ERROR_SUCCESS;
+        if (!ok)
+            note("Could not save the creator design");
+    }
     const auto &groom = p.finish.groom;
     if (groom.head) write(key, L"Groom.Head", uint32_t(groom.head));
     if (groom.tail) write(key, L"Groom.Tail", uint32_t(groom.tail));

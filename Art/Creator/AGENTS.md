@@ -1,5 +1,13 @@
 # Creating a pet for Shadow on Mac
 
+## Faces · 0.5.2
+
+Use the [Faces guide and three editable examples](Faces/README.md) for drawn animation or independently chosen 3D eyes, nose and mouth. Use version 3 only with a nonempty finish.creator.expressions object. Keep inactive drawings. Preserve color integers, double coordinates, frame order, ticks and empty frames. Verify the exported file in Shadow 0.5.2 or later and inspect both a turn and an action. Review the smaller pointer view as well. A custom mouth should remain readable on the chosen coat. Supply the requested features only.
+
+## Workshop · 0.5.2
+
+Use [the Workshop guide and three example files](Workshop/README.md) for editable paint, face controls and mounted parts on template pets. Use version 2 for these designs without custom expressions. Older versions should receive a separate version 1 design without Workshop edits.
+
 Produce an original, family-friendly desktop pet. Make an inert local file. Do not modify the app, replace a built-in pet, read user preferences, add scripts to a model, download remote assets, or upload the result. Preserve the owner's source. Work in a fresh directory.
 
 ## Wild Studio templates

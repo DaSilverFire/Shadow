@@ -32,9 +32,9 @@ def main(probe, destination):
         if probe.is_dir():
             # A supplied production folder is verified but never run. Keep this
             # test signature and its test.pub in the disposable output folder.
-            archive = destination / "Shadow-0.5.1-Windows-x64.zip"
-            feed.package(probe, archive, "0.5.1", build)
-            data = json.loads(feed.manifest(probe, archive, "0.5.1", build, "v0.5.1", "Compatibility test"))
+            archive = destination / "Shadow-0.5.2-Windows-x64.zip"
+            feed.package(probe, archive, "0.5.2", build)
+            data = json.loads(feed.manifest(probe, archive, "0.5.2", build, "v0.5.2", "Compatibility test"))
             issue(data, feed.FEED)
             return
         portable = scratch / "new"
@@ -45,9 +45,9 @@ def main(probe, destination):
                 shutil.copyfile(probe, f)
             else:
                 f.write_bytes(("test release " + name).encode())
-        archive = destination / "Shadow-0.5.2-Windows-x64.zip"
-        feed.package(portable, archive, "0.5.2", 65000)
-        data = json.loads(feed.manifest(portable, archive, "0.5.2", 65000, "v4.0", "Test update"))
+        archive = destination / "Shadow-0.5.3-Windows-x64.zip"
+        feed.package(portable, archive, "0.5.3", 65000)
+        data = json.loads(feed.manifest(portable, archive, "0.5.3", 65000, "v4.0", "Test update"))
         issue(data, feed.FEED)
         for name, field, value in (
             ("product", "product", "local.other.app"), ("arch", "platform", "macOS"),
@@ -66,7 +66,7 @@ def main(probe, destination):
         issue(dict(data, build=build-1), "previousbuild.json")
         for label in ("3.8.4", "0.4.0", "0.4.1", "0.4.2", "0.4.3", "0.4.3.1", "0.4.3.2", "0.4.4",
                       "0.4.4.1", "0.4.9", "0.4.10", "0.5.0", "0.5.0.1", "0.5.1", "0.5.1.1", "0.5.2",
-                      "0.5.9", "0.5.10", "1.0.0.0"):
+                      "0.5.2.1", "0.5.3", "0.5.9", "0.5.10", "1.0.0.0"):
             issue(dict(data, version=label, file=f"Shadow-{label}-Windows-x64.zip"), label + ".json")
         print("Disposable signatures and %d entries ready." % len(data["files"]))
 

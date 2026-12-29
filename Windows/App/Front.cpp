@@ -648,6 +648,7 @@ void Front::feedMouse(Pane &p, Event::Kind kind, LPARAM b, uint32_t button) {
     e.time = now() - (GetTickCount() - sent) * .001;
     e.shift = GetKeyState(VK_SHIFT) < 0;
     e.control = GetKeyState(VK_CONTROL) < 0;
+    e.space = GetKeyState(VK_SPACE) < 0;
     pages->ui.feed(e);
     p.due = std::min(p.due, now());
 }

@@ -35,9 +35,20 @@ class Studio {
     void clear(Canvas &, Colour = {0, 0, 0, 0});
     /// His root is at x, y, in pixels from the top left. What is there already stays behind him.
     bool draw(const Cat &, const SCPortrait &, Canvas &, double x, double y, bool outline = true, bool body = true,
-              const RECT *within = nullptr, bool mouthInk = true, int artTool = SCArtNone);
+              const RECT *within = nullptr, bool mouthInk = true, int artTool = SCArtNone,
+              FrameSelection face = {});
     /// The actual accessory on its own, for the piece cards.
     bool piece(const Cat &, int slot, Canvas &, double magnification);
+    // For a single editor interaction. The borrowed paint surface stays
+    // valid until this studio switches to another body or fitted shape.
+    struct Contact {
+        SCPortrait pose{};
+        SCPaintSurface *surface = nullptr;
+        SCFacePoints points{};
+        uint64_t topology = 0;
+    };
+    bool contact(const Cat &, const SCPortrait &, bool paint, Contact &);
+    void releaseContact();
     /// One moment of a performance, for lists and the sprite sheet.
     std::shared_ptr<Canvas> still(const Cat &, int clip, double phase, double yaw, int side, bool outline = true);
     /// His face the way it is in the round pictures of them, and the same as a PNG.
@@ -78,6 +89,12 @@ class Studio {
 
   private:
     struct Coat;
+    struct Fitting;
+    Fitting *fitting(const Cat &, const BodyFit &);
+    bool decorate(Coat &, const Cat &, const Coat *);
+    std::unique_ptr<Fitting> work;
+    struct FaceCache;
+    std::unique_ptr<FaceCache> faces;
     struct Easel {
         Size size;
         Ref<ID3D11Texture2D> rough, distance, clean;
@@ -94,7 +111,7 @@ class Studio {
     bool ready(Easel &, Size, UINT samples);
     bool render(Easel &, UINT samples, const Cat &, const SCPortrait &, Canvas &, double x, double y,
                 bool outline = true, bool body = true, const RECT *within = nullptr, bool mouthInk = true,
-                bool pieceOnly = false, int artTool = SCArtNone);
+                bool pieceOnly = false, int artTool = SCArtNone, FrameSelection face = {});
     bool reducePortrait(Canvas &to);
 
     Ref<ID3D11Device> d3d;
@@ -112,6 +129,7 @@ class Studio {
     Ref<ID3D11SamplerState> transparent;
     Ref<ID3D11InputLayout> layout;
     Ref<ID3D11Buffer> viewData, skinData, paintData, poolData, signData;
+    Ref<ID3D11Buffer> clearInk;
     Ref<ID3D11SamplerState> linear;
     Ref<ID3D11DepthStencilState> nearer, flat;
     Ref<ID3D11RasterizerState> both;

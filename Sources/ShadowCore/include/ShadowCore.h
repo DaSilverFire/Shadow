@@ -550,6 +550,9 @@ typedef struct {
     float impactAge, impactAlpha;
     int32_t reaction;     // current wearable reaction, 0 otherwise
     float reactionPhase;  // normalized, no independent renderer clock
+    int32_t expressionClip;
+    float blink[2];
+    double expressionPhase;
 } SCPortrait;
 
 // Beat tracking operates on a selected game's audio only, supplied by the adapter.
@@ -617,6 +620,69 @@ int32_t sc_fur_colors(const SCModel *, SCFurColors, SCVertex *fitted, int32_t co
 // marbled. Pigment: -1 for contrast or 0xRRGGBB. Fluff: 0 to 100.
 typedef struct { int32_t head, tail, pattern, pigment, fluff; } SCGroomStyle;
 int32_t sc_groom(const SCModel *, SCGroomStyle, SCVertex *fitted, int32_t count);
+
+// Creator. All geometry edits use the selected, groomed template. The fitted
+// mesh and pose keep the original joint names, skin indices and world pivot.
+typedef struct {
+    int32_t cheeks, muzzleWidth, muzzleLength, nose, eyeSpacing, eyeSize, eyeHeight, earSpread, earTilt;
+} SCCreatorFace;
+typedef struct { SCPoint eyes[2], ears[2], cheeks[2], muzzle[2], nose; } SCFacePoints;
+int32_t sc_creator_face(const SCModel *, SCCreatorFace, SCVertex *fitted, int32_t count);
+void sc_creator_face_pose(const SCModel *, SCCreatorFace, SCPortrait *drawing);
+typedef struct { float eyeX, eyeZ, eyeScale, noseScale, muzzleScale; } SCFaceFit;
+SCFaceFit sc_creator_face_fit(const SCModel *, SCCreatorFace);
+int32_t sc_creator_face_points(const SCModel *, const SCVertex *fitted, int32_t count, const SCPortrait *, SCFacePoints *out);
+
+// Hit positions are relative to the portrait root, y down. Each hit stores
+// the triangle number and the weights of its second and third vertices.
+typedef struct SCPaintSurface SCPaintSurface;
+typedef struct { int32_t triangle; float u,v; } SCPaintHit;
+typedef struct {
+    SCPaintHit hit;
+    float radius, softness, opacity, angle;
+    int32_t color, shape, mirror, erase, layer;
+} SCDab;
+uint64_t sc_paint_topology(const SCModel *);
+SCPaintSurface *sc_paint_make(const SCModel *, const SCVertex *fitted, int32_t count);
+void sc_paint_free(SCPaintSurface *);
+int32_t sc_paint_pick(SCPaintSurface *, const SCPortrait *, double x, double y, SCPaintHit *);
+int32_t sc_paint_project(SCPaintSurface *, const SCPortrait *, SCPaintHit, SCPoint *);
+int32_t sc_paint_mirror(SCPaintSurface *, const SCPortrait *, SCPaintHit, SCPoint *);
+int32_t sc_paint_accepts(SCPaintSurface *, SCPaintHit);
+int32_t sc_paint_detail(SCPaintSurface *, uint8_t *out, int32_t bytes);
+int32_t sc_paint_apply(SCPaintSurface *, const SCDab *, int32_t count, uint8_t *rgba, int32_t vertexCount);
+// Copy head paint to the split, fitted dog muzzle. The caller keeps the muzzle
+// alive until this returns. Tongue and lining stay paint-free.
+int32_t sc_muzzle_paint(const SCMuzzle *, const uint8_t *rgba, int32_t count, uint8_t *out, int32_t vertexCount);
+
+enum SCWearMount { SCWearHat=1, SCWearGlasses, SCWearCollar, SCWearBackpack };
+enum SCWearShape { SCWearBase=0, SCWearStar, SCWearHeart, SCWearBow, SCWearDisc, SCWearBead, SCWearPanel, SCWearBand };
+enum { SCWearLimit=24 };
+typedef struct { int32_t mount, shape, color, x, y, depth, size, tilt; } SCWearPart;
+typedef struct SCWearKit SCWearKit;
+SCWearKit *sc_wear_make(const SCModel *, const SCWearPart *, int32_t partCount, const SCVertex *fitted, int32_t count, SCMemeMesh *out);
+void sc_wear_free(SCWearKit *);
+
+// Custom face parts. Zero preserves an original feature, -1 uses ink.
+typedef struct { int32_t eyes, nose, mouth, iris, otherIris, noseTint, mouthTint; SCCreatorFace sculpt; } SCFaceParts;
+typedef struct SCFaceKit SCFaceKit;
+SCFaceKit *sc_face_make(const SCModel *, SCFaceParts, const SCVertex *fitted, int32_t count, SCMemeMesh *out);
+void sc_face_free(SCFaceKit *);
+void sc_face_pose(const SCModel *, SCFaceParts, SCPortrait *drawing);
+
+// Local face drawing layers. The rasterizer writes premultiplied RGBA.
+typedef struct { float x,y; } SCInkPoint;
+typedef struct { int32_t first,count,color,erase; float width,opacity; } SCInkStroke;
+int32_t sc_face_ink_raster(const SCInkPoint *,int32_t,const SCInkStroke *,int32_t,int32_t width,int32_t height,uint8_t *rgba,int32_t bytes);
+typedef struct { float openL,openR,lookX,lookY,jaw,joy,pupil,articulation; } SCInkMotion;
+SCInkMotion sc_face_ink_motion(const SCModel *,const SCPortrait *);
+
+// Nonnegative tracks are SCClip values. Run once per edited feature.
+enum { SCExpressionNeutral=-1, SCExpressionBlink=-2, SCExpressionJoy=-3, SCExpressionCall=-4, SCExpressionSleep=-5 };
+typedef struct { int32_t track, ticks; } SCExpressionKey;
+typedef struct { int32_t frame, track, automatic; } SCExpressionSample;
+SCExpressionSample sc_expression_sample(const SCPortrait *, const SCExpressionKey *, int32_t count);
+
 // On the render copy, after muzzle and costume transforms. Each value -100..100.
 void sc_shape_head(const SCModel *, int32_t head, int32_t ears, SCPortrait *drawing);
 // Voluntary paw presentation for the color editor. A phase of one holds the pose.

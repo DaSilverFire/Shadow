@@ -65,6 +65,29 @@ struct PetStudio: View {
     @State private var guideVisible = false
     @State private var choosingMovement = false
     @State private var editingPoses = false
+    @State private var workshop: CreatorSession?
+    @State private var appliedKey: String?
+    @State private var requestedBody: (URL,PetLook?)?
+    private var recoveryID:String { creating ? "new" : prefs.cat }
+    private func enter(_ mode:CreatorTool) {
+        workshop=CreatorSession(dressed,tool:mode,defaults:prefs.playStore,key:recoveryID)
+    }
+    private func leave(_ finish:PetFinish?,copy:Bool) {
+        if let finish {
+            var edited=draft
+            edited.finish=finish
+            do {
+                let changed = try dressed.customized(edited)
+                if copy { try prefs.duplicate(changed,edit:edited) }
+                else {
+                    draft=edited; dressed=changed; reaction=0; paws=false; turning = -0.24
+                    appliedKey=workshop?.recoveryKey
+                }
+                workshop?.close()
+            } catch { prefs.fileIssue=error.localizedDescription; return }
+        }
+        workshop=nil
+    }
     @State private var typing = false
     private let creating: Bool
     private let customID: String?
@@ -104,10 +127,11 @@ struct PetStudio: View {
     private func save() {
         do {
             let result = try dressed.customized(draft)
-            if prefs.save(draft,on:result) { prefs.customizing = false }
+            if prefs.save(draft,on:result) { appliedKey=nil; prefs.customizing = false }
         } catch { prefs.fileIssue = error.localizedDescription }
     }
     private func reset() {
+        appliedKey=nil
         beforeSet = nil
         if let initial = prefs.incoming {
             model = initial.model
@@ -136,6 +160,10 @@ struct PetStudio: View {
     private func useTemplate(_ url: URL, look: PetLook? = nil) {
         guard let next = model.url == url ? model : CatModel(url:url), next.family == model.family else { return }
         var finish = draft.finish
+        if !finish.workshop.fits(next) {
+            requestedBody=(url,look)
+            return
+        }
         finish.selectLook(look)
         model = next
         draft.finish = finish
@@ -155,7 +183,11 @@ struct PetStudio: View {
             let side = max(1, min(w - form - gap, h - ((creating || customID != nil) ? 140 : 106)))
             ZStack {
                 theme.page
-                if editingPoses {
+                if let workshop {
+                    CreatorWorkshop(doc:workshop,name:name,scene:prefs.playScene,running:running,pointerSize:prefs.size) {
+                        value,copy in leave(value,copy:copy)
+                    }
+                } else if editingPoses {
                     PoseStudio(
                         model: dressed, profile: draft, name: name, running: running, scene: prefs.playScene
                     ) { result in
@@ -205,6 +237,14 @@ struct PetStudio: View {
         .environment(\.look, theme)
         .foregroundStyle(theme.ink)
         .onAppear { paused = reduced }
+        .onDisappear {
+            // Apply only transfers a finish to this draft. If navigation
+            // interrupts before Done, offer that finish on the original body.
+            if workshop == nil, let key=appliedKey, key.hasSuffix("."+dressed.name),
+               let data=try? JSONEncoder().encode(draft.finish) {
+                prefs.playStore.set(data,forKey:key)
+            }
+        }
         .onPreferenceChange(StudioTyping.self) { typing = $0 }
         .onChange(of: draft.finish) { old, new in
             let active = dressed.allowsCostumes ? new.meme(for: model.family) : nil
@@ -230,6 +270,16 @@ struct PetStudio: View {
         }
         .onChange(of: rack) { _, new in turning = new.yaw }
         .onChange(of: reduced) { _, yes in if yes { paused = true } }
+        .alert("Change to a different body?",isPresented:Binding(get:{requestedBody != nil},set:{_ in})) {
+            Button("Keep editing",role:.cancel){requestedBody=nil}
+            Button("Clear paint and change",role:.destructive) {
+                if let (url,look)=requestedBody {
+                    draft.finish.workshop.clearPaint()
+                    requestedBody=nil
+                    useTemplate(url,look:look)
+                }
+            }
+        } message:{ Text("The painted markings fit this body. Changing templates will remove them from this draft. The saved pet stays unchanged until you save.") }
         .sheet(isPresented:$guideVisible) { PetGuide() }
         .alert("Remove \(prefs.displayName) from Pets?", isPresented: $confirmingRemoval) {
             Button("Cancel", role: .cancel) {}
@@ -244,6 +294,13 @@ struct PetStudio: View {
             Text(prefs.incoming?.origin == .file ? "Import pet" : prefs.incoming != nil ? "New copy" : creating ? prefs.makeTitle : "Customize")
                 .font(.round(19, .heavy)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
             Spacer()
+            if dressed.imported == nil {
+                Button {enter(.paint)} label: {
+                    if compact || customID != nil { Image(systemName:"paintpalette.fill") }
+                    else {Label("Workshop",systemImage:"paintpalette.fill")}
+                }.press(Press(height:34,side:10,size:13)).help("Paint markings, shape a face or build an accessory")
+                    .accessibilityLabel("Workshop").accessibilityIdentifier("pet.workshop")
+            }
             Button { editingPoses = true } label: {
                 if compact { Text("Animate") }
                 else { Label("Animate",systemImage:"timeline.selection") }
@@ -275,7 +332,7 @@ struct PetStudio: View {
                 .press(Press(kind: .bare, height: 36, size: 17, circle: true))
                 .accessibilityLabel("Pet creator guide").help("Making models and instructions for AI")
             theme.groove.frame(width: 1, height: 21).padding(.horizontal, compact ? 2 : 8)
-            Button("Cancel") { prefs.customizing = false }
+            Button("Cancel") { appliedKey=nil; prefs.customizing = false }
                 .press(Press(height: 36, side: compact ? 13 : 17, size: 15)).keyboardShortcut(typing ? nil : .cancelAction)
             Button(creating ? "Create" : "Done", action: save)
                 .press(Press(kind: .strong, height: 36, side: compact ? 15 : 20, size: 15))
@@ -339,11 +396,25 @@ struct PetStudio: View {
         }
     }
 
+    private var workspaceTool: CreatorTool? {
+        guard dressed.imported == nil else {return nil}
+        switch page { case .features:return .face; case .colors:return .paint; case .outfit:return .wear; default:return nil }
+    }
     private func tools(height: Double) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if choosingMovement {
                 MovementGrid(selected: dressed.movement, pick: moveLike)
             } else {
+                if let tool=workspaceTool {
+                    Button { enter(tool) } label: {
+                        HStack {
+                            Label(tool.action,systemImage:tool.symbol)
+                            Spacer()
+                            Image(systemName:"arrow.up.left.and.arrow.down.right").font(.system(size:11,weight:.bold))
+                        }
+                    }.press(Press(height:34,side:13,size:14,wide:true))
+                        .accessibilityIdentifier("pet.workshop."+tool.rawValue)
+                }
                 Group {
                     switch page {
                     case .model:

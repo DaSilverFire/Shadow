@@ -234,7 +234,7 @@ void Pages::names() {
         top.push_back({all.w - 3 * buttonWide - 138, 8, 128, 40});
     if (house.preview && !panel && all.w >= 850 && !(page == Page::Cats && browsing)) {
         const Box badge{group.right() + 11, 12, 112, 31};
-        ui.words(L"Custom preview", badge, {13, 750}, ui.look.soft(), Side::Middle);
+        ui.words(L"Faces preview", badge, {13, 750}, ui.look.soft(), Side::Middle);
     }
     const int was = int(page);
     const int next = ui.choice(
@@ -304,7 +304,7 @@ const wchar_t *Pages::petStatus() const {
     if (!prefs.enabled)
         return L"Preview paused";
     if (where == Where::Panel)
-        return L"In Custom Studio Preview";
+        return L"In Faces Preview";
     constexpr const wchar_t *views[] = {L"In the sunroom", L"In the orchard", L"By the sea",
                                         L"In the mountains", L"By the pond"};
     return views[std::clamp(prefs.playScene, 0, int(std::size(views)) - 1)];

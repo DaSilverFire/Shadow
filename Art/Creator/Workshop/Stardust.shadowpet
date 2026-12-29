@@ -1,0 +1,75 @@
+{
+  "format": "shadow.pet",
+  "version": 2,
+  "name": "Stardust",
+  "template": "Clover",
+  "movement": "rabbit",
+  "finish": {
+    "wear": 0,
+    "charm": 0,
+    "pattern": 1,
+    "fabric": 15222864,
+    "creator": {
+      "topology": "52bf4e792839a690",
+      "dabs": [
+        {
+          "triangle": 34330,
+          "u": 0,
+          "v": 0.2,
+          "radius": 0.237,
+          "softness": 0.041,
+          "opacity": 1,
+          "angle": 0,
+          "color": 16758044,
+          "shape": 2,
+          "mirror": true,
+          "erase": false,
+          "layer": 0
+        }
+      ],
+      "parts": [
+        {
+          "mount": 2,
+          "shape": 0,
+          "color": 4273773,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 0,
+          "color": 8670336,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 1,
+          "color": 16767608,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        }
+      ],
+      "face": {
+        "cheeks": 24,
+        "muzzleWidth": 0,
+        "muzzleLength": 0,
+        "nose": 0,
+        "eyeSpacing": 0,
+        "eyeSize": 0,
+        "eyeHeight": 16,
+        "earSpread": -19,
+        "earTilt": 0
+      }
+    }
+  }
+}

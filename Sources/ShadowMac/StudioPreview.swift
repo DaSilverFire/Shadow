@@ -10,6 +10,7 @@ struct StudioPreview: NSViewRepresentable {
     var yaw: Double
     var speed: Double
     var play: Bool
+    var workshop = false
     var reaction: Int32 = 0
     var take = 0
     var audible = false
@@ -153,6 +154,10 @@ struct StudioPreview: NSViewRepresentable {
     final class SpinView: NSView {
         private let cat = CatView(frame: .zero)
         private var showing: StudioPreview?
+        // Keep one continuous clock across the fit check. A regular editor
+        // thumbnail, paused sample or keyframe does not allocate an actor.
+        private var rehearsal: OpaquePointer?
+        deinit { if let rehearsal { sc_destroy(rehearsal) } }
         private var framing: Framing?
         private var phase = 0.0
         private var gesturePhase = 1.0
@@ -207,6 +212,16 @@ struct StudioPreview: NSViewRepresentable {
                 || showing?.model.finish.wardrobe.ears != next.model.finish.wardrobe.ears {
                 framing = Framing(next.model, next.clip, next.yaw, replay: next.reaction)
             }
+            if next.workshop {
+                if rehearsal == nil { rehearsal=sc_create(52) }
+                if showing?.model.motionHandle != next.model.motionHandle {
+                    sc_use_model(rehearsal,next.model.motionHandle)
+                    sc_reset(rehearsal)
+                }
+            } else if let old = rehearsal {
+                sc_destroy(old)
+                rehearsal=nil
+            }
             showing = next
             sync()
         }
@@ -252,6 +267,18 @@ struct StudioPreview: NSViewRepresentable {
             let paper = view.artTool.map { _ in PracticePaper.camera(in: bounds.size) }
             let side = paper?.width ?? min(bounds.width, bounds.height)
             var (p, root) = framing.pose(view.model, view.clip, view.yaw, side, phase, progress: gesturePhase)
+            if let rehearsal,view.workshop {
+                let height=view.model.portrait(.idle,phase:0,yaw:0,size:100).span
+                var settings=sc_defaults()
+                settings.size=side*22.5/max(0.01,height)
+                root=CGPoint(x:side*0.5,y:side*0.785)
+                if view.play {
+                    _ = sc_act(rehearsal,settings,view.clip.rawValue,phase,SCPoint(),view.yaw,stamp)
+                    sc_portrait(rehearsal,&p)
+                } else {
+                    p=view.model.portrait(view.clip,phase:phase,yaw:view.yaw,size:settings.size)
+                }
+            }
             if view.showPads || offer > 0 {
                 sc_model_beans(view.model.motionHandle,offer,view.yaw,framing.scale * side,&p)
             }

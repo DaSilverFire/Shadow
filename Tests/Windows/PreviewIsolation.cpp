@@ -42,10 +42,13 @@ void run(const Path &root, const Path &sample, bool all) {
     constexpr auto firstArt = L"Software\\ShadowCat\\ArtStudioPreview050";
     constexpr auto art = L"Software\\ShadowCat\\ArtStudioPreview072";
     constexpr auto previous = L"Software\\ShadowCat\\CustomStudioPreview074";
-    constexpr auto preview = L"Software\\ShadowCat\\Preview084";
+    constexpr auto wild = L"Software\\ShadowCat\\Preview078";
+    constexpr auto prior = L"Software\\ShadowCat\\Preview084";
+    constexpr auto workshop = L"Software\\ShadowCat\\CreatorPreview086";
+    constexpr auto preview = L"Software\\ShadowCat\\FacesPreview088";
     PWSTR app = nullptr;
     require(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &app)), "local profile");
-    const auto expected = Path(app) / L"Shadow 0.5.1 Preview (84)";
+    const auto expected = Path(app) / L"Shadow Faces Preview 0.5.2 (88)";
     CoTaskMemFree(app);
     require(root == expected && !updates::fs::exists(root), "use a fresh preview profile");
     const DWORD previousSize = 58;
@@ -66,6 +69,9 @@ void run(const Path &root, const Path &sample, bool all) {
                             sizeof previousSize) == ERROR_SUCCESS, "seed Art Studio 72");
     require(RegSetKeyValueW(HKEY_CURRENT_USER, previous, L"Size", REG_DWORD, &previousSize,
                             sizeof previousSize) == ERROR_SUCCESS, "seed Custom Studio 74");
+    for (auto key : {wild, prior, workshop})
+        require(RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Size", REG_DWORD, &previousSize,
+                                sizeof previousSize) == ERROR_SUCCESS, "seed previous preview");
     Prefs p = Prefs::load();
     require(!p.pointerTheme.enabled, "cursor-only mode is opt-in");
     p.pointerTheme = {true, 5, 14};
@@ -130,6 +136,7 @@ void run(const Path &root, const Path &sample, bool all) {
         return value;
     };
     require(readSize(preview) == 84 && readSize(sentinel) == previousSize && readSize(earlier) == previousSize &&
+                readSize(wild) == previousSize && readSize(prior) == previousSize && readSize(workshop) == previousSize &&
                 readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
                 readSize(firstArt) == previousSize && readSize(art) == previousSize && readSize(previous) == previousSize,
             "separate size");
@@ -230,7 +237,7 @@ void run(const Path &root, const Path &sample, bool all) {
     require(updates::isPlain(root / L"Models" / (id.substr(7) + L".mesh"), false) &&
                 bool(exchange::stored(id)),
             "preview model location");
-    std::puts("PASS isolated data, desktop and seven earlier previews unchanged, 6 records, focus, rotation, "
+    std::puts("PASS isolated data, desktop and ten earlier profiles unchanged, 6 records, focus, rotation, "
               "trick, cursor, named looks, deletion, undo, Jun from offline pack and Acorn model.");
     if (all) {
         size_t included = 0, optional = 0;
@@ -247,6 +254,7 @@ void run(const Path &root, const Path &sample, bool all) {
             require(supply.ready(entry.name), "reopen every local body");
         }
         require(included == 12 && optional == 97 && readSize(sentinel) == previousSize &&
+                    readSize(wild) == previousSize && readSize(prior) == previousSize && readSize(workshop) == previousSize &&
                     readSize(earlier) == previousSize && readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
                     readSize(firstArt) == previousSize && readSize(art) == previousSize && readSize(previous) == previousSize,
                 "separate full library");

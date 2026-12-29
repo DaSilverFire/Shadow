@@ -32,10 +32,10 @@ struct ThumbnailDifference {
 // under hardware MSAA. Compare the median at each channel of the fixed pose.
 // Reject a different silhouette or a broad colour change on *any* draw.
 using CoatDraws = std::array<std::vector<uint8_t>, 7>;
-inline std::vector<uint8_t> steadyCoat(const CoatDraws &draws, std::size_t size = 128) {
+inline std::vector<uint8_t> steadyCoat(const CoatDraws &draws, std::size_t size = 128, int repeatLimit = 10) {
     for (std::size_t n = 1; n < draws.size(); ++n) {
         const ThumbnailDifference diff(draws[0], draws[n], size);
-        if (diff.alpha || diff.aboveOne > 10)
+        if (diff.alpha || diff.aboveOne > repeatLimit)
             return {};
     }
     auto result = draws[0];

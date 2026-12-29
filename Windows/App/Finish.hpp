@@ -38,6 +38,7 @@ struct Finish {
     FurColors regions;
     BodyShape proportions;
     GroomStyle groom;
+    CreatorRef creator;
     Wear wear = Wear::none;
     Pattern pattern = Pattern::edge;
     Charm charm = Charm::disc;
@@ -79,8 +80,11 @@ struct Finish {
         if (alien)
             style.pattern = 0;
         return {look ? look->index : 0, coat ? int(*coat & 0xffffff) : -1,
-                alien ? FurColors{} : regions, proportions, alien, style};
+                alien ? FurColors{} : regions, proportions, alien, style, creator->face};
     }
+    bool coversMount(int mount) const;
+    // Call only after a user-confirmed replacement. Other slots remain intact.
+    void uncoverMount(int mount);
     const Costume *silhouette() const {
         const auto set = wearing();
         for (int slot : {SCSetHead, SCSetDetail, SCSetBack})
@@ -278,10 +282,11 @@ struct Finish {
         return !hasSet() && lookKey.empty() && !coat && !eyes && !otherEye && !beans && wear == Wear::none && hat == Hat::none && clothes == Clothes::none && glasses == Eyewear::none &&
                back == Back::none && ears == OwnEars && tail == OwnTail && face == OwnFace && marks == OwnMarks &&
                glint == Natural && tip == Unpainted && regions.empty() && proportions.empty() &&
-               groom.empty();
+               groom.empty() && !creator;
     }
     /// He reaches higher than others.
-    bool tall() const { return meme || pieces[SCSetHead] || pieces[SCSetDetail] || hat != Hat::none || ears == Tall; }
+    bool tall() const { return meme || pieces[SCSetHead] || pieces[SCSetDetail] || hat != Hat::none || ears == Tall ||
+                               (creator && creator->has(SCWearHat)); }
     /// The colours of what he has on, which come along with it as long as nobody has chosen others.
     uint32_t hatColour() const { return hatDye.value_or(racks::hats[size_t(hat)].dye); }
     uint32_t clothColour() const { return clothDye.value_or(racks::clothes[size_t(clothes)].dye); }
