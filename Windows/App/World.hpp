@@ -1,6 +1,7 @@
 #pragma once
 // What goes on around him: programs, games, menus, displays, music, the battery and the volume.
-// He is only ever told that something is there. Nobody looks into it.
+// Ordinary playback and manual tempo use session meters only. The optional
+// process-specific beat detector lives separately in GameAudio.cpp.
 #include "Base.hpp"
 #include <set>
 
@@ -84,6 +85,7 @@ class Menus {
 };
 
 // ---- Sound and power ------------------------------------------------------------------------
+bool gamePlaying(DWORD process);
 /// Looks now and then whether a player or a browser is sending sound out, and hears when the
 /// volume is changed. On a thread of its own, as Windows can take its time to answer.
 class Ears {

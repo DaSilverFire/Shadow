@@ -26,7 +26,7 @@ import ShadowCore
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard Bundle.main.bundleIdentifier == "local.shadowcat.custom75.preview050" else {
+        guard Bundle.main.bundleIdentifier == "local.shadowcat.wild79.preview051" else {
             fatalError("Use a dedicated preview bundle.")
         }
         let supply = PetSupply.shared
@@ -44,7 +44,7 @@ import ShadowCore
         let chosen = (try? prefs.resolve(first)) ?? first
         album = CatAlbum(chosen)
         mainWindow = AppWindow(prefs: prefs, album: album, sounds: sounds, transport: transport)
-        mainWindow.window.title = "Shadow 0.5.0 · Custom Studio"
+        mainWindow.window.title = "Shadow 0.5.1 · Wild Studio"
         mainWindow.didClose = { NSApp.terminate(nil) }
         installCommands()
         prefs.openEditor = { [weak self] in
@@ -64,15 +64,15 @@ import ShadowCore
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.item = item
         item.button?.image = NSImage(
-            systemSymbolName: "house.fill", accessibilityDescription: "Shadow Custom Studio preview")
-        item.button?.toolTip = "Shadow Custom Studio preview"
+            systemSymbolName: "house.fill", accessibilityDescription: "Shadow Wild Studio preview")
+        item.button?.toolTip = "Shadow Wild Studio preview"
         item.button?.target = self
         item.button?.action = #selector(openPanel)
         prefs.studio.updateMenu = { [weak self] in
             guard let self, let life = self.prefs?.studio else { return }
             self.item?.button?.title = life.badge
             self.item?.button?.imagePosition = life.session == nil ? .imageOnly : .imageLeading
-            self.item?.button?.toolTip = life.session == nil ? "Shadow Custom Studio preview" : life.timerStatus
+            self.item?.button?.toolTip = life.session == nil ? "Shadow Wild Studio preview" : life.timerStatus
         }
         prefs.studio.celebrate = { [weak self] id in
             guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
@@ -91,18 +91,21 @@ import ShadowCore
         mainWindow.open(.cats)
     }
 
+    private var bodyRevision:UInt64 = 0
     private func refresh() {
+        let revision = prefs.downloads.revision(for:prefs.base)
         let model = album.model
-        if currentID != prefs.cat || model.name != prefs.base || model.finish != prefs.profile.finish
+        if revision != bodyRevision || currentID != prefs.cat || model.name != prefs.base || model.finish != prefs.profile.finish
             || model.movement != prefs.movement || model.imported?.fit != prefs.profile.fit
             || model.actor?.keyedActions != prefs.profile.assignedActions
         {
             guard let url = prefs.downloads.supply.file(prefs.base),
-                let base = model.url == url ? model : CatModel(url: url)
+                let base = model.url == url && revision == bodyRevision ? model : CatModel(url: url)
             else { return }
             do {
                 let next = try prefs.resolve(base, reusing: currentID)
                 currentID = prefs.cat
+                bodyRevision = revision
                 album.use(next)
             } catch { prefs.fileIssue = error.localizedDescription }
         }
@@ -119,9 +122,9 @@ import ShadowCore
             menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = part
             return part
         }
-        let app = section("Shadow Custom Studio Preview")
+        let app = section("Shadow Wild Studio Preview")
         app.addItem(
-            withTitle: "Quit Shadow Custom Studio Preview", action: #selector(NSApplication.terminate(_:)),
+            withTitle: "Quit Shadow Wild Studio Preview", action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q")
         let file = section("File")
         file.addItem(withTitle: "Pet Library…", action: #selector(library), keyEquivalent: "l").target =
@@ -207,6 +210,19 @@ import ShadowCore
             }
         }
         print("Verified all 117 sound takes without audio output")
+        let meow = Int32(SCVoiceMeow.rawValue)
+        let original = Bundle.main.url(forResource:"meow",withExtension:"wav",subdirectory:"Sounds")!
+        let recording = PetAudio.playback(try! Data(contentsOf:original))!
+        let board = Soundboard()
+        for name in ["Shadow", "Atlas"] {
+            let pet = CatModel(url:PetSupply.shared.file(name)!)!
+            for speed in [0.5, 1.0, 2.0] {
+                board.match(pet,speed:speed)
+                require(board.voiceRecording(for:meow) == recording, "Original meow for " + name)
+            }
+        }
+        require(NSSound(data:recording) != nil, "Decode classic meow")
+        print("Verified the original cat meow on Shadow and Atlas at three animation speeds")
         for name in RoomPlates.catalog {
             let pieces = name.split(separator: "-")
             let image = RoomPlates.image(String(pieces[0]), night: pieces[1].hasPrefix("night"), height: 180)
@@ -239,6 +255,16 @@ import ShadowCore
             window.sendEvent(mouse(false))
             settle(0.40)
         }
+        func snapshot(_ name:String) {
+            guard let dir=ProcessInfo.processInfo.environment["SHADOW_WINDOW_PROOF"] else {return}
+            let area=host.bounds
+            host.layoutSubtreeIfNeeded()
+            host.displayIfNeeded()
+            let bitmap=host.bitmapImageRepForCachingDisplay(in:area)!
+            host.cacheDisplay(in:area,to:bitmap)
+            let target=URL(fileURLWithPath:dir).appendingPathComponent(name+".png")
+            try! bitmap.representation(using:.png,properties:[:])!.write(to:target,options:.withoutOverwriting)
+        }
         settle(0.3)
         check("Pets")
         click(242, 289)
@@ -252,6 +278,9 @@ import ShadowCore
         require(prefs.creating, "New design")
         check("Creator")
         click(383, 134)
+        // Preset thumbnails arrive on separate turns of the main loop.
+        settle(1.8)
+        snapshot("Shape")
         click(768, 156)
         check("Chunky preset")
         click(514, 156)
@@ -264,6 +293,18 @@ import ShadowCore
         click(788, 29)
         require(prefs.page == .settings, "Settings navigation")
         check("Settings")
+        snapshot("Cursor")
+        click(768,182)
+        require(prefs.pointerTheme == .ink && prefs.cursorChoice == 3, "Cursor Only")
+        snapshot("Only")
+        let originalStyle = prefs.dotStyle
+        for theme in PointerTheme.allCases {
+            prefs.pointerTheme = theme
+            settle(0.06)
+        }
+        click(500,182)
+        require(prefs.pointerTheme == nil && prefs.dotStyle == originalStyle, "Return to pet")
+        print("Six pointer themes with saved dot restored")
         let size = prefs.size
         click(218, 210)
         print("Size", size, "to", prefs.size)
@@ -293,6 +334,19 @@ import ShadowCore
         guard let room = PlayView.current,
             let props = room.subviews.compactMap({ $0 as? PlayProps }).first
         else { exit(1) }
+        // In Cursor only the desktop owns the pointer, including over Play.
+        // Never give Play a second dot or a transparent cursor rectangle.
+        for petMode: Int32 in [2, 1, 0] {
+            prefs.cursorChoice = petMode
+            prefs.pointerTheme = .lagoon
+            settle(0.24)
+            require(PlayView.current === room && room.pointerMode == 0, "No second cursor inside Play")
+            prefs.pointerTheme = nil
+            settle(0.24)
+            require(room.pointerMode == petMode, "Restore Play pointer")
+        }
+        prefs.cursorChoice = 2
+        print("Play yielded to the theme and restored each of the three pet modes")
         let firstScene = prefs.playScene
         let originalLight = prefs.playInverted
         for _ in PlayScene.allCases {

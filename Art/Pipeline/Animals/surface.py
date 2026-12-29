@@ -183,7 +183,15 @@ def lionhead(a,y,z):
 def bridge_head(x,y,z,shape,ear=None,tufts=0,rabbit=None,poodle=False,pug=False,silhouette=""):
     f=shell(x,y,z,shape)
     a=np.abs(x)
-    if silhouette in ("panda","raccoon","otter","ferret","tuft","squirrel","skunk","hamster","cavy","bear"):
+    if silhouette in ("ferret","squirrel","hamster","cavy"):
+        from pocket import shell_field
+        return shell_field(a,y,z,silhouette,ear,shape)
+    if silhouette in ("tiger","lion","leopard"):
+        if silhouette=="lion":
+            from wildcats import mane
+            f=mane(f,a,y,z)
+        f=union(f,bowl(a,y,z,ear,False)[0],.049)
+    elif silhouette in ("panda","raccoon","otter","tuft","skunk","bear"):
         f=union(f,bowl(a,y,z,ear,silhouette=="panda")[0],.067)
     elif ear:
         f=union(f,prick(a,y,z,ear),.122)
@@ -191,17 +199,11 @@ def bridge_head(x,y,z,shape,ear=None,tufts=0,rabbit=None,poodle=False,pug=False,
         # Paired whisker pads grow out of the muzzle, leaving a soft split
         # under the nose. Their outer contour reads even at cursor scale.
         f=union(f,ball(a-.132,y+.597,z+.251,(.195,.163,.155)),.064)
-    if silhouette in ("squirrel","tuft","hamster"):
-        # Press the cheeks out around the muzzle. Keep the eye seats clear.
-        radius = .293 if silhouette == "hamster" else .205
-        f=union(f,ball(a-.405,y+.286,z+.177,(radius,.268,.194)),.081)
     if silhouette == "tuft":
+        f=union(f,ball(a-.405,y+.286,z+.177,(.205,.268,.194)),.081)
         for i in range(3):
             lock=ball(a-.507-.033*i-.22*(z-.726),y+.045-.048*i,z-.733+.031*i,(.046,.053,.171-.027*i))
             f=union(f,lock,.039)
-    if silhouette == "cavy":
-        fold=ball(a-.563,y+.059,z-.23+.316*(a-.572),(.171,.112,.154))
-        f=union(f,fold,.046)
     if silhouette == "bear":
         # Continuous brow bridge and low, contrasting muzzle pad.
         f=union(f,ball(a,y+.593,z+.248,(.32,.187,.218)),.068)

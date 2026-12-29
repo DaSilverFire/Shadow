@@ -34,6 +34,9 @@ class Glass {
     bool shown = false;
 
   private:
+    void releaseBitmap();
+    HWND createWindow() const;
+    const wstring kind;
     Studio &studio;
     HDC memory = nullptr;
     HBITMAP bitmap = nullptr;
@@ -69,6 +72,17 @@ class Stage {
     const uint8_t *pixels(Size &, POINT &, size_t &row) const;
 
   private:
+    bool paint(const Cat &, const SCPortrait &, const SCOutput &, double, const SCDisplay &,
+               bool aside, bool confined, double repeatY, const Wander::Frame *, int artTool);
+    // Only a plain, unconfined pet can move on a repeated picture. Never
+    // carry a pose to a different screen, pet, tool or protected route.
+    struct LastPicture {
+        uint64_t serial = 0;
+        double scale = 0;
+        SCDisplay screen{};
+        SCPoint anchor{};
+        POINT corner{};
+    } last;
     vector<RECT> protectedScreens;
     bool protectedArea(RECT) const;
     void leaveBehind(const SCOutput &, double scale, double unit, uint32_t which);

@@ -198,6 +198,7 @@ struct PetFinish: Equatable, Codable {
     // Both optional recipe groups are absent on all earlier pets.
     var regions: FurColors?
     var proportions: BodyShape?
+    var groom: GroomStyle?
     var lookKey: String?
     var memeKey: String?
     var setPieces: [String: String]?
@@ -240,7 +241,7 @@ struct PetFinish: Equatable, Codable {
         SIMD3(Float((value >> 16) & 255), Float((value >> 8) & 255), Float(value & 255)) / 255
     }
     var isPlain: Bool {
-        regions == nil && proportions == nil && lookKey == nil && memeKey == nil && setPieces == nil && coat == nil && eyes == nil && otherEye == nil && beans == nil && wear == .none && wardrobe.isPlain
+        regions == nil && proportions == nil && groom == nil && lookKey == nil && memeKey == nil && setPieces == nil && coat == nil && eyes == nil && otherEye == nil && beans == nil && wear == .none && wardrobe.isPlain
             && tip == .natural && glint == .natural
     }
 }
@@ -310,7 +311,9 @@ final class CatModel {
         self.url = url
         name = String(cString: sc_model_mesh(model).name)
     }
-    deinit { if original == nil { sc_model_close(handle) } }
+    deinit {
+        if original == nil { sc_model_close(handle) }
+    }
 
     static let riversideDogs = [
         "Pretzel": "Long-haired dachshund", "Schnitzel": "Wire-haired dachshund",
@@ -593,8 +596,8 @@ final class CatRenderer {
             let finish = model.appearance
             let outfit = finish.wardrobe
             shape = SIMD4(Float(PetFinish.Ears.allCases.firstIndex(of: outfit.ears)!),
-                          outfit.face == .round ? 1.105 : outfit.face == .narrow ? 0.908 : 1,
-                          Float(PetFinish.Tail.allCases.firstIndex(of: outfit.tail)!),
+                          finish.styling.head != 0 ? 1 : outfit.face == .round ? 1.105 : outfit.face == .narrow ? 0.908 : 1,
+                          finish.styling.tail != 0 ? 0 : Float(PetFinish.Tail.allCases.firstIndex(of: outfit.tail)!),
                           finish.tip == .natural ? 0:Float(sc_tail_joints(model.handle)))
             let hat = outfit.hatTint ?? outfit.hat.color
             let cloth = outfit.clothTint ?? outfit.clothes.color
@@ -606,11 +609,14 @@ final class CatRenderer {
             // data, has not changed. An eye or outfit edit stays inexpensive.
             let alien = (model.meme == .gnarp || model.meme == .geeble) && model.finish.keepMemeCoat != true
             let regions = alien ? nil : finish.regions
-            let recolor = !alien && (regions != nil || (design == nil && finish.coat != nil))
+            var styling = finish.styling
+            if alien { styling.pattern = 0 }
+            let fittedFur = styling != GroomStyle()
+            let recolor = !alien && (regions != nil || styling.fluff > 0 || styling.pattern != 0 || (design == nil && finish.coat != nil))
             let body = finish.bodyShape
             if let shared, let previous = shared.model, previous.design?.id == design?.id,
                previous.appearance.coat == finish.coat, previous.appearance.regions == finish.regions,
-               previous.appearance.proportions == finish.proportions,
+               previous.appearance.proportions == finish.proportions, previous.appearance.groom == finish.groom,
                previous.meme == model.meme, previous.finish.keepMemeCoat == model.finish.keepMemeCoat {
                 vertices = shared.vertices
                 muzzle = shared.muzzle
@@ -626,16 +632,17 @@ final class CatRenderer {
                     guard sc_model_look(model.handle, design.index, finish.coat.map { Int32($0 & 0xffffff) } ?? -1,
                                         out, m.vertexCount) != 0 else { return nil }
                 }
-                if recolor || body.fitted {
+                if recolor || body.fitted || fittedFur {
                     let out = buffer.contents().assumingMemoryBound(to: SCVertex.self)
                     if recolor {
                         let palette = finish.furColors.pigments(coat: design == nil ? finish.coat : nil)
                         guard sc_fur_colors(model.handle,palette,out,m.vertexCount) == 1 else { return nil }
                     }
                     if body.fitted && sc_shape_body(model.handle,body.form,out,m.vertexCount) != 1 { return nil }
+                    if styling != GroomStyle() && sc_groom(model.handle,styling.native,out,m.vertexCount) != 1 { return nil }
                 }
                 #if arch(x86_64)
-                if buffer.storageMode == .managed && (design != nil || recolor || body.fitted) {
+                if buffer.storageMode == .managed && (design != nil || recolor || body.fitted || fittedFur) {
                     buffer.didModifyRange(0..<buffer.length)
                 }
                 #endif
@@ -1061,7 +1068,7 @@ final class CatRenderer {
                 type: .triangle, indexCount: run.count, indexType: .uint32, indexBuffer: coat.indices,
                 indexBufferOffset: run.first * 4)
         }
-        if whole, let muzzle = coat.muzzle, var paint = coat.headPaint {
+        if whole, let muzzle = coat.muzzle, var paint = coat.headPaint, coat.pictures.indices.contains(Int(paint.picture)) {
             body.setVertexBuffer(muzzle.vertices, offset: 0, index: 0)
             body.setFragmentTexture(coat.pictures[Int(paint.picture)], index: 0)
             body.setFragmentBytes(&paint, length: MemoryLayout<Paint>.stride, index: 0)
@@ -1265,8 +1272,11 @@ final class CatRenderer {
                 }
             } else if (view.shape.z>0 && mainBone>=31 && mainBone<=42) {
                 float arc=dot(float4(v.bones),v.weights)-31;
+                // Brush has one soft crest. Keep the tip narrower than
+                // Plume, including when it sits on top of a fluffy coat.
+                float brush=.016+.077*smoothstep(0.,4.9,arc)*(1.-smoothstep(5.6,11.,arc));
                 float amount=view.shape.z==1 ? -.027 : view.shape.z==2
-                    ? .098*smoothstep(.0,5.,arc) : .082*(.85+.15*cos(arc*3.4));
+                    ? .098*smoothstep(0.,5.,arc) : brush;
                 fitted += normalize(v.normal)*amount;
             }
             const float4 rest = float4(fitted, 1);

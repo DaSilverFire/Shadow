@@ -46,6 +46,7 @@ Arrow standardArrow(DWORD cursor);
 Arrow hitArrow(LRESULT hit, bool titleBars);
 // Straight-alpha BGRA, click point at floor(side / 2) on both axes.
 vector<uint8_t> arrowPixels(int side, Arrow, const DotStyle &);
+vector<uint8_t> themePixels(int side, bool link, const DotStyle &);
 // The supplemental layer never owns a cursor or accepts input.
 vector<uint8_t> hintPixels(int side, ArrowHint, double unit, const DotStyle &);
 ArrowHint dividerShape(const vector<uint8_t> &mask, int w, int h, POINT hot);

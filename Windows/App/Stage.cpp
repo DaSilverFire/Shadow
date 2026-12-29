@@ -7,63 +7,84 @@ bool Stage::offstage = false;
 int Stage::refuse = 0;
 
 // ---- A window one can see through ------------------------------------------------------------------
-Glass::Glass(Studio &s, const wchar_t *kind) : studio(s) {
+Glass::Glass(Studio &s, const wchar_t *name) : kind(name), studio(s) {
+    window = createWindow();
+}
+HWND Glass::createWindow() const {
     WNDCLASSW c{};
     c.lpfnWndProc = [](HWND w, UINT m, WPARAM a, LPARAM b) -> LRESULT {
         if (m == WM_NCHITTEST)
             return HTTRANSPARENT;
         if (m == WM_MOUSEACTIVATE)
             return MA_NOACTIVATE;
+        if (m == WM_ERASEBKGND)
+            return 1; // Only an explicitly submitted alpha bitmap belongs here.
         return DefWindowProcW(w, m, a, b);
     };
     c.hInstance = GetModuleHandleW(nullptr);
-    c.lpszClassName = kind;
+    c.lpszClassName = kind.c_str();
     RegisterClassW(&c);
-    window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, c.lpszClassName, L"Shadow",
+    return CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, c.lpszClassName, L"Shadow",
                              WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, c.hInstance, nullptr);
 }
 Glass::~Glass() {
+    releaseBitmap();
+    if (window)
+        DestroyWindow(window);
+}
+void Glass::releaseBitmap() {
     if (memory) {
         SelectObject(memory, before);
         DeleteDC(memory);
     }
     if (bitmap)
         DeleteObject(bitmap);
-    if (window)
-        DestroyWindow(window);
 }
 bool Glass::prepare(Size s) {
+    if (s.wide < 1 || s.high < 1 || s.wide > 4096 || s.high > 4096 || !studio.overlayReady())
+        return false;
     // Sizes come in steps, so a change of size doesn't mean new surfaces each time.
     const Size steps{(s.wide + 63) / 64 * 64, (s.high + 63) / 64 * 64};
-    if (canvas && size.wide >= s.wide && size.high >= s.high && size.wide <= steps.wide * 2 + 128)
+    if (canvas && bits && memory && bitmap && size.wide >= s.wide && size.high >= s.high &&
+        canvas->size.wide >= s.wide && canvas->size.high >= s.high && size.wide <= steps.wide * 2 + 128)
         return true;
-    if (memory)
-        SelectObject(memory, before);
-    if (bitmap)
-        DeleteObject(bitmap);
-    bitmap = nullptr;
-    canvas = studio.canvas(steps);
-    if (!canvas)
+    // A failed resize must leave the previously selected bitmap intact.
+    auto next = studio.canvas(steps);
+    if (!next || !next->page)
         return false;
-    size = steps;
-    if (!memory)
-        memory = CreateCompatibleDC(nullptr);
+    const HDC dc = CreateCompatibleDC(nullptr);
+    if (!dc)
+        return false;
     BITMAPINFO b{};
     b.bmiHeader.biSize = sizeof b.bmiHeader;
-    b.bmiHeader.biWidth = size.wide, b.bmiHeader.biHeight = -size.high; // top row first
+    b.bmiHeader.biWidth = steps.wide, b.bmiHeader.biHeight = -steps.high; // top row first
     b.bmiHeader.biPlanes = 1, b.bmiHeader.biBitCount = 32;
     void *raw = nullptr;
-    bitmap = CreateDIBSection(memory, &b, DIB_RGB_COLORS, &raw, nullptr, 0);
-    bits = static_cast<uint8_t *>(raw);
-    if (!bitmap)
+    const HBITMAP dib = CreateDIBSection(dc, &b, DIB_RGB_COLORS, &raw, nullptr, 0);
+    const auto old = dib && raw ? SelectObject(dc, dib) : nullptr;
+    if (!old || old == HGDI_ERROR) {
+        if (dib)
+            DeleteObject(dib);
+        DeleteDC(dc);
         return false;
-    before = SelectObject(memory, bitmap);
+    }
+    releaseBitmap();
+    canvas = std::move(next);
+    memory = dc;
+    before = old;
+    bitmap = dib;
+    bits = static_cast<uint8_t *>(raw);
+    size = steps;
+    used = {};
     return true;
 }
 bool Glass::fetch(Size need, POINT corner) {
-    if (!studio.read(*canvas, need, bits, size_t(size.wide) * 4))
+    if (!canvas || !bits || !memory || !bitmap || need.wide <= 0 || need.high <= 0 ||
+        need.wide > size.wide || need.high > size.high)
         return false;
-    GdiFlush();
+    // Finish GDI's use of the old pixels before writing the DIB directly.
+    if (!GdiFlush() || !studio.read(*canvas, need, bits, size_t(size.wide) * 4, Studio::Readback::Overlay))
+        return false;
     used = need, at = corner;
     return true;
 }
@@ -71,6 +92,11 @@ bool Glass::put(double opacity) {
     return part(*this, {at.x, at.y, at.x + used.wide, at.y + used.high}, 0, opacity);
 }
 bool Glass::part(const Glass &source, const RECT &viewport, LONG shift, double opacity) {
+    if (!source.bits || !source.memory || source.used.wide < 1 || source.used.high < 1 ||
+        source.used.wide > source.size.wide || source.used.high > source.size.high) {
+        hide();
+        return false;
+    }
     const POINT start{source.at.x, source.at.y + shift};
     const RECT full{start.x, start.y, start.x + source.used.wide, start.y + source.used.high};
     RECT area{};
@@ -83,13 +109,26 @@ bool Glass::part(const Glass &source, const RECT &viewport, LONG shift, double o
     POINT to{area.left, area.top}, from{area.left - start.x, area.top - start.y};
     SIZE extent{area.right - area.left, area.bottom - area.top};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, BYTE(std::lround(255 * std::clamp(opacity, 0., 1.))), AC_SRC_ALPHA};
-    if (!UpdateLayeredWindow(window, nullptr, &to, &extent, source.memory, &from, 0, &blend, ULW_ALPHA)) {
-        note("can't be shown: %lu", GetLastError());
-        return false;
+    const auto submit = [&] {
+        return window && UpdateLayeredWindow(window, nullptr, &to, &extent, source.memory, &from,
+                                             0, &blend, ULW_ALPHA);
+    };
+    if (!submit()) {
+        // A lost layered surface is independent of the Direct3D device.
+        // Retire it immediately and show the replacement only after upload.
+        note("desktop layer refused a picture: %lu", GetLastError());
+        hide();
+        if (window)
+            DestroyWindow(window);
+        window = createWindow();
+        if (!submit())
+            return false;
     }
     if (!shown) {
+        if (!SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
+                          SWP_SHOWWINDOW | SWP_NOOWNERZORDER))
+            return false;
         shown = true;
-        SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
     }
     return true;
 }
@@ -97,7 +136,8 @@ void Glass::hide() {
     if (!shown)
         return;
     shown = false;
-    ShowWindow(window, SW_HIDE);
+    if (!Stage::offstage)
+        ShowWindow(window, SW_HIDE);
 }
 
 // ---- Him ----------------------------------------------------------------------------------------------
@@ -162,6 +202,44 @@ void Stage::marker(const Cat &cat, const GameSight &style, HWND game, const vect
 }
 bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display,
                  bool aside, bool confined, double repeatY, const Wander::Frame *adventure, int artTool) {
+    const bool plain = !aside && !confined && !repeatY && !adventure && artTool == SCArtNone &&
+                       protectedScreens.empty() && !dreams.active() && !chase.active() &&
+                       p.desk <= 0 && f.speech <= .01 &&
+                       std::none_of(std::begin(f.rings), std::end(f.rings),
+                                    [](const SCRing &ring) { return ring.age >= 0; });
+    if (paint(cat, p, f, scale, display, aside, confined, repeatY, adventure, artTool)) {
+        if (plain && drawn && him.shown)
+            last = {cat.serial, scale, display, f.anchor, him.at};
+        else
+            last = {};
+        return true;
+    }
+    // The dot belongs to Windows. Keep his last good transparent pose with
+    // the *new* engine anchor while retrying a late frame, not at the old
+    // screen coordinates. A failed upload or a resize invalidates the DIB.
+    const auto &s = last.screen;
+    if (!drawn && plain && him.shown && last.serial == cat.serial && last.scale == scale &&
+        s.left == display.left && s.top == display.top && s.width == display.width &&
+        s.height == display.height && him.used.wide && him.used.high) {
+        him.at = {last.corner.x + std::lround(f.anchor.x - last.anchor.x),
+                  last.corner.y + std::lround(f.anchor.y - last.anchor.y)};
+        if (him.put(f.opacity)) {
+            drawn = true;
+            return false; // A repeat is not a healthy frame for device recovery.
+        }
+    }
+    drawn = false;
+    last = {};
+    him.hide();
+    if (wrap)
+        wrap->hide();
+    for (auto &ring : rings)
+        if (ring)
+            ring->hide();
+    return false;
+}
+bool Stage::paint(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display,
+                  bool aside, bool confined, double repeatY, const Wander::Frame *adventure, int artTool) {
     drawn = false;
     if (!protectedScreens.empty()) {
         // A trailing paw or tail must not cross the monitor seam either.
@@ -239,8 +317,10 @@ bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double 
         pen->BeginDraw();
         marks.keyboard(p, root, scale);
         marks.rings(f, place, scale, with);
-        pen->EndDraw();
+        const HRESULT result = pen->EndDraw();
         pen->SetTarget(nullptr);
+        if (FAILED(result))
+            return false;
     }
     if (!chase.active())
         runners.clear();
@@ -261,8 +341,10 @@ bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double 
         dreams.draw(studio, place);
         if (aloud)
             marks.bubble(f, {words.left - float(corner.x), words.top - float(corner.y), words.right - float(corner.x), words.bottom - float(corner.y)}, cat.movement());
-        pen->EndDraw();
+        const HRESULT result = pen->EndDraw();
         pen->SetTarget(nullptr);
+        if (FAILED(result))
+            return false;
     }
     if (!him.fetch(need, corner))
         return false;
@@ -308,10 +390,10 @@ void Stage::leaveBehind(const SCOutput &f, double scale, double unit, uint32_t w
         pen->SetTarget(g->canvas->page.get());
         pen->BeginDraw();
         marks.rings(f, {double(corner.x), double(corner.y)}, scale, 1u << n);
-        pen->EndDraw();
+        const HRESULT result = pen->EndDraw();
         pen->SetTarget(nullptr);
-        if (g->fetch(need, corner))
-            g->put(1);
+        if (FAILED(result) || !g->fetch(need, corner) || !g->put(1))
+            g->hide();
     }
 }
 void Stage::raise() {
@@ -320,7 +402,11 @@ void Stage::raise() {
     // Menus and tooltips are made on top of everything, and that includes him.
     const RECT mine{him.at.x, him.at.y, him.at.x + him.used.wide, him.at.y + him.used.high};
     HWND over = nullptr;
-    for (HWND w = GetWindow(him.window, GW_HWNDPREV); w && !over; w = GetWindow(w, GW_HWNDPREV)) {
+    // The Z order can change during the walk. Never spend a whole frame
+    // chasing a window which keeps moving above and below another one.
+    int remaining = 64;
+    for (HWND w = GetWindow(him.window, GW_HWNDPREV); w && !over && remaining-- > 0;
+         w = GetWindow(w, GW_HWNDPREV)) {
         RECT box{}, both{};
         DWORD cloaked = 0;
         if ((!accents || w != accents->window) && IsWindowVisible(w) && GetWindowRect(w, &box) && IntersectRect(&both, &box, &mine) &&
@@ -441,6 +527,8 @@ bool Stage::decorate(POINT p, UINT dpi, const DotStyle &s, bool click, double no
     return true;
 }
 void Stage::hide() {
+    last = {};
+    drawn = false;
     clearDecor();
     clearGrip();
     dreams.stop();

@@ -79,8 +79,13 @@ void roomControls(Studio &studio) {
             click(s, id("jump shape", 0));
             s.frame();
             inside(s, size);
-            click(s, key("ears", 2));
+            pages.ui.focusKey(id("tail"));
+            s.frame();
+            s.frame();
             click(s, key("tail", 3));
+            s.key(VK_END);
+            s.frame();
+            click(s, key("ears", 2));
             expect(pages.portable().profile.finish.ears == Finish::Tall &&
                        pages.portable().profile.finish.tail == Finish::Brush,
                    "illustrated ear and tail choices");
@@ -160,6 +165,23 @@ void roomControls(Studio &studio) {
                 click(s, key("pointer", j));
                 expect(s.prefs.mode() == 2 - j, "three cursor modes");
             }
+            const auto dot = s.prefs.dot;
+            click(s, key("pointer", 3));
+            expect(s.prefs.cursorChoice() == 3 && !visible(s, id("dot")) && visible(s, id("theme size")),
+                   "cursor-only gallery replaces pet pointer controls");
+            for (int j = 0; j < 6; ++j) {
+                click(s, key("pointer themes", j));
+                expect(s.prefs.pointerTheme.index == j && checked(s, key("pointer themes", j)) &&
+                           s.prefs.desktopPointer().theme == j, "complete theme choice");
+                inside(s, size);
+            }
+            s.key(VK_UP);
+            expect(s.prefs.pointerTheme.index == 2, "arrow navigation in theme grid");
+            s.pages.ui.focusKey(id("theme size"));
+            s.key(VK_RIGHT);
+            expect(s.prefs.pointerTheme.size == 11, "theme size by keyboard");
+            click(s, key("pointer", 0));
+            expect(!s.prefs.pointerTheme.enabled && s.prefs.desktopPointer() == dot, "restore previous pet dot");
             for (const auto *name : {"dot", "open edge", "open sight"}) {
                 click(s, id(name));
                 expect(s.pages.editing || s.pages.edging || s.pages.aiming, "open cursor tool");

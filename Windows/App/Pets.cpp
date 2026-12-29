@@ -86,6 +86,9 @@ constexpr Breed breeds[] = {
     {L"Toffee", L"Chocolate tricolor", .64},
     {L"Luna", L"Blue gray wolf", .64},
     {L"Orson", L"Spectacled bear", .64},
+    {L"Sola", L"Tiger", .64},
+    {L"Lumi", L"Snow leopard", .64},
+    {L"Leo", L"Lion", .64},
 };
 /// Those who are open somewhere, and those on their way.
 struct Open {
@@ -98,8 +101,10 @@ std::map<wstring, Open> opened;
 
 CatRef make(const CatFile &f) {
     const double t = now();
+    bool previous = false;
     SCModel *m = f.inside ? sc_model_load(f.inside.data, f.inside.size) :
-                 !f.path.empty() ? sc_model_open(narrow(f.path).c_str()) : PetSupply::shared().load(f.name);
+                 !f.path.empty() ? sc_model_open(narrow(f.path).c_str()) :
+                                  PetSupply::shared().load(f.name, -1, false, &previous);
     if (!m) {
         note("%s can't be read", narrow(f.name).c_str());
         return nullptr;
@@ -107,6 +112,7 @@ CatRef make(const CatFile &f) {
     auto cat = std::make_shared<Cat>();
     cat->owner = {m, sc_model_close};
     cat->model = m;
+    cat->previousBody = previous;
     cat->name = f.name;
     cat->eye = f.eye;
     cat->family = sc_model_species(m);
@@ -183,6 +189,9 @@ CatRef dressed(const CatRef &c, const Finish &f) {
 bool CatFile::available() const {
     return inside || !path.empty() || PetSupply::shared().ready(name);
 }
+bool CatFile::matches(const CatRef &c) const {
+    return c && c->name == name && (!c->previousBody || PetSupply::shared().updateAvailable(name));
+}
 void CatFile::invalidate(const wstring &id) {
     std::lock_guard hold(lock);
     opened.erase(id);
@@ -205,6 +214,10 @@ CatRef CatFile::open() const {
         }
         const auto c = coming.get();
         const std::lock_guard<std::mutex> hold(lock);
+        // An update can finish while this caller is waiting for an older
+        // asynchronous open. Never put that old model back in the cache.
+        if (c && !matches(c))
+            continue;
         opened[name].cat = c, opened[name].broken = !c;
         return c;
     }

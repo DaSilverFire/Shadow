@@ -2,8 +2,8 @@
 """Make a small starting collection and independently verifiable downloadable pets.
 
 From the project root, run
-    python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats OUT 0.5.0
-    python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats OUT 0.5.0
+    python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats OUT 0.5.1
+    python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats OUT 0.5.1
 OUT is a fresh directory. Put OUT/Cats in Resources. The single .shadowpack
 file is a release asset that can also be opened locally. Byte ranges are
 absolute within the pack. Only the index in the signed app is trusted.

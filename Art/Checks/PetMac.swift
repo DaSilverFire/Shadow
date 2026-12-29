@@ -581,7 +581,7 @@ import SwiftUI
         testDot()
         print("Dot colors, sizes, exact center, typing, persistence and reset checked")
         let files = CatModel.files()
-        precondition(files.count == 106)
+        precondition(files.count == 109)
         SpaceChecks.check(CatModel(url: files[0])!)
         EdgeChecks.check(files)
         ZoomChecks.check(files)
@@ -603,7 +603,7 @@ import SwiftUI
     }
 
     static func checkProfiles(_ files: [URL]) {
-        let totals = [15, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4]
+        let totals = [18, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4]
         precondition(totals.reduce(0, +) == files.count)
         precondition(totals.count == PetSpecies.allCases.count)
         for (family, total) in zip(PetSpecies.allCases, totals) {

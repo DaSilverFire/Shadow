@@ -4,10 +4,13 @@
 
 namespace win {
 bool preloadTestLibrary = true;
-PetSupply &PetSupply::shared() {
+const updates::Path &testLibraryFolder() {
     static const auto folder = updates::Path(folderOf(thisFile())) / L"Tests.local" /
                                (preloadTestLibrary ? L"All" : updates::freshId());
-    static PetSupply library(folder);
+    return folder;
+}
+PetSupply &PetSupply::shared() {
+    static PetSupply library(testLibraryFolder());
     static const bool loaded = [] {
         if (!preloadTestLibrary || library.entries().empty())
             return false;

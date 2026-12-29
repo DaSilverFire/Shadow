@@ -26,11 +26,11 @@ def main():
         raise SystemExit("Set SHADOW_COLLECTION to the folder created by bundle.py make.")
     collection = Path(os.environ["SHADOW_COLLECTION"]).resolve()
     catalog = json.loads((collection / "Cats" / "PetCatalog.json").read_text())
-    if catalog["version"] != "0.5.0" or len(catalog["pets"]) != 106:
-        raise SystemExit("Point SHADOW_COLLECTION at the verified 0.5.0 pack and Cats folder.")
-    pack = collection / "Shadow-Pets-0.5.0.shadowpack"
+    if catalog["version"] != "0.5.1" or len(catalog["pets"]) != 109:
+        raise SystemExit("Point SHADOW_COLLECTION at the verified 0.5.1 pack and Cats folder.")
+    pack = collection / "Shadow-Pets-0.5.1.shadowpack"
     if pack.stat().st_size != catalog["size"]:
-        raise SystemExit("Use the verified 0.5.0 pet pack.")
+        raise SystemExit("Use the verified 0.5.1 pet pack.")
     os.chdir(root)
     with tempfile.TemporaryDirectory(prefix="ShadowRoomBuild.") as temp:
         staging = Path(temp)
@@ -39,22 +39,26 @@ def main():
             "-j", os.getenv("SHADOW_JOBS", "3"))
         product = build / "out" / "Products" / "Debug"
         volume = staging / "Volume"
-        app = volume / "Shadow Custom Studio Preview.app"
+        app = volume / "Shadow Wild Studio Preview.app"
         contents = app / "Contents"
         (contents / "MacOS").mkdir(parents=True)
         (contents / "Resources").mkdir()
         run(sys.executable, "-B", root / "Art/Pipeline/Rooms/stage.py", contents / "Resources/Rooms")
         run("ditto", "--norsrc", "--noextattr", collection / "Cats", contents / "Resources" / "Cats")
         run("ditto", "--norsrc", "--noextattr", pack, volume / pack.name)
-        for item in ["Sounds", "Shadow.icns", "Tangerine.png"]:
+        # The classic 32 kHz meow and fallback purr live beside the bank.
+        (contents / "Resources/Sounds").mkdir()
+        for name in ["meow.wav", "purr.wav"]:
+            run("ditto", "--norsrc", "--noextattr", root / "Assets/Sounds" / name, contents / "Resources/Sounds" / name)
+        for item in ["Shadow.icns", "Tangerine.png"]:
             run("ditto", "--norsrc", "--noextattr", resources / item, contents / "Resources" / item)
         run(sys.executable, "-B", root / "Art/Pipeline/Audio/stage.py", contents / "Resources/Sounds")
-        title = "Shadow Custom Studio Preview"
+        title = "Shadow Wild Studio Preview"
         with (contents / "Info.plist").open("wb") as fp:
-            plistlib.dump(dict(CFBundleIdentifier="local.shadowcat.custom75.preview050",
+            plistlib.dump(dict(CFBundleIdentifier="local.shadowcat.wild79.preview051",
                                CFBundleExecutable=title, CFBundleDisplayName=title, CFBundleName=title,
                                CFBundlePackageType="APPL", CFBundleIconFile="Shadow.icns",
-                               CFBundleVersion="75", CFBundleShortVersionString="0.5.0",
+                               CFBundleVersion="79", CFBundleShortVersionString="0.5.1",
                                NSHighResolutionCapable=True, LSMinimumSystemVersion="14.0",
                                LSApplicationCategoryType="public.app-category.utilities"), fp)
         executable = contents / "MacOS" / title
@@ -74,8 +78,8 @@ def main():
         run(executable, "--verify-window")
         dest.parent.mkdir(exist_ok=True, parents=True)
         if dest.suffix == ".dmg":
-            samples = sorted((root / "Art/Creator/CustomStudio").glob("*.shadowpet"))
-            if len(samples) != 4:
+            samples = sorted((root / "Art/Creator/CustomStudio").glob("*.shadowpet")) + sorted((root / "Art/Creator/WildStudio").glob("*.shadowpet"))
+            if len(samples) != 7:
                 raise SystemExit("Missing Custom Studio recipes")
             (volume / "Examples").mkdir()
             for recipe in samples:
@@ -84,11 +88,12 @@ def main():
                 if target.read_bytes() != recipe.read_bytes():
                     raise SystemExit("Recipe copy changed")
             (volume / "Read me.txt").write_text(
-                "Shadow Custom Studio Preview 0.5.0\n\n"
-                "Open Shadow Custom Studio Preview here. No installation is needed.\n"
+                "Shadow Wild Studio Preview 0.5.1\n\n"
+                "Open Shadow Wild Studio Preview here. No installation is needed.\n"
                 "Use the house in the menu bar to try the compact panel.\n"
-                "Use File → Import Pet to open one of the four sample designs in Examples.\n"
-                "Open Pets and choose +. In Shape, try Slim or Chunky and tune each part.\n"
+                "Use File → Import Pet to open one of the seven sample designs in Examples.\n"
+                "Open Pets and choose +. In Shape, adjust fluff, then pick a head, tail and coat pattern.\n"
+                "Settings → Cursor → Cursor only previews six themes. This preview leaves the desktop pointer alone.\n"
                 "Scroll through Colors to mix the coat, face, ears, markings, paws and tail.\n"
                 "Choose Toe beans or Show paw pads to see the new one-paw pose.\n"
                 "Choose Settings → Reactions → Drawing tools. Draw on the practice pad and switch tools.\n"
@@ -97,14 +102,14 @@ def main():
                 "Choose Studio to play tricks, save a look or make a postcard.\n"
                 "Switch rooms and day or night in Play. See the view change in Pets.\n"
                 "Play now includes Moon Bells, Star Catch and Paw Post.\n"
-                "Choose Pet library → New for the sixteen new companions.\n"
+                "Choose Pet library → New to meet Sola, Lumi and Leo.\n"
                 "The adjacent pet pack supplies all optional pets offline.\n\n"
                 "The preview uses separate pets and settings. It leaves the desktop cursor and installed "
                 "copy alone. Automatic installation is unavailable in this preview. "
                 "Close the window to quit, then eject the disk.\n\n"
                 "Built locally for this Mac. Keep this development copy on this Mac.\n", encoding="utf-8")
-            image = staging / "Shadow Custom Studio Preview.dmg"
-            run("hdiutil", "create", "-volname", "Shadow Custom Studio Preview", "-fs", "HFS+",
+            image = staging / "Shadow Wild Studio Preview.dmg"
+            run("hdiutil", "create", "-volname", "Shadow Wild Studio Preview", "-fs", "HFS+",
                 "-format", "UDZO", "-srcfolder", volume, image)
             run("ditto", "--norsrc", "--noextattr", image, dest)
             run("hdiutil", "verify", dest)

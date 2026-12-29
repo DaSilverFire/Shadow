@@ -552,6 +552,16 @@ typedef struct {
     float reactionPhase;  // normalized, no independent renderer clock
 } SCPortrait;
 
+// Beat tracking operates on a selected game's audio only, supplied by the adapter.
+// No samples retained. Serialize access to a detector, using one monotonic clock.
+typedef struct SCRhythm SCRhythm;
+typedef struct { double phase, strength, bpm; } SCBeat; // phase 0..1 spans two beats
+SCRhythm *sc_rhythm_new(void);
+void sc_rhythm_free(SCRhythm *);
+void sc_rhythm_audio(SCRhythm *, const float *interleaved, int32_t frames, int32_t channels, double rate, double endTime);
+SCBeat sc_rhythm_beat(const SCRhythm *, double now);
+void sc_rhythm_pose(const SCModel *, SCBeat beat, double mix, SCPortrait *picture);
+
 // Dogs have a hinged chin and a tongue. Build once from the fitted vertices
 // (including any creator look). Release the temporary mesh after GPU upload.
 // The original 48 joints and all vertices in the file stay unchanged.
@@ -600,6 +610,13 @@ typedef struct {
 } SCFurColors;
 int32_t sc_shape_body(const SCModel *, SCBodyShape, SCVertex *fitted, int32_t count);
 int32_t sc_fur_colors(const SCModel *, SCFurColors, SCVertex *fitted, int32_t count);
+// Sculpt and paint a fitted built-in coat once after sc_shape_body, before
+// fitting the muzzle or costumes. The copy retains its topology and weights.
+// Head: original, apple, wedge, square, heart. Tail: original, fan, taper,
+// paddle, pom. Pattern: original, tiger, rosettes, saddle, dapple, tuxedo,
+// marbled. Pigment: -1 for contrast or 0xRRGGBB. Fluff: 0 to 100.
+typedef struct { int32_t head, tail, pattern, pigment, fluff; } SCGroomStyle;
+int32_t sc_groom(const SCModel *, SCGroomStyle, SCVertex *fitted, int32_t count);
 // On the render copy, after muzzle and costume transforms. Each value -100..100.
 void sc_shape_head(const SCModel *, int32_t head, int32_t ears, SCPortrait *drawing);
 // Voluntary paw presentation for the color editor. A phase of one holds the pose.

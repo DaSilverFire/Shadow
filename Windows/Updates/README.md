@@ -16,6 +16,8 @@ Build the portable folder with `script/windows.sh`. Set the version and build in
 
 Windows 0.4.4 uses the unchanged 0.4.3 catalog. The ZIP version and the pet archive version are independent in `Version.h`. Keep that older archive available. Both 59 and 60 recognize 0.4.4. The separate room preview uses a different entry point, keeps its own profile and has no scheduled check or install action.
 
+**Desktop 0.5.1 build 84.** The 0.5.0 desktop reader supports the v0.5.1 release. Keep the 16-file layout. Publish `Shadow-Pets-0.5.1.shadowpack` separately on the same tag. Keep earlier archives available. Users can continue using verified older pet models until they choose Update in the library.
+
 **Desktop 0.5.0 build 76.** Windows 0.4.4 build 63 can read this three-part version and update the regular desktop folder. Use the existing 16-file layout. Publish `Shadow-Pets-0.5.0.shadowpack` as a separate asset on the same tag. Keep the older pack available to earlier clients. The regular app keeps the existing profile and reuses installed pets whose payloads still match.
 
 The separate Custom Studio Preview 74 R2 is an isolated application with a private profile and no automatic updater. Keep that ZIP out of the desktop feed. Export any designs you want to transfer from the preview and import them in the desktop app.
@@ -23,14 +25,14 @@ The separate Custom Studio Preview 74 R2 is an isolated application with a priva
 To create just the ZIP for a private handoff, choose a fresh output directory.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-050-build76 0.5.0 76 --package-only
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-051-build84 0.5.1 84 --package-only
 ```
 
 For a distribution release, use the release Mac and the [Sparkle tools](../../Art/Pipeline/Updates/README.md) for this project. Verify the tested folder first. This example assumes that the release owner has authorized signing the update record, and that the short, plain-text notes are ready.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-050-build76 0.5.0 76 \
-  --tag v0.5.0 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-051-build84 0.5.1 84 \
+  --tag v0.5.1 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
 ```
 
 The signing tool uses the existing project account in Keychain. The public key must match [Shadow.pub](../../Art/Pipeline/Updates/Shadow.pub) and the Windows verifier. The tool signs a Windows-specific message, verifies its signature and writes the release record. It never reads a private key into Python or uploads anything.
@@ -39,7 +41,7 @@ For an authorized publication, attach the generated ZIP and `Shadow-Windows.json
 
 ## Optional pet archive
 
-The Windows and Mac builds use the same `Shadow-Pets-0.5.0.shadowpack`. Keep it separate from the 16-file desktop updater ZIP. The build writes it in the Windows build directory. The app pins the catalog inside the executable. For a specific pet it accepts only its assigned range, size and SHA-256. `Transfers.exe` tests the Windows HTTP path entirely in memory.
+The Windows and Mac builds use the same `Shadow-Pets-0.5.1.shadowpack`. Keep it separate from the 16-file desktop updater ZIP. The build writes it in the Windows build directory. The app pins the catalog inside the executable. For a specific pet it accepts only its assigned range, size and SHA-256. `Transfers.exe` tests the Windows HTTP path entirely in memory.
 
 ## What gets checked
 

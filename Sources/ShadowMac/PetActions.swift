@@ -189,7 +189,7 @@ struct PetAction: Codable, Equatable {
         switch file.pathExtension.lowercased() {
         case "glb": list = try PetGLB.actions(bytes)
         case PetFile.type:
-            let recipe = try JSONDecoder().decode(PetFile.self, from: bytes)
+            let recipe = try PetFile.decode(bytes)
             guard recipe.format == "shadow.pet", recipe.version == 1 else { throw PetFileError.version }
             list = recipe.animations
         default: throw PetFileError.format

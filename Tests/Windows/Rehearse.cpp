@@ -133,7 +133,7 @@ vector<Scene> scenes() {
 
 struct Pretend final : Hand {
     const Scene &scene;
-    double began = 0; // with the first picture
+    std::atomic<double> began{0}; // shared with the scene timer
     double last = -1, scrolled = 0;
     uint32_t down = 0;
     SCFingers *pad = sc_fingers_create();
@@ -147,14 +147,20 @@ struct Pretend final : Hand {
     };
     vector<Shot> &shots;
     std::string &log;
-    Desktop *desktop = nullptr;
-    int clip = -1, pictures = 0;
+    std::atomic<Desktop *> desktop{nullptr};
+    int clip = -1;
     bool inWay = false;
-    Size largest;
-    double worst = 0, before = 0;
-    Pretend(const Scene &s, vector<Shot> &to, std::string &l) : scene(s), shots(to), log(l) {}
+    double before = 0;
+    int &pictures;
+    Size &largest;
+    double &worst;
+    Pretend(const Scene &s, vector<Shot> &to, std::string &l, int &count, Size &extent, double &gap)
+        : scene(s), shots(to), log(l), pictures(count), largest(extent), worst(gap) {}
     ~Pretend() override { sc_fingers_destroy(pad); }
-    double time() const { return began > 0 ? now() - began : 0; }
+    double time() const {
+        const auto start = began.load();
+        return start > 0 ? now() - start : 0;
+    }
     bool pointer(POINT &p) override {
         const auto at = scene.path(time());
         p = {LONG(std::lround(at.x)), LONG(std::lround(at.y))};
@@ -192,10 +198,12 @@ struct Pretend final : Hand {
     void shown(const Stage &stage, const SCOutput &f, double) override {
         if (!began) {
             began = now();
-            if (scene.ask >= 0)
-                desktop->request(scene.ask);
-            else if (scene.ask == -2)
-                desktop->pop();
+            if (auto *owner = desktop.load()) {
+                if (scene.ask >= 0)
+                    owner->request(scene.ask);
+                else if (scene.ask == -2)
+                    owner->pop();
+            }
         }
         const double t = time();
         pictures++;
@@ -253,12 +261,15 @@ int wmain(int argc, wchar_t **argv) {
     taking_notes = true;
     Stage::offstage = true;
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    int ran = 0, failed = 0;
+    const auto &everyone = CatFile::all(); // load the test library before starting the render thread
     for (const auto &scene : scenes()) {
         bool wanted = argc < 3;
         for (int i = 2; i < argc; i++)
             wanted |= narrow(argv[i]) == scene.name;
         if (!wanted)
             continue;
+        ++ran;
         vector<Pretend::Shot> shots;
         std::string log;
         int pictures = 0;
@@ -273,12 +284,14 @@ int wmain(int argc, wchar_t **argv) {
             Profile looks;
             looks.finish = scene.finish, looks.motion = scene.motion;
             p.keep(p.cat, looks);
-            auto hand = std::make_unique<Pretend>(scene, shots, log);
+            auto hand = std::make_unique<Pretend>(scene, shots, log, pictures, largest, worst);
             auto *h = hand.get();
             Desktop desktop(p, {}, std::move(hand));
             h->desktop = &desktop;
-            const auto &everyone = CatFile::all();
-            for (int i = 0; i < 600 && h->time() < scene.seconds && (i < 40 || desktop.state().drawing); i++) {
+            // Give cold device creation its own budget. The scene clock only
+            // starts when a real picture has made it through the desktop loop.
+            const double deadline = now() + 60 + scene.seconds;
+            while (now() < deadline && h->time() < scene.seconds && desktop.state().drawing) {
                 Sleep(25);
                 if (const size_t n = scene.change > 0 ? size_t(h->time() / scene.change) % everyone.size() : 0; scene.change > 0 && everyone[n].name != p.cat) {
                     p.cat = everyone[n].name;
@@ -286,7 +299,6 @@ int wmain(int argc, wchar_t **argv) {
                 }
             }
             end = desktop.state();
-            pictures = h->pictures, worst = h->worst, largest = h->largest;
         }
         // Side by side, each on a piece of the desktop around him.
         const int side = 230, columns = 10, rows = std::max(1, (int(shots.size()) + columns - 1) / columns);
@@ -312,11 +324,23 @@ int wmain(int argc, wchar_t **argv) {
         }
         if (shots.empty())
             std::printf("%s: %s\n", scene.name.c_str(), narrow(end.words()).c_str());
+        if (scene.name == "hopeless") {
+            if (end.drawing || !shots.empty())
+                ++failed;
+            continue;
+        }
+        if (shots.empty() || !end.drawing) {
+            ++failed;
+            continue;
+        }
         const bool ok = encode(wstring(argv[1]) + L"\\" + wide(scene.name.c_str()) + L".png", page.data(), w, hgt);
+        if (!ok)
+            ++failed;
         const bool wide_ = largest.wide > 700 || largest.high > 700;
         std::printf("%-7s %3zu shots of %4d pictures, %dx%d at most%s, longest wait %3.0f ms%s:%s\n", scene.name.c_str(), shots.size(), pictures, largest.wide, largest.high,
                     wide_ ? ", TOO LARGE" : "", worst * 1000, ok ? "" : ", NOT SAVED", log.c_str());
         std::fflush(stdout);
     }
-    return 0;
+    CoUninitialize();
+    return !ran || failed ? 1 : 0;
 }

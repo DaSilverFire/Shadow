@@ -1,6 +1,6 @@
 # Shadow’s animal workshop
 
-[Open the 89 editable models](../../Blender/Animals) · [New portraits](../../Preview/NewPets041.png) · [Riverside film](../../Preview/Riverside.mp4) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4)
+[Open the 92 editable models](../../Blender/Animals) · [New portraits](../../Preview/NewPets041.png) · [Riverside film](../../Preview/Riverside.mp4) · [Woodland portraits](../../Preview/Woodland.png) · [Mac tour](../../Preview/Shadow.mp4)
 
 Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Editor on **Shadow • puppet**. Search for **Bright Eyes** to select a performance. The first 59 takes correspond to the desktop movement slots. The remaining actions include greetings and the costume poses. The Text Editor contains a list of takes with their frame ranges. Keep automatic script execution off.
 
@@ -17,6 +17,36 @@ Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Edi
 | Long and wire coats | [Schnitzel](../../Blender/Animals/Schnitzel.blend) | 83 | Loading, Stretch and spin |
 
 The rigs keep all 48 bone names, the original bind matrices and the paw contacts. Dogs, foxes, red pandas and raccoons have a hinged lower jaw. **Jaw** Y scale opens the mouth. Its **Articulation** property mixes pant, call and lick. Rabbits have nine fitted **Sniff and nibble** shapes and a short tail. The Mac renderer adds fine face shading. For editable props and cloth, open a standalone costume scene.
+
+## The 0.5.1 big cats
+
+The [three new designs](wildcats.py) use cat movement with the original paw contacts, 48 bind bones and 59 standard slots. Each Blender file contains 86 editable actions.
+
+| Pet | Distinctive features |
+| --- | --- |
+| [Sola](../../Blender/Animals/Sola.blend) · Tiger | Tapered forehead stripes, winding dark bars and white spots on the backs of the ears |
+| [Lumi](../../Blender/Animals/Lumi.blend) · Snow leopard | Broken rosettes seeded on the mesh, longer cheek tufts and a thick ringed tail |
+| [Leo](../../Blender/Animals/Leo.blend) · Lion | Layered copper mane, cupped ears and a tufted tail |
+
+The [big cat builder](wildcats.sh) generates the live bodies, picker portraits, [native comparison](../../Checks/WildcatGallery.swift) and eight-view sheets. It then bakes the Blender scenes and reopens the portable copies with automatic script execution disabled. Review the turnarounds in `Proof` before replacing any files. Use a Mac with Xcode, Metal, Blender 5.2.2 LTS, zstd and NumPy as described below.
+
+```sh
+scratch="$(mktemp -d)"
+bash Art/Pipeline/Animals/wildcats.sh "$scratch/cats"
+python3 -B Art/Checks/Wildcats051.py --portraits Assets/Cats
+```
+
+### Small companions
+
+[These contour recipes](pocket.py) revise all 18 ferrets, squirrels, hamsters and guinea pigs. They preserve each packed rig, action timeline, paw location and toe-bean insert. The [squirrel brush](../../../Sources/ShadowCore/GroveMotion.hpp) curls over the back and relaxes in a sprint. Ferrets have lower, longer torsos, close-set rounded ears and pale brows with curved masks. The [ferret motion](../../../Sources/ShadowCore/RiverMotion.hpp) raises the haunch while sitting to keep the new coat clear of the ground. Hamsters have rounder cheek pouches, short ears and a tail nub. Guinea pigs have a broad, low jaw, folded ears, a long torso and no visible tail.
+
+Rebuild this group separately. The optional `--previous` argument of [Pocket051.py](../../Checks/Pocket051.py) takes a folder of the original unpacked 0.5.0 assets for direct comparisons of motion and rig data.
+
+```sh
+scratch="$(mktemp -d)"
+bash Art/Pipeline/Animals/wildcats.sh "$scratch/small" --small-pets
+python3 -B Art/Checks/Pocket051.py
+```
 
 ## The 0.5.0 cast
 

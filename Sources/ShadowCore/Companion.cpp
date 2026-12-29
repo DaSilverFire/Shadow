@@ -1302,7 +1302,9 @@ struct SCCompanion {
                     purrAt = pointer;
                     petting = 1;
                     meow = -1;
-                    cue = affection();
+                    // A dog greets the first stroke with a bark. Further
+                    // samples continue this gesture without retriggering it.
+                    cue = model && model->species == SCSpeciesDog ? SCVoiceBark : affection();
                 }
                 lastStroke = now;
                 amuseDue = now + 9;
@@ -1826,6 +1828,34 @@ struct SCCompanion {
         const double own = model ? model->clips[clip].stride : 0;
         return (own > 0 ? own : g == Running ? 3.33 : 1.33) * 34.94; // points at the standard size
     }
+    // A bound lingers over the two airborne beats of a gallop. Sampling
+    // this only once per display frame can skip an entire beat at 30 Hz.
+    // Integrate a continuous seconds-per-stride curve through both beats.
+    // Their eased shoulders preserve the original time spent aloft.
+    void bound(double dt, double speed, double excess, double quickest, double direction) {
+        const double fast = ramp(1., 2., excess);
+        const double ground = 1 / (quickest * mix(1., 1.45, fast));
+        const double glide = 1 / mix(quickest, 2.7, fast);
+        const double lift = 10.4 * ramp(1., 2.4, excess);
+        const auto rate = [&](double u) {
+            const double flight = ramp(.32, .36, u) - ramp(.40, .44, u)
+                                + ramp(.78, .82, u) - ramp(.948, .988, u);
+            return direction / mix(ground, glide, flight);
+        };
+        // The most a substep can cover is a quarter of a shoulder.
+        const int steps = std::max(1, int(std::ceil(dt * speed * 720 - 1e-9)));
+        const double h = dt * speed / steps, settle = closing(dt / steps, .03);
+        for (int i = 0; i < steps; ++i) {
+            double middle = foot + .5 * h * rate(foot);
+            middle -= std::floor(middle);
+            foot += h * rate(middle);
+            foot -= std::floor(foot);
+            const double x = middle < .6 ? (middle - .38) / .04 : (middle - .884) / .084;
+            const double rise = std::max(0., 1. - x * x);
+            // Both the rise and its velocity vanish on contact.
+            floating += (lift * rise * rise * (1 + (4. / 3) * x * x) - floating) * settle;
+        }
+    }
     void walk(double dt, double clock, const SCOptions &opt) {
         const auto ahead = facing(body.yaw);
         const Vec over = body.velocity - under; // the floor, which may be going somewhere itself
@@ -1883,7 +1913,6 @@ struct SCCompanion {
         // longer steps first, then quicker ones, and past that he bounds.
         release = 0;
         reachOut = 1;
-        double rise = 0;
         if (gait != Still) {
             const bool run = gait == Running;
             strideMix.move(run, effort, dt);
@@ -1892,27 +1921,25 @@ struct SCCompanion {
             // from us gets faster, without making the legs any longer.
             reachOut = std::clamp(effort / (stride * (run ? 3.05 : 2.75)), 1., run ? 1.08 : 1.11);
             const double floor = length(over) / unit;
-            double cycles = (std::abs(along) > .4 * floor ? along : 0) / (stride * reachOut);
+            // Fade through a sidestep instead of instantly stopping the
+            // foot clock as the direction crosses the side of the body.
+            const double forward = ramp(.29, .51, std::abs(along) / std::max(floor, 1e-9));
+            double cycles = along * forward / (stride * reachOut);
             const double excess = std::abs(cycles) / quickest;
             if (run)
                 release = ramp(1., 1.25, excess);
+            const double speed = std::max(1., opt.speed);
             if (run && excess > 1) {
-                const double over = std::min(excess, 4.);
-                const double a = foot > .34 && foot < .42 ? (foot - .34) / .08
-                                 : foot > .80 && foot < .968 ? (foot - .80) / .168 : -1;
-                cycles = std::copysign(a >= 0 ? mix(quickest, 2.7, ramp(1., 2., over))
-                                              : quickest * mix(1., 1.45, ramp(1., 2., over)), cycles);
-                if (a >= 0)
-                    rise = std::sin(pi * a) * 10.4 * ramp(1., 2.4, over);
-            } else {
-                cycles = std::clamp(cycles, -quickest, quickest);
+                bound(dt, speed, excess, quickest, std::copysign(1., cycles));
+                return;
             }
+            cycles = std::clamp(cycles, -quickest, quickest);
             if (run && std::abs(cycles) < 1.6)
-                cycles = cycles < -.3 ? cycles : 1.6;
-            foot += cycles * dt * std::max(1., opt.speed);
+                cycles = mix(cycles, 1.6, ramp(-.8, 0., cycles));
+            foot += cycles * dt * speed;
             foot -= std::floor(foot);
         }
-        floating += (rise - floating) * closing(dt, .03);
+        floating *= std::exp(-dt / .03);
     }
     /// A paw comes down on the pointer, and the floor shows it.
     void ripple(double reach) {

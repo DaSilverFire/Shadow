@@ -337,7 +337,7 @@ void geometry(Studio &studio, const fs::path &out, const wstring &acorn) {
     check(bool(poses.tile), "tool target");
     const auto &files = CatFile::all();
     const auto &looks = PetDesign::all();
-    check(files.size() == 106 && looks.size() == 32, "complete pet library");
+    check(files.size() == 109 && looks.size() == 32, "complete pet library");
     for (const auto &file : files) {
         auto cat = file.open();
         check(bool(cat), "stock pet");
@@ -352,7 +352,7 @@ void geometry(Studio &studio, const fs::path &out, const wstring &acorn) {
             }
     }
     poses.flush();
-    check(poses.subjects == 138, "every stock pet and alternate shape");
+    check(poses.subjects == 141, "every stock pet and alternate shape");
     const int fitted = poses.subjects;
     for (const auto *name : {L"Shadow", L"Biscuit", L"Frankie", L"Clover", L"Noodle", L"Orson"}) {
         const auto cat = CatFile::named(name)->open();

@@ -1,0 +1,22 @@
+{
+  "finish": {
+    "charm": 0,
+    "coat": 11171669,
+    "eyes": 12254082,
+    "fabric": 15222864,
+    "groom": {
+      "fluff": 50,
+      "head": 1,
+      "pattern": 5,
+      "pigment": 16771005,
+      "tail": 1
+    },
+    "pattern": 1,
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Sprout",
+  "template": "Shadow",
+  "version": 1
+}

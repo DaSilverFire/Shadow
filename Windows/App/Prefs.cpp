@@ -8,6 +8,7 @@ namespace {
 constexpr auto home = SHADOW_SETTINGS, apart = SHADOW_SETTINGS L"\\MakeWay",
                games = SHADOW_SETTINGS L"\\SightGames", following = SHADOW_SETTINGS L"\\FollowApps",
                drawingApps = SHADOW_SETTINGS L"\\DrawingApps.v1",
+               rhythmApps = SHADOW_SETTINGS L"\\RhythmApps.v1",
                pound = SHADOW_SETTINGS L"\\Pets", grove = SHADOW_SETTINGS L"\\Grove.v1",
                hearts = SHADOW_SETTINGS L"\\FavoritePets.v1",
                looks = SHADOW_SETTINGS L"\\Lookbook.v1",
@@ -65,6 +66,13 @@ Profile profile(const wstring &key, const wstring &id) {
         return v < many ? v : fallback;
     };
     p.nickname = words(key, L"Name", {});
+    auto &groom = p.finish.groom;
+    groom.head = int(one(L"Groom.Head", 5, 0));
+    groom.tail = int(one(L"Groom.Tail", 5, 0));
+    groom.pattern = int(one(L"Groom.Pattern", 7, 0));
+    groom.fluff = int(one(L"Groom.Fluff", 101, 0));
+    if (const auto v = ask(key, L"Groom.Pigment"); v && *v <= 0xffffff)
+        groom.pigment = *v;
     p.finish.coat = dye(L"Coat"), p.finish.eyes = dye(L"Eyes"), p.finish.otherEye = dye(L"RightEye"), p.finish.beans = dye(L"Beans");
     for (size_t i = 0; i < FurColors::keys.size(); ++i) {
         const auto v = ask(key, (L"Fur." + wide(FurColors::keys[i])).c_str());
@@ -162,6 +170,12 @@ void write(const wstring &key, const Profile &p) {
             write(key, name, *d);
     };
     write(key, L"Name", p.nickname); // also makes the key
+    const auto &groom = p.finish.groom;
+    if (groom.head) write(key, L"Groom.Head", uint32_t(groom.head));
+    if (groom.tail) write(key, L"Groom.Tail", uint32_t(groom.tail));
+    if (groom.pattern) write(key, L"Groom.Pattern", uint32_t(groom.pattern));
+    if (groom.fluff) write(key, L"Groom.Fluff", uint32_t(groom.fluff));
+    dye(L"Groom.Pigment", groom.pigment);
     dye(L"Coat", p.finish.coat), dye(L"Eyes", p.finish.eyes), dye(L"RightEye", p.finish.otherEye), dye(L"Beans", p.finish.beans);
     for (size_t i = 0; i < FurColors::keys.size(); ++i)
         dye((L"Fur." + wide(FurColors::keys[i])).c_str(), p.finish.regions[i]);
@@ -406,6 +420,7 @@ struct {
     std::map<wstring, wstring> excluded, marked;
     FollowList followed;
     std::map<wstring, wstring> artApps;
+    RhythmGames rhythm;
 } kept;
 } // namespace
 
@@ -443,6 +458,8 @@ Profile Profile::clean(const wstring &id) const {
         p.finish.regions = {};
     if (!p.finish.proportions.valid())
         p.finish.proportions = {};
+    if (!p.finish.groom.valid())
+        p.finish.groom = {};
     if (p.finish.plain() && !p.fit)
         p.face.clear();
     return p;
@@ -587,6 +604,11 @@ Prefs Prefs::load() {
     p.shared = Motion{read(L"Speed", 100) / 100., read(L"Sensitivity", 100) / 100., double(read(L"SitAfter", before > d.idleDelay ? before : 15)),
                       double(read(L"SleepAfter", 60))}.safe();
     p.enabled = read(L"Enabled", 1), p.cursorOnly = read(L"CatCursor", 1), p.pinned = read(L"Pin", 0);
+    p.pointerTheme.enabled = read(L"CursorOnly.v1", 0) == 1;
+    if (const auto theme = read(L"PointerTheme.v1", 0); theme < std::size(PointerTheme::choices))
+        p.pointerTheme.index = int(theme);
+    if (const auto size = read(L"PointerSize.v1", 10); size >= 8 && size <= 14)
+        p.pointerTheme.size = size;
     p.sound = read(L"Audio", 0);
     p.effectsVolume = std::min<DWORD>(read(L"EffectsVolume", 84), 100) / 100.;
     HKEY scores{};
@@ -725,6 +747,22 @@ Prefs Prefs::load() {
         RegCloseKey(artKey);
     }
     kept.artApps = p.drawing.extra;
+    HKEY beats{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, rhythmApps, 0, KEY_READ, &beats) == ERROR_SUCCESS) {
+        for (DWORD i = 0; i < 1024 && p.rhythm.rules.size() < RhythmGames::limit; ++i) {
+            wchar_t identity[4097]{}, value[508]{};
+            DWORD a = std::size(identity), b = sizeof value, kind = 0;
+            const auto rc = RegEnumValueW(beats, i, identity, &a, nullptr, &kind, reinterpret_cast<BYTE *>(value), &b);
+            if (rc == ERROR_NO_MORE_ITEMS) break;
+            if (rc != ERROR_SUCCESS || kind != REG_SZ || b < 2 || b % sizeof(wchar_t) ||
+                value[b / sizeof(wchar_t) - 1] || !Program::validId(identity))
+                continue;
+            if (auto rule = GameTempo::parse(wstring(value, b / sizeof(wchar_t) - 1)))
+                p.rhythm.rules.emplace(identity, *rule);
+        }
+        RegCloseKey(beats);
+    }
+    kept.rhythm = p.rhythm;
     kept.known = true, kept.pets = p.pets, kept.excluded = p.excluded, kept.marked = s.games;
     kept.followed = p.followed;
     return p;
@@ -732,6 +770,9 @@ Prefs Prefs::load() {
 void Prefs::save() const {
     write(L"Size", size), write(home, shared);
     write(L"Enabled", enabled), write(L"CatCursor", cursorOnly), write(L"Pin", pinned);
+    write(L"CursorOnly.v1", pointerTheme.enabled);
+    write(L"PointerTheme.v1", pointerTheme.index);
+    write(L"PointerSize.v1", pointerTheme.size);
     write(L"FullScreenRoam", sight.roam.fullscreen);
     write(L"DrawingMode", DWORD(drawing.mode));
     if (!kept.known || kept.artApps != drawing.extra) {
@@ -742,6 +783,15 @@ void Prefs::save() const {
             if (Program::validId(id))
                 write(drawingApps, id.c_str(), name.substr(0, 500));
         kept.artApps = drawing.extra;
+    }
+    if (!kept.known || kept.rhythm != rhythm) {
+        for (const auto &[id, rule] : kept.rhythm.rules)
+            if (!rhythm.rules.contains(id))
+                RegDeleteKeyValueW(HKEY_CURRENT_USER, rhythmApps, id.c_str());
+        for (const auto &[id, rule] : rhythm.rules)
+            if (Program::validId(id) && rule.valid())
+                write(rhythmApps, id.c_str(), rule.record());
+        kept.rhythm = rhythm;
     }
     if (!kept.known || kept.followed != followed) {
         for (const auto &[id, rule] : kept.followed)

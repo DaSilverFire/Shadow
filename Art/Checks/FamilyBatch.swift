@@ -71,7 +71,7 @@ import SwiftUI
         let catalog=supply.catalog!
         let all=catalog.pets
         let preinstalled=shelf.installed
-        precondition(preinstalled.count==12 && all.count==106)
+        precondition(preinstalled.count==12 && all.count==109)
         precondition(FamilyPicker.availableFamilies(prefs:prefs,installed:preinstalled)==[.cat,.dog])
         for f in PetSpecies.allCases {
             precondition(supply.face(f.favorite) != nil)
@@ -113,7 +113,7 @@ import SwiftUI
         shelf.toggleShown(foxes)
         precondition(shelf.selection==firstThree)
         shelf.toggleShown(all)
-        precondition(shelf.selectedPets.count==94 && shelf.selectedPets.allSatisfy{!$0.included})
+        precondition(shelf.selectedPets.count==97 && shelf.selectedPets.allSatisfy{!$0.included})
         shelf.toggleShown(all)
         precondition(shelf.selection?.isEmpty==true)
         shelf.endSelection()
@@ -146,7 +146,7 @@ import SwiftUI
         precondition(shelf.installed==preinstalled.union(firstThree) && prefs.cat==start)
         precondition(!shelf.installed.contains("Ember") && prefs.collectionOpen)
         precondition(FamilyPicker.availableFamilies(prefs:prefs,installed:shelf.installed)==[.cat,.dog,.rabbit,.bear,.wolf])
-        print("Mixed choices, filtered selection, 94 available, immediate and partial cancellation, 2-item resume and duplicate protection passed.")
+        print("Mixed choices, filtered selection, 97 available, immediate and partial cancellation, 2-item resume and duplicate protection passed.")
 
         let partial=folder.appendingPathComponent("truncated-data.shadowpack")
         let other=[item("Ash"),item("Churro"),item("Jun")]
@@ -175,7 +175,7 @@ import SwiftUI
 
         let looks = PetSpecies.allCases.flatMap { LookOption.all(in: $0, entries: all) }
         let pieces = PetSpecies.allCases.flatMap { OutfitPiece.all(for: $0) }
-        precondition(looks.count == 138 && Set(looks.map(\.id)).count == 138)
+        precondition(looks.count == all.count + PetLook.catalog.count && Set(looks.map(\.id)).count == looks.count)
         precondition(looks.allSatisfy { $0.matches($0.base.name) && supply.face($0.base.name) != nil })
         precondition(Set(pieces.map(\.id)).count == pieces.count)
         for set in PetMeme.allCases {
@@ -229,10 +229,10 @@ import SwiftUI
         shelf.toggleShown(all)
         shelf.installSelected(prefs:prefs)
         try await wait(shelf)
-        precondition(shelf.installed.count==106 && shelf.selection==nil && shelf.fraction==1 && prefs.cat==start)
+        precondition(shelf.installed.count==109 && shelf.selection==nil && shelf.fraction==1 && prefs.cat==start)
         shelf.beginSelection()
         precondition(shelf.selection==nil)
         precondition(Set(PetSupply(bundled:assets,root:supply.root).files().map(CatModel.name))==shelf.installed)
-        print("Full library passed. All 106 verified, no active download, no duplicate entries and no desktop switch.")
+        print("Full library passed. All 109 verified, no active download, no duplicate entries and no desktop switch.")
     }
 }

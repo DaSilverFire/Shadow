@@ -1,0 +1,22 @@
+{
+  "finish": {
+    "charm": 0,
+    "coat": 12106693,
+    "eyes": 7526138,
+    "fabric": 15222864,
+    "groom": {
+      "fluff": 38,
+      "head": 4,
+      "pattern": 2,
+      "pigment": 6119549,
+      "tail": 2
+    },
+    "pattern": 1,
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Orbit",
+  "template": "Atlas",
+  "version": 1
+}

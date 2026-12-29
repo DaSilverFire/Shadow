@@ -83,7 +83,7 @@ void roundTrip(Studio &studio, bool warp, const char *stage, const Cat &a, const
 // the three-pixel border. Exercise the cached view with glasses on and off.
 void margins(Studio &studio, const fs::path &out) {
     const auto dogs = CatFile::kind(SCSpeciesDog);
-    test(CatFile::all().size() == 106 && dogs.size() == 21, "complete catalog for dog camera checks");
+    test(CatFile::all().size() == 109 && dogs.size() == 21, "complete catalog for dog camera checks");
     constexpr int width = 312;
     constexpr struct Shot { int clip; double phase, yaw; } shots[] = {
         {SCIdle, .08, -.67}, {SCIdle, .10, 1.57}, {SCIdle, .31, 2.67}, {SCWalk, .21, -1.14},

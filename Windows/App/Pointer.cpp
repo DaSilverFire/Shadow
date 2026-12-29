@@ -118,12 +118,31 @@ vector<uint8_t> Pointer::picture(int side, const DotStyle &s, bool hollow, TextM
 }
 int Pointer::cursorSide(UINT dpi) { return sideFor(dpi); }
 vector<uint8_t> Pointer::forRole(DWORD id, int side, const DotStyle &style, bool typing, TextMouse::Phase phase) {
+    if (style.theme >= 0) {
+        if (id == 32512 || id == 32649)
+            return themePixels(side, id == 32649, style);
+        if (id == 32513)
+            return picture(side, style, false, TextMouse::Phase::Hover);
+    }
     const auto arrow = standardArrow(id);
     if (arrow != Arrow::None)
         return arrowPixels(side, arrow, style);
     return picture(side, style, typing, phase);
 }
+POINT Pointer::hotspot(DWORD id, int side, const DotStyle &s) {
+    if (s.theme >= 0 && (id == 32512 || id == 32649))
+        return {std::lround(side * (id == 32649 ? .35 : .15)), std::lround(side * .125)};
+    return {side / 2, side / 2};
+}
+HCURSOR Pointer::themed(UINT dpi, DWORD role, const DotStyle &s) {
+    const int base = sideFor(dpi);
+    const int side = role == 32512 || role == 32649 || role == 32513
+                         ? std::min(256, (base * 40 + 16) / 32) : base;
+    return make(forRole(role, side, s), side, hotspot(role, side, s), dpi);
+}
 HCURSOR Pointer::make(UINT dpi, const DotStyle &s, bool hollow) {
+    if (s.theme >= 0)
+        return themed(dpi, 32512, s);
     const int side = sideFor(dpi);
     return make(picture(side, s, hollow), side, {side / 2, side / 2}, dpi);
 }
@@ -137,7 +156,8 @@ void Pointer::style(const DotStyle &s, UINT dpi) {
 bool Pointer::replace(DWORD id, UINT dpi, TextMouse::Phase phase, bool typing) {
     const int base = sideFor(dpi);
     const int side = standardArrow(id) != Arrow::None || phase == TextMouse::Phase::Plain ? base : textSide(base, how);
-    const auto c = make(forRole(id, side, how, typing, phase), side, {side / 2, side / 2}, dpi);
+    const auto c = how.theme >= 0 ? themed(dpi, id, how)
+                                  : make(forRole(id, side, how, typing, phase), side, {side / 2, side / 2}, dpi);
     if (!c)
         return false;
     if (SetSystemCursor(c, id))

@@ -23,7 +23,7 @@ double Pages::height(Page p) {
 }
 CatRef Pages::cat() {
     const auto *file = prefs.file();
-    if (file && (!current || current->name != file->name)) {
+    if (file && !file->matches(current)) {
         // Until he is there the one before stays.
         if (const auto next = current ? file->fetch() : file->open())
             current = next;
@@ -47,6 +47,10 @@ void Pages::turn(Page p) {
 void Pages::leave() { tidy(); }
 void Pages::tidy() {
     pad.reset();
+    stopRhythmDemo();
+    rhythmOpen = confirmAudio = false;
+    rhythmApp.clear();
+    rhythmTaps = {};
     ui.keepPath = false;
     ui.path.clear();
     booth.reset();
@@ -94,12 +98,16 @@ wstring Pages::wait(double v) {
     return s == 0 ? std::to_wstring(m) + L" min" : std::to_wstring(m) + L"m " + std::to_wstring(s) + L"s";
 }
 double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark) {
+    themeTargets = {};
     k = scale, now = t, where = w;
     // Consume a completed transfer before choosing the page to draw. In
     // particular there must be no empty frame between the library and Pets.
     if (browsing && !draft) {
         const bool busy = house.downloads->busy();
         const auto selected = house.downloads->poll();
+        if (busy && !house.downloads->busy() && current && current->previousBody &&
+            !PetSupply::shared().updateAvailable(current->name))
+            changed();
         if (!selected.empty() && prefs.available(selected)) activate(selected);
         if (busy && !house.downloads->busy() && house.downloads->selecting()) {
             selectionTab = 3; // show every unfinished pet, including those hidden by a filter
@@ -166,7 +174,16 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     if (std::exchange(choosing, false)) {
         const bool follow = pickingFollow();
         for (const auto &[exe, title] : house.programs()) {
-            if (pad) {
+            if (rhythmOpen) {
+                if (prefs.rhythm.add(exe, title)) {
+                    rhythmApp = exe;
+                    prefs.rhythm.rules.at(exe).bpm = demoBpm;
+                    confirmAudio = true;
+                    rhythmTaps = {};
+                    demoStart = demoRunning ? now : 0;
+                } else if (prefs.rhythm.rules.size() == RhythmGames::limit)
+                    house.issue(L"Remove a game before adding another.");
+            } else if (pad) {
                 prefs.drawing.add(exe, title);
             } else if (follow) {
                 prefs.follow(exe, title);
@@ -213,7 +230,7 @@ void Pages::names() {
         boxes.push_back(
             {left + portions[i] * width, group.y + 4, (portions[i + 1] - portions[i]) * width, 34});
     top = boxes;
-    if (!panel && page == Page::Settings && !editing && !updatesOpen && !aiming && !edging && !pad)
+    if (!panel && page == Page::Settings && !editing && !updatesOpen && !aiming && !edging && !pad && !rhythmOpen)
         top.push_back({all.w - 3 * buttonWide - 138, 8, 128, 40});
     if (house.preview && !panel && all.w >= 850 && !(page == Page::Cats && browsing)) {
         const Box badge{group.right() + 11, 12, 112, 31};
@@ -360,7 +377,7 @@ void Pages::cats() {
         {L"Biscuit", {.91, .84}}};
     const auto &base = prefs.base(prefs.cat);
     const auto it = roomFor.find(base);
-    const auto framing = it == roomFor.end() ? RoomFor{1., newIn050(base) ? 1.09 : .88} : it->second;
+    const auto framing = it == roomFor.end() ? RoomFor{1., (newIn050(base) || newIn051(base)) ? 1.09 : .88} : it->second;
     const Finish &worn = prefs.profile().finish;
     const bool wideTail = worn.tail == Finish::Plume || worn.tail == Finish::Brush;
     double fits = prefs.profile().fit ? .72 : framing.scale;
@@ -573,7 +590,7 @@ void Pages::faces(const Box &whole, double least, double most, double gap, bool 
 /// has to do without him.
 int Pages::pointerMode() const {
     const bool atHead = ui.in.inside && ui.in.at.y < head;
-    return atHead || help ? 0 : prefs.mode();
+    return atHead || help || prefs.pointerTheme.enabled ? 0 : prefs.mode();
 }
 void Pages::tell(const wstring &s) {
     note("in the room: %s", narrow(s).c_str());
@@ -619,6 +636,8 @@ void Pages::howTo() {
 
 // ---- Settings ------------------------------------------------------------------------------------------------------------
 void Pages::settings() {
+    if (rhythmOpen)
+        return rhythmSettings();
     if (pad)
         return drawingTools();
     if (where == Where::Window && (editing || updatesOpen)) {
@@ -665,29 +684,31 @@ void Pages::settings() {
 }
 /// How he and the pointer go together.
 void Pages::pointers(const Box &b) {
-    static const wchar_t *const names_[] = {L"Pet cursor", L"Pinned", L"Beside arrow"};
+    static const wchar_t *const names_[] = {L"Pet cursor", L"Pinned", L"Beside arrow", L"Cursor only"};
     static const wstring what = L"With the pet cursor a small gold dot takes the place of the arrow and marks where you click, and your pet keeps close to it with a little give. "
-                                L"Pinned has no give. Beside arrow keeps the arrow of Windows.";
+                                L"Pinned keeps the pet at the dot. Beside arrow keeps the Windows arrow. "
+                                L"Cursor only uses a themed pointer and hides the desktop pet.";
     ui.fill(b, ui.look.pale(), 18);
     vector<Box> boxes;
-    const double w = (b.w - 8) / 3;
-    for (int i = 0; i < 3; i++)
+    const double w = (b.w - 8) / 4;
+    for (int i = 0; i < 4; i++)
         boxes.push_back({b.x + 4 + i * w, b.y + 4, w, b.h - 8});
-    const int now_ = prefs.cursorOnly ? prefs.pinned ? 1 : 0 : 2;
+    const int now_ = prefs.pointerTheme.enabled ? 3 : prefs.cursorOnly ? prefs.pinned ? 1 : 0 : 2;
     const int next = ui.choice(id("pointer"), boxes, now_, [&](int i, const Box &at, bool chosen, double lit, bool focused) {
         Colour ground = chosen ? ui.look.strong() : ui.look.pale();
         ground.a *= float(chosen ? 1 : lit);
         ui.fill(at, ground, 13);
         ui.describe(Ui::choiceKey(id("pointer"), i), at, names_[i], Ui::Role::Option, chosen,
                     id("pointer"));
-        ui.words(names_[i], at, ui.fitted(names_[i], {14, chosen ? 800 : 650}, at.w - 12, .8),
+        const wstring label = i == 2 && at.w < 88 ? L"Beside" : names_[i];
+        ui.words(label, at, ui.fitted(label, {14, chosen ? 800 : 650}, at.w - 7, .72),
                  chosen ? ui.look.onStrong() : ui.look.ink(), Side::Middle);
         if (focused)
             ui.focusRing(at, 15, 1.5);
     });
     ui.help(id("pointer"), b, what);
     if (next != now_) {
-        prefs.mode(next == 0 ? 2 : next == 1 ? 1 : 0);
+        prefs.cursorChoice(next == 3 ? 3 : next == 0 ? 2 : next == 1 ? 1 : 0);
         changed();
     }
 }

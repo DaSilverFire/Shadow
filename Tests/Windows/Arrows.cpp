@@ -1,6 +1,7 @@
 // Exercise the exact cursor rasters, hit roles and real cursor bitmap decoder.
 // Never set a system cursor, inspect a real window, move the mouse or open a UI.
 #include "Pointer.hpp"
+#include <set>
 #include <stdexcept>
 using namespace win;
 namespace {
@@ -34,6 +35,51 @@ void mapping() {
 }
 int alpha(const vector<uint8_t> &p, int side, int x, int y) {
     return p[4 * size_t(y * side + x) + 3];
+}
+void themeRoles() {
+    const DWORD all[]{32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646,
+                      32648, 32649, 32650, 32651, 32671, 32672};
+    int pictures = 0;
+    for (int n = 0; n < int(std::size(PointerTheme::choices)); ++n) {
+        const auto &palette = PointerTheme::choices[n];
+        vector<uint8_t> last;
+        for (int step = 8; step <= 14; ++step) {
+            const auto s = PointerTheme{true, n, double(step)}.style();
+            test(s.theme == n && s.outer == palette.rim && s.outline == palette.ink &&
+                     s.inner == palette.core && !s.decor.animated(), "complete cursor palette");
+            for (int side : {40, 50, 60, 80, 120, 256}) {
+                std::set<vector<uint8_t>> unique;
+                for (DWORD role : all) {
+                    const auto p = Pointer::forRole(role, side, s);
+                    const auto h = Pointer::hotspot(role, side, s);
+                    test(p.size() == size_t(side * side * 4) && h.x >= 0 && h.x < side && h.y >= 0 &&
+                             h.y < side, "valid theme size and hotspot");
+                    test(unique.insert(p).second, "every themed role has a distinct glyph");
+                    if (role == 32512 || role == 32649) {
+                        test(alpha(p, side, h.x, h.y) > 0 && h.y < side / 5,
+                             "hit point lies at the arrow tip or index finger");
+                        bool clear = true;
+                        for (int i = 0; i < side; ++i)
+                            clear &= !alpha(p, side, i, 0) && !alpha(p, side, i, side - 1) &&
+                                     !alpha(p, side, 0, i) && !alpha(p, side, side - 1, i);
+                        test(clear, "arrow and link have unclipped rims");
+                    } else {
+                        test(h.x == side / 2 && h.y == side / 2, "centered tool hotspot");
+                    }
+                    if (role == 32512 && side == 40) {
+                        test(p != last, "each pointer size changes the arrow");
+                        last = p;
+                    }
+                    if (role == 32513)
+                        test(Pointer::forRole(role, side, s, true, TextMouse::Phase::Hidden) == p &&
+                                 Pointer::forRole(role, side, s, false, TextMouse::Phase::Hover) == p,
+                             "cursor-only I-beam survives old typing and wheel states");
+                    ++pictures;
+                }
+            }
+        }
+    }
+    std::printf("PASS %d theme rasters, six palettes, seven sizes, six scales, 16 pointer roles\n", pictures);
 }
 void rolesAndColors() {
     using Phase = TextMouse::Phase;
@@ -368,6 +414,7 @@ void viewers(const wstring &dir) {
 int wmain(int argc, wchar_t **argv) {
     try {
         mapping();
+        themeRoles();
         rolesAndColors();
         std::puts("Five role mappings, 13 sizes, both styles, three lengths, dye, selection and "
                   "composition passed");

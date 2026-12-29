@@ -180,6 +180,9 @@ extension CatModel {
         return isDog(named: id) ? .dog : .cat
     }
     static let hearth: [String: (family: PetSpecies, breed: String)] = [
+        "Sola": (.cat, "Tiger"),
+        "Lumi": (.cat, "Snow leopard"),
+        "Leo": (.cat, "Lion"),
         "Dahlia": (.cat, "Smoke calico"),
         "Toast": (.cat, "Flame point"),
         "Scout": (.dog, "Border collie"),

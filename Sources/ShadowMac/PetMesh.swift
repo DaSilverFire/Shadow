@@ -5,13 +5,14 @@ import simd
 /// Only declarative data crosses the file boundary. A pet cannot carry scripts,
 /// shaders, file resolvers or connections to a model’s original folder.
 enum PetFileError: LocalizedError {
-    case unreadable, format, version, large, geometry, empty, rig, resources, texture, profile, missing,
+    case unreadable, format, version, unsupportedDesign, large, geometry, empty, rig, resources, texture, profile, missing,
         storage, animation, noClips, motionLimit
     var errorDescription: String? {
         switch self {
         case .unreadable: return "Choose a readable file on this Mac."
         case .format: return "Choose a Shadow pet, a binary glTF model (.glb) or a Wavefront model (.obj)."
         case .version: return "This pet uses a newer format. Check for an update to Shadow."
+        case .unsupportedDesign: return "This pet design requires a different version of Shadow."
         case .large: return "Use a file under 24 MB, with at most 160,000 vertices and 240,000 triangles."
         case .geometry:
             return "The model has invalid geometry. Check its triangles, coordinates and joint weights."

@@ -284,8 +284,29 @@ Pose SCModel::at(int clip, double phase, bool edited) const {
     const float *a = tracks + size_t(c.first + i) * Pose::channels, *b = a + Pose::channels;
     Pose p;
     double *v = p.values();
-    for (int k = 0; k < Pose::channels; k++)
-        v[k] = a[k] + (double(b[k]) - a[k]) * f;
+    if (f < 1e-10 || 1 - f < 1e-10) {
+        std::copy_n(f < .5 ? a : b, Pose::channels, v);
+    } else {
+        // Keep the exact keyed landmarks, with a shared velocity on either
+        // side of each key. A harmonic slope stops at a change of direction
+        // and stays flat across a hold (especially a planted paw or eyelid).
+        // Borrow *differences* across the seam: a complete roll ends at 360°.
+        constexpr int n = Pose::channels;
+        const size_t seam = size_t(c.frames - 2) * n;
+        const float *prev = i ? a - n : c.loops ? a + seam : nullptr;
+        const float *next = i + 2 < c.frames ? b + n : c.loops ? b - seam : nullptr;
+        const double enter = f * (1 - f) * (1 - f), leave = f * f * (1 - f);
+        for (int k = 0; k < n; ++k) {
+            const double d = double(b[k]) - a[k];
+            if (!d) {
+                v[k] = a[k];
+                continue;
+            }
+            const double start = prev ? authored::tangent(double(a[k]) - prev[k], d) : d;
+            const double end = next ? authored::tangent(d, double(next[k]) - b[k]) : d;
+            v[k] = a[k] + f * d + enter * (start - d) - leave * (end - d);
+        }
+    }
     wildMotion(p, *this, clip, phase);
     if (edited && edits) edits->apply(p,clip,phase,c.loops);
     return p;

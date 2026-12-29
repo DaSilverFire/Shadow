@@ -22,7 +22,7 @@ void check(bool ok, const char *label) {
     if (!ok)
         throw std::runtime_error(label);
 }
-void save(const std::string &name, const PCM &data) {
+void save(const std::string &name, const PCM &data, int rate = SCSoundRate) {
     if (root.empty()) return;
     std::ofstream stream(root / (name + ".wav"), std::ios::binary);
     auto word = [&](uint32_t v, int bytes) { stream.write(reinterpret_cast<const char *>(&v), bytes); };
@@ -33,8 +33,8 @@ void save(const std::string &name, const PCM &data) {
     word(16, 4);
     word(1, 2);
     word(1, 2);
-    word(SCSoundRate, 4);
-    word(2 * SCSoundRate, 4);
+    word(rate, 4);
+    word(2 * rate, 4);
     word(2, 2);
     word(16, 2);
     stream.write("data", 4);
@@ -98,6 +98,15 @@ void inventory(Resource bank) {
     const auto original = CatFile::named(L"Shadow")->open();
     const auto dog = CatFile::named(L"Biscuit")->open();
     check(original && dog && dog->owner, "starter motion guides");
+    auto meow = Voice::wave(Resource::find(L"MEOW", L"WAVE"));
+    check(meow.rate == 32000 && meow.channels == 1 && meow.samples.size() == 30720,
+          "original 0.4.4 cat recording");
+    balance(meow.samples, false);
+    const auto isOriginal = [&](const Voice::Sound &s) {
+        return s.rate == meow.rate && s.channels == meow.channels && s.samples == meow.samples;
+    };
+    check(isOriginal(Voice::sample(*original, SCVoiceMeow, 1., bank)),
+          "the original 32 kHz meow takes precedence over the bank");
     for (const auto family : families) {
         Cat pet;
         pet.family = family;
@@ -114,7 +123,7 @@ void inventory(Resource bank) {
                   "damaged voice uses the model, wave or synthesizer");
             damaged[24 + entry * 12 + 8] ^= 1;
             const auto samples = Voice::sample(pet, cue, 1, bank);
-            save("voice-" + std::to_string(family) + (call ? "-call" : "-soft"), samples.samples);
+            save("voice-" + std::to_string(family) + (call ? "-call" : "-soft"), samples.samples, samples.rate);
             ++entry;
         }
         check(Voice::sample(pet, -1, 1, bank).samples.empty() &&
@@ -128,8 +137,12 @@ void inventory(Resource bank) {
         check(Voice::sample(custom, cue, 1, bank).samples == Voice::sample(*dog, cue, 1, bank).samples,
               "pronunciation belongs to the motion actor");
     check(Voice::sample(custom, SCVoiceMeow, 1, bank).samples.empty(), "custom dog does not meow");
-    int voices = 0;
-    check(CatFile::all().size() == 106, "all pets for pitch checks");
+    custom = *dog;
+    custom.actor = original->owner;
+    custom.name = L"Custom cat";
+    check(isOriginal(Voice::sample(custom, SCVoiceMeow, 2., bank)), "custom cat uses the original meow");
+    int voices = 0, meows = 0;
+    check(CatFile::all().size() == 109, "all pets for pitch checks");
     for (const auto &file : CatFile::all()) {
         Cat pet;
         pet.family = file.family;
@@ -147,14 +160,22 @@ void inventory(Resource bank) {
                 check(read(reference.data(), frames) == frames, "decode voice");
                 balance(reference, cue == SCVoicePurr);
                 const auto sound = Voice::sample(pet, cue, speed, bank);
-                check(sound.samples == reference && sound.channels == 1 && sound.rate == SCSoundRate,
-                      "actor pitch and tempo match");
+                if (cue == SCVoiceMeow) {
+                    check(isOriginal(sound) && isOriginal(Voice::sample(pet, cue, speed, {})),
+                          "identical original meow for every cat and speed");
+                    ++meows;
+                } else {
+                    check(sound.samples == reference && sound.channels == 1 && sound.rate == SCSoundRate,
+                          "other voices keep bank pitch and tempo");
+                }
                 levels(sound.samples, cue == SCVoicePurr);
                 check(!sound.samples.front() && !sound.samples.back(), "voice endpoints");
                 ++voices;
             }
     }
-    std::printf("PASS 28 voices, %d pitch and speed comparisons across 106 actors, custom movement and fallback\n", voices);
+    check(meows == 54 && voices == 654, "18 cats at three speeds and all other voice cases");
+    std::printf("PASS %d original 32 kHz meows and %d unchanged bank comparisons including purr across 109 actors\n",
+                meows, voices - meows);
     std::fflush(stdout);
 }
 
@@ -246,6 +267,49 @@ void mixer(Resource bank) {
     std::fflush(stdout);
 }
 
+void petting(Resource bank) {
+    int dogs = 0, cats = 0;
+    for (const auto &file : CatFile::all()) {
+        if (file.family != SCSpeciesDog && file.family != SCSpeciesCat)
+            continue;
+        const auto cat = file.open();
+        check(bool(cat), "petting model");
+        const bool dog = file.family == SCSpeciesDog;
+        dog ? ++dogs : ++cats;
+        for (int rate : {30, 60, 144}) {
+            std::unique_ptr<SCCompanion, decltype(&sc_destroy)> actor(sc_create(41), sc_destroy);
+            sc_use_model(actor.get(), cat->motion());
+            sc_cursor_mode(actor.get(), 2);
+            SCInput input{};
+            input.scale = 1;
+            input.pointer = {500, 400};
+            input.screen = {0, 0, 1100, 800};
+            auto options = sc_defaults();
+            options.idleDelay = 15;
+            auto advance = [&] {
+                input.now += 1. / rate;
+                return sc_step(actor.get(), options, input);
+            };
+            for (int i = 0; i < 2 * rate / 3; ++i)
+                advance();
+            sc_show(actor.get(), 1, {460, 315});
+            advance();
+            int heard = 0;
+            for (int i = 0; i < 2 * rate; ++i) {
+                sc_pet(actor.get(), std::sin(2 * pi * i / rate), .5, .24);
+                const auto f = advance();
+                if (f.cue < 0)
+                    continue;
+                check(f.cue == (dog ? SCVoiceBark : SCVoicePurr), "first stroke uses the correct species cue");
+                check(!Voice::sample(*cat, f.cue, 1., bank).samples.empty(), "petting sound decodes");
+                ++heard;
+            }
+            check(heard == 1, "no repeated barking or purring during one continuous stroke");
+        }
+    }
+    check(dogs == 21 && cats == 18, "all dog and cat voices");
+    std::puts("PASS 21 barking dogs and 18 purring cats, one greeting per stroke at 30, 60 and 144 Hz");
+}
 void tricks(const SCModel *model, Resource bank) {
     using N = Noise;
     const vector<N> expected[] = {
@@ -375,6 +439,7 @@ int wmain(int argc, wchar_t **argv) {
         check(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "COM initialization");
         const auto bank = Foley::bank();
         inventory(bank);
+        petting(bank);
         mixer(bank);
         const auto pet = CatFile::named(L"Shadow")->open();
         check(pet && pet->motion(), "Shadow rig");

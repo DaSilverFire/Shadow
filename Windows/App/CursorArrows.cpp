@@ -268,6 +268,60 @@ double ArrowHint::unit(double system) const {
     const int width = std::max(wide, high);
     return std::clamp(width / 18., .75, 8.);
 }
+// The arrow point and the index fingertip are the actual click locations.
+// Draw into straight-alpha BGRA for CreateIconIndirect, like the other roles.
+vector<uint8_t> themePixels(int side, bool link, const DotStyle &style) {
+    const auto hot = Pointer::hotspot(link ? 32649 : 32512, side, style);
+    // Keep every slider step distinct, with room for the cuff and outline.
+    const double k = side / 40. * (.8 + (std::clamp(style.diameter, 8., 14.) - 8.) * .065);
+    const bool dart = style.theme == 2 || style.theme == 5;
+    const bool round = style.theme == 3 || style.theme == 4;
+    const SCPoint classic[]{{0,0}, {16.4,14.4}, {9.2,14.4}, {12.7,21.7},
+                            {8.3,23.7}, {4.8,16.4}, {0,21.3}};
+    const SCPoint wedge[]{{0,0}, {18,14}, {9.5,14.6}, {4.2,21}};
+    const SCPoint leaf[]{{0,0}, {6,4.5}, {12,9.4}, {16.3,13.6}, {16.8,14.9}, {15.2,15.5},
+                         {9.4,15}, {12,21}, {11.4,22.8}, {10,23.2}, {8,22.6}, {5,16.6},
+                         {1.7,19.6}, {.4,20}, {0,19.6}};
+    const auto outline = [](const auto &path, double x, double y) {
+        bool inside = false;
+        double nearest = 100;
+        auto a = path[std::size(path) - 1];
+        for (const auto b : path) {
+            nearest = std::min(nearest, segment(x, y, a.x, a.y, b.x, b.y));
+            if ((a.y > y) != (b.y > y) && x < a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y))
+                inside = !inside;
+            a = b;
+        }
+        return inside ? -nearest : nearest;
+    };
+    const Palette ink(style);
+    vector<uint8_t> data(size_t(side) * side * 4);
+    for (int j = 0; j < side; ++j)
+        for (int i = 0; i < side; ++i) {
+            const double x = (i - hot.x) / k, y = (j - hot.y) / k;
+            auto *pixel = data.data() + size_t(j * side + i) * 4;
+            if (link) {
+                const double palm = std::max(std::abs(x - 5.45) - 6.35, std::abs(y - 14.8) - 5.05) - 1.35;
+                const double thumb = segment(x, y, -5.15, 12.2, 1.9, 20.1) - 1.98;
+                double hand = std::min({palm, thumb, segment(x, y, 0, 2.05, 0, 14) - 2.05});
+                for (int finger = 0; finger < 3; ++finger) {
+                    const double at = 4.05 + finger * 3.65;
+                    hand = std::min(hand, segment(x, y, at, 8 + finger, at, 12.5) - 1.96);
+                }
+                const double cuff = std::hypot(std::max(0., std::abs(x - 5.5) - 4.05),
+                                               std::max(0., std::abs(y - 22) - .45)) - 1.7;
+                ink.write(pixel, std::min(hand, cuff), k, cuff < 0);
+                if (cuff <= 1.03 && y > 17)
+                    ink.write(pixel, cuff, k);
+            } else {
+                const double d = dart ? outline(wedge, x, y) : round ? outline(leaf, x, y)
+                                                                      : outline(classic, x, y);
+                const double glint = segment(x, y, 3, 6, dart ? 4.7 : 3, 13);
+                ink.write(pixel, d, k, 1. - .84 * std::clamp((.64 - glint) * k + .5, 0., 1.));
+            }
+        }
+    return data;
+}
 vector<uint8_t> arrowPixels(int side, Arrow kind, const DotStyle &style) {
     if (kind == Arrow::Link)
         return linkDot(side, style);

@@ -1,9 +1,22 @@
-SHADOW CUSTOM STUDIO PREVIEW · 0.5.0 · WINDOWS X64 · BUILD 74 · R2
+SHADOW 0.5.1 PREVIEW · WINDOWS X64 · BUILD 84
 
-Extract the whole ZIP to a new folder and open Shadow Custom Studio Preview.exe.
-Use the ZIP ending in -r2.zip. It fixes typing and clicks in the main window.
-Leave Shadow 0.4.4 running if you like. Keep the included .shadowpack
+Extract the whole ZIP to a new folder and open Shadow 0.5.1 Preview.exe.
+You can leave Shadow 0.5.0 running. Keep the included .shadowpack
 beside the preview so the pet library can read it offline.
+
+NEW IN THIS PREVIEW
+
+  In Pets, open Pet library > New to meet Sola the tiger, Lumi the
+  snow leopard and Leo the lion. Use Get to load each one offline.
+
+  Open Customize > Shape. Choose Features to adjust fluff, head,
+  tail and coat pattern. Turn the portrait to see the tail in profile.
+  Ctrl+O opens Sprout, Campfire and Orbit in Creator\WildStudio.
+  These three examples work with the starter pets.
+
+  In Settings, choose Cursor only under Pointer. Try the six themes,
+  adjust size and move across the samples. This preview keeps the
+  new pointer inside its own window. Pets still play and pose in Studio.
 
 CUSTOMIZE YOUR PET
 
@@ -84,7 +97,7 @@ START IN STUDIO
 
 MORE TO TRY
 
-  Pets        Ctrl+1. Open Pet library > New for the 16 new pets.
+  Pets        Ctrl+1. Open Pet library > New for the three big cats.
               Choose Select to pick several pets across searches and
               families. Get selected uses the included pack. Your active
               pet stays put. Use Choose pack if you moved the file.
@@ -111,10 +124,10 @@ Right-click it for the full window, tricks and timer controls. Close a
 draft, the library or a photo before switching to compact view.
 Closing the preview window quits this copy and ends any active timer.
 
-The preview has 12 starter pets and 94 optional pets in the offline pack.
+The preview has 12 starter pets and 97 optional pets in the offline pack.
 It stores added pets and imported models in its own folder. Its locations
-are HKCU\Software\ShadowCat\CustomStudioPreview074 and
-%LOCALAPPDATA%\Shadow Custom Studio Preview 0.5.0 (74).
+are HKCU\Software\ShadowCat\Preview084 and
+%LOCALAPPDATA%\Shadow 0.5.1 Preview (84).
 
 This unsigned local preview has no desktop overlay, global cursor change,
 background updater or online pet download. Your other previews and installed app keep their own settings.

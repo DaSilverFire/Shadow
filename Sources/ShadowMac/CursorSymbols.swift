@@ -3,17 +3,20 @@ import AppKit
 /// A handle and a temporary tool use different geometry. Both are centered on
 /// the original click point, even when the visible artwork is asymmetric.
 enum CursorGlyph: Equatable {
+    case tip(PointerTheme, link:Bool)
     case arrow(CursorArrow)
     case tool(CursorTool)
 
     var side: Double {
         switch self {
+        case .tip: return 64
         case .arrow: return ArrowInk.side
         case .tool: return 52
         }
     }
     func image(style: DotStyle, scale: Double) -> CGImage {
         switch self {
+        case .tip(let theme,let link): return theme.image(link:link,style:style,density:scale)
         case .arrow(let role): return ArrowInk.image(role, style: style, scale: scale)
         case .tool(.link): return LinkInk.image(style, side: side, scale: scale, includeDot: true)
         case .tool(let role): return ToolInk.image(role, style: style, side: side, scale: scale)

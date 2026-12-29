@@ -11,6 +11,7 @@
 #include "ScreenSurvey.hpp"
 #include "Writing.hpp"
 #include "ArtWatch.hpp"
+#include "GameAudio.hpp"
 #include <set>
 
 namespace win {
@@ -59,8 +60,13 @@ class Desktop {
         bool inGame = false;
         bool drawing = false;
         bool follows() const { return follower == GameMode::Beside || follower == GameMode::Dot; }
+        bool allowsDance(bool watching) const {
+            if (drawing) return false;
+            return reason == Active ||
+                   (watching && (reason == Game || reason == FullScreen || reason == OwnCursor));
+        }
         int pointerMode(const Prefs &p) const {
-            if (reason != Active || follower == GameMode::Beside)
+            if (reason != Active || follower == GameMode::Beside || p.pointerTheme.enabled)
                 return 0;
             return follower == GameMode::Dot ? (p.pinned ? 1 : 2) : p.mode();
         }
@@ -75,11 +81,20 @@ class Desktop {
                 return {Snipping};
             if (video)
                 return {Video};
-            if (exe.empty())
-                return {};
             if (p.excluded.contains(exe))
                 return {Excluded};
             const bool game = detected || p.sight.games.contains(exe);
+            if (p.pointerTheme.enabled) {
+                if (game)
+                    return {Game, GameMode::Away, true};
+                if (full && p.sight.roam.fullscreen && !paused)
+                    return {FullScreen};
+                if (custom || (!exe.empty() && p.drawing.enabled(exe, identity)))
+                    return {OwnCursor};
+                return {};
+            }
+            if (exe.empty())
+                return {};
             if (!game && p.drawing.enabled(exe, identity)) {
                 const auto it = p.followed.find(identity);
                 return {Active, it == p.followed.end() ? GameMode::Beside : it->second.cursor, false, true};
@@ -104,9 +119,10 @@ class Desktop {
         bool watching = false, performing = false, reduced = false;
         Wander::Move activity = Wander::Watch;
         bool cursorAvailable = true; // or the arrow can't be changed on this computer
+        bool solo = false;
         bool drawing = true;         // or there is no way to draw him
         bool operator==(const State &o) const {
-            return follower == o.follower && inGame == o.inGame && reason == o.reason && activity == o.activity && performing == o.performing && watching == o.watching && reduced == o.reduced && cursorAvailable == o.cursorAvailable && drawing == o.drawing;
+            return follower == o.follower && inGame == o.inGame && reason == o.reason && activity == o.activity && performing == o.performing && watching == o.watching && reduced == o.reduced && cursorAvailable == o.cursorAvailable && drawing == o.drawing && solo == o.solo;
         }
         const wchar_t *words() const;
     };
@@ -142,6 +158,7 @@ class Desktop {
     void consider(bool sure);
     void enter(Route, const Program &);
     double tick();
+    double cursorTick();
     double roam();
     double listen();
     void makeWay(const Program &);
@@ -180,6 +197,9 @@ class Desktop {
     // From here on only his thread.
     std::unique_ptr<Senses> senses;
     std::unique_ptr<Ears> ears;
+    GameAudio gameAudio;
+    Dance dance;
+    SCBeat gameBeat{};
     std::unique_ptr<Studio> studio;
     std::unique_ptr<Stage> stage;
     Pointer pointer;
@@ -227,6 +247,7 @@ class Desktop {
     LoadWatch loads;
     Launches launches;
     bool dotted = false, suppressed = false, moving = false, available = true;
+    bool solo = false;
     bool riding = false; // he is in the picture of the pointer
     double underAt = -10, askedAt = -10, wornAt = -10;
     Voice voice;

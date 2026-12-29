@@ -157,6 +157,8 @@ const wchar_t *Desktop::State::words() const {
     }
     switch (reason) {
     case Active:
+        if (solo)
+            return L"Cursor only";
         if (follower == GameMode::Beside)
             return inGame ? L"Following the game cursor" : L"Following the app cursor";
         if (follower == GameMode::Dot)
@@ -304,7 +306,9 @@ void Desktop::run() {
     sc_dog_bubbles(engine, 1);
     Beat beat;
     Tally tally;
-    int begun = 1;
+    int resets = 0;
+    bool rebuiltLayer = false;
+    double lastReset = -10;
     while (!quit && studio) {
         if (news & Displays)
             beat.look();
@@ -312,7 +316,11 @@ void Desktop::run() {
         if (coming)
             change();
         const double t = now();
+        const int previousFailures = failed;
         const double requested = std::min(tick(), coming ? .008 : 1e9);
+        const bool missed = failed > previousFailures;
+        if (!missed && !failed)
+            rebuiltLayer = false;
         // Wake for expiry even if the pet is asleep and the media service
         // hasn't returned. The next hear() revokes the old permission.
         const double wait = survey ? survey->delay(requested) : requested;
@@ -326,6 +334,56 @@ void Desktop::run() {
             DispatchMessageW(&m);
         if (quit)
             break;
+        // A lost device must not wait for its own vertical blank. A short
+        // interruption on a healthy device gets another frame at about 60 Hz,
+        // even with no mouse reports or a continuous stream of them.
+        const bool lost = studio->lost();
+        // Only a healthy stretch of actual pictures replenishes the retry
+        // budget. A slow rebuild itself must not buy unlimited attempts.
+        if (resets && !lost && !failed && stage->visible() && t - lastReset > 5)
+            resets = 0;
+        if (!lost && failed > 12 && !rebuiltLayer) {
+            // Keep the working device, shader programs and fitted pet.
+            // Recreate only the transparent windows and their bitmaps first.
+            note("refreshing the desktop layers");
+            failed = 0;
+            rebuiltLayer = true;
+            stage.reset();
+            stage = std::make_unique<Stage>(*studio);
+            stage->protect(displays, blocked);
+            continue;
+        }
+        if (lost || failed > 12) {
+            note(lost ? "the graphics device is gone" : "nothing gets drawn");
+            failed = 0;
+            rebuiltLayer = false;
+            if (pointer.worn())
+                pointer.takeOff(dpiAt(display));
+            stage.reset();
+            studio.reset();
+            lastReset = t;
+            if (!quit && resets < 2) {
+                studio = Studio::open(resets != 0);
+                ++resets;
+                if (!studio && resets == 1) {
+                    studio = Studio::open(true);
+                    ++resets;
+                }
+            }
+            if (studio) {
+                stage = std::make_unique<Stage>(*studio);
+                stage->protect(displays, blocked);
+                beat.look();
+            }
+            continue;
+        }
+        if (missed) {
+            const double delay = std::max(0., 1. / 60 - (now() - t));
+            MsgWaitForMultipleObjectsEx(0, nullptr, DWORD(std::ceil(delay * 1000)),
+                                        QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            beat.rested();
+            continue;
+        }
         if (wait <= .022) {
             const int seat = outing == Outing::Watching ? retreat.seat : display;
             if (seat >= 0 && seat < int(displays.size()))
@@ -338,22 +396,6 @@ void Desktop::run() {
             MsgWaitForMultipleObjects(count, &senses->stir, FALSE, wait > 60 ? INFINITE : DWORD(std::lround(wait * 1000)), QS_ALLINPUT);
             beat.rested();
         }
-        if (studio->lost() || failed > 12) {
-            // The graphics driver was updated or fell over. Begin anew with whatever is there now.
-            // One that is there but doesn't draw gets one more chance, and then the processor does it.
-            note(failed > 12 ? "nothing gets drawn" : "the graphics device is gone");
-            const bool hopeless = failed > 12;
-            failed = 0;
-            stage.reset();
-            studio.reset();
-            Sleep(400);
-            if (!hopeless || begun < 3)
-                studio = Studio::open(hopeless && begun > 1);
-            begun += hopeless;
-            if (studio)
-                stage = std::make_unique<Stage>(*studio);
-            beat.look();
-        }
     }
     if (!quit) { // give up, and the pointer back
         available = false;
@@ -362,6 +404,7 @@ void Desktop::run() {
     pointer.giveBack();
     isDotted = false;
     voice.quiet();
+    gameAudio.follow({}, nullptr);
     stage.reset();
     studio.reset();
     survey.reset();
@@ -404,15 +447,18 @@ void Desktop::hear() {
             leaveSpare();
             setOutAt = now();
         }
-        change();
-        if (cat)
+        if (prefs.pointerTheme.enabled)
+            coming = false;
+        else
+            change();
+        if (cat && !prefs.pointerTheme.enabled)
             voice.match(cat, prefs.motion().speed);
         sc_nap_after(engine, prefs.motion().sleep);
-        if (!prefs.sound || prefs.effectsVolume <= 0)
+        if (prefs.pointerTheme.enabled || !prefs.sound || prefs.effectsVolume <= 0)
             voice.quiet();
         else if (!before.sound || before.effectsVolume != prefs.effectsVolume)
             voice.level(prefs.effectsVolume);
-        pointer.style(prefs.dot, dpiAt(display));
+        pointer.style(prefs.desktopPointer(), dpiAt(display));
         retryAt = 0;
         mode = -1;
     }
@@ -442,7 +488,7 @@ void Desktop::hear() {
             pendingCostume = {};
     }
     if (const auto level = ears->volume.exchange(-1.f);
-        level >= 0 && (reason == Active || outing == Outing::Watching))
+        !prefs.pointerTheme.enabled && level >= 0 && (reason == Active || outing == Outing::Watching))
         sc_volume_level(engine, level);
     const uint32_t f = senses->front;
     if (f != front || (what & Displays)) {
@@ -477,7 +523,7 @@ void Desktop::change() {
     const auto *file = prefs.file();
     if (!file)
         return;
-    CatRef next = cat && cat->name == file->name ? cat : cat ? file->fetch() : file->open();
+    CatRef next = file->matches(cat) ? cat : cat ? file->fetch() : file->open();
     coming = !next && file->opens();
     if (!next)
         return;
@@ -532,28 +578,61 @@ void Desktop::consider(bool sure) {
     blocked = std::move(video.blocked);
     stage->protect(displays, blocked);
     const auto proposed =
-        Route::choose(prefs, sleeping, external ? p.exe : wstring{}, detected, manners.makingWay,
+        Route::choose(prefs, sleeping, external ? p.exe : wstring{}, detected,
+                      !prefs.pointerTheme.enabled && manners.makingWay,
                       external ? p.identity() : wstring{}, full, movieDisplay >= 0, paused, snipping);
-    protectedDisplay = full || !blocked.empty() || proposed.reason != Active ||
+    protectedDisplay = prefs.pointerTheme.enabled || full || !blocked.empty() || proposed.reason != Active ||
                        proposed.follows() || proposed.inGame;
     if (protectedDisplay) {
         readyToVisit = false;
         deskTricks.pending = {};
     }
     enter(proposed, p);
-    if (hand->real() && proposed.reason == Active && !proposed.follows())
+    const bool listenForBeat = hand->real() && !solo && prefs.enabled && prefs.music && !reduced && cat && !writing->secret() &&
+                               blocked.empty() && !sleeping && external && !snipping &&
+                               proposed.allowsDance(outing == Outing::Watching);
+    gameAudio.follow(p, listenForBeat ? prefs.rhythm.find(p) : nullptr);
+    if (!gameAudio.tracking()) {
+        gameBeat = {};
+        dance = {};
+    }
+    if (!solo && hand->real() && proposed.reason == Active && !proposed.follows())
         launches.foreground(external ? p.process : 0, t, starting);
     else
         launches = {};
 }
 void Desktop::enter(Route proposed, const Program &p) {
-    const bool other = proposed != route;
+    const bool other = proposed != route || solo != prefs.pointerTheme.enabled;
+    solo = prefs.pointerTheme.enabled;
     route = proposed;
     artDefault = route.drawing ? DrawingTools::fallback(p.exe, p.identity()) : SCArtNone;
     artWatch.follow(artDefault && hand->real() && cat && !cat->imported && prefs.drawing.mode == DrawingMode::Auto
                         ? &p : nullptr);
     const Reason next = route.reason;
     reason = next;
+    if (solo) {
+        if (other) {
+            if (pointer.worn())
+                pointer.takeOff(dpiAt(display));
+            senses->listen({});
+            ears->listen(false);
+            stage->unmark();
+            outing = Outing::None;
+            vanish();
+            pending = mode = -1;
+            deskTricks = {};
+            manners.forget();
+            moving = false;
+            loads.reset();
+            failed = 0;
+        }
+        if (next != Active) {
+            pointer.giveBack();
+            dotted = isDotted = false;
+        }
+        publish();
+        return;
+    }
     if (next != Active || route.follows())
         pendingCostume = {};
     if (other) {
@@ -644,6 +723,7 @@ void Desktop::publish() {
         s.performing = outingPet.frame().meme != 0;
     }
     s.cursorAvailable = available;
+    s.solo = solo;
     s.drawing = studio != nullptr;
     {
         const std::lock_guard<std::mutex> hold(lock);
@@ -873,7 +953,12 @@ double Desktop::roam() {
             if (before != frame.move || previousAct != frame.meme)
                 publish();
             senses->take();
-            const auto f = poseWander(engine, frame, prefs.options(), t, portrait);
+            if (gameAudio.tracking()) tell(world());
+            auto f = poseWander(engine, frame, prefs.options(), t, portrait);
+            if (gameBeat.strength > 0 && !frame.meme && !frame.play &&
+                (frame.move == Wander::Watch || frame.move == Wander::Walk || frame.move == Wander::Perch)) {
+                dance.pose(cat->motion(), gameBeat, portrait, f, elapsed, near_, frame.move == Wander::Walk);
+            } else dance = {};
             noted(f);
             voice.react(f, engine, prefs.sound, prefs.effectsVolume, .82);
             stage->dreams.update(*cat, portrait, f, work, scale, t, prefs.tricks && frame.move == Wander::Nap);
@@ -883,7 +968,7 @@ double Desktop::roam() {
                 stage->raise();
             hand->shown(*stage, f, t);
             // A performance uses Watch and SCIdle, but the rig and timed signs still move.
-            moving = !frame.resting();
+            moving = !frame.resting() || gameBeat.strength > 0;
             return moving ? 0. : (frame.clip == SCSleep ? 1. / 15 : 1. / 30);
         }
         if (!zooming) {
@@ -905,13 +990,20 @@ double Desktop::roam() {
     in.pointer = retreat.at;
     in.screen = displays[size_t(seat)].open;
     in.scale = scale;
-    const SCOutput f = sc_step(engine, o, in);
+    SCOutput f = sc_step(engine, o, in);
     sc_portrait(engine, &portrait);
+    if (outing == Outing::Watching && gameAudio.tracking())
+        dance.pose(cat->motion(), gameBeat, portrait, f, elapsed,
+                   spare.busy() || sc_flourish_active(engine) || sc_trick_active(engine));
     noted(f);
     voice.react(f, engine, prefs.sound, prefs.effectsVolume);
-    stage->show(*cat, portrait, f, scale, displays[size_t(seat)].limits, false, spare.busy(), spare.repeatY());
-    stage->raise();
-    hand->shown(*stage, f, t);
+    const bool ok = stage->show(*cat, portrait, f, scale, displays[size_t(seat)].limits,
+                                false, spare.busy(), spare.repeatY());
+    failed = ok ? 0 : failed + 1;
+    if (ok) {
+        stage->raise();
+        hand->shown(*stage, f, t);
+    }
     if (outing == Outing::Leaving) {
         // Out of sight, on every side of every display.
         const double tile = portrait.span * 4.76;
@@ -925,7 +1017,8 @@ double Desktop::roam() {
         }
     }
     moving = spare.busy() || f.velocity > 8;
-    return spare.busy() ? 0 : f.nextTick;
+    return spare.busy() || gameBeat.strength > 0 ? 0 :
+           gameAudio.tracking() ? std::min(.10, f.nextTick) : f.nextTick;
 }
 /// Nobody can see him. All that is left to do is to notice when a program no longer uses a cursor
 /// of its own, or has gone.
@@ -966,7 +1059,11 @@ void Desktop::ride(POINT mouse, double t) {
     if (now_ != riding)
         note((riding = now_) ? "he is in the pointer, above something of Windows' own" : "he is on the desktop again");
 }
-SCWorld Desktop::world() const { return {prefs.tricks, prefs.music && ears->playing, prefs.power && battery.tired, senses->keys}; }
+SCWorld Desktop::world() const {
+    // Unrelated player sessions must never drive a selected game's dance.
+    const bool music = gameAudio.tracking() ? gameBeat.strength > 0 : prefs.music && ears->playing;
+    return {prefs.tricks, music, prefs.power && battery.tired, senses->keys};
+}
 /// A password is nothing to tap along to.
 void Desktop::tell(SCWorld w) {
     if (!writing->secret())
@@ -991,7 +1088,43 @@ bool Desktop::isHome(POINT p) const {
     const HWND w = GetAncestor(WindowFromPoint(p), GA_ROOT);
     return homes.count(w) > 0;
 }
+double Desktop::cursorTick() {
+    // The native cursor tracks movement itself. No animation, raw input,
+    // pet actions, crosshair, spare-screen visit or sound is needed.
+    pending = -1;
+    pendingCostume = {};
+    popWanted = false;
+    if (reason != Active || !hand->real() || displays.empty())
+        return .12;
+    CURSORINFO cursor{sizeof(CURSORINFO)};
+    const bool ordinary = GetCursorInfo(&cursor) && cursor.flags == CURSOR_SHOWING &&
+                          cursor.hCursor && Pointer::isOrdinary(cursor.hCursor);
+    const auto p = cursor.ptScreenPos;
+    const int index = ordinary ? Display::at(displays, {double(p.x), double(p.y)}) : -1;
+    if (index < 0 || blocked.contains(index)) {
+        pointer.giveBack();
+        dotted = false;
+        return .06;
+    }
+    if (dpiAt(index) != dpiAt(display))
+        pointer.renew(dpiAt(index));
+    display = index;
+    if (!pointer.taken() && now() >= retryAt) {
+        dotted = pointer.take(dpiAt(index));
+        if (!dotted)
+            retryAt = now() + 5;
+        if (available != dotted) {
+            available = dotted;
+            publish();
+        }
+    }
+    return .06;
+}
 double Desktop::tick() {
+    gameBeat = gameAudio.read(now());
+    if (gameBeat.strength <= 0) dance = {};
+    if (solo)
+        return cursorTick();
     if (reason == Snipping)
         return .06; // recover even if a non-activating overlay disappears without a focus change
     if (!cat || displays.empty())
@@ -1018,6 +1151,7 @@ double Desktop::tick() {
         readyToVisit = false;
         deskTricks.pending = {};
         stage->hide();
+        gameAudio.follow({}, nullptr);
         return .25;
     }
     const double t = now(), elapsed = std::clamp(t - lastTick, 0., .1);
@@ -1035,6 +1169,10 @@ double Desktop::tick() {
     const bool moved = mouse.x != last.x || mouse.y != last.y;
     // In a window of ours he is at home. There he is on the page, large or in his room.
     const bool home_ = isHome(mouse);
+    if (gameAudio.tracking() && (home_ || writing->secret() || blocked.contains(index))) {
+        gameAudio.follow({}, nullptr);
+        gameBeat = {};
+    }
     if (home_)
         readyToVisit = false;
     if (suppressed && !home_) {
@@ -1212,6 +1350,10 @@ double Desktop::tick() {
     if (was != edges.step())
         note("edge step %d", int(edges.step()));
     sc_portrait(engine, &portrait);
+    if (gameAudio.tracking() && !home_ && !riding && goal == 1 && !writing->secret())
+        dance.pose(cat->motion(), gameBeat, portrait, f, elapsed,
+                   input || reading || menus.isOpen() || edges.traveling() ||
+                   sc_trick_active(engine) || sc_flourish_active(engine) || wait != SCWaitOff);
     noted(f);
     voice.react(f, engine, prefs.sound, prefs.effectsVolume);
     stage->dreams.update(*cat, portrait, f, limits[size_t(index)], scale, t, prefs.tricks && !home_ && !riding && !reduced);
@@ -1244,12 +1386,14 @@ double Desktop::tick() {
         pointer.takeOff(dpiAt(index)); // now that his window is there again
     failed = drawn ? 0 : failed + 1;
     if (!drawn)
-        return .1;
+        return 1. / 60;
     stage->raise();
     hand->shown(*stage, f, t);
     // Movement, buttons, the wheel and music wake him at once. This is only how long the picture
     // can stay up by itself.
     double delay = f.nextTick;
+    if (gameAudio.tracking())
+        delay = std::min(delay, gameBeat.strength > 0 ? 1. / 60 : .10);
     if (drawing && artDefault && prefs.drawing.mode == DrawingMode::Auto)
         delay = std::min(delay, artWatch.pending() ? .06 : .85);
     if (stature != goal)

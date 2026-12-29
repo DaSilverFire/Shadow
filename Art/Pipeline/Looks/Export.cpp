@@ -63,7 +63,8 @@ void save(const fs::path &file, const fs::path &destination, int index, bool ext
     if (!m)
         throw std::runtime_error("Invalid source " + file.string());
     const bool native = m->speciesVersion || std::string(m->name) == "Moss" || std::string(m->name) == "Pesto" ||
-                        std::string(m->name) == "Dahlia" || std::string(m->name) == "Toast";
+                        std::string(m->name) == "Dahlia" || std::string(m->name) == "Toast" ||
+                        std::string(m->name) == "Sola" || std::string(m->name) == "Lumi" || std::string(m->name) == "Leo";
     if (!extended && native) return; // retain the 3.6 export recipe
     const auto look = sc_look_info(index);
     const std::string key = index ? look.key : m->name;

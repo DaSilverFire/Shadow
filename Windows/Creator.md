@@ -8,17 +8,17 @@ Open **Pets → Import** or press **Ctrl+O**. Dropping one file on the window wo
 | [Acorn.shadowpet](Acorn.shadowpet) | A chipmunk with a red panda’s rocking walk and branch hug. |
 | [Acorn.glb](Acorn.glb) | The original weighted 3D model. Select **Shadow rig** to retain the joints, then try the walk, run, affection and sleep previews. |
 
-The starter includes six cats and six dogs. For Fig, choose **Get Clover** when prompted. Acorn’s saved recipe needs Jun. Shadow holds the draft while you get its body. You can also open **Pets → Pet library → Choose pack** and pick `Shadow-Pets-0.5.0.shadowpack` to work offline.
+The starter includes six cats and six dogs. For Fig, choose **Get Clover** when prompted. Acorn’s saved recipe needs Jun. Shadow holds the draft while you get its body. You can also open **Pets → Pet library → Choose pack** and pick `Shadow-Pets-0.5.1.shadowpack` to work offline.
 
 To create a pet, choose **+** or **Make a copy**. In **Looks**, search one grid of breeds and coats by name. The caption names the underlying pet. **Shiba Inu** uses Yuzu’s body and **Shiba coat** uses Koda’s. A download arrow lets you check the size before getting a missing body. Trying another look keeps your draft’s name and movement. Choose **Create** or **Done** to save.
 
 Click the name above the portrait to rename your draft. **Enter** keeps the new name in the draft and **Escape** restores the previous name. Use the section list or its arrow keys to move between tools.
 
-**Shape** lets you try three builds and adjust nine sliders. Use the curved arrow beside a slider to reset just that adjustment. Choose **Features** to see the face, ear, tail and marking choices. Use the wheel or **Page Up** and **Page Down** to move through the controls.
+Choose **Shape → Features** to adjust fluff, face, ears, tail and coat pattern. Turn the portrait to check your work from the side. Use the wheel or **Page Up** and **Page Down** to move through the controls. The curved arrow next to a slider resets just that adjustment.
 
 **Colors** has a row for each area. Try a swatch or mix a shade in the well at the right. **Paw pads** raises a front paw and scrolls to the leg and paw colors. Choose **Whole pet** to bring the paw down. A group’s **Reset** leaves other groups alone.
 
-Use **Studio → Looks** to save a combination of colors, shape and clothing for one pet. The twelve outfit presets leave your custom build and fur colors in place. **Export** writes the adjustments to the pet file. For the new settings, use matching Custom Studio previews on both computers. Older apps can discard the extra fields when saving.
+Use **Studio → Looks** to save a combination of colors, shape and clothing for one pet. The twelve outfit presets leave your custom build and fur colors in place. **Export** writes the adjustments to the pet file. To keep the new features when sharing a design, use 0.5.1 on both computers. Older apps can discard extra fields when saving.
 
 **Moves like** below the portrait changes the walk, voice, reactions, treats and dreams. Your pet keeps its body. All fourteen movements are available offline. Sets fit when body and movement match. Imported models bring their own art. Frankie, Pretzel and Schnitzel keep their stretch-and-spin wait when renamed or given another walk.
 
@@ -78,14 +78,14 @@ The five optional slots in `setPieces` are `head`, `detail`, `back`, `clothes` a
 
 ### Switching versions
 
-For all 106 bodies, sets and animations, use Shadow 0.5.0 or later on both computers. Older versions only show the choices they recognize. Export a copy before editing in an older version. You can bring the file back as a separate pet using **Import → Create**.
+For all 109 pets, sets and animations, use Shadow 0.5.1 or later on both computers. Older versions only show the choices they recognize. Export a copy before editing in an older version. You can bring the file back as a separate pet using **Import → Create**.
 
 ## Model controls
 
 - **Auto fit** uses your pet’s standing pose. Start with the family closest to its proportions. Try the up axis, quarter turns and size presets to match the model. Dragging the preview changes only your view.
 - **Shadow rig** is available for a fully weighted model in Shadow’s bind space. It preserves the named joints. A painted eye needs a separate joint to blink.
 - **Solid** keeps a toy in one piece.
-- Use a self-contained GLB 2.0 with triangles, vertex colors or embedded PNG or JPEG base colors. Export the model standing upright and facing +Z with +Y up. Shadow can read animation tracks on recognized joints. Dropping a motion-only GLB on the Pets page opens a new draft based on the current pet. To keep only a model’s shape, use **Pet library → Import → Import geometry only**. External files are ignored.
+- Use a self-contained GLB 2.0 with triangles, vertex colors or embedded PNG or JPEG base colors. Export the model facing +Z with +Y up. Shadow can read animation tracks on recognized joints. Dropping a motion-only GLB on the Pets page opens a new draft based on the current pet. To keep only a model’s shape, use **Pet library → Import → Import geometry only**. External files are ignored.
 - For an OBJ, use triangles or convex faces, optional normals and colors on vertex lines. A material name like Paint_C98452 supplies a fallback color. External material files are ignored.
 - The limit is 24 MB per file, 160,000 vertices and 240,000 triangles. Use at most 128 GLB primitives and 16 embedded images, up to 2,048 pixels per side.
 

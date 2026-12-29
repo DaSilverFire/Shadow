@@ -113,13 +113,17 @@ class Easing {
 /// and eyes are the only things that are ever early.
 class Weight {
     Vec carried{}, swaying{}, rate{};
-    double tail = 0, tailRate = 0, lively = 1, headYaw = 0, eyeX = 0, eyeY = 0, turning = 0;
+    double tail = 0, tailRate = 0, tailMiddle = 0, tailEnd = 0;
+    double lively = 1, headYaw = 0, eyeX = 0, eyeY = 0, turning = 0;
+    static constexpr double toMiddle = .033, toEnd = .043;
 
   public:
     void reset() { *this = {}; }
     /// How fast any of this is still changing, in points a second or thereabouts.
     double restlessness() const {
-        return std::max({length(rate) * .02, 30 * std::abs(tailRate), 20 * std::abs(turning)});
+        return std::max({length(rate) * .02, 30 * std::abs(tailRate), 20 * std::abs(turning),
+                         30 * std::abs(tail - tailMiddle) / toMiddle,
+                         30 * std::abs(tailMiddle - tailEnd) / toEnd});
     }
     /// Velocity in points for a cat of the standard size.
     void move(double dt, Vec v, double turning, double wanted) {
@@ -127,23 +131,31 @@ class Weight {
         const double budget = std::min(dt, .05);
         const int steps = std::max(1, int(std::ceil(budget / .0042)));
         const double h = budget / steps;
+        const double mid = closing(h, toMiddle), tip = closing(h, toEnd);
         for (int i = 0; i < steps && h > 0; i++) {
             carried = carried + (v - carried) * closing(h, .03);
             rate = rate + ((carried - swaying) * 300. - rate * 17.) * h;
             swaying = swaying + rate * h;
             tailRate += ((std::clamp(turning, -9., 9.) * .075 - tail) * 210. - tailRate * 13.) * h;
             tail += tailRate * h;
+            // The base follows a turn first, then the centre and finally
+            // the tip. Even a sudden reversal travels along the tail.
+            tailMiddle += (tail - tailMiddle) * mid;
+            tailEnd += (tailMiddle - tailEnd) * tip;
         }
     }
     /// `gaze` is where the thing he is watching lies from his root, in reaches.
     void watch(double dt, Vec gaze, double yaw, bool attentive, bool striking) {
         double turn = 0, x = 0, y = 0;
         const double away = length(gaze);
-        if (attentive && away > .5) {
+        if (attentive && away > .35) {
+            // A hand passing behind the pet crosses the angle seam. Relax
+            // the neck first, then the eyes, before picking it up again.
             const double off = wrap(bearing(gaze) - yaw);
-            turn = std::clamp(off, -.85, .85) * (std::abs(off) > 2.6 ? .3 : 1.);
-            x = std::clamp(off * 1.4, -1., 1.);
-            y = -std::clamp(1 - away, 0., .6) - (striking ? .35 : 0.);
+            const double attention = ramp(.35, .65, away);
+            turn = std::clamp(off, -.85, .85) * attention * (1 - ramp(2.13, pi, std::abs(off)));
+            x = std::clamp(off * 1.4, -1., 1.) * attention * (1 - ramp(2.52, pi, std::abs(off)));
+            y = -(std::clamp(1 - away, 0., .6) + (striking ? .35 : 0.)) * attention;
         }
         const double f = closing(dt, .055);
         turning = (std::abs(turn * .8 - headYaw) + .3 * std::abs(x - eyeX) + .3 * std::abs(y - eyeY)) / .055;
@@ -167,12 +179,22 @@ class Weight {
             ear.x -= std::max(0., -fore) * .988;
         p.gaze.x = std::clamp(p.gaze.x + eyeX * lively, -1., 1.);
         p.gaze.y = std::clamp(p.gaze.y + eyeY * lively, -1., 1.);
-        const double lagging = soften(tail, .75) * lively, curl = soften(fore * .043, .3);
+        const double base = soften(tail, .75) * lively, mid = soften(tailMiddle, .75) * lively;
+        const double tip = soften(tailEnd, .75) * lively, curl = soften(fore * .043, .3);
+        // Bend the links, not their absolute endpoints. This preserves
+        // their horizontal lengths, even when a ringed tail doubles back.
+        V3 source{}, posed{};
         for (int i = 0; i < tailJoints; i++) {
-            const double k = (i + 1.) / tailJoints, a = lagging * (.6 + .9 * k);
-            auto &v = p.tail[i];
-            v = {v.x * std::cos(a) + v.y * std::sin(a), v.y * std::cos(a) - v.x * std::sin(a),
-                 v.z + .5 * curl * k * k};
+            const double k = (i + 1.) / tailJoints;
+            const double lag = mix(mix(base, mid, k), mix(mid, tip, k), k);
+            const double a = lag * (.60 + 1.22 * k);
+            const double c = std::cos(a), s = std::sin(a);
+            const V3 link = p.tail[i] - source;
+            source = p.tail[i];
+            posed.x += link.x * c + link.y * s;
+            posed.y += link.y * c - link.x * s;
+            posed.z = source.z + .5 * curl * k * k;
+            p.tail[i] = posed;
         }
     }
 };
@@ -200,7 +222,7 @@ class Feet {
     struct Paw {
         Vec at, off, from, to; // on the floor, and how far that is from where the pose has it
         Vec reach;             // and how much of that is him reaching for something
-        double rise = 0, high = 0, u = 0, seconds = 0, lift = 0, yaw = 0, twist = 0;
+        double rise = 0, high = 0, u = 0, seconds = 0, lift = 0, yaw = 0, twist = 0, liftedTwist = 0;
         bool known = false, down = false, stepping = false, aimed = false;
     };
     std::array<Paw, 4> paws{};
@@ -294,11 +316,15 @@ class Feet {
                     lead = lead * (14 * unit / d);
                 const Vec aim = home[i] + lead;
                 const double open = w.aimed ? 1 - ramp(.35, .7, w.u) : 1;
-                w.to = w.aimed ? w.to + (aim - w.to) * open : aim;
+                // Use elapsed time for the correction, not one pull per
+                // refresh. Once landing begins the target stays locked.
+                const double correction = open == 1 ? 1 : 1 - std::pow(1 - open, dt * 60);
+                w.to = w.aimed ? w.to + (aim - w.to) * correction : aim;
                 w.aimed = true;
                 w.off = within(w.from + (w.to - w.from) * e - home[i]);
-                w.rise = w.lift * std::sin(pi * w.u);
-                w.twist *= 1 - e;
+                const double lift = std::sin(pi * w.u);
+                w.rise = w.lift * lift * lift * (2 - lift);
+                w.twist = w.liftedTwist * (1 - e);
                 if (w.u >= 1) {
                     w.stepping = false;
                     w.down = true;
@@ -335,6 +361,7 @@ class Feet {
                 w.u = 0;
                 w.seconds = far[i] > most ? quick * .75 : quick;
                 w.from = home[i] + w.off;
+                w.liftedTwist = w.twist;
                 w.lift = std::clamp(3.48 + far[i] * .35, 3.48, 10.44) / 34.94;
                 ++busy;
             }

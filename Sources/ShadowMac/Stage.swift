@@ -24,7 +24,7 @@ final class StageView: NSView {
     private let bubble = SpeechBubble(frame: NSRect(origin: .zero, size: SpeechBubble.size))
     /// Only the dot is here, and he is somewhere else.
     private var alone = false
-    var isEmpty: Bool { cat.isEmpty && !alone && scenery == nil }
+    var isEmpty: Bool { cat.isEmpty && !alone && !dot.isShowing && scenery == nil }
     /// Where his root was drawn last, in this view.
     private(set) var root = CGPoint.zero
 

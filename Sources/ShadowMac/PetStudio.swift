@@ -122,6 +122,7 @@ struct PetStudio: View {
             dressed = (try? model.customized(fresh)) ?? model
         }
         audition = .walk
+        if !pages.contains(page) { page = pages.first ?? .colors }
         choosingMovement = false
         reaction = 0
         turning = -0.42

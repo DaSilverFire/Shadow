@@ -58,38 +58,61 @@ def _knock(t, rng, hardness):
     return .61 * wood + .36 * felt
 
 
+def _strike(t, rng, hardness, frequency, decay):
+    """A rounded mallet impact with a brief, pressure-dependent contact."""
+    contact = _grain(t, rng, frequency * hardness, .65 * frequency)
+    # The beater flexes after hitting the surface. A softer tip rings
+    # longer but has less high-frequency energy on the way in.
+    contact = np.tanh(.93 * contact) * _smooth(t / .0007)
+    return contact * np.exp(-t * hardness / decay) * hardness ** 1.65
+
+
 def _key(t, rng, fundamental, hardness, sustain=1.0):
-    # A little felt piano with an inharmonic, gently beating steel tongue.
-    tone = _modes(t, rng, fundamental, (1, 2.001, 3.004, 4.06, 5.87, 9.35),
-                  (1, .39, .16, .072, .095, .046),
-                  np.array([.071, .052, .045, .024, .029, .013]) * sustain,
-                  .0021, hardness)
-    tongue = _modes(t, rng, fundamental, (1.009, 2.022, 6.32),
-                    (.13, .068, .061), (.091, .06, .019), .0042, hardness)
-    return tone + tongue + .45 * _knock(t, rng, hardness)
+    # A struck tongue over a hollow wood box. Keep the fundamental pure:
+    # the paired upper tines do the beating, so all three articulations
+    # still teach the same note even over a rapid Moon Bells sequence.
+    tone = _modes(t, rng, fundamental, (1, 2, 3.013, 4.081, 5.76, 8.61),
+                  (1, .52, .24, .141, .21, .086),
+                  np.array([.081, .068, .042, .019, .026, .009]) * sustain,
+                  .0012, hardness)
+    bloom = _modes(t, rng, fundamental, (2 + 5.7 / fundamental, 3.026, 5.84),
+                   (.209, .133, .062), (.102, .081, .043), .009, hardness)
+    box = _modes(t, rng, 186, (1, 2.58, 4.47), (.29, .164, .093),
+                 (.022, .014, .010), .001, hardness)
+    # A small shift from the centre to the edge brings the upper modes
+    # forward. Preserve the clean root, including in a rolled chord.
+    attack = _strike(t, rng, hardness, 1990, .0051)
+    return tone + hardness * bloom + box + .31 * attack
 
 
 def _bell(t, rng, hz, hardness, sustain):
-    # The lip, bowl and stem have different lifetimes. A second close mode
-    # at the rim brings out a slow shimmer as the upper partials fall away.
-    ring = _modes(t, rng, hz, (1, 1.008, 1.508, 2.314, 3.28, 4.174),
-                  (1, .18, .24, .168, .073, .032),
-                  np.array([1, .97, .78, .44, .26, .21]) * sustain,
-                  .0016, hardness)
-    return ring + .27 * _knock(t, rng, hardness)
+    # A struck lip and a freely vibrating bowl. The upper partial blooms
+    # a few milliseconds later, giving long notes a moving, glassy edge.
+    ring = _modes(t, rng, hz, (1, 1.5, 2.13, 2.716, 3.856, 4.728),
+                  (1, .374, .217, .146, .12, .063),
+                  np.array([1.18, .79, .57, .46, .265, .18]) * sustain,
+                  .00083, hardness)
+    sheen = _modes(t, rng, hz, (1.5 + 6.8 / hz, 2.13 - 9.2 / hz, 3.83),
+                   (.205, .119, .066), np.array([.96, .66, .37]) * sustain,
+                   .0081, hardness)
+    tap = _strike(t, rng, hardness, 3120, .0048)
+    return ring + hardness * sheen + .22 * tap + .14 * _knock(t, rng, hardness)
 
 
 def _drum(t, rng, root, hardness):
-    # Bongo membrane modes and a short resonant cavity. The membrane relaxes
-    # in pitch at the start of each beat. The shell keeps its tuning.
-    skin = _modes(t, rng, root, (1, 1.594, 2.136, 2.296, 2.653, 3.16),
-                  (1, .47, .26, .16, .19, .12),
-                  (.038, .027, .031, .016, .014, .014), .001, hardness,
-                  bend=.216 * hardness, recovery=.011)
-    shell = _modes(t, rng, root * .74, (1, 3.59), (.36, .08),
-                   (.04, .018), .003, hardness)
-    brush = _grain(t, rng, 1280 * hardness, 1330)
-    return skin + shell + .38 * brush * np.exp(-t / .008)
+    # The high bongo is struck near its rim. A palm on the lower drum
+    # couples more strongly to the cavity and lets the bass note breathe.
+    rim = root > 200
+    skin = _modes(t, rng, root, (1, 1.594, 2.136, 2.296, 2.653, 3.16, 5.12),
+                  (1, .53, .28, .245, .14, .217, .09),
+                  (.041, .034, .023, .019, .015, .014, .008), .00078, hardness,
+                  bend=(.29 if rim else .38) * hardness, recovery=.0085)
+    shell = _modes(t, rng, root * .75, (1, 2.18, 3.36), (.58, .217, .127),
+                   (.052, .023, .015), .0025, hardness)
+    snap = _modes(t, rng, 836 if rim else 497, (1, 2.11, 3.27), (.53, .3, .15),
+                  (.014, .009, .004), .00086, hardness)
+    brush = _strike(t, rng, hardness, 2380 if rim else 1120, .008)
+    return skin + (.57 if rim else 1.2) * shell + (.76 if rim else .34) * snap + .55 * brush
 
 
 def _reed(t, rng, name, hardness):
@@ -98,22 +121,26 @@ def _reed(t, rng, name, hardness):
     air = _grain(t, rng, 875, 850)
     flutter = _grain(t, rng, 39, 100)
     warble = np.sin(_TAU * t * rng.uniform(17, 20))
-    pressure = (.95 + .038 * warble + .022 * flutter)
+    pressure = (.95 + .055 * warble + .026 * flutter)
     if name == 'question':
         lift = _smooth((u - .33) / .31)
         hz = 291 + 221 * lift - 33 * u + 18 * np.sin(10 * u)
         mouth = .65 - .23 * np.cos(8 * u)
-        pressure *= 1 - .49 * np.exp(-((u - .42) / .105) ** 2)
+        pressure *= 1 - .81 * np.exp(-((u - .42) / .086) ** 2)
         rasp = .067
     elif name == 'squeak':
         hz = 490 + 390 * np.sin(np.pi * u ** .76) + 35 * warble
         mouth = .72 + .21 * warble
-        pressure *= 1 - .34 * np.exp(-((u - .64) / .065) ** 2)
+        pressure *= 1 - .63 * np.exp(-((u - .64) / .046) ** 2)
         rasp = .16
     else:
         up = name == 'yipUp'
-        hz = (721 if up else 519) + (266 if up else 212) * np.sin(4.0 * u)
-        mouth = .81 - .18 * np.cos(7.2 * u)
+        # Two voices answer in opposite directions. Round the ends
+        # rather than snapping between the high and low registers.
+        slide = _smooth((u - .07) / .76)
+        hz = (721 + 266 * slide) if up else (731 - 212 * slide)
+        hz += 42 * np.sin(5.2 * u)
+        mouth = .73 - .27 * np.cos(7.2 * u)
         rasp = .125
     hz *= 1 + .016 * flutter + .008 * warble
     phase = _TAU / RATE * np.cumsum(hz)
@@ -122,9 +149,10 @@ def _reed(t, rng, name, hardness):
         mouth * .37 * np.sin(2 * phase + .3)
         + mouth ** 2 * .19 * np.sin(3 * phase + .55)
         + .073 * np.sin(4 * phase + .86))
-    body = _smooth(u / .18) * _smooth((1 - u) / .44)
-    breath = (.23 + .77 * np.sin(np.pi * u)) * air
-    return body * voice * pressure + rasp * breath + .30 * _knock(t, rng, hardness)
+    body = _smooth(u / .115) * _smooth((1 - u) / .39)
+    breath = (.42 + .58 * np.sin(np.pi * u)) * air
+    tongue = _strike(t, rng, hardness, 1580, .011)
+    return body * voice * pressure + rasp * breath + .26 * tongue + .17 * _knock(t, rng, hardness)
 
 
 def _sound(name, t, rng, hard):
@@ -141,7 +169,9 @@ def _sound(name, t, rng, hard):
 
     if name in ('highPing', 'lowPing'):
         hz = 783.99 * (.77 if name == 'lowPing' else 1.0)
-        return _bell(t, rng, hz, hard, .052) + .27 * _key(t, rng, hz / 2, hard)
+        high = name == 'highPing'
+        return (_bell(t, rng, hz, hard, .07 if high else .055)
+                + (.32 if high else .58) * _key(t, rng, hz / 2, hard))
 
     if name in ('drumL', 'drumR'):
         return _drum(t, rng, 232 if name == 'drumL' else 162, hard)
@@ -159,23 +189,30 @@ def _sound(name, t, rng, hard):
         # A soft wooden button with a gently sprung return.
         bounce = _modes(t, rng, 586, (1, 1.973, 3.162), (.94, .32, .18),
                         (.041, .024, .014), .0036, hard, bend=-.34, recovery=.015)
-        return bounce + .53 * _knock(t, rng, hard)
+        spring = _modes(t, rng, 293, (1, 2.01, 3.17), (.54, .18, .11),
+                        (.042, .035, .013), .006, hard, bend=.24, recovery=.017)
+        return bounce + spring + .57 * _knock(t, rng, hard)
 
     if name == 'bubble':
         # A brief pinch-off followed by a smaller drop.
         drop = _modes(t, rng, 1070, (1, 2.13, 3.25), (1, .12, .045),
                       (.019, .009, .007), .0033, hard, bend=-.676, recovery=.022)
         start = round(rng.uniform(.038, .051) * RATE)
-        drop[start:] += .224 * _modes(t[:-start], rng, 1560, (1, 2.2), (1, .09),
+        drop[start:] += .425 * _modes(t[:-start], rng, 1560, (1, 2.2), (1, .09),
                                       (.012, .007), .002, hard, bend=-.43)
-        return drop + .07 * _grain(t, rng, 2350, 2830) * np.exp(-t / .029)
+        # Two soft-edged water flicks, one at each pinch-off.
+        drop += .19 * _strike(t, rng, hard, 2730, .0071)
+        drop[start:] += .11 * _strike(t[:-start], rng, hard, 3620, .0045)
+        return drop
 
     if name == 'clink':
         cup = _modes(t, rng, 1460, (1, 1.008, 1.56, 2.48, 3.03),
                      (.82, .18, .28, .16, .076), (.069, .061, .046, .029, .017),
                      .0013, hard)
         saucer = _modes(t, rng, 687, (1, 2.31), (.41, .14), (.031, .015), .002, hard)
-        return cup + saucer + .47 * _knock(t, rng, hard)
+        rim = _modes(t, rng, 2190, (1, 1.34, 2.42), (.27, .14, .085),
+                     (.038, .052, .026), .0023, hard)
+        return cup + saucer + rim + .26 * _strike(t, rng, hard, 3760, .006)
 
     if name == 'chime':
         # Strike two rods a perfect fifth apart with a very soft mallet.
@@ -201,13 +238,20 @@ def render(name: str, variation: int) -> np.ndarray:
     seed = [0xB311, variation, *name.encode('ascii')]
     rng = np.random.default_rng(seed)
     t = np.arange(_LENGTH_MS[name] * (RATE // 1000)) / RATE
-    hard = (1.0, .876, 1.102)[variation]
+    hard = (1.0, .72, 1.245)[variation]
     dry = _sound(name, t, rng, hard)
     # Early reflections off wood and cloth, then a rapidly damped tail.
     wet = dry.copy()
     for delay, gain in ((.00437, .037), (.00721, -.045), (.0128, .031), (.0191, .019)):
         start = round(delay * RATE)
         wet[start:] += gain * dry[:-start]
+    # A felt strike takes the edge off the treble. The rim strike brings
+    # it forward. A five-sample reflection colours the transient without
+    # moving the melodic frequencies or the start of the cue.
+    if variation:
+        reflected = .16 if variation == 1 else -.115
+        wet[5:] += reflected * wet[:-5]
+    wet *= 1 + .12 * np.exp(-t / .009)
     fade = _smooth(t / .0014) * _smooth((t[-1] - t) / min(.034, t[-1] * .17))
     wet -= np.dot(wet, fade) / fade.sum()
     wet *= fade

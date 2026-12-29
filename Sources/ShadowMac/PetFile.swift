@@ -38,6 +38,29 @@ struct PetFile: Codable {
             mesh == nil ? nil : profile.fit ?? ModelFit(mode: mesh?.inBindSpace == true ? .named : .auto)
     }
 
+    // Unknown keys are normally safe to ignore. These preview-only fields
+    // change the entire body, so importing just the template would be lossy.
+    private struct Import: Decodable {
+        private enum Root: String, CodingKey { case finish }
+        private enum Design: String, CodingKey, CaseIterable { case mascot, anthro }
+        let recipe: PetFile
+
+        init(from decoder: Decoder) throws {
+            let root = try decoder.container(keyedBy: Root.self)
+            if root.contains(.finish), try !root.decodeNil(forKey: .finish) {
+                let finish = try root.nestedContainer(keyedBy: Design.self, forKey: .finish)
+                for key in Design.allCases where finish.contains(key) {
+                    guard try finish.decodeNil(forKey: key) else { throw PetFileError.unsupportedDesign }
+                }
+            }
+            recipe = try PetFile(from: decoder)
+        }
+    }
+
+    static func decode(_ data: Data) throws -> PetFile {
+        try JSONDecoder().decode(Import.self, from: data).recipe
+    }
+
     static func data(from url: URL) throws -> Data {
         guard url.isFileURL else { throw PetFileError.unreadable }
         let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -58,7 +81,7 @@ struct PetFile: Codable {
             var actions: [PetAction]?
             switch url.pathExtension.lowercased() {
             case type:
-                return try JSONDecoder().decode(Self.self, from: data)
+                return try decode(data)
             case "glb":
                 if bodyOnly { source = try PetGLB.read(data) }
                 else {

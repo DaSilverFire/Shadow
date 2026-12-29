@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:">
+<title>Shadow · Sound room</title>
+<style>
+*{box-sizing:border-box}body{font:500 16px/1.45 ui-rounded,"Avenir Next",system-ui,sans-serif;background:#201c29;color:#fff9ed;margin:0}
+main{max-width:990px;margin:auto;padding:42px 22px}header small{letter-spacing:.13em;color:#ffcb7c;font-weight:800}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,6vw,53px);letter-spacing:-.04em;line-height:1.12;margin:8px auto}
+p,small{color:#d4cddd}h2{font-size:21px;margin:22px 0 12px}h3{font-size:17px}button{font:inherit;font-weight:700;cursor:pointer;color:inherit;border:0;background:#4a4158;border-radius:14px;padding:9px 14px}
+button:hover{background:#655874}button:focus-visible{outline:3px solid #8fe1d9;outline-offset:2px}
+#rack{position:sticky;top:0;background:#201c29;z-index:1;padding:19px 0 8px}
+#player{background:#393045;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:23px;padding:15px}
+#badge{width:60px;height:60px;border-radius:50%;background:#ffd17b;overflow:hidden;display:grid;place-items:center;color:#342c40;font-size:32px}
+img{width:100%;display:block}#title{flex:1;min-width:130px;padding-right:4px}#status{font-size:19px;font-weight:800}
+#switch{display:flex;gap:6px;flex-wrap:wrap}button.on,button.playing{background:#ffca74;color:#332333}#player button{padding:12px 18px}
+audio{display:block;width:100%;height:36px;color-scheme:dark;margin-top:2px}
+section{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(278px,100%),1fr))}
+article{display:flex;align-items:center;gap:11px;background:#302a3c;border-radius:20px;padding:14px}
+article img{width:58px;height:58px;border-radius:50%;background:#ffcb80}article:nth-child(3n+2) img{background:#9cdecf}article:nth-child(3n) img{background:#dfb5d9}
+article div{flex:1}article button{font-size:14px;padding:7px 12px;margin:6px 5px 0 0;border-radius:11px}
+footer{margin:24px 0;color:#d4cddd}#effects article{padding:8px 14px}#effects button{padding:6px 12px;margin:0}
+@media(max-width:540px){main{padding:21px 12px}#player{padding:10px}#switch{width:100%}#switch button{flex:1;padding:9px 6px}#rack{padding-top:6px}}
+</style>
+<main>
+<header><small>SHADOW &nbsp; / &nbsp; WILD STUDIO</small><h1>Sound room</h1>
+<p>Pick a sound, then switch versions to hear the same moment in each build.</p></header>
+<div id="rack"><div id="player">
+<div id="badge"></div><div id="title"><small id="who"></small><div id="status" aria-live="polite"></div></div>
+<div id="switch"><button id="old">▶ 0.5.0</button><button id="fresh">▶ 0.5.1</button></div>
+<audio id="deck" controls preload="metadata" aria-label="Selected recording"></audio></div></div>
+<h2>Pet voices</h2><section id="voices"></section>
+<h2>Actions and games</h2><p>Each effect has three takes. Choose a number to play one.</p><br>
+<section id="effects"></section>
+<footer>The 0.5.1 meow is the original 0.4.4 recording at its native speed. The purr is unchanged. Everything plays locally.</footer>
+</main>
+<script>
+const pets=%%PICTURES%%, clips=%%CLIPS%%;
+const by=id=>document.getElementById(id), deck=by('deck'), choices=new Map();
+const label=s=>s.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase());
+let current='cat.meow', version=1;
+function portrait(family){
+ const img=document.createElement('img');img.alt='';img.src='data:image/png;base64,'+pets[family][1];return img;
+}
+function select(key,ver,play=true){
+ choices.get(current).classList.remove('playing');
+ current=key;version=ver;
+ const [subject,sound]=key.split('.'),pet=pets[subject];
+ by('badge').replaceChildren(pet?portrait(subject):'♪');
+ by('who').textContent=pet?pet[0]+' · '+label(subject):'Take '+(Number(sound)+1);
+ by('status').textContent=label(pet?sound:subject);
+ choices.get(key).classList.add('playing');
+ [by('old'),by('fresh')].forEach((b,i)=>{b.classList.toggle('on',i===ver);b.setAttribute('aria-pressed',i===ver?'true':'false')});
+ deck.src='data:audio/wav;base64,'+clips[ver][key];
+ if(play)deck.play().catch(e=>{if(e.name!=='AbortError')by('status').textContent='Press play below'});
+}
+const families=new Map();
+for(const key of Object.keys(clips[1])){
+ const [subject,sound]=key.split('.'), pet=pets[subject];
+ if(!families.has(subject)){
+  const card=document.createElement('article'),info=document.createElement('div'),title=document.createElement('h3');
+  title.textContent=label(subject);
+  if(pet)card.append(portrait(subject));
+  info.append(title);card.append(info);
+  by(pet?'voices':'effects').append(card);families.set(subject,pet?info:card);
+ }
+ const button=document.createElement('button');
+ button.textContent=pet?label(sound):Number(sound)+1;
+ button.setAttribute('aria-label',label(subject)+' '+(pet?label(sound):'take '+(Number(sound)+1)));
+ button.onclick=()=>select(key,version);
+ families.get(subject).append(button);choices.set(key,button);
+}
+by('old').onclick=()=>select(current,0);
+by('fresh').onclick=()=>select(current,1);
+select(current,1,false);
+</script>
+</html>

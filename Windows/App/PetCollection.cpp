@@ -227,7 +227,8 @@ void Pages::collection() {
         familyButton(family);
     }
     ui.enabled = !modal && !downloads.busy() && !importing &&
-                 (wasSelecting || size_t(installedCount) < index.size());
+                 (wasSelecting || size_t(installedCount) < index.size() ||
+                  std::any_of(index.begin(), index.end(), [&](const auto &e) { return supply.updateAvailable(e.name); }));
     const bool toggle = button(ui, id("select pets"), select, wasSelecting ? L"Cancel" : L"Select",
                                false, wasSelecting ? Icon::None : Icon::Check,
                                wasSelecting ? L"Cancel selection" : L"Select multiple pets");
@@ -260,19 +261,20 @@ void Pages::collection() {
         if (!f)
             return;
         const bool ready = f->available();
+        const bool offered = !mine && (!ready || supply.updateAvailable(pet));
         if (selecting && selectionTab == reviewPicks) {
-            if (!ready && downloads.selected().contains(pet)) {
+            if (offered && downloads.selected().contains(pet)) {
                 shown.push_back(pet);
                 optional.push_back(pet);
             }
             return;
         }
-        if ((libraryFamily >= 0 && f->family != libraryFamily) || (fresh && !newIn050(pet)))
+        if ((libraryFamily >= 0 && f->family != libraryFamily) || (fresh && !newIn051(pet)))
             return;
-        if (selecting ? ready || (selectionTab == 1 && !prefs.favoritePets.contains(pet))
+        if (selecting ? !offered || (selectionTab == 1 && !prefs.favoritePets.contains(pet))
                       : (libraryTab == 1 && !ready) ||
                             (libraryTab == 2 && !prefs.favoritePets.contains(pet)) ||
-                            (libraryTab == 3 && ready))
+                            (libraryTab == 3 && !offered))
             return;
         const auto moves = prefs.profile(pet).movement.value_or(f->family);
         if (!needle.empty() && lowerCase(prefs.called(pet) + L" " + f->name + L" " + f->breed + L" " +
@@ -280,7 +282,7 @@ void Pages::collection() {
                                        .find(needle) == wstring::npos)
             return;
         shown.push_back(pet);
-        if (!ready && !mine)
+        if (offered)
             optional.push_back(pet);
     };
     if (mine) {
@@ -308,7 +310,10 @@ void Pages::collection() {
                                                   : prefs.base(prefs.restoreID);
     if (!mine && !selecting) {
         // Snapshot membership once. A batch can finish as this was drawn.
-        const std::set<wstring> missing(optional.begin(), optional.end());
+        std::set<wstring> missing;
+        for (const auto &name : optional)
+            if (!supply.ready(name))
+                missing.insert(name);
         const auto rank = [&](const wstring &name) {
             return name == wanted                  ? 0
                    : name == prefs.base(prefs.cat) ? 1
@@ -424,10 +429,12 @@ void Pages::collection() {
         const auto &profile = prefs.profile(pet);
         const bool ready = file->available(), active = prefs.cat == pet,
                    liked = prefs.favoritePets.contains(name);
+        const bool update = !mine && ready && supply.updateAvailable(name);
+        const bool available = !ready || update;
         const Id code = std::hash<wstring>{}(pet);
         const auto key = checkKey(pet);
         if (selecting) {
-            ui.enabled = !modal && !ready && !downloads.busy() && !importing;
+            ui.enabled = !modal && available && !downloads.busy() && !importing;
             if (ui.hit(key, b, i == tabStop)) {
                 downloads.mark({name}, !downloads.selected().contains(name));
                 if (selectionTab == reviewPicks && !downloads.selected().contains(name)) {
@@ -441,20 +448,25 @@ void Pages::collection() {
             }
             if (visible)
                 ui.describe(key, b.shared(view),
-                            prefs.called(pet) + L", " + file->breed + L", " + volumeOf(name),
-                            Ui::Role::Check, !ready && downloads.selected().contains(name));
+                            (update ? L"Update " : L"") + prefs.called(pet) + L", " + file->breed +
+                                L", " + volumeOf(name), Ui::Role::Check,
+                            available && downloads.selected().contains(name));
             ui.enabled = !modal;
             if (!visible)
                 continue;
         }
-        const bool checked = selecting && !ready && downloads.selected().contains(name);
-        const double glow = selecting && !ready && !downloads.busy() ? ui.lit(key, ui.over(b)) : 0;
+        const bool checked = selecting && available && downloads.selected().contains(name);
+        const double glow = selecting && available && !downloads.busy() ? ui.lit(key, ui.over(b)) : 0;
         ui.fill(b, mix(ui.look.card(), ui.look.fullLit(), glow), 22);
         if (checked || (active && !selecting))
             ui.edge(b, ui.look.strong(), 2.5, 22);
         // Each card is a little arched window in the family's color.
-        const double side = std::min(h - 92, (w - 66) / 1.12);
-        const Spot center{b.middle().x, b.y + 9 + side / 2};
+        const bool offerUpdate = update && !selecting;
+        // Leave the whole portrait visible between the heart and Update,
+        // including in a two-column panel with a tall row.
+        const double side = std::min(h - 92, (w - (offerUpdate ? 108 : 66)) / 1.12);
+        const double cx = offerUpdate ? std::min(b.middle().x, b.right() - 69 - side * .56) : b.middle().x;
+        const Spot center{cx, b.y + 9 + side / 2};
         const auto tint = familyInk(int(file->family));
         const double r = side * .56;
         const Box frame{center.x - r, center.y - side * .5, 2 * r, side};
@@ -482,7 +494,7 @@ void Pages::collection() {
         else
             ui.icon(Icon::Paw, center, side * .43, with(Look::soot));
         ui.unclip();
-        if (selecting && !ready) {
+        if (selecting && available) {
             const Spot center{b.right() - 20, b.y + 20};
             ui.disc(center, 10, checked ? ui.look.strong() : ui.look.pale());
             if (checked)
@@ -502,6 +514,19 @@ void Pages::collection() {
                 changed();
             }
             ui.help(key, heartBox, liked ? L"Remove from favorites" : L"Keep in favorites");
+            if (update) {
+                const bool enabled = ui.enabled;
+                ui.enabled &= !downloads.busy() && !importing;
+                const Box action{b.right() - 66, b.y + 7, 60, 27};
+                const Id id_ = id("refresh body") ^ code;
+                const auto text = L"Update " + name + L" · " + volumeOf(name);
+                if (button(ui, id_, action, L"Update", false, Icon::None, text)) {
+                    downloads.start({name}, false, true);
+                    ui.again();
+                }
+                ui.help(id_, action, text + L". Keep your saved looks and current pet.");
+                ui.enabled = enabled;
+            }
         }
         const auto title = prefs.called(pet);
         const auto *e = supply.find(name);
@@ -532,10 +557,11 @@ void Pages::collection() {
         if (selecting) {
             const Box label{b.x + 10, b.bottom() - 38, b.w - 20, 30};
             const bool getting = downloads.current() == name;
-            ui.words(ready     ? L"On this PC"
-                     : getting ? L"Getting…"
-                               : volumeOf(name),
-                     label, {14, 700}, ready ? ui.look.soft() : text, Side::Middle);
+            const wstring action = getting ? (downloads.updating(name) ? L"Updating…" : L"Getting…")
+                                   : update ? L"Update · " + volumeOf(name)
+                                   : ready ? L"On this PC" : L"Get · " + volumeOf(name);
+            ui.words(action, label, ui.fitted(action, {14, 700}, label.w, .8),
+                     available ? text : ui.look.soft(), Side::Middle);
             if (ui.focus(key))
                 ui.focusRing(b.in(4), 15, 0);
             continue;
@@ -604,10 +630,11 @@ void Pages::libraryFooter(const Box &area, const vector<wstring> &optional, size
         const auto total = downloads.count();
         const auto done = downloads.completed();
         const wstring count =
-            total > 1 ? L"  ·  " + std::to_wstring(done) + L" of " + std::to_wstring(total) + L" added"
+            total > 1 ? L"  ·  " + std::to_wstring(done) + L" of " + std::to_wstring(total) + L" complete"
                       : L"";
+        const auto target = downloads.current();
         const wstring current =
-            (downloads.stopping() ? L"Stopping…" : L"Getting " + downloads.current()) + count +
+            (downloads.stopping() ? L"Stopping…" : (downloads.updating(target) ? L"Updating " : L"Getting ") + target) + count +
             L"  ·  " + std::to_wstring(int(fraction * 100)) + L"%";
         const double width = area.w - (compact ? 0 : 122);
         ui.words(current, {x, area.y - 3, width, 24}, ui.fitted(current, {15, 700}, width, .74),
@@ -699,8 +726,13 @@ void Pages::libraryFooter(const Box &area, const vector<wstring> &optional, size
             ui.words(size, {left, area.y + 18, label, 16}, {12, 650}, ui.look.soft());
         }
         ui.enabled = !modal && !importing && !picks.empty();
-        if (button(ui, id("get selected"), get, L"Get selected", true, Icon::None,
-                   L"Get selected, " + line + L". Keep the current pet.")) {
+        const auto updates = std::count_if(picks.begin(), picks.end(), [](const auto &name) {
+            return PetSupply::shared().updateAvailable(name);
+        });
+        const wstring action = !updates ? L"Get selected" : size_t(updates) == picks.size()
+                                   ? L"Update selected" : L"Get and update";
+        if (button(ui, id("get selected"), get, action, true, Icon::None,
+                   action + L", " + line + L". Keep the current pet.")) {
             downloads.getSelected();
             ui.again();
         }
@@ -713,20 +745,32 @@ void Pages::libraryFooter(const Box &area, const vector<wstring> &optional, size
             if (choice == 1)
                 house.geometryOnly();
         }
-        const Box get{end - 196, area.y, 196, 34};
+        vector<wstring> missing, updates;
+        for (const auto &name : optional)
+            (PetSupply::shared().updateAvailable(name) ? updates : missing).push_back(name);
+        const bool both = !missing.empty() && !updates.empty();
         const double from = compact ? x : import.right() + 8;
-        const Box message{from, area.y, (optional.empty() ? end : get.x - 8) - from, 34};
-        if (downloads.issue.empty())
+        const double errorWidth = !downloads.issue.empty() && both ? 70. : 0.;
+        const double width = both ? (end - from - errorWidth - 8) / 2 : 196.;
+        const Box get{end - width, area.y, width, 34};
+        const Box update{both ? get.x - width - 8 : get.x, area.y, width, 34};
+        const Box message{from, area.y, (optional.empty() ? end : update.x - 8) - from, 34};
+        if (!downloads.issue.empty())
+            error(message);
+        else if (!both)
             status(message, std::to_wstring(shown) + (shown == 1 ? L" pet" : L" pets") +
                                 (chosen && !compact ? L"  ·  Offline pack" : L""));
-        else
-            error(message);
-        if (!optional.empty() &&
+        if (!updates.empty() &&
+            button(ui, id("update shown"), update,
+                   L"Update " + std::to_wstring(updates.size()) + L" · " + volumeOf(updates),
+                   false, Icon::None, L"Update installed pets shown by these filters"))
+            requested = updates;
+        if (!missing.empty() &&
             button(ui, id("add shown"), get,
-                   L"Get " + std::to_wstring(optional.size()) +
-                       (optional.size() == 1 ? L" pet" : L" pets") + L"  ·  " + volumeOf(optional),
+                   L"Get " + std::to_wstring(missing.size()) +
+                       (both ? L"" : missing.size() == 1 ? L" pet" : L" pets") + L" · " + volumeOf(missing),
                    false, Icon::None, L"Get all available pets shown by these filters"))
-            requested = optional;
+            requested = missing;
     }
     ui.enabled = !modal;
 }
@@ -735,11 +779,15 @@ void Pages::confirmLibrary() {
     const Look prior = ui.look;
     auto &downloads = *house.downloads;
     const bool remove = !removing.empty();
+    const bool updating = !requested.empty() && std::all_of(requested.begin(), requested.end(),
+        [](const auto &name) { return PetSupply::shared().updateAvailable(name); });
+    const wstring verb = updating ? L"Update " : L"Get ";
     const wstring title = remove ? L"Remove " + removing + L" from this PC?"
-                                 : L"Get " + std::to_wstring(requested.size()) +
+                                 : verb + std::to_wstring(requested.size()) +
                                        (requested.size() == 1 ? L" pet?" : L" pets?");
     const auto message =
         remove ? L"You can get this pet again from the library. Your settings will stay here."
+        : updating ? L"Each new model is checked before it replaces the old one. Your pet, looks and outfits stay selected."
                : L"Only the pets shown by your filters will be added. You can remove them later.";
     bool open = true;
     ui.enabled = true;
@@ -747,7 +795,7 @@ void Pages::confirmLibrary() {
     auto card = ui.card(title, all, std::min(440., all.w - 24), 196, open, false);
     ui.paragraph(message, {card.x, card.y, card.w, 52}, {15, 500}, ui.look.soft());
     const Box go{card.right() - 154, card.bottom() - 38, 154, 38}, cancel{go.x - 120, go.y, 112, 38};
-    const auto action = remove ? L"Remove" : L"Get " + volumeOf(requested);
+    const auto action = remove ? L"Remove" : verb + volumeOf(requested);
     ui.describe(id("cancel library"), cancel, L"Cancel");
     ui.describe(id("confirm library"), go, action);
     if (ui.press(id("cancel library"), cancel, Press::pale(38), L"Cancel"))

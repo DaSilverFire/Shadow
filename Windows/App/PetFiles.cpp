@@ -54,6 +54,19 @@ Finish finishFrom(const Json &j) {
     f.eyes = dye(j, "eyes");
     f.otherEye = dye(j, "otherEye");
     f.beans = dye(j, "beans");
+    if (has(j, "groom")) {
+        const auto &g = j.at("groom");
+        require(g.is_object(), profile);
+        const auto read = [&](const char *key, int limit) {
+            return g.contains(key) ? integer(g.at(key), limit) : 0;
+        };
+        f.groom.head = read("head", 4);
+        f.groom.tail = read("tail", 4);
+        f.groom.pattern = read("pattern", 6);
+        f.groom.fluff = read("fluff", 100);
+        if (g.contains("pigment"))
+            f.groom.pigment = uint32_t(integer(g.at("pigment"), 0xffffff));
+    }
     if (has(j, "regions")) {
         const auto &areas = j.at("regions");
         require(areas.is_object(), profile);
@@ -129,6 +142,12 @@ Json appearance(const Finish &f) {
     if (f.otherEye) j["otherEye"] = *f.otherEye;
     if (f.beans) j["beans"] = *f.beans;
     require(f.regions.valid() && f.proportions.valid(), profile);
+    require(f.groom.valid(), profile);
+    if (f.groom.head) j["groom"]["head"] = f.groom.head;
+    if (f.groom.tail) j["groom"]["tail"] = f.groom.tail;
+    if (f.groom.pattern) j["groom"]["pattern"] = f.groom.pattern;
+    if (f.groom.fluff) j["groom"]["fluff"] = f.groom.fluff;
+    if (f.groom.pigment) j["groom"]["pigment"] = *f.groom.pigment;
     for (size_t i = 0; i < FurColors::keys.size(); ++i)
         if (f.regions[i])
             j["regions"][FurColors::keys[i]] = *f.regions[i];
@@ -267,6 +286,14 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
             const auto j = parse(data);
             require(j.at("format") == "shadow.pet", format);
             require(integer(j.at("version")) == 1, "This pet uses a different format version.");
+            // Refuse unsupported preview designs before trying their template or
+            // attachments. Falling back to the template loses the saved design.
+            if (has(j, "finish")) {
+                const auto &finish = j.at("finish");
+                require(!has(finish, "mascot") && !has(finish, "anthro"),
+                        "This version of Shadow does not support this preview design. "
+                        "Open it in the preview that created it. Your file is unchanged.");
+            }
             const auto &name = j.at("name");
             require(name.is_string(), profile);
             auto label = name.get<string>();
@@ -290,7 +317,8 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
             require(has(j, "fit") == has(j, "mesh"), profile);
             if (has(j, "mesh")) {
                 if (has(j, "finish"))
-                    require(!has(j.at("finish"), "regions") && !has(j.at("finish"), "proportions"), profile);
+                    require(!has(j.at("finish"), "regions") && !has(j.at("finish"), "proportions") &&
+                            !has(j.at("finish"), "groom"), profile);
                 const auto &f = j.at("fit");
                 p.fit = ModelFit{SCBindMode(named(f.at("mode"), fits)), integer(f.at("turns"), 3),
                                  numberOf(f.at("scale")), f.at("zUp").get<bool>()};

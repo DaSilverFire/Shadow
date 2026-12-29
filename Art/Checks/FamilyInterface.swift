@@ -298,8 +298,8 @@ import SwiftUI
             precondition(prefs.customizing && prefs.customIDs.isEmpty)
             click(391, 135)
             flush(0.55)
-            // The retained feature cards follow the new body sliders.
-            // Scroll inside this editor only, then choose Round and Spots.
+            // Scroll inside this editor only. Round lives on the new
+            // head shelf and Spots stays in Features, below coat patterns.
             func features(_ view: NSView) -> NSScrollView? {
                 if let scroll = view as? NSScrollView,
                    (scroll.documentView?.bounds.height ?? 0) > scroll.contentView.bounds.height + 50 {
@@ -312,11 +312,18 @@ import SwiftUI
             }
             let scroller = features(host)!
             let clip = scroller.contentView
-            clip.scroll(to: CGPoint(x: 0, y: scroller.documentView!.bounds.maxY - clip.bounds.height))
-            scroller.reflectScrolledClipView(clip)
-            flush(0.40)
-            click(659, 155)
-            click(784, 419)
+            func scroll(_ y: CGFloat? = nil) {
+                let end = scroller.documentView!.bounds.maxY - clip.bounds.height
+                clip.scroll(to: CGPoint(x: 0, y: y ?? end))
+                scroller.reflectScrolledClipView(clip)
+                flush(0.40)
+            }
+            scroll(458)
+            click(596, 286) // Round
+            scroll()
+            click(683, 110) // Rosettes
+            scroll() // The pattern tint row expands the shelf.
+            click(784, 419) // Spots
             try save("Shape")
             click(147, 487)
             try save("Movement")
@@ -327,6 +334,7 @@ import SwiftUI
             precondition(prefs.family == .cat && prefs.movement == .dog)
             let edited = prefs.profile.finish.wardrobe
             precondition(edited.face == .round && edited.mark == .spots)
+            precondition(prefs.profile.finish.styling.pattern == 2)
             let options = LookOption.all(in: .dog, entries: supply.entries).map(\.title)
             precondition(options.contains("Beagle") && options.contains("Beagle coat"))
         case "Desk", "PanelDesk":
@@ -343,15 +351,26 @@ import SwiftUI
             try save(mode + "Cursor")
             // Reach each subpage, then confirm we have really returned to
             // the mode selector. Use a different value after every dismissal.
-            for (index, name) in ["Dot", "Edges", "Sight"].enumerated() {
-                let modeX = menu ? [184.0, 284, 91] : [633.0, 748, 514]
-                let row = menu ? [286.0, 365, 444] : [279.0, 367, 451]
+            let modeX = menu ? [75.0, 152, 228, 305] : [504.0, 590, 676, 763]
+            let modeY = 182.0
+            let row = menu ? [286.0, 365, 444] : [279.0, 367, 451]
+            let visits: [(String, Int, Int32)] = [("Dot", 1, 1), ("Edges", 2, 0), ("Sight", 0, 2)]
+            for (index, visit) in visits.enumerated() {
+                let (name, segment, expected) = visit
                 click(x, row[index])
                 try save(mode + name)
                 if index == 1 { key(36, "\r") } else { key(53, "\u{1b}") }
-                click(modeX[index], menu ? 179 : 174)
-                precondition(prefs.pointerMode == [1, 0, 2][index], "Did not return from " + name)
+                click(modeX[segment], modeY)
+                precondition(prefs.pointerMode == expected && prefs.pointerTheme == nil,
+                             "Did not return from " + name)
             }
+            click(modeX[3], modeY)
+            precondition(prefs.cursorChoice == 3 && prefs.pointerTheme == .ink)
+            click(menu ? 190 : 635, menu ? 280 : 282) // Honey
+            precondition(prefs.pointerTheme == .honey && prefs.pointerMode == 2)
+            try save(mode + "CursorOnly")
+            click(modeX[0], modeY)
+            precondition(prefs.cursorChoice == 2 && prefs.pointerTheme == nil)
             click(menu ? 232 : left + layout.column / 2, y)
             try save(mode + "Reactions")
             click(menu ? 319 : left + layout.column * 0.86, y)

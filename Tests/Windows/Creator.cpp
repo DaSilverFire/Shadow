@@ -9,6 +9,7 @@
 
 namespace win {
 extern bool preloadTestLibrary;
+const updates::Path &testLibraryFolder();
 // An in-memory replacement for Base.cpp's optional file logger. Only observe this test thread.
 bool taking_notes = true;
 thread_local int reactionSeen = 0, strokes = 0, previewSeen = 0;
@@ -752,6 +753,12 @@ int wmain(int argc, wchar_t **argv) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     try {
         auto studio = Studio::open(argc > 1 && !std::wcscmp(argv[1], L"--warp"));
+        if (argc == 4 && !std::wcscmp(argv[1], L"--refresh-library")) {
+            preloadTestLibrary = false;
+            expect(bool(studio), "private library UI device");
+            refreshUI(*studio, argv[2], argv[3]);
+            return 0;
+        }
         expect(bool(studio), "graphics device");
         if (argc >= 2 && !std::wcscmp(argv[1], L"--outfits")) {
             for (auto family : families) {
@@ -864,7 +871,7 @@ int wmain(int argc, wchar_t **argv) {
         gameChooser(*studio);
         collectionChecks(*studio);
         riversideUI(*studio);
-        expect(CatFile::all().size() == 106 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
+        expect(CatFile::all().size() == 109 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
         const auto atlas = Resource::find(L"LOOKS", L"FACE");
         int width = 0, height = 0;
         expect(atlas && !decode(atlas, width, height).empty() && width == 576 && height == 1152, "all 32 thumbnails embedded");

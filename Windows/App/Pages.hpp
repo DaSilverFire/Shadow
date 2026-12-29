@@ -11,6 +11,7 @@
 #include "CursorDecor.hpp"
 #include "PhotoBooth.hpp"
 #include "DrawingPad.hpp"
+#include "GameAudio.hpp"
 
 namespace win {
 enum class Page { Cats, Play, Studio, Settings };
@@ -76,9 +77,10 @@ class Pages {
     void leave();
     /// Nothing to press there, in the top row of a window.
     bool choosingFamily() const { return familyAnchor.has_value(); }
-    bool isFree(Spot p) const { return std::none_of(top.begin(), top.end(), [&](const Box &b) { return b.in(-2).has(p); }) && !help && !programs && !effectsOpen && !choosingFamily(); }
+    bool isFree(Spot p) const { return std::none_of(top.begin(), top.end(), [&](const Box &b) { return b.in(-2).has(p); }) && !help && !programs && !effectsOpen && !confirmAudio && !choosingFamily(); }
     /// In his room he is the pointer, and has its dot with him.
     bool wantsDot() const { return page == Page::Play && room && room->isIn() && pointerMode() != 0; }
+    DWORD themeRole(Spot) const;
 
     /// Kept free at the top for the names of the pages, and in the panel at the bottom for Pause
     /// and Quit. The three buttons of the window are as wide as in other programs.
@@ -103,6 +105,9 @@ class Pages {
     bool pickingFollow() const { return aiming && sightPage < 0 && gamesTab == 2; }
     void openDrawing();
     bool inDrawing() const { return pad.has_value(); }
+    bool inRhythm() const { return rhythmOpen; }
+    void stopRhythmDemo() { liveDemo.reset(); demoWindow = nullptr; }
+    void openRhythm();
     double pawPreview() const;
     const DrawingPad *practicePad() const { return pad ? &*pad : nullptr; }
     int spareDemo = -1;
@@ -181,8 +186,23 @@ class Pages {
     void drawingApps();
     void paper(Box);
     std::optional<DrawingPad> pad;
+    void rhythmSettings();
+    bool rhythmOpen = false, confirmAudio = false, demoRunning = true;
+    std::unique_ptr<GameAudio> liveDemo;
+    HWND demoWindow = nullptr;
+    double demoCheck = 0;
+    Program demoGame;
+    wstring rhythmApp;
+    TempoTaps rhythmTaps;
+    int demoBpm = 120;
+    double demoStart = 0;
     void links(Box, bool apps);
     void pointers(const Box &);
+    void pointerThemes(Box);
+    std::array<Art, 2 * std::size(PointerTheme::choices)> themeCards;
+    std::array<Art, 5> themeExamples;
+    std::array<Box, 5> themeTargets;
+    PointerTheme sampleTheme;
     void programCard();
     void pause(const Box &, double height, bool quiet = false);
     void changed();

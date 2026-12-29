@@ -12,7 +12,7 @@
 namespace win {
 namespace {
 constexpr UINT trayMessage = WM_APP + 72, reopen = WM_APP + 73;
-constexpr wchar_t controller[] = L"ShadowCustomStudioPreview074";
+constexpr wchar_t controller[] = L"ShadowPreview084";
 
 // The little lit house is distinct from the installed pet in either taskbar theme.
 HICON houseIcon() {
@@ -83,7 +83,7 @@ struct Preview {
         tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         tray.uCallbackMessage = trayMessage;
         tray.hIcon = icon;
-        const auto tip = L"Shadow Custom Studio Preview · Open compact view" + front->timerLabel();
+        const auto tip = L"Shadow 0.5.1 Preview · Open compact view" + front->timerLabel();
         lstrcpynW(tray.szTip, tip.c_str(), 128);
         Shell_NotifyIconW(update ? NIM_MODIFY : NIM_ADD, &tray);
     }
@@ -252,7 +252,7 @@ int checkRoom() {
     if (!pages.inPhoto())
         return 1;
     session.reset();
-    const std::string line = "PASS Shadow Custom Studio Preview " SHADOW_LABEL ", " + std::to_string(frames) +
+    const std::string line = "PASS Shadow Preview " SHADOW_LABEL ", " + std::to_string(frames) +
                              " views, 10 panoramas, 2 alcoves and 2 detail sheets, four pages plus Studio tools and Photo, "
                              "two sizes and themes, closed with Photo open, no desktop session\r\n";
     DWORD bytes = 0;
@@ -296,14 +296,20 @@ int checkSound() {
                 return 1;
             balance(reference, cue == SCVoicePurr);
             const auto voice = Voice::sample(pet, cue, 1, bank);
-            if (voice.rate != SCSoundRate || voice.channels != 1 || voice.samples != reference)
+            if (cue == SCVoiceMeow) {
+                auto original = Voice::wave(Resource::find(L"MEOW", L"WAVE"));
+                balance(original.samples, false);
+                if (original.rate != 32000 || original.samples.size() != 30720 || voice.rate != original.rate ||
+                    voice.channels != 1 || voice.samples != original.samples)
+                    return 1;
+            } else if (voice.rate != SCSoundRate || voice.channels != 1 || voice.samples != reference)
                 return 1;
             ++count;
         }
     if (count != 145)
         return 1;
-    const std::string line = "PASS Shadow Custom Studio Preview " SHADOW_LABEL
-                             ", 117 effect takes and 28 voices, 24000 Hz mono, muted by default, silent readback\r\n";
+    const std::string line = "PASS Shadow Preview " SHADOW_LABEL
+                             ", original 32000 Hz cat meow, 117 effect takes and 27 other voices at 24000 Hz, muted by default, silent readback\r\n";
     DWORD written = 0;
     WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
     return 0;
@@ -376,7 +382,7 @@ int checkDrawing() {
                 !pages.practicePad()->ink.empty() || !use(id("drawing done")) || pages.inDrawing())
                 return 1;
         }
-    const std::string line = "PASS Shadow Custom Studio Preview " SHADOW_LABEL
+    const std::string line = "PASS Shadow Preview " SHADOW_LABEL
                              ", two 3D tools on 12 starters, sketch, turn, undo, exit, both themes and sizes\r\n";
     DWORD written = 0;
     WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
@@ -385,7 +391,7 @@ int checkDrawing() {
 
 // Open each starter recipe in the real editor, using only this copy's
 // adjacent samples. This check never creates a window or saves preferences.
-int checkCustom() {
+int checkCustom(bool wild = false) {
     const auto studio = Studio::open();
     if (!studio)
         return 1;
@@ -393,13 +399,17 @@ int checkCustom() {
     house.preview = true;
     double time = 3.;
     int index = 0;
-    for (const auto *name : {L"Tea Cake", L"Sea Glass", L"Night Sky", L"Honey Bun"}) {
+    const vector<wstring> names = wild ? vector<wstring>{L"Sprout", L"Campfire", L"Orbit"}
+                                       : vector<wstring>{L"Tea Cake", L"Sea Glass", L"Night Sky", L"Honey Bun"};
+    for (const auto &name : names) {
         try {
-            const wstring path = folderOf(thisFile()) + L"Creator\\CustomStudio\\" + name + L".shadowpet";
+            const auto dir = wild ? L"Creator\\WildStudio\\" : L"Creator\\CustomStudio\\";
+            const wstring path = folderOf(thisFile()) + dir + name + L".shadowpet";
             auto recipe = exchange::read(path, SCSpeciesCat);
             const auto original = recipe.profile;
             if (!recipe.pet || recipe.mesh || original.nickname != name ||
-                original.finish.regions.empty() || original.finish.proportions.empty())
+                (wild ? original.finish.groom.empty()
+                      : (original.finish.regions.empty() || original.finish.proportions.empty())))
                 return 1;
             const bool dark = index++ % 2 != 0;
             const auto size = dark ? Size{762, 500} : Size{862, 541};
@@ -421,8 +431,17 @@ int checkCustom() {
                         return use(control.key);
                 return false;
             };
-            if (!step() || !sheet(L"Shape") ||
-                !use(Ui::choiceKey(id("build presets"), 2)) ||
+            if (!step() || !sheet(L"Shape"))
+                return 1;
+            if (wild) {
+                if (pages.portable().profile.finish != original.finish || !use(id("jump shape", 0)) ||
+                    !use(Ui::choiceKey(id("head"), 3)) || pages.portable().profile.finish.groom.head != 1 ||
+                    !use(id("reset features")) || !pages.portable().profile.finish.groom.empty() ||
+                    pages.portable().profile.finish.coat != original.finish.coat)
+                    return 1;
+                continue;
+            }
+            if (!use(Ui::choiceKey(id("build presets"), 2)) ||
                 pages.portable().profile.finish.proportions[BodyShape::Build] != 100 ||
                 pages.portable().profile.finish.regions != original.finish.regions ||
                 !sheet(L"Colors") || !use(Ui::choiceKey(id("preview paws"), 1)) ||
@@ -434,8 +453,9 @@ int checkCustom() {
             return 1;
         }
     }
-    const std::string line = "PASS Shadow Custom Studio Preview " SHADOW_LABEL
-        ", four custom recipes, build presets, color zones retained, hold and recolor paw pads, both layouts and themes\r\n";
+    const std::string line = std::string("PASS Shadow Preview " SHADOW_LABEL) +
+        (wild ? ", three Wild Studio recipes, grooming and independent reset\r\n"
+              : ", four custom recipes, build presets, color zones retained, hold and recolor paw pads, both layouts and themes\r\n");
     DWORD written = 0;
     WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
     return 0;
@@ -443,6 +463,8 @@ int checkCustom() {
 
 int launch(int argc, wchar_t **argv) {
     if (argc > 1) {
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-wild"))
+            return checkCustom(true);
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-custom"))
             return checkCustom();
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-drawing"))
@@ -456,7 +478,7 @@ int launch(int argc, wchar_t **argv) {
             return exchange::command(argc - 1, argv + 1);
         return 2;
     }
-    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowCustomStudioPreview074");
+    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowPreview084");
     if (!mutex)
         return 1;
     int result = 0;

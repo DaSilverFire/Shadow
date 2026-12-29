@@ -47,7 +47,7 @@ void Front::studioMenu(HMENU menu) {
     const auto &f = life->focus;
     item(menu, OpenStudio, L"Open Studio");
     const auto tricks = CreatePopupMenu();
-    bool ready = prefs.enabled;
+    bool ready = prefs.enabled && (!desktop || !prefs.pointerTheme.enabled);
 #ifndef SHADOW_ROOM_PREVIEW
     if (desktop) {
         const auto state = desktop->state();
@@ -126,7 +126,7 @@ double Front::studioTick(double t) {
     const bool studioVisible = pages && pages->page == Page::Studio &&
                                ((isWindowOpen() && !IsIconic(window.handle)) ||
                                 (panel.handle && IsWindowVisible(panel.handle)));
-    bool canVisit = free && !working && !completed;
+    bool canVisit = !prefs.pointerTheme.enabled && free && !working && !completed;
 #ifndef SHADOW_ROOM_PREVIEW
     if (desktop) {
         if (working != focused)
@@ -146,7 +146,7 @@ double Front::studioTick(double t) {
     focused = working;
     if (completed) {
         // No queued surprise on a later unlock or after leaving a game.
-        if (free && prefs.enabled && t - f.end < 3 && (!pages || !pages->ui.reduced)) {
+        if (free && prefs.enabled && !prefs.pointerTheme.enabled && t - f.end < 3 && (!pages || !pages->ui.reduced)) {
             if (studioVisible) {
                 const auto active = GetForegroundWindow();
                 if (active && (active == window.handle || active == panel.handle))

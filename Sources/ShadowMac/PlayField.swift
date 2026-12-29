@@ -70,7 +70,9 @@ struct PlayField: View {
     @State private var floor = CGSize.zero
     @GestureState private var dragging: (item: PlayItem, point: CGPoint)?
     private var wide: Bool { place == .window }
-    private var pointerMode: Int32 { atHead || help ? 0 : prefs.pointerMode }
+    // Cursor themes own the pointer over Play, too. Suppress the room's
+    // local dot and blank cursor rect without changing the saved pet mode.
+    private var pointerMode: Int32 { atHead || help || prefs.pointerTheme != nil ? 0 : prefs.pointerMode }
     private var family: PetSpecies { prefs.movement }
     private var shelfLook: Look { switched ? look.switched : look }
     private var solo: Bool { prefs.independentPlay && !reduced }

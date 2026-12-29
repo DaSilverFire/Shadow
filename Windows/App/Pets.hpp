@@ -29,6 +29,7 @@ struct Cat {
     bool paleLine = true, painted = true; // as he is dressed, and as he was painted
     SCSpecies family = SCSpeciesCat;
     bool dog = false; // canine rig (including foxes)
+    bool previousBody = false;
     int waitStyle(SCWaitStyle request, bool reduced) const {
         return sc_wait_style(imported ? nullptr : model, request, reduced);
     }
@@ -68,6 +69,7 @@ struct CatFile {
     CatRef fetch() const;
     /// False once it is known that his file can't be read.
     bool opens() const;
+    bool matches(const CatRef &) const;
     bool available() const;
     static void invalidate(const wstring &);
     static const vector<CatFile> &all(); // Shadow first, then the others by name

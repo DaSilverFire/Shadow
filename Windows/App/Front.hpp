@@ -122,6 +122,7 @@ class Front {
     HANDLE timer = nullptr;
     HCURSOR dot = nullptr;
     UINT dotFor = 0;
+    DWORD dotRole = 0;
     DotStyle dotLike;
     // For telling a double click.
     double pressedAt = -10;

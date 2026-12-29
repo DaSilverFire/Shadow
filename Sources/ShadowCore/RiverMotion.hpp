@@ -163,6 +163,19 @@ inline void play(Pose &p,const SCModel &m,int c,double t) {
     // the shared wrap during sleep, rolls and falls to keep it off the floor.
     if (otter && (c==SCCoin || c==SCTimber))
         p.offset.z+=.038*beat(t,.14,.346,.71,.951);
+    if (!otter) {
+        // The lowered, longer ferret folds its haunches underneath when
+        // seated. Ease into the same support height at either transition.
+        // Groom, knead and tail chase inherit this shift from SCSit.
+        const bool seated = c==SCSit || c==SCLoading || c==SCYawn || c==SCScratch ||
+                            c==SCGroove || c==SCEat || c==SCYum || c==SCType ||
+                            c==SCPeek || c==SCStretch;
+        const double sit = c==SCLower ? eased(.11,.92,t) : c==SCRise ? 1-eased(.08,.89,t) : seated ? 1. : 0.;
+        p.shiftHip({0,0,.091*sit});
+        if (c==SCLoading) p.shiftHip({0,0,.041*beat(t,.08,.201,.743,.892)});
+        if (c==SCTrip || c==SCCopter) p.offset.z+=.124*beat(t,.391,.556,.812,.964);
+        if (c==SCDuck) p.back.z+=.031*beat(t,.073,.171,.799,.927);
+    }
     forest::brush(p,otter,c,t);
     const bool gait = c==SCRun || c==SCCanter || c==SCWalk || c==SCTiptoe || c==SCTrot;
     const bool rest = c==SCIdle || c==SCListen;

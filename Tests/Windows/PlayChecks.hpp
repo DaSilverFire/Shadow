@@ -456,6 +456,15 @@ void playChecks(Studio &studio, const wstring &folder = L"") {
         Scene s(studio, tray, where, tray, 1, Page::Play);
         s.pages.turn(Page::Play);
         s.frame();
+        s.event(Event::Move, {175, 201});
+        s.frame();
+        expect(s.pages.wantsDot(), "ordinary Play uses the selected pet pointer");
+        s.prefs.cursorChoice(3);
+        s.frame();
+        expect(!s.pages.wantsDot(), "cursor-only Play never adds the pet dot");
+        s.prefs.cursorChoice(2);
+        s.frame();
+        expect(s.pages.wantsDot(), "returning to the pet restores its Play pointer");
         const double y = tray ? 436 : 438, bottom = tray ? 493 : 494;
         auto state = [&]() -> const Round & { return s.pages.rounds()->progress(); };
         const auto &art = ToyArt::get(s.pages.ui);

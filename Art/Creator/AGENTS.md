@@ -1,6 +1,10 @@
 # Creating a pet for Shadow on Mac
 
-Produce an original, family-friendly desktop mascot. Make an inert local file. Do not modify the app, replace a built-in pet, read user preferences, add scripts to a model, download remote assets, or upload the result. Preserve the owner's source. Work in a fresh directory.
+Produce an original, family-friendly desktop pet. Make an inert local file. Do not modify the app, replace a built-in pet, read user preferences, add scripts to a model, download remote assets, or upload the result. Preserve the owner's source. Work in a fresh directory.
+
+## Wild Studio templates
+
+For Shadow 0.5.1, start with [Sprout, Campfire or Orbit](WildStudio/README.md) to try the optional `finish.groom` fields. Select at most one head shape, one tail shape and one coat pattern. Keep each pet's movement family explicit. Sola, Lumi and Leo use `cat`. Inspect the front, both sides and back as well as the idle, walk, run and rest poses. Check the exported file in a compatible version. On Mac, use File → Import Pet to open a sample. Use the desktop executable for the CLI commands below.
 
 ## Custom Studio bodies
 

@@ -4,6 +4,12 @@
 
 [Watch the Mac tour with sound](Preview/Shadow.mp4) · [See both loading tricks](Preview/Loading.mp4) · [Make a pet](Creator/README.md)
 
+## Wild Studio · 0.5.1
+
+[![Sola, Lumi and Leo](Preview/Wildcats051.png)](Pipeline/Animals/README.md)
+
+[Small pets](Preview/SmallPets051.png) · [Fur and tails](Preview/Fluff051.mp4) · [Editable examples](Creator/WildStudio) · [Listen to the calls](Audio/Shadow051.mp3) · [Cursor themes](Preview/Cursors051.png)
+
 ## Custom Studio · 0.5.0
 
 [![Tea Cake, Sea Glass, Night Sky and Honey Bun](Preview/CustomExamples050.png)](Preview/Custom050.mp4)

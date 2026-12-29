@@ -49,6 +49,8 @@ class Pointer {
     /// Use textSide for text phases. The returned pixels use straight alpha, BGRA.
     static vector<uint8_t> picture(int side, const DotStyle & = {}, bool hollow = false, TextMouse::Phase = TextMouse::Phase::Plain);
     static HCURSOR make(UINT dpi, const DotStyle &, bool hollow = false);
+    static HCURSOR themed(UINT dpi, DWORD role, const DotStyle &);
+    static POINT hotspot(DWORD role, int side, const DotStyle &);
     static vector<uint8_t> forRole(DWORD role, int side, const DotStyle &, bool typing = false,
                                    TextMouse::Phase = TextMouse::Phase::Plain);
     static int cursorSide(UINT dpi);

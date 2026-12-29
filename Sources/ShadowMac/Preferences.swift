@@ -61,6 +61,26 @@ final class Preferences: ObservableObject {
             }
         }
     }
+    @Published var pointerTheme: PointerTheme? {
+        didSet {
+            if let pointerTheme { store.set(pointerTheme.rawValue, forKey:"lastSolo.v1") }
+            write(pointerTheme?.rawValue ?? "", "soloPointer.v1")
+        }
+    }
+    @Published var themeSize: Double {
+        didSet { write(themeSize,"soloSize.v1") }
+    }
+    var cursorChoice: Int32 {
+        get { pointerTheme == nil ? pointerMode : 3 }
+        set {
+            if newValue == 3 {
+                pointerTheme = PointerTheme(rawValue:store.string(forKey:"lastSolo.v1") ?? "") ?? .ink
+            } else {
+                pointerMode = newValue
+                pointerTheme = nil
+            }
+        }
+    }
     @Published var cursorOnly: Bool { didSet { write(cursorOnly, "cursorOnly") } }
     @Published var pinned: Bool { didSet { write(pinned, "pinned") } }
     @Published var dotStyle: DotStyle {
@@ -137,6 +157,13 @@ final class Preferences: ObservableObject {
     /// What he takes an interest in, besides the mouse.
     @Published var tricks: Bool { didSet { write(tricks, "tricks") } }
     @Published var typing: Bool { didSet { write(typing, "typing") } }
+    @Published var rhythm = GameRhythm() {
+        didSet {
+            if oldValue != rhythm, let data=try? JSONEncoder().encode(rhythm) {
+                write(data,"gameRhythm.v1")
+            }
+        }
+    }
     @Published var music: Bool { didSet { write(music, "music") } }
     @Published var power: Bool { didSet { write(power, "power") } }
     @Published var gestures: Bool { didSet { write(gestures, "gestures") } }
@@ -389,6 +416,9 @@ final class Preferences: ObservableObject {
             SCOptions(
                 size: store.double(forKey: "size"), speed: store.double(forKey: "speed"),
                 sensitivity: store.double(forKey: "sensitivity"), idleDelay: store.double(forKey: "sitAfter")))
+        pointerTheme = PointerTheme(rawValue:store.string(forKey:"soloPointer.v1") ?? "")
+        let tipSize = store.double(forKey:"soloSize.v1")
+        themeSize = (8...14).contains(tipSize) ? tipSize : 10
         pinned = store.bool(forKey: "pinned")
         dotStyle = store.data(forKey: "dotStyle.v1").flatMap { try? JSONDecoder().decode(DotStyle.self, from: $0) }
             ?? DotStyle()
@@ -420,6 +450,7 @@ final class Preferences: ObservableObject {
         tricks = store.bool(forKey: "tricks")
         typing = store.bool(forKey: "typing")
         music = store.bool(forKey: "music")
+        rhythm = store.data(forKey:"gameRhythm.v1").flatMap { try? JSONDecoder().decode(GameRhythm.self,from:$0) } ?? GameRhythm()
         power = store.bool(forKey: "power")
         gestures = store.bool(forKey: "gestures")
         cat = store.string(forKey: "cat") ?? "Shadow"
@@ -594,13 +625,23 @@ final class Soundboard {
         if frame.cue == Int32(SCVoicePurr.rawValue) { purring = engine }
         play(cue: frame.cue, allowed: true, volume: volume)
     }
+    /// Play the original 0.4.4 meow at its native rate, independent of
+    /// animation speed and actor pitch. Keep the bank as a fallback.
+    func voiceRecording(for cue: Int32) -> Data? {
+        guard let voice = voice(for: cue) else { return nil }
+        if voice == .meow,
+           let url = Bundle.main.url(forResource: "meow", withExtension: "wav", subdirectory: "Sounds"),
+           let data = try? Data(contentsOf: url), let wav = PetAudio.playback(data) {
+            return wav
+        }
+        guard let pet, let pcm = CompanionAudio.shared?.voice(cue, pet: pet, speed: speed) else { return nil }
+        return PetAudio.wav(PetAudio.balanced(pcm, soft: voice == .purr), rate: Int(SCSoundRate))
+    }
     private func play(cue: Int32, allowed: Bool, volume levelOverride: Double? = nil) {
         let volume = levelOverride ?? level
         guard allowed, volume > 0, cue >= 0, let voice = voice(for: cue) else { return }
-        if effects[voice] == nil, let pet,
-           let pcm = CompanionAudio.shared?.voice(cue, pet:pet, speed:speed) {
-            let balanced = PetAudio.balanced(pcm, soft:voice == .purr)
-            effects[voice] = NSSound(data:PetAudio.wav(balanced, rate:Int(SCSoundRate)))
+        if effects[voice] == nil, let data = voiceRecording(for: cue) {
+            effects[voice] = NSSound(data: data)
         }
         if effects[voice] == nil, let pet, family.woodland {
             guard let data = WildVoice.wav(voice, pet: pet.actor?.name ?? pet.name, speed: speed) else { return }

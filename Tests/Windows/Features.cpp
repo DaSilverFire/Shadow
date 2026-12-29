@@ -122,7 +122,7 @@ static void tallTextCursors() {
 }
 static void designs() {
     Prefs prefs;
-    constexpr size_t expected[] = {15, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4};
+    constexpr size_t expected[] = {18, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4};
     static_assert(std::size(expected) == std::size(families));
     for (auto family : families) {
         const auto kind = prefs.everyone(family);
@@ -236,7 +236,7 @@ static void creatorDesigns() {
         check(stable, "the styled rest mesh keeps the original joints and weights");
     }
     check(kittens + puppies > 0 && !PetDesign::find(L"unavailable"), "known and missing creator keys");
-    if (CatFile::all().size() == 106)
+    if (CatFile::all().size() == 109)
         check(kittens == 16 && puppies == 16 && keys.size() == 32, "sixteen looks for each creator");
     for (int i = 0; i < 6; ++i) {
         const auto f = freshSets[i].outfit();
@@ -379,6 +379,50 @@ static void costumesAndActions() {
     std::puts("54 costumes, colours, species and tray cancellation checked");
 }
 
+static void cursorOnly() {
+    using Route = Desktop::Route;
+    const int count = checked;
+    for (int mode = 0; mode < 3; ++mode) {
+        Prefs p;
+        p.mode(mode);
+        p.sight.enabled = true;
+        p.sight.roam.fullscreen = true;
+        p.sight.games[L"game.exe"] = L"Game";
+        p.excluded[L"private.exe"] = L"Private";
+        const auto app = Program::fileId(L"C:\\Test\\trial.exe");
+        p.follow(app, L"Test");
+        p.followed.at(app).cursor = GameMode::Dot;
+        const auto dot = p.dot;
+        p.cursorChoice(3);
+        for (int n = 0; n < 6; ++n) {
+            p.pointerTheme.index = n;
+            const auto policy = [&](const wchar_t *exe, bool game = false, bool custom = false,
+                                    bool full = false, bool video = false, bool snip = false) {
+                const auto r = Route::choose(p, false, exe, game, custom, app, full, video, false, snip);
+                check(!r.pointerMode(p) && !r.drawing && !r.follows() && r.reason != Desktop::Crosshair,
+                      "cursor-only route cannot start another pet mode");
+                return r.reason;
+            };
+            check(p.desktopPointer().theme == n && p.mode() == mode && p.cursorChoice() == 3 &&
+                      policy(L"trial.exe") == Desktop::Active, "plain theme over a previously followed app");
+            check(policy(L"game.exe") == Desktop::Game && policy(L"trial.exe", true) == Desktop::Game,
+                  "manual and detected games yield");
+            check(policy(L"trial.exe", false, true) == Desktop::OwnCursor &&
+                      policy(L"mspaint.exe") == Desktop::OwnCursor, "custom and art tools yield");
+            check(policy(L"trial.exe", false, false, true) == Desktop::FullScreen &&
+                      policy(L"trial.exe", false, false, false, true) == Desktop::Video,
+                  "full-screen and video protections");
+            check(policy(L"private.exe") == Desktop::Excluded &&
+                      policy(L"game.exe", true, true, true, true, true) == Desktop::Snipping &&
+                      Route::choose(p, true, {}, false, false).reason == Desktop::Screen,
+                  "protected modes outrank cursor-only themes");
+        }
+        p.cursorChoice(mode);
+        check(!p.pointerTheme.enabled && p.desktopPointer() == dot && p.mode() == mode,
+              "cursor-only leaves the previous dot intact");
+    }
+    std::printf("PASS %d cursor-only routing and restoration checks\n", checked - count);
+}
 static void gameOptions() {
     Prefs p;
     using Route = Desktop::Route;
@@ -1414,7 +1458,7 @@ static void comparisonLimits() {
 // A profile view catches the prints on the fabric. From behind, the bag is no longer
 // obscured by the head. Check that each of the 24 pieces takes its own dye on the GPU.
 static void renderOutfits(Studio &studio, const wstring &out) {
-    check(CatFile::all().size() == 106, "complete catalog for outfit renders");
+    check(CatFile::all().size() == 109, "complete catalog for outfit renders");
     constexpr int side = 320;
     constexpr double angles[] = {-.3, 1.45, -2.75};
     constexpr const wchar_t *models[] = {L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit"};
@@ -1644,6 +1688,7 @@ int wmain(int argc, wchar_t **argv) {
             return 0;
         }
         tapChecks();
+        cursorOnly();
         gameOptions();
         snipping();
         movies();

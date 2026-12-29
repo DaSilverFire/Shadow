@@ -241,9 +241,22 @@ import ShadowCore
         pose(23)
         stage.clear()
         pose(24)
+        pump { page.contents != nil }
         let visible = page.contents as AnyObject?
+        let lock = renderer.device.makeSharedEvent()!
+        let hold = renderer.queue.makeCommandBuffer()!
+        hold.encodeWaitForEvent(lock, value: 1)
+        hold.commit()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { lock.signaledValue = 1 }
+        let drawn = renderer.drawings
         pose(25)
         pose(26, as: other)
+        // An asynchronous pet switch keeps the previous image visible
+        // until the replacement has actually finished on the GPU.
+        precondition(lock.signaledValue == 0 && renderer.drawings == drawn + 2)
+        precondition(page.contents as AnyObject? === visible && !stage.isEmpty)
+        lock.signaledValue = 1
+        pump { page.contents as AnyObject? !== visible }
         let replacement = page.contents as AnyObject?
         precondition(visible != nil && replacement != nil && replacement !== visible)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.04))

@@ -7,6 +7,10 @@ final class PetDownloads: ObservableObject {
     typealias Entry = PetCatalog.Entry
     let supply: PetSupply
     @Published private(set) var installed: Set<String>
+    // A verified previous edition remains selectable during an update.
+    @Published private(set) var updates: Set<String>
+    private var revisions: [String: UInt64] = [:]
+    func revision(for name: String) -> UInt64 { revisions[name, default: 0] }
     @Published private(set) var current: String?
     @Published private(set) var fraction = 0.0
     @Published var issue: String?
@@ -16,6 +20,7 @@ final class PetDownloads: ObservableObject {
     init(supply: PetSupply = .shared) {
         self.supply = supply
         installed = Set(supply.files().map(CatModel.name))
+        updates = supply.updates()
     }
     @MainActor func choosePack(_ url: URL) throws {
         try supply.matchesPack(url)
@@ -39,6 +44,7 @@ final class PetDownloads: ObservableObject {
         guard !prefs.protects(item.name), current == nil else { return }
         do {
             try supply.remove(item)
+            updates.remove(item.name)
             installed.remove(item.name)
             issue = nil
             prefs.objectWillChange.send()
@@ -60,7 +66,7 @@ final class PetDownloads: ObservableObject {
     }
 
     func available(_ entry: Entry) -> Bool {
-        !entry.included && !installed.contains(entry.name)
+        !entry.included && (!installed.contains(entry.name) || updates.contains(entry.name))
     }
 
     @MainActor func beginSelection() {
@@ -128,6 +134,7 @@ final class PetDownloads: ObservableObject {
             available($0) && supply.entries.contains($0) && seen.insert($0.name).inserted
         }
         guard let first = items.first else { return }
+        let replacing = updates.intersection(seen)
         let batch = UUID()
         let from = pack
         let supply = self.supply
@@ -171,6 +178,7 @@ final class PetDownloads: ObservableObject {
                         active -= 1
                         self.report(1, item: finished, batch: batch)
                         self.pending.remove(finished.name)
+                        self.updates.remove(finished.name)
                         self.installed.insert(finished.name)
                         self.completed += 1
                         if let next = items.first(where: { self.pending.contains($0.name) }) {
@@ -184,19 +192,28 @@ final class PetDownloads: ObservableObject {
             // A sibling can finish its atomic write while another request is cancelled.
             // Reconcile with verified files once every child has stopped before offering retry.
             installed = Set(supply.files().map(CatModel.name))
-            let unfinished = seen.subtracting(installed)
+            updates = supply.updates()
+            let currentFiles = installed.subtracting(updates)
+            let unfinished = seen.subtracting(currentFiles)
+            let replaced = replacing.intersection(currentFiles)
+            for name in replaced { revisions[name, default: 0] &+= 1 }
             completed = total - unfinished.count
             generation = UUID()
             pending = []
             job = nil
             current = nil
             if destination == .creator {
-                selection = selection?.subtracting(installed)
+                selection = selection?.subtracting(currentFiles)
                 if unfinished.isEmpty { fraction = 1 }
             } else if unfinished.isEmpty {
                 fraction = 1
-                if destination == .desktop, let prefs, !Task.isCancelled, prefs.collectionOpen {
+                if destination == .desktop, replacing.isEmpty, let prefs, !Task.isCancelled,
+                   prefs.collectionOpen {
                     prefs.useInstalled(first.name)
+                } else if !replaced.isEmpty {
+                    let added = completed - replaced.count
+                    if added > 0 { notice = "Added \(added) · Updated \(replaced.count)" }
+                    else { notice = completed == 1 ? "Updated one pet" : "Updated \(completed) pets" }
                 } else if destination == .library {
                     notice = completed == 1 ? "Added one pet" : "Added \(completed) pets"
                 }
@@ -206,6 +223,7 @@ final class PetDownloads: ObservableObject {
                     notice = completed == 0 ? "Download cancelled" : "Kept \(completed) installed"
                 }
             }
+            if let prefs, replaced.contains(prefs.base) { prefs.onChange?() }
             prefs?.objectWillChange.send()
         }
     }

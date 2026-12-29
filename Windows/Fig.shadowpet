@@ -1,0 +1,11 @@
+{
+  "format": "shadow.pet",
+  "version": 1,
+  "name": "Fig",
+  "template": "Clover",
+  "movement": "fox",
+  "coat": "C78449",
+  "eyes": "4B795E",
+  "beans": "EEAA99",
+  "motion": { "speed": 1.05, "sensitivity": 1.2, "delay": 15, "napAfter": 60 }
+}

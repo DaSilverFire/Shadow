@@ -64,13 +64,14 @@ struct MakerPalette: View {
     }
 
     private var coat: some View {
-        let changed = finish.coat != nil || fur.light != nil || fur.dark != nil || finish.wardrobe.markTint != nil
+        let changed = finish.coat != nil || fur.light != nil || fur.dark != nil || finish.styling.pigment != nil || finish.wardrobe.markTint != nil
         return VStack(alignment: .leading, spacing: 4) {
             MakerHeader(title: "Coat", changed: changed) {
                 var next = finish
                 next.coat = nil
                 next.furColors.light = nil
                 next.furColors.dark = nil
+                next.styling.pigment = nil
                 next.wardrobe.markTint = nil
                 draft.finish = next
                 show(-0.62)
@@ -79,10 +80,13 @@ struct MakerPalette: View {
             row("Base", .coat, $draft.finish.coat, original: finish.look?.coat, yaw: -0.64)
             furRow("Light fur", \.light, -0.56)
             furRow("Dark fur", \.dark, -0.85)
+            if finish.styling.pattern != 0 {
+                row("Pattern", .coat, $draft.finish.styling.pigment, original: 0x592e35, yaw: -0.85)
+            }
             if finish.wardrobe.mark != .natural {
                 row("Markings", .coat, $draft.finish.wardrobe.markTint, original: 0xffefcf)
             } else {
-                note("Choose a pattern in Shape to paint extra markings.")
+                note("Choose Marks in Shape to add extra markings.")
             }
         }
     }

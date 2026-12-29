@@ -11,7 +11,7 @@ PETS ?= ../Assets/Cats
 FLAGS = -std=c++20 -O2 -Wall -Wextra -Wno-unknown-pragmas -Wno-missing-field-initializers -Wno-cast-function-type \
 	-I ../Sources/ShadowCore/include -I ../Sources/ShadowCore -I App -MMD -MP
 LIBS = -ld3d11 -ldxgi -ld2d1 -ldwrite -lole32 -loleaut32 -luuid -lwindowscodecs -lgdi32 -luser32 -lshell32 -lshlwapi \
-	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32 -lcrypt32 -lcomdlg32 -lbcrypt -lwinhttp -lruntimeobject -loleacc
+	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32 -lcrypt32 -lcomdlg32 -lbcrypt -lwinhttp -lruntimeobject -loleacc -lmmdevapi
 
 core = $(patsubst ../Sources/ShadowCore/%.cpp,$(OUT)/o/core-%.o,$(wildcard ../Sources/ShadowCore/*.cpp))
 verify = $(OUT)/o/monocypher.o $(OUT)/o/monocypher-ed25519.o
@@ -56,7 +56,14 @@ $(OUT)/PetFiles.exe: $(core) $(testParts) $(OUT)/o/test-PetFiles.o $(OUT)/o/Shad
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Grove.exe: $(core) $(testParts) $(OUT)/o/test-Grove.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
-tools: $(OUT)/Sounds.exe $(OUT)/AudioDevice.exe $(OUT)/ArtRoutes.exe $(OUT)/Drawing.exe $(OUT)/Custom.exe
+tools: $(OUT)/Sounds.exe $(OUT)/AudioDevice.exe $(OUT)/RhythmDevice.exe $(OUT)/ArtRoutes.exe $(OUT)/Drawing.exe $(OUT)/Custom.exe
+# Include the production worker in a test with simulated OS interfaces.
+# Deliberately omit the device library and the desktop window adapter.
+$(OUT)/RhythmDevice.exe: $(core) $(OUT)/o/test-RhythmDevice.o
+	$(CXX) -municode -static -s -o $@ $^ -lole32 -luuid
+tools: $(OUT)/Overlay.exe
+$(OUT)/Overlay.exe: $(core) $(testParts) $(OUT)/o/test-Overlay.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Custom.exe: $(core) $(testParts) $(OUT)/o/test-Custom.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/ArtRoutes.exe: $(core) $(testParts) $(OUT)/o/test-ArtRoutes.o $(OUT)/o/Shadow.res

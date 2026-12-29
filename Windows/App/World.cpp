@@ -553,7 +553,7 @@ bool isPlayer(DWORD process) {
                        L"mpc-hc64.exe", L"mpc-be64.exe", L"mpv.exe", L"potplayermini64.exe", L"cider.exe", L"soundcloud.exe",
                        L"youtube music.exe", L"youtube music desktop app.exe"});
 }
-bool sounding(IMMDevice *device) {
+bool sounding(IMMDevice *device, DWORD target = 0) {
     Ref<IAudioSessionManager2> manager;
     Ref<IAudioSessionEnumerator> all;
     int n = 0;
@@ -570,13 +570,33 @@ bool sounding(IMMDevice *device) {
         one->QueryInterface(meterID, meter.any());
         DWORD process = 0;
         float peak = 0;
-        if (more && meter && SUCCEEDED(more->GetProcessId(&process)) && SUCCEEDED(meter->GetPeakValue(&peak)) && peak > .0004f &&
-            isPlayer(process))
+        if (!more || !meter) continue;
+        const auto ownership = more->GetProcessId(&process);
+        // Shared sessions cannot prove that the selected game is audible.
+        if (FAILED(ownership) || (target && (ownership != S_OK || target != process))) continue;
+        if (SUCCEEDED(meter->GetPeakValue(&peak)) && peak > .0004f &&
+            (target || isPlayer(process)))
             return true;
     }
     return false;
 }
 } // namespace
+bool gamePlaying(DWORD process) {
+    if (!process || process == GetCurrentProcessId()) return false;
+    Ref<IMMDeviceEnumerator> devices;
+    Ref<IMMDeviceCollection> outputs;
+    UINT count = 0;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), devices.any())) ||
+        FAILED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, outputs.put())) ||
+        FAILED(outputs->GetCount(&count)))
+        return false;
+    for (UINT i = 0; i < count; ++i) {
+        Ref<IMMDevice> output;
+        if (SUCCEEDED(outputs->Item(i, output.put())) && sounding(output.get(), process))
+            return true;
+    }
+    return false;
+}
 Ears::Ears(HANDLE s) : quit(CreateEventW(nullptr, TRUE, FALSE, nullptr)), stir(s) { thread = CreateThread(nullptr, 0, run, this, 0, nullptr); }
 Ears::~Ears() {
     SetEvent(quit);

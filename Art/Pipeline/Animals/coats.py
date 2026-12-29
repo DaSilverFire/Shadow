@@ -7,6 +7,8 @@ import forest
 import riverside
 import grove
 import hearth
+import wildcats
+import pocket
 
 BASES={
     "Koda": (.092,.554,1.,.826,.255),
@@ -137,6 +139,10 @@ GROVE = grove.designs(Design, BOOK)
 BOOK.update(GROVE)
 HEARTH = hearth.designs(BOOK)
 BOOK.update(HEARTH)
+WILDCATS = wildcats.designs(Design)
+BOOK.update(WILDCATS)
+SMALL = pocket.designs(BOOK)
+BOOK.update(SMALL)
 
 def dapple(points,amount,seed,limit):
     rng=np.random.default_rng(seed)
@@ -172,8 +178,18 @@ def body(points,name):
     bib=smooth(-.024,.026,chest)
     belly=smooth(contour-.032,contour+.047,z)
     socks=smooth(.347,.27,z)
+    if name in SMALL:
+        if name in riverside.names:
+            shade=riverside.coat(points,name,design)
+        elif name in HEARTH:
+            shade=hearth.body(points,name,design)
+        else:
+            shade=grove.coat(points,name,design)
+        return pocket.body(points,shade,design)
     if name in riverside.names:
         return riverside.coat(points,name,design)
+    if name in WILDCATS:
+        return wildcats.body(points,name,design)
     if name in HEARTH:
         return hearth.body(points,name,design)
     if name in GROVE:
@@ -218,8 +234,18 @@ def body(points,name):
 
 def head(local,name):
     design=BOOK[name]
+    if name in SMALL:
+        if name in riverside.names:
+            shade=riverside.face(local,name,design)
+        elif name in HEARTH:
+            shade=hearth.face(local,name,design)
+        else:
+            shade=grove.face(local,name,design)
+        return pocket.face(local,shade,name,design)
     if name in riverside.names:
         return riverside.face(local,name,design)
+    if name in WILDCATS:
+        return wildcats.face(local,name,design)
     if name in HEARTH:
         return hearth.face(local,name,design)
     if name in GROVE:
@@ -319,8 +345,12 @@ def head(local,name):
 
 def tail(t,name):
     design=BOOK[name]
+    if design.species=="squirrel":
+        return pocket.plume(t,grove.tail(t,name,design),design)
     if name in riverside.names:
         return riverside.tail(t,name,design)
+    if name in WILDCATS:
+        return wildcats.tail(t,name,design)
     if name in HEARTH:
         return hearth.tail(t,name,design)
     if name in GROVE:

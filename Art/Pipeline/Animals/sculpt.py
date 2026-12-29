@@ -12,7 +12,8 @@ import numpy as np
 
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from coats import BOOK,BASES,body,head,tail,rgb,blend,smooth
+from coats import BOOK,BASES,WILDCATS,body,head,tail,rgb,blend,smooth
+from pocket import SHIFT, FAMILIES
 from surface import bridge_head,closed,normals,surface_y,shell,sweep
 
 VERTEX=np.dtype([("co","<f4",3),("n","<f4",3),("dye","<f4",2),("bone","u1",4),("w","u1",4)])
@@ -124,9 +125,16 @@ def sculpt(source,key,dest):
         lift=smooth(.493,.779,a)*smooth(-.462,-.218,q[:,1])
     elif d.species=="rabbit":
         lift=smooth(.376,.825,q[:,2])*smooth(.041,.167,a)
-    elif d.silhouette in ("otter","ferret","cavy","skunk"):
+    elif key in WILDCATS:
+        ex,ez,_,height,*_=d.ears
+        lift=smooth(ez-height*.74,ez+.058,q[:,2])*smooth(ex-.216,ex+.014,a)
+        if key=="Leo":lift*=smooth(-.165,.095,-q[:,1])
+    elif d.species in FAMILIES:
+        ex,ez,_,height,*_=d.ears
+        lift=smooth(ez-height,ez+.041,q[:,2])*smooth(ex-.171,ex+.029,a)
+    elif d.silhouette in ("otter","skunk"):
         lift=smooth(.175,.425,q[:,2])*smooth(.281,.541,a)
-    elif d.silhouette in ("panda","raccoon","hamster","tuft","squirrel","bear"):
+    elif d.silhouette in ("panda","raccoon","tuft","bear"):
         lift=smooth(.276,.617,q[:,2])*smooth(.228,.465,a)
     elif d.ears:
         lift=smooth(.229,.80*d.ears[1],q[:,2])*smooth(.111,.298,a)
@@ -158,7 +166,7 @@ def sculpt(source,key,dest):
         v,indices=region(i)
         if d.species not in ("cat","rabbit") and i==3:
             v['co'][:,0]*=d.nose
-            v['co'][:,1]-=d.head[3]-BASES[d.base][3]
+            v['co'][:,1]-=d.head[3]-BASES[d.base][3]+(SHIFT if d.species=="ferret" else 0)
             v['n']=normals(v['co'].astype(float),indices)
         elif i in (4,5) and d.base in ("Sunny","Bruno","Pepper","Frankie"):
             dye_ear(v,key)

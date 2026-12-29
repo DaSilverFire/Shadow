@@ -159,9 +159,11 @@ inline void plume(Pose &p, SCSpecies s, int c, double t) {
     for (int i = 0; i < tailJoints; i++) {
         const double u = (i + .5) / tailJoints;
         const double flick = wave(t - .285 * u) * wind, follow = wave(2 * t - .372 * u) * wind;
-        const double flag = squirrel ? .92 * eased(.07, .45, u) + 1.45 * eased(.48, 1, u)
+        // The squirrel lifts at the root, fans over its back, then curls
+        // the last third of the plume down. Unfurl the tip in a sprint.
+        const double flag = squirrel ? 1.03 * eased(.04, .42, u) + (run ? 1.66 : 2.12) * eased(.37, .995, u)
                                      : .92 * eased(.12, .58, u) + .91 * eased(.50, .985, u);
-        const double fan = squirrel ? .99 : .771;
+        const double fan = squirrel ? .68 + .14 * u : .771;
         const double yaw = wolf ? .38 + 1.38 * u + .29 * flick : fan + .23 * flick + .086 * follow;
         const double angle =
             wolf ? -.64 + .948 * eased(.22, .97, u) + .125 * follow + .218 * (run ? 1. : 0.)
@@ -399,6 +401,41 @@ inline void settle(Pose &p, SCSpecies s, int c, double t) {
         p.offset.z += .073 * beat(t, .691, .729, .754, .805);
     if (c == SCSpin && bear)
         p.offset.z += .032 * beat(t, .778, .828, .869, .894);
+
+    // Broader flanks settle onto the coat during a roll. Carry the
+    // squirrel's hips clear when the plume swings overhead, before
+    // correcting the individual tail joints against the same plane.
+    if (s == SCSpeciesSquirrel) {
+        if (c == SCSpin)
+            p.offset.z += .128 * beat(t, .493, .581, .835, .922);
+        if (c == SCBelly)
+            p.offset.z += .096 * beat(t, .035, .147, .851, .963);
+    }
+    if (little) {
+        if (c == SCPuff) {
+            const double rise = beat(t, .38, .503, .646, .79);
+            p.back.z += .041 * rise;
+            p.shiftChest({0, 0, .032 * rise});
+        }
+        if (c == SCCopter)
+            p.offset.z += .036 * beat(t, .414, .553, .793, .947);
+        if (c == SCBelly)
+            p.back.z += .014 * (1 - beat(t, .0, .085, .915, 1.));
+    }
+    if (s == SCSpeciesGuineaPig) {
+        // Tuck the long coat under the haunch. Keep each foot planted.
+        // These three performances already begin with the fitted sit.
+        const bool inherited = c == SCGroom || c == SCKnead || c == SCTailChase;
+        const double sit = c == SCLower ? eased(.11, .92, t) : c == SCRise ? 1 - eased(.08, .89, t)
+                         : !inherited && (seated(c) || c == SCStretch) ? 1. : 0.;
+        p.shiftHip({0, 0, .062 * sit});
+        if (c == SCTrip || c == SCTeeter || c == SCPounce)
+            p.offset.z += .034 * beat(t, .406, .555, .754, .852);
+        if (c == SCBelly)
+            p.offset.z += .052 * beat(t, .007, .044, .958, .994);
+        if (c == SCRoll || c == SCCurl || c == SCUncurl)
+            p.offset.z += .042 * beat(angle, 9., 45., 132., 167.);
+    }
 
     const bool wolf = s == SCSpeciesWolf;
     if (!wolf && s != SCSpeciesSkunk && s != SCSpeciesSquirrel)

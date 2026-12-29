@@ -1,13 +1,104 @@
 #pragma once
+// Use only a disposable copy of the 0.5.0 model payloads.
+void refreshUI(Studio &studio, const updates::Path &seed, const updates::Path &out) {
+    namespace fs = std::filesystem;
+    const auto root = testLibraryFolder();
+    expect(!preloadTestLibrary && fs::create_directories(root) && fs::create_directories(out),
+           "new upgrade test folders");
+    for (const auto *name : {L"Noodle.cat", L"Wisp.cat", L"Toffee.cat", L"Honey.cat"})
+        fs::copy_file(seed / name, root / name);
+    auto &supply = PetSupply::shared();
+    expect(supply.updateAvailable(L"Noodle") && !supply.updateAvailable(L"Honey"),
+           "both old and current payloads");
+    for (bool panel : {true, false}) {
+        Scene s(studio, false, panel ? Where::Panel : Where::Window, panel, 1., Page::Cats, {762, 500});
+        auto &pages = s.pages;
+        auto &q = *s.downloads;
+        pages.ui.reduced = true;
+        const auto stem = wstring(panel ? L"Panel-" : L"Window-");
+        const auto save = [&](const wchar_t *name) {
+            s.frame();
+            expect(s.save((out / (stem + name + L".png")).wstring()), "save private test view");
+        };
+        const auto control = [&](Id key) {
+            for (const auto &c : pages.ui.controls)
+                if (c.key == key && c.enabled)
+                    return c;
+            throw std::runtime_error("missing upgrade control " + std::to_string(key));
+        };
+        const auto invoke = [&](Id key) {
+            (void)control(key);
+            expect(pages.ui.assist(key, true), "invoke library control");
+            s.frame();
+            s.frame();
+        };
+        const auto finish = [&] {
+            const auto deadline = now() + 90;
+            while (q.busy() && now() < deadline) {
+                s.frame();
+                Sleep(5);
+            }
+            s.frame();
+            expect(!q.busy() && q.issue.empty() && s.prefs.cat == L"Noodle",
+                   "refresh without switching pets");
+        };
+        s.prefs.choose(L"Noodle");
+        s.frame();
+        pages.browse();
+        s.frame();
+        const auto card = id("refresh body") ^ std::hash<wstring>{}(L"Noodle");
+        const auto one = control(card);
+        const auto heart = control(id("heart") ^ std::hash<wstring>{}(L"Noodle"));
+        expect(one.box.x > heart.box.right() && one.name.starts_with(L"Update Noodle"),
+               "current pet offers an update away from its favorite control");
+        const auto get = control(id("add shown")), update = control(id("update shown"));
+        expect(get.box.x > update.box.right(), "updates are separate from missing pets");
+        save(L"Updates");
+        invoke(id("update shown"));
+        expect(control(id("confirm library")).name.starts_with(L"Update "), "confirm only the refits");
+        invoke(id("cancel library"));
+        expect(supply.updateAvailable(L"Noodle") && !q.busy(), "cancel leaves old data usable");
+        invoke(id("select pets"));
+        q.mark({L"Noodle", L"Wisp", L"Honey"}, true);
+        s.frame();
+        expect(q.selected().size() == 2 && control(id("get selected")).name.starts_with(L"Update selected"),
+               "update-only batch skips current pets");
+        q.mark({L"Sola"}, true);
+        s.frame();
+        expect(control(id("get selected")).name.starts_with(L"Get and update"), "mixed label");
+        invoke(Ui::choiceKey(id("library tabs"), 3));
+        save(L"Review");
+        invoke(id("select pets"));
+        if (!panel) {
+            invoke(card);
+            finish();
+            expect(!supply.updateAvailable(L"Noodle") && supply.updateAvailable(L"Wisp"),
+                   "individual update");
+            invoke(id("update shown"));
+            invoke(id("confirm library"));
+            finish();
+            expect(!supply.updateAvailable(L"Wisp") && !supply.updateAvailable(L"Toffee") &&
+                       !supply.ready(L"Sola"), "only remaining refits were updated");
+        }
+        pages.browsing = false;
+        pages.turn(Page::Settings);
+        s.frame();
+        if (panel)
+            invoke(Ui::choiceKey(id("settings topics"), 1));
+        invoke(Ui::choiceKey(id("pointer"), 3));
+        invoke(Ui::choiceKey(id("pointer themes"), 2));
+        save(L"Themes");
+    }
+    std::printf("PASS %d refresh and theme controls, compact and window, filtered actions and confirmation\n", checks);
+}
+
 // Exercise both real Direct2D surfaces. The fixture uses a private starter
 // library, an adjacent offline pack and synthetic events delivered to Ui.
 void libraryUI(Studio &studio, const wstring &folder) {
     const int start = checks;
     auto &supply = PetSupply::shared();
     expect(!supply.adjacent().empty() && !supply.ready(L"Honey"), "private offline pack");
-    const std::set<wstring> arrivals{L"Bramble", L"Briar", L"Chili", L"Chips", L"Cocoa", L"Dahlia",
-                                     L"Dottie", L"Flint", L"Luna", L"Mint", L"Orson", L"Plum",
-                                     L"Puddle", L"Scout", L"Toast", L"Toffee"};
+    const std::set<wstring> arrivals{L"Leo", L"Lumi", L"Sola"};
     uint64_t arrivalBytes = 0;
     for (const auto &name : arrivals) {
         const auto *entry = supply.find(name);
@@ -133,19 +224,19 @@ void libraryUI(Studio &studio, const wstring &folder) {
                    "All pets opens library in the same surface");
             click(tab(5));
             expect(control(s, tab(5)).checked && control(s, tab(5)).name == L"New" &&
-                       control(s, item(L"Bramble")).enabled && !queue.busy(),
+                       control(s, item(L"Leo")).enabled && !queue.busy(),
                    "New opens the gallery of arrivals without starting a transfer");
             save(s, prefix + L"New");
             click(id("add shown"));
             expect(control(s, id("confirm library")).name ==
                        L"Get " + number(std::ceil(arrivalBytes / 100000.) / 10.) + L" MB",
-                   "Get all in New offers only the 16 newcomers");
+                   "Get all in New offers only the three big cats");
             click(id("cancel library"));
             click(id("select pets"));
             expect(control(s, tab(2)).checked && control(s, tab(2)).name == L"New",
                    "Select preserves the New filter");
             click(id("select shown"));
-            expect(queue.selected() == arrivals, "exact newcomer identities across all 14 families");
+            expect(queue.selected() == arrivals, "exact newcomer identities in the cat family");
             click(tab(1));
             click(mark(L"Jun"));
             click(tab(2));
@@ -153,14 +244,14 @@ void libraryUI(Studio &studio, const wstring &folder) {
             expect(queue.selected() == std::set<wstring>{L"Jun"},
                    "clearing New keeps choices made in Favorites");
             click(id("library family"));
-            click(family(SCSpeciesDog));
+            click(family(SCSpeciesCat));
             click(id("find pet"));
-            s.type(L"collie");
+            s.type(L"snow leopard");
             click(id("select shown"));
-            expect(queue.selected() == std::set<wstring>{L"Jun", L"Scout"},
-                   "New combines with family and breed search, excluding the older collie");
+            expect(queue.selected() == std::set<wstring>{L"Jun", L"Lumi"},
+                   "New combines with family and breed search, excluding the other big cats");
             click(tab(3));
-            expect(control(s, mark(L"Jun")).checked && control(s, mark(L"Scout")).checked,
+            expect(control(s, mark(L"Jun")).checked && control(s, mark(L"Lumi")).checked,
                    "Selected shows picks outside New and the active search");
             click(id("select pets"));
             expect(!queue.busy() && queue.selected().empty() && control(s, tab(5)).checked &&
@@ -245,7 +336,7 @@ void libraryUI(Studio &studio, const wstring &folder) {
             expect(queue.selected().empty(), "explicit clear all");
             s.pages.ui.focusKey(id("library tabs"));
             s.key('A', false, true);
-            expect(queue.selected().size() == 94 && !queue.selected().contains(L"Shadow") &&
+            expect(queue.selected().size() == 97 && !queue.selected().contains(L"Shadow") &&
                        !queue.selected().contains(L"Frankie"),
                    "select all skips starters");
             s.key(VK_TAB);
@@ -271,27 +362,27 @@ void libraryUI(Studio &studio, const wstring &folder) {
     s.frame();
     invoke(s, id("pet library"));
     invoke(s, id("select pets"));
-    queue.mark({L"Shadow", L"NotAPet", L"Jun", L"Honey", L"Jun", L"Timber", L"Toast"}, true);
+    queue.mark({L"Shadow", L"NotAPet", L"Jun", L"Honey", L"Jun", L"Timber", L"Leo"}, true);
     s.frame();
     expect(queue.selected().size() == 4, "skip installed, invalid and duplicate picks");
     invoke(s, id("get selected"));
     wait(s);
     expect(s.prefs.cat == L"Shadow" && queue.issue.empty() && queue.selected().empty() &&
                !queue.selecting() && queue.notice == L"4 pets added" && supply.ready(L"Jun") &&
-               supply.ready(L"Honey") && supply.ready(L"Timber") && supply.ready(L"Toast") &&
+               supply.ready(L"Honey") && supply.ready(L"Timber") && supply.ready(L"Leo") &&
                !supply.ready(L"Berry"),
            "only four selected pets installed with no active change");
     save(s, L"Panel-Complete");
     invoke(s, tab(5));
-    expect(control(s, item(L"Toast")).name == L"Use Toast",
+    expect(control(s, item(L"Leo")).name == L"Use Leo",
            "New still shows the installed newcomer first");
     invoke(s, id("select pets"));
     invoke(s, id("select shown"));
-    expect(queue.selected().size() == 15 && !queue.selected().contains(L"Toast"),
-           "New selects only the 15 remaining newcomers");
+    expect(queue.selected().size() == 2 && !queue.selected().contains(L"Leo"),
+           "New selects only the two remaining newcomers");
     invoke(s, tab(0));
     invoke(s, id("select shown"));
-    expect(queue.selected().size() == 90, "skip four newly installed pets");
+    expect(queue.selected().size() == 93, "skip four newly installed pets");
     const auto requested = queue.selected();
     invoke(s, id("get selected"));
     expect(queue.busy() && control(s, id("cancel pets")).enabled && queue.count() == requested.size(),

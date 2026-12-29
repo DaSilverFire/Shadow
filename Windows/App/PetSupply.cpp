@@ -1,6 +1,7 @@
 #include "ProfileRoot.hpp"
 #include "PetSupply.hpp"
 #include "Pets.hpp"
+#include "PriorBodies.hpp"
 #include "../ThirdParty/nlohmann/json.hpp"
 #include <shlobj.h>
 
@@ -140,10 +141,10 @@ bool PetSupply::ready(const wstring &name) const {
         if (inspected.contains(name))
             return installed.contains(name);
     }
-    bool valid = false;
+    bool valid = false, prior = false;
     if (!directory.empty() && updates::isPlain(destination(*e), false)) {
         try {
-            local(*e);
+            local(*e, &prior);
             valid = true;
         } catch (const std::exception &) {
             // A damaged copy can be restored from the catalog.
@@ -151,9 +152,22 @@ bool PetSupply::ready(const wstring &name) const {
     }
     std::lock_guard hold(mutex);
     // An installation or removal that completed during this read wins.
-    if (inspected.insert(name).second && valid)
+    if (inspected.insert(name).second && valid) {
         installed.insert(name);
+        if (prior)
+            previous.insert(name);
+    }
     return installed.contains(name);
+}
+bool PetSupply::updateAvailable(const wstring &name) const {
+    if (!ready(name))
+        return false;
+    std::lock_guard hold(mutex);
+    return previous.contains(name);
+}
+bool PetSupply::offered(const wstring &name) const {
+    const auto *entry = find(name);
+    return entry && !entry->included && (!ready(name) || updateAvailable(name));
 }
 PetSupply::Path PetSupply::destination(const PetEntry &e) const {
     return directory / (e.name + L".cat");
@@ -177,10 +191,18 @@ void PetSupply::check(const PetEntry &item, const std::string &data) {
                          updates::bytesDigest(data) == item.hash,
                      damagedPet);
 }
-std::string PetSupply::local(const PetEntry &e) const {
+std::string PetSupply::local(const PetEntry &e, bool *prior) const {
     folder(directory, false);
-    auto bytes = updates::readText(destination(e), e.length);
-    check(e, bytes);
+    const auto old = std::find_if(std::begin(previousBodies), std::end(previousBodies),
+                                  [&](const PriorBody &row) { return e.name == row.name; });
+    const bool changed = old != std::end(previousBodies) && old->sha256 != e.hash;
+    auto bytes = updates::readText(destination(e), changed ? std::max(e.length, old->length) : e.length);
+    const bool earlier = changed && bytes.size() == old->length && bytes.starts_with("SHDWPACK") &&
+                         updates::bytesDigest(bytes) == old->sha256;
+    if (!earlier)
+        check(e, bytes);
+    if (prior)
+        *prior = earlier;
     return bytes;
 }
 std::string PetSupply::slice(const wstring &name, const Path &path) const {
@@ -238,6 +260,7 @@ void PetSupply::install(const wstring &name, const std::string &data, const upda
         }
         inspected.insert(name);
         installed.insert(name);
+        previous.erase(name);
     }
     CatFile::invalidate(name);
 }
@@ -276,10 +299,13 @@ void PetSupply::remove(const wstring &name) {
         local(*item); // Never delete an unrelated file placed here after the last launch.
         require(DeleteFileW(destination(*item).c_str()), protectedPet);
         installed.erase(name);
+        previous.erase(name);
     }
     CatFile::invalidate(name);
 }
-SCModel *PetSupply::load(const wstring &name, int links, bool motionOnly) {
+SCModel *PetSupply::load(const wstring &name, int links, bool motionOnly, bool *prior) {
+    if (prior)
+        *prior = false;
     const auto *e = find(name);
     if (!e)
         return nullptr;
@@ -291,9 +317,17 @@ SCModel *PetSupply::load(const wstring &name, int links, bool motionOnly) {
             std::lock_guard hold(mutex);
             if (installed.contains(name)) {
                 try {
-                    data = local(*e); // Verify the actual bytes being decoded, even on a cache hit.
+                    bool earlier = false;
+                    data = local(*e, &earlier); // Always check the actual bytes on disk.
+                    if (earlier)
+                        previous.insert(name);
+                    else
+                        previous.erase(name);
+                    if (prior)
+                        *prior = earlier;
                 } catch (const std::exception &) {
                     installed.erase(name);
+                    previous.erase(name);
                 }
             }
         }
@@ -338,7 +372,7 @@ struct PetDownloads::Transfer {
                             prior = bytes;
                         }
                     };
-                    if (!supply.ready(name))
+                    if (supply.offered(name))
                         supply.acquire(name, from, stop, report);
                     report(1);
                     ++completed;
@@ -384,8 +418,7 @@ void PetDownloads::mark(const vector<wstring> &items, bool on) {
         return;
     const auto &library = PetSupply::shared();
     for (const auto &name : items) {
-        const auto *entry = library.find(name);
-        if (on && entry && !entry->included && !library.ready(name))
+        if (on && library.offered(name))
             picks.insert(name);
         else
             picks.erase(name);
@@ -401,36 +434,49 @@ void PetDownloads::finishBatch() {
     // rather than the progress bar, decides what is still missing.
     picks.clear();
     for (const auto &name : names)
-        if (!PetSupply::shared().ready(name))
+        if (PetSupply::shared().offered(name))
             picks.insert(name);
     editing = !picks.empty();
     if (!editing) {
-        notice = std::to_wstring(names.size()) + (names.size() == 1 ? L" pet added" : L" pets added");
+        const auto added = names.size() - replacements.size();
+        if (!added)
+            notice = std::to_wstring(names.size()) + (names.size() == 1 ? L" pet updated" : L" pets updated");
+        else if (replacements.empty())
+            notice = std::to_wstring(added) + (added == 1 ? L" pet added" : L" pets added");
+        else
+            notice = std::to_wstring(added) + L" added, " + std::to_wstring(replacements.size()) + L" updated";
     } else if (issue.empty()) {
         const auto kept = names.size() - picks.size();
         notice = kept ? L"Kept " + std::to_wstring(kept) + L" installed" : L"Download cancelled";
     }
 }
-void PetDownloads::start(vector<wstring> requested, bool select) {
+void PetDownloads::start(vector<wstring> requested, bool select, bool refresh) {
     if (busy())
         return;
     auto &library = PetSupply::shared();
     std::set<wstring> seen;
     std::erase_if(requested, [&](const auto &name) {
-        return !seen.insert(name).second || !library.find(name) || library.ready(name);
+        return !seen.insert(name).second || !library.find(name) ||
+               (refresh ? !library.updateAvailable(name)
+                        : select ? library.ready(name) : !library.offered(name));
     });
     issue.clear();
     notice.clear();
-    if (!select) {
+    if (!select && !refresh) {
         picks.clear();
         editing = false;
     }
     if (requested.empty())
         return;
     names = std::move(requested);
-    batch = !select;
+    replacements.clear();
+    for (const auto &name : names)
+        if (library.updateAvailable(name))
+            replacements.insert(name);
+    refreshing = refresh;
+    batch = !select && !refresh;
     cancelling = false;
-    selection = select ? names.front() : wstring{};
+    selection = select && !refresh ? names.front() : wstring{};
     try {
         work = std::make_shared<Transfer>();
         for (const auto &name : names)
@@ -457,6 +503,14 @@ wstring PetDownloads::poll() {
         return {};
     try {
         job.get();
+        if (refreshing) {
+            for (const auto &name : names)
+                if (!PetSupply::shared().offered(name))
+                    picks.erase(name);
+            if (!cancelling)
+                notice = names.front() + L" updated";
+            return {};
+        }
         if (!batch) {
             // A missing look can be installed from the editor while a
             // previous, unsent library selection is still being kept.

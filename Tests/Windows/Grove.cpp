@@ -4,10 +4,12 @@
 #include "Pointer.hpp"
 #include "Encode.hpp"
 #include "StudioPresets.hpp"
+#include "PriorBodies.hpp"
 #include <cstdio>
 
 namespace win {
 extern bool preloadTestLibrary;
+const updates::Path &testLibraryFolder();
 }
 using namespace win;
 namespace {
@@ -88,11 +90,130 @@ wstring awaitPets(PetDownloads &task) {
     check(!task.busy(), "queue deadline");
     return selected;
 }
+// The fixture contains the 94 optional packed bodies extracted by name
+// from the last release. Copy verified inputs to a private writable library.
+void upgrades(const fs::path &prior, const fs::path &out) {
+    Registry sandbox;
+    auto &s = PetSupply::shared();
+    const auto root = testLibraryFolder();
+    check(!preloadTestLibrary && fs::create_directories(root), "empty isolated update library");
+    check(!s.adjacent().empty(), "new pack required for offline update");
+    int same = 0, incoming = 0;
+    for (const auto &e : s.entries()) {
+        if (e.included)
+            continue;
+        const auto path = prior / (e.name + L".cat");
+        if (e.name == L"Sola" || e.name == L"Lumi" || e.name == L"Leo") {
+            check(!fs::exists(path) && !s.ready(e.name) && !s.updateAvailable(e.name), "new pet starts absent");
+            ++incoming;
+            continue;
+        }
+        const auto old = std::find_if(std::begin(previousBodies), std::end(previousBodies),
+                                      [&](const auto &p) { return p.name == e.name; });
+        const bool changed = old != std::end(previousBodies);
+        const auto bytes = updates::readText(path, changed ? old->length : e.length);
+        check(updates::bytesDigest(bytes) == (changed ? old->sha256 : e.hash), "prior catalog fixture");
+        updates::writeText(root / path.filename(), bytes);
+        check(s.ready(e.name) && s.updateAvailable(e.name) == changed, "only changed bodies offer Update");
+        same += !changed;
+    }
+    check(same == 76 && incoming == 3 && std::size(previousBodies) == 18, "upgrade counts");
+    Prefs p;
+    const auto id = Prefs::newId();
+    Profile custom;
+    custom.base = L"Noodle";
+    custom.nickname = L"Fern";
+    custom.made = 627;
+    custom.finish.eyes = 0xff6e21;
+    p.keep(id, custom);
+    p.choose(id);
+    p.favoritePets.insert(L"Noodle");
+    check(p.lookbook.capture(p, L"Sunrise"), "look on a prior body");
+    p.save();
+    const auto previous = Prefs::load();
+    check(previous.cat == id && previous.profile() == custom && previous.restoreID.empty(),
+          "prior body still usable on first launch");
+    PetDownloads queue;
+    queue.selectMode(true);
+    queue.mark({L"Leo", L"Noodle", L"Shadow", L"Jun"}, true);
+    check(queue.selected() == std::set<wstring>{L"Leo", L"Noodle"},
+          "available choices include updates and skip up-to-date bodies");
+    queue.mark({L"Noodle"}, false);
+    for (const auto &old : previousBodies) {
+        const wstring name(old.name);
+        const auto file = CatFile::named(name);
+        const auto first = file->open();
+        check(first && first->previousBody && file->matches(first), "use the previous model before consent");
+        const auto dst = root / (name + L".cat");
+        const auto priorBytes = updates::readText(dst, old.length);
+        const auto current = s.slice(name, s.adjacent());
+        updates::Work work;
+        reject("old archive cannot be used as an update", [&] { s.install(name, priorBytes, work); });
+        auto damaged = current;
+        damaged.back() ^= 1;
+        reject("corrupt incoming data", [&] { s.install(name, damaged, work); });
+        work.cancel = true;
+        reject("interrupted refresh", [&] { s.install(name, current, work); });
+        check(s.updateAvailable(name) && updates::readText(dst, old.length) == priorBytes,
+              "invalid or cancelled updates preserve prior bytes");
+        const auto broken = out / (name + L".cat");
+        auto altered = priorBytes;
+        altered.back() ^= 1;
+        updates::writeText(broken, altered);
+        PetSupply wrong(out);
+        check(!wrong.ready(name) && !wrong.updateAvailable(name) && !wrong.load(name),
+              "an altered old file is never grandfathered");
+        queue.start({name, name, L"Leo"}, false, true);
+        check(queue.busy() && queue.count() == 1 && awaitPets(queue).empty() && queue.issue.empty() &&
+                  queue.selected() == std::set<wstring>{L"Leo"}, "one update keeps unrelated picks and active pet");
+        check(s.ready(name) && !s.updateAvailable(name) && !file->matches(first) &&
+                  updates::readText(dst, current.size()) == current, "complete verified replacement");
+        const auto second = file->open();
+        check(second && second != first && !second->previousBody && file->matches(second),
+              "cached pet refreshes without relaunch");
+        queue.start({name}, false, true);
+        check(!queue.busy(), "no duplicate updates");
+    }
+    const auto next = Prefs::load();
+    check(next.cat == id && next.profile() == custom && next.favoritePets == previous.favoritePets &&
+              next.lookbook.shelves == previous.lookbook.shelves, "design, look, name and favorite preserved");
+    int files = 0;
+    for (const auto &entry : fs::directory_iterator(root)) {
+        check(entry.path().extension() == L".cat", "no unfinished files");
+        ++files;
+    }
+    check(files == 94, "only the prior library and its replacements");
+    // Simulate an old library restored while the test was still open.
+    for (const wstring name : {L"Wisp", L"Toffee"}) {
+        const auto leaf = name + L".cat";
+        fs::copy_file(prior / leaf, root / leaf, fs::copy_options::overwrite_existing);
+        bool old = false;
+        auto *model = s.load(name, -1, false, &old);
+        check(model && old && s.updateAvailable(name), "recognize restored old copy");
+        sc_model_close(model);
+        CatFile::invalidate(name);
+    }
+    queue.mark({L"Wisp", L"Toffee", L"Honey"}, true);
+    check(queue.selected().size() == 3, "two updates and one new pet");
+    queue.pack = out / L"missing.shadowpack";
+    queue.getSelected();
+    check(awaitPets(queue).empty() && !queue.issue.empty() && queue.selected().size() == 3 &&
+              s.updateAvailable(L"Wisp") && !s.ready(L"Leo"), "failed batch keeps all unfinished choices");
+    queue.choosePack(s.adjacent());
+    queue.getSelected();
+    check(awaitPets(queue).empty() && queue.issue.empty() && !queue.selecting() &&
+              queue.notice == L"1 added, 2 updated" && s.ready(L"Leo") &&
+              !s.updateAvailable(L"Wisp") && !s.updateAvailable(L"Toffee"),
+          "mixed batch retries without activating any pet");
+    check(Prefs::load().cat == id && Prefs::load().profile() == custom, "active design survives mixed update");
+    std::printf("PASS %d upgrade checks, 18 verified refreshes, 76 unchanged, 3 absent, cancellation, "
+                "damaged data, hot reload, active design and look retained\n", checked);
+}
 void catalog(const fs::path &out) {
     auto &s = PetSupply::shared();
     const auto pack = s.adjacent();
     const auto &files = CatFile::all();
-    check(s.entries().size() == 106 && files.size() == s.entries().size(), "catalog length");
+    check(s.entries().size() == 109 && files.size() == s.entries().size(), "catalog length");
     check(files.front().name == L"Shadow" &&
               std::is_sorted(files.begin() + 1, files.end(),
                              [](const auto &a, const auto &b) { return a.name < b.name; }),
@@ -140,7 +261,7 @@ void catalog(const fs::path &out) {
         sc_model_page_in(data.data(), data.size(), page.data());
         check(f->eye == page, "pack page color");
     }
-    check(included == 12 && extra == 94 && actors == 12 && next == s.size() && bundled < 100000000,
+    check(included == 12 && extra == 97 && actors == 12 && next == s.size() && bundled < 100000000,
           "small starter and complete pack");
     check(CatFile::kind(SCSpeciesCat).size() == 6 && CatFile::kind(SCSpeciesDog).size() == 6,
           "six per family");
@@ -554,6 +675,11 @@ int wmain(int argc, wchar_t **argv) {
         check(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "initialize COM");
         const fs::path examples = argv[1], clips = argv[2], out = argv[3];
         check(fs::create_directory(out), "new test directory required");
+        if (examples == L"--upgrade") {
+            upgrades(clips, out);
+            CoUninitialize();
+            return 0;
+        }
         if (examples == L"--lookbook") {
             lookbookFiles(clips, out);
             CoUninitialize();

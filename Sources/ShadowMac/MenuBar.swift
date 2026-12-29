@@ -186,12 +186,15 @@ final class MenuBar: NSObject, NSMenuDelegate {
                 prefs.enabled ? "Pause \(prefs.displayName)" : "Resume \(prefs.displayName)",
                 prefs.enabled ? "pause.fill" : "play.fill", #selector(toggle)))
         let cursor = action("Use \(prefs.displayName) as Cursor", nil, #selector(cursorOnly))
-        cursor.state = prefs.cursorOnly ? .on : .off
+        cursor.state = prefs.cursorOnly && prefs.pointerTheme == nil ? .on : .off
         menu.addItem(cursor)
         let lock = action("Pin Paws to Pointer", nil, #selector(pin))
         lock.state = prefs.pinned ? .on : .off
-        lock.isEnabled = prefs.cursorOnly
+        lock.isEnabled = prefs.cursorOnly && prefs.pointerTheme == nil
         menu.addItem(lock)
+        let solo = action("Cursor Only", "cursorarrow", #selector(cursorAlone))
+        solo.state = prefs.pointerTheme == nil ? .off : .on
+        menu.addItem(solo)
         menu.addItem(action("Open as Window", "macwindow", #selector(showWindow)))
         menu.addItem(.separator())
         let cats = CatModel.files()
@@ -314,7 +317,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func toggle() { prefs.enabled.toggle() }
     @objc private func pin() { prefs.pinned.toggle() }
-    @objc private func cursorOnly() { prefs.cursorOnly.toggle() }
+    @objc private func cursorOnly() {
+        if prefs.pointerTheme != nil { prefs.cursorChoice=2 } else { prefs.cursorOnly.toggle() }
+    }
+    @objc private func cursorAlone() {
+        if prefs.pointerTheme == nil { prefs.cursorChoice=3 } else { prefs.pointerTheme=nil }
+    }
     @objc private func audio() { prefs.sound.toggle() }
     @MainActor @objc private func chooseFollowers() {
         for app in FollowPicker.choose() where prefs.followedApps[app.id] == nil { prefs.follow(app) }

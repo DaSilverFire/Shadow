@@ -8,6 +8,10 @@ struct Expression {
     double widen = 0, tilt = 0, pupil = 0, shine = 0, joy = 0;
     double wink[2]{}, squint = 0, ears = 0, articulation = 0;
     EarCue listening;
+    // Keep the fox's closed rest frame while the expression follows a sniff,
+    // a cheek stroke or a pair of short yips. The canine hinge stays closed
+    // below .11 and a large, sustained opening would read as a dog pant.
+    double foxJaw = 0.;
 
     static Expression take(const Pose &p, bool dog, int clip, double at, int action = 0,
                            double phase = 0, double side = 1, bool petting = false,
@@ -154,6 +158,38 @@ struct Expression {
         }
         default:
             break;
+        }
+        if (dog && !action) {
+            switch (clip) {
+            case SCIdle:
+            case SCSit:
+            case SCListen:
+            case SCLoading:
+                // Two unequal breaths settle behind the nose dips.
+                e.foxJaw = .427 * pulse(at, .527, .615, .646, .699)
+                         + .376 * pulse(at, .686, .752, .778, .886);
+                break;
+            case SCPurr:
+                // A quick, happy chuff when the cheek bears the hand's weight.
+                e.foxJaw = .438 * pulse(at, .113, .286, .334, .487)
+                         + .398 * pulse(at, .529, .666, .717, .895);
+                break;
+            case SCMeow:
+                // Lift the leading and trailing edges of each note, keeping
+                // the small silence in the middle and the original peaks.
+                e.foxJaw = .486 * pulse(at, .092, .212, .295, .392)
+                         + .423 * pulse(at, .419, .499, .564, .716);
+                break;
+            case SCRun:
+            case SCCanter:
+                e.foxJaw = .272 + .073 * std::cos(at * 6.2831853 - 2.58);
+                break;
+            case SCLeft:
+            case SCRight:
+            case SCBoth:
+                e.foxJaw = .326 * arc(at, .342, .577, .929);
+                break;
+            }
         }
         if (tracking && !action && (clip == SCIdle || clip == SCWalk)) {
             e.widen = .84;
@@ -488,6 +524,7 @@ struct Expression {
         go(shine, target.shine);
         go(joy, target.joy);
         go(articulation, target.articulation);
+        go(foxJaw, target.foxJaw);
         listening.follow(target.listening, k);
         go(squint, target.squint);
         go(ears, target.ears);
@@ -507,6 +544,8 @@ struct Expression {
         // The dog opens into a pant. Cats keep the original, much simpler muzzle.
         if (m.species == SCSpeciesDog)
             p.jaw = std::clamp(p.jaw + .26 * joy * (1 - p.jaw), 0., 1.);
+        else if (m.species == SCSpeciesFox)
+            p.jaw = std::clamp(p.jaw + foxJaw * (1 - p.jaw), 0., 1.);
         else if (m.species == SCSpeciesCat && joy > .18)
             p.jaw *= 1 - detail::eased(.18,.74,joy) * (1 - detail::eased(.305,.52,p.jaw)) *
                              (1 - std::abs(articulation));

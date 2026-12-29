@@ -1,4 +1,4 @@
-SHADOW FOR WINDOWS 0.5.0 (BUILD 76)
+SHADOW FOR WINDOWS 0.5.1 (BUILD 84)
 =====================================
 
 START HIM
@@ -12,20 +12,42 @@ START HIM
   Sounds start off. Unmute in Play or Settings > Reactions. The offline
   sound bank includes three variations of each effect and two voices per family.
 
-  Coming from the separate Custom Studio Preview? Shadow.exe uses your
-  regular desktop profile. To bring over a preview design, export it in
-  the preview, press Ctrl+O here and open the .shadowpet file. Choose
-  Create to keep a copy. The preview keeps its own settings and designs.
+  Shadow.exe uses your regular desktop profile. To bring over a design
+  from a separate preview, export it there and press Ctrl+O here to open
+  the .shadowpet file. Choose Create to keep a copy. If a design needs
+  a preview-only feature, open it in the preview that created it.
 
 CUSTOM STUDIO
   In Pets, choose Customize > Shape. Pick a build or move the nine sliders
-  independently. Use Features to change the ears, face, tail and markings.
+  independently. Choose Features to adjust fluff, head shape, ears,
+  tail and coat pattern. Drag the portrait to see your changes from the side.
   In Colors, scroll to a group, choose a swatch or open the color well
   for a custom shade. Select Paw pads to raise a paw and see the toe beans.
   Use Whole pet to lower it again. Reset affects just the selected group.
   Studio > Looks remembers shape, colors and outfit. Export saves these
   settings in a .shadowpet file. Imported 3D models keep their own shape
   and colors.
+
+RHYTHM GAMES
+  Turn on Music in Settings > Reactions. Open Rhythm games to try a
+  silent dance, then choose Add a game. Select an open or installed game.
+  Shadow suggests osu!, Friday Night Funkin', A Dance of Fire and Ice
+  and Bits & Bops when available. You choose which games to add.
+
+  Manual starts with a tempo you can set from 60 to 240 BPM. Tap along
+  with the song or move the slider. Shadow checks that the selected
+  game is playing sound using its Windows volume meter.
+
+  Choose Automatic and confirm for that game to follow its beat.
+  Shadow analyzes playback from the selected game and its child
+  processes while the game is in front. Samples stay in memory.
+  Shadow does not use your microphone, save audio or send it anywhere.
+  If Windows cannot isolate the game audio, use Manual. Switching back
+  to Manual stops analysis. Removing a game clears its saved choice.
+
+  Your pet needs to be visible to dance. Reduce Motion, Cursor only,
+  exclusions and crosshair mode take priority. In a full-screen game,
+  use Free Roam on a second screen.
 
 DRAWING TOOLS
   Open Settings > Reactions > Drawing tools. Your pet can carry a paintbrush or
@@ -54,7 +76,7 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Windows 0.4.4 recognizes the 0.5.0 version number. For a manual update,
+  Windows 0.5.0 recognizes the 0.5.1 version number. For a manual update,
   quit Shadow, extract the complete ZIP into a new folder and start the new copy.
   Your pets and settings carry over. Keep the old folder as a backup.
   The updater also understands four-part fixes.
@@ -62,25 +84,28 @@ UPDATES
 
 PET LIBRARY
   Six cats and six dogs come with Shadow. Choose Pets > Pet library to see
-  all 106 pets. Choose New to see the 16 additions. A family portrait
+  all 109 pets. Choose New to see Sola, Lumi and Leo. A family portrait
   opens the family picker. A down arrow
   opens that family in the library without starting a download. Use the
   arrow keys to move around the grid, Enter to choose or Esc to go back.
 
   Search by name, breed or family. Choose Get to bring home one pet.
+  If a pet has new artwork, you can keep using the old one until you
+  choose Update. Saved designs and outfits carry over.
   Choose Select to pick several. Check a card or choose Select shown.
   Clear shown affects only these results. Change the search or family and
   keep picking. Selected shows your whole list, including hidden choices.
   In search, Esc clears your text. Press it again to leave the field.
   Outside search, Esc cancels the selection or stops a transfer in progress.
-  Check the total size, then choose Get selected. Your active pet stays put.
+  Check the total size, then choose Get selected, Update selected or
+  Get and update. Your active pet stays put.
   If you cancel or a transfer fails, only unfinished pets stay selected.
   Choose Get selected again to retry. To get a whole filtered group at
   once, use the group button in the ordinary library.
 
   Shadow reads just the selected pets from GitHub or an offline pack. To use
   the pack, select Choose pack, drop the file on Shadow or put the matching
-  Shadow-Pets-0.5.0.shadowpack next to Shadow.exe. The pack contains the 94
+  Shadow-Pets-0.5.1.shadowpack next to Shadow.exe. The pack contains the 97
   additional bodies. Each pet is verified before being added. All 14 ways
   of moving are built in, even when the matching bodies are still available
   to download.
@@ -157,7 +182,10 @@ WHAT YOU SHOULD SEE
   trick leaves a splash of his own colour before he springs back up.
   Tap the nose for a sneeze, a front paw for a high five or the tail for play. Holding the
   mouse button or dragging across the nose still counts as petting.
-  In Settings > Cursor, Cursor dot changes the colours and size of the dot. Open its Text cursor tab
+  Under Settings > Cursor, choose Cursor only to use one of six themes
+  without a desktop pet. The animals remain available in Play and Studio.
+  Choose a pet mode again to restore your saved dot.
+  In a pet mode, Cursor dot changes the colours and size of the dot. Open its Text cursor tab
   to try five different marks. My dot gets smaller when you select text. With Typing on, the
   mark disappears when you type and comes back when you use the mouse.
   In Cursor dot > Styles, pick a shape and palette, then try a motion, a

@@ -138,7 +138,7 @@ import SwiftUI
             let candidate=ink.apply(style)
             precondition(candidate.diameter==16 && candidate.details.shape==ink.shape && ink.shape.image(candidate,pixels:64) != nil)
         }
-        precondition(CatModel.hearth.count==16 && Set(CatModel.hearth.values.map(\.family)).count==14)
+        precondition(CatModel.hearth.count==19 && Set(CatModel.hearth.values.map(\.family)).count==14)
         print("Clock boundaries, input gates, 7 delays, visits, 12 outfits, undo, archive, six ink styles passed")
     }
 

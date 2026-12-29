@@ -55,7 +55,8 @@ Posed poseVertex(Rest v) {
         }
     } else if (shape.z > 0 && bone >= 31 && bone <= 42) {
         const float along = dot(float4(v.bones), v.weights) - 31;
-        const float amount = shape.z == 1 ? -0.027 : shape.z == 2 ? 0.098 * smoothstep(0, 5, along) : 0.082 * (0.85 + 0.15 * cos(along * 3.4));
+        const float amount = shape.z == 1 ? -0.027 : shape.z == 2 ? 0.098 * smoothstep(0, 5, along)
+            : 0.016 + 0.077 * smoothstep(0, 4.9, along) * (1 - smoothstep(5.6, 11, along));
         fitted += normalize(v.normal) * amount;
     }
     const float4 rest = float4(fitted, 1);
@@ -714,7 +715,10 @@ const Studio::Coat::Implement *Studio::Coat::implement(ID3D11Device *device, con
     item.count = shape.indexCount;
     return &item;
 }
-Studio::~Studio() = default;
+Studio::~Studio() {
+    if (copied)
+        CloseHandle(copied);
+}
 
 std::unique_ptr<Studio> Studio::open(bool plain) {
     std::unique_ptr<Studio> s(new Studio);
@@ -1655,9 +1659,15 @@ vector<uint8_t> Studio::face(const Cat &cat, double brow) {
         return {};
     return encode(pixels.data(), side, side);
 }
-bool Studio::read(Canvas &from, Size part, void *to, size_t row) {
-    part = {std::min(part.wide, from.size.wide), std::min(part.high, from.size.high)};
-    if (part.wide < 1 || part.high < 1)
+bool Studio::overlayReady() {
+    if (waitingForCopy && WaitForSingleObject(copied, 0) == WAIT_OBJECT_0)
+        waitingForCopy = false;
+    return !waitingForCopy;
+}
+bool Studio::read(Canvas &from, Size part, void *to, size_t row, Readback mode) {
+    const bool overlay = mode == Readback::Overlay;
+    if (!to || !from.texture || part.wide < 1 || part.high < 1 || part.wide > from.size.wide ||
+        part.high > from.size.high || row < size_t(part.wide) * 4 || (overlay && !overlayReady()))
         return false;
     if (!staging || stagingSize.wide < part.wide || stagingSize.high < part.high) {
         stagingSize = {(std::max(part.wide, stagingSize.wide) + 63) / 64 * 64, (std::max(part.high, stagingSize.high) + 63) / 64 * 64};
@@ -1668,8 +1678,53 @@ bool Studio::read(Canvas &from, Size part, void *to, size_t row) {
     const D3D11_BOX box{0, 0, 0, UINT(part.wide), UINT(part.high), 1};
     context->CopySubresourceRegion(staging.get(), 0, 0, 0, 0, from.texture.get(), 0, &box);
     D3D11_MAPPED_SUBRESOURCE m{};
-    if (FAILED(context->Map(staging.get(), 0, D3D11_MAP_READ, 0, &m)))
+    const auto map = [&] {
+        return context->Map(staging.get(), 0, D3D11_MAP_READ, overlay ? D3D11_MAP_FLAG_DO_NOT_WAIT : 0, &m);
+    };
+    HRESULT hr = map();
+    if (overlay && hr == DXGI_ERROR_WAS_STILL_DRAWING) {
+        // A desktop frame is expendable. The window thread still has to
+        // respond to Windows and follow the next input when the GPU is busy.
+        // The event only covers submitted commands. In particular, the
+        // driver can batch CopySubresourceRegion past a nonblocking Map.
+        context->Flush();
+        if (!copied)
+            copied = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        const auto device = d3d.as<IDXGIDevice2>();
+        if (copied && device && SUCCEEDED(device->EnqueueSetEvent(copied))) {
+            if (WaitForSingleObject(copied, 48) != WAIT_OBJECT_0) {
+                waitingForCopy = true;
+                return false;
+            }
+            hr = map();
+        }
+        if (hr == DXGI_ERROR_WAS_STILL_DRAWING) {
+            // Some drivers have no event support or finish mapping a
+            // moment after the signal. Keep the second wait finite too.
+            const double limit = now() + .048;
+            do {
+                Sleep(1);
+                hr = map();
+            } while (hr == DXGI_ERROR_WAS_STILL_DRAWING && now() < limit);
+        }
+    }
+    if (FAILED(hr))
         return false;
+    if (overlay) {
+        // All desktop layers have clear margins. Test the mapped texture
+        // before overwriting the last good DIB. Black fur itself is valid.
+        const auto opaque = [&](int x, int y) {
+            const auto *p = static_cast<const uint8_t *>(m.pData) + size_t(y) * m.RowPitch;
+            return p[size_t(x) * 4 + 3] == 255;
+        };
+        const int x = part.wide - 1, y = part.high - 1;
+        if (opaque(0, 0) && opaque(x, 0) && opaque(0, y) && opaque(x, y) &&
+            opaque(x / 2, 0) && opaque(x / 2, y) && opaque(0, y / 2) && opaque(x, y / 2)) {
+            context->Unmap(staging.get(), 0);
+            note("discarded opaque desktop frame");
+            return false;
+        }
+    }
     for (int y = 0; y < part.high; y++)
         std::memcpy(static_cast<uint8_t *>(to) + size_t(y) * row, static_cast<const uint8_t *>(m.pData) + size_t(y) * m.RowPitch,
                     size_t(part.wide) * 4);

@@ -134,6 +134,10 @@ import ShadowCore
         let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "cat" }
         var seen = Set<Int32>()
+        let source = root.deletingLastPathComponent().appendingPathComponent("Sounds/meow.wav")
+        let classic = PetAudio.playback(try Data(contentsOf: source))!
+        precondition(classic.count == 44 + 30720 * 2 && NSSound(data: classic) != nil)
+        var cats = 0
         var calls = 0
         let cues = [SCVoiceMeow,SCVoicePurr,SCVoiceBark,SCVoicePant,SCVoiceYip,SCVoiceChuckle,
                     SCVoiceSniff,SCVoiceThump,SCVoiceTwitter,SCVoiceTrill,SCVoiceChitter,SCVoicePatter,
@@ -165,9 +169,24 @@ import ShadowCore
                     }
                 }
                 precondition(calls == before + 2, pet.name)
+                if pet.movement == .cat {
+                    for speed in [0.5, 1, 2] {
+                        board.match(pet, speed: speed)
+                        precondition(board.voiceRecording(for: Int32(SCVoiceMeow.rawValue)) == classic, pet.name)
+                        let purr = Int32(SCVoicePurr.rawValue)
+                        let raw = bank.voice(purr, pet: pet, speed: speed)!
+                        let expected = PetAudio.wav(PetAudio.balanced(raw, soft: true), rate: Int(SCSoundRate))
+                        precondition(board.voiceRecording(for: purr) == expected, pet.name)
+                    }
+                    cats += 1
+                } else {
+                    precondition(board.voiceRecording(for: Int32(SCVoiceMeow.rawValue)) == nil)
+                }
             }
         }
-        precondition(seen.count == 14 && files.count >= 106)
+        precondition(cats >= 18)
+        print(cats, "cats used the original 32 kHz meow at 0.5x, 1x and 2x. Purr still follows the bank.")
+        precondition(seen.count == 14 && files.count >= 109)
         print(files.count, "pets,", seen.count, "families,", calls, "matched voices and 56 speed checks")
     }
 

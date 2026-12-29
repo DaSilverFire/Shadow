@@ -11,10 +11,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PIPELINE = ROOT / "Art/Pipeline/Library/bundle.py"
 # Counts follow the SCSpecies order. Keep the old catalog available to the
-# desktop compatibility builds without accepting it for the 0.5.0 preview.
+# desktop compatibility builds without accepting it for a newer preview.
 FAMILIES = {
     "0.4.3": (13, 19, 10, 10, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3),
     "0.5.0": (15, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4),
+    "0.5.1": (18, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4),
 }
 
 

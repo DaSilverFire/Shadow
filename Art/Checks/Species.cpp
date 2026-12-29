@@ -273,14 +273,15 @@ void stroke(const SCModel *m, int rate) {
     sc_show(t.engine, 1, {460, 315});
     // The anchor is the rig root. The pointer is at the front paws.
     const auto root = t.tick().anchor;
-    int hearts = 0;
+    int hearts = 0, barks = 0;
     for (int i = 0; i < rate * 4; ++i) {
         const double side = std::sin(shadow::tau * i / rate);
         sc_pet(t.engine, side, .5, i >= rate * 2);
         const auto f = t.tick();
         assert(f.clip == SCPurr);
         if (i == 0 || f.cue != -1)
-            assert(f.cue == affection(m));
+            assert(f.cue == (sc_model_species(m)==SCSpeciesDog ? SCVoiceBark : affection(m)));
+        if (f.cue == SCVoiceBark) ++barks;
         SCPortrait portrait{};
         sc_portrait(t.engine, &portrait);
         assert(std::hypot(portrait.anchor.x - root.x, portrait.anchor.y - root.y) < 1.);
@@ -288,6 +289,7 @@ void stroke(const SCModel *m, int rate) {
             hearts += portrait.marks[j].kind == SCMarkHeart;
     }
     assert(hearts > rate);
+    assert(barks == (sc_model_species(m) == SCSpeciesDog ? 1 : 0));
     // A cat finishes its second breath even when the finger has moved on.
     for (int i = 0; i < rate + (m->dog ? 0 : rate / 2); ++i)
         t.tick();

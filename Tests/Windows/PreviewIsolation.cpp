@@ -41,10 +41,11 @@ void run(const Path &root, const Path &sample, bool all) {
     constexpr auto sound = L"Software\\ShadowCat\\SoundPreview050";
     constexpr auto firstArt = L"Software\\ShadowCat\\ArtStudioPreview050";
     constexpr auto art = L"Software\\ShadowCat\\ArtStudioPreview072";
-    constexpr auto preview = L"Software\\ShadowCat\\CustomStudioPreview074";
+    constexpr auto previous = L"Software\\ShadowCat\\CustomStudioPreview074";
+    constexpr auto preview = L"Software\\ShadowCat\\Preview084";
     PWSTR app = nullptr;
     require(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &app)), "local profile");
-    const auto expected = Path(app) / L"Shadow Custom Studio Preview 0.5.0 (74)";
+    const auto expected = Path(app) / L"Shadow 0.5.1 Preview (84)";
     CoTaskMemFree(app);
     require(root == expected && !updates::fs::exists(root), "use a fresh preview profile");
     const DWORD previousSize = 58;
@@ -63,7 +64,11 @@ void run(const Path &root, const Path &sample, bool all) {
                             sizeof previousSize) == ERROR_SUCCESS, "seed first Art Studio Preview");
     require(RegSetKeyValueW(HKEY_CURRENT_USER, art, L"Size", REG_DWORD, &previousSize,
                             sizeof previousSize) == ERROR_SUCCESS, "seed Art Studio 72");
+    require(RegSetKeyValueW(HKEY_CURRENT_USER, previous, L"Size", REG_DWORD, &previousSize,
+                            sizeof previousSize) == ERROR_SUCCESS, "seed Custom Studio 74");
     Prefs p = Prefs::load();
+    require(!p.pointerTheme.enabled, "cursor-only mode is opt-in");
+    p.pointerTheme = {true, 5, 14};
     require(p.size != previousSize && p.cat == L"Shadow" && !p.sound &&
                 p.drawing.mode == DrawingMode::Auto && p.drawing.extra.empty(),
             "preview starts with independent defaults");
@@ -71,6 +76,10 @@ void run(const Path &root, const Path &sample, bool all) {
     p.drawing.mode = DrawingMode::Pencil;
     require(p.drawing.add(extra, L"Test pad") && p.drawing.add(L"app:example_abc!pad", L"Second app"),
             "extra drawing apps");
+    const auto game = Program::fileId(L"C:\\ShadowTests\\Tempo.exe");
+    require(p.rhythm.rules.empty() && p.rhythm.add(game, L"Tempo") && !p.rhythm.rules.at(game).automatic,
+            "new game rule requires explicit opt-in");
+    p.rhythm.rules.at(game) = {L"Tempo", 163, true};
     p.size = 84;
     p.playScene = 4;
     p.routines = {true, 117, 5, SCTrickWiggle};
@@ -91,6 +100,7 @@ void run(const Path &root, const Path &sample, bool all) {
     for (int i = 0; i < FurColors::Count; ++i)
         custom.finish.regions[i] = i == 0 ? 0 : i == 1 ? 0xffffff : 0x13406c + i * 21;
     custom.finish.proportions.amounts = {-100, 100, -1, 1, 2, 49, -83, 90, -97};
+    custom.finish.groom = {4, 1, 6, 100, 0};
     const auto pet = Prefs::newId();
     p.keep(pet, custom);
     p.choose(pet);
@@ -101,6 +111,7 @@ void run(const Path &root, const Path &sample, bool all) {
     second.made++;
     second.finish.regions[FurColors::Head] = 0x568165;
     second.finish.proportions[BodyShape::Build] = 74;
+    second.finish.groom = {2, 4, 3, 1, 0xffffff};
     const auto other = Prefs::newId();
     p.keep(other, second);
     p.choose(other);
@@ -120,7 +131,7 @@ void run(const Path &root, const Path &sample, bool all) {
     };
     require(readSize(preview) == 84 && readSize(sentinel) == previousSize && readSize(earlier) == previousSize &&
                 readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
-                readSize(firstArt) == previousSize && readSize(art) == previousSize,
+                readSize(firstArt) == previousSize && readSize(art) == previousSize && readSize(previous) == previousSize,
             "separate size");
     HKEY normal = nullptr;
     require(RegOpenKeyExW(HKEY_CURRENT_USER, sentinel, 0, KEY_READ, &normal) == ERROR_SUCCESS);
@@ -130,6 +141,11 @@ void run(const Path &root, const Path &sample, bool all) {
     RegCloseKey(normal);
     require(info == ERROR_SUCCESS && children == 0 && values == 1, "the regular hive is unchanged");
     auto again = Prefs::load();
+    require(again.rhythm == p.rhythm, "restore per-game consent and manual tempo");
+    again.rhythm.rules.erase(game);
+    again.save();
+    require(Prefs::load().rhythm.rules.empty(), "removal clears consent");
+    p.rhythm.rules.clear();
     require(again.profile(pet).finish.regions == custom.finish.regions &&
                 again.profile(pet).finish.proportions == custom.finish.proportions &&
                 again.favoritePets.contains(custom.base) && again.profile(other).finish == second.finish &&
@@ -150,7 +166,14 @@ void run(const Path &root, const Path &sample, bool all) {
             "reopen preview settings");
     require(again.routines.minutes == 117 && again.routines.every == 5 &&
                 again.routines.favorite == SCTrickWiggle && again.routines.idleTricks &&
-                again.dot == p.dot, "Studio settings and cursor saved");
+                again.dot == p.dot && again.pointerTheme == p.pointerTheme && again.cursorChoice() == 3,
+            "Studio settings, original dot and separate cursor-only palette saved");
+    again.cursorChoice(2);
+    again.save();
+    const auto regular = Prefs::load();
+    require(regular.cursorChoice() == 2 && regular.desktopPointer() == p.dot &&
+                regular.pointerTheme.index == 5 && regular.pointerTheme.size == 14,
+            "switching back restores the original pointer and retains theme preferences");
     for (const auto game : roomGames)
         require(again.playRecords.best(game) && again.playRecords.best(game) == p.playRecords.best(game),
                 "reopen six records, including perfect zero scores");
@@ -167,16 +190,20 @@ void run(const Path &root, const Path &sample, bool all) {
     auto neutral = restored.profile(pet);
     neutral.finish.regions = {};
     neutral.finish.proportions = {};
+    neutral.finish.groom = {};
     restored.keep(pet, neutral);
     restored.save();
     restored = Prefs::load();
     require(restored.profile(pet).finish.regions.empty() &&
                 restored.profile(pet).finish.proportions.empty() &&
+                restored.profile(pet).finish.groom.empty() &&
                 restored.lookbook.shelves == p.lookbook.shelves,
             "reset erases previous preferences without changing saved looks");
     const auto original = restored.lookbook.forPet(pet).front().dressed(restored.profile(pet));
     require(original.finish.regions == custom.finish.regions &&
-                original.finish.proportions == custom.finish.proportions, "reapply custom body");
+                original.finish.proportions == custom.finish.proportions &&
+                original.finish.groom == custom.finish.groom, "reapply custom body");
+    std::puts("PASS grooming, black pigment, theme, reset and per-design look recovery");
     std::puts("PASS 15 regions including black and white, 9 signed adjustments, reset and saved looks");
     restored.remove(pet);
     restored.save();
@@ -203,7 +230,7 @@ void run(const Path &root, const Path &sample, bool all) {
     require(updates::isPlain(root / L"Models" / (id.substr(7) + L".mesh"), false) &&
                 bool(exchange::stored(id)),
             "preview model location");
-    std::puts("PASS isolated data, desktop and all six earlier previews unchanged, 6 records, focus, rotation, "
+    std::puts("PASS isolated data, desktop and seven earlier previews unchanged, 6 records, focus, rotation, "
               "trick, cursor, named looks, deletion, undo, Jun from offline pack and Acorn model.");
     if (all) {
         size_t included = 0, optional = 0;
@@ -219,11 +246,11 @@ void run(const Path &root, const Path &sample, bool all) {
             }
             require(supply.ready(entry.name), "reopen every local body");
         }
-        require(included == 12 && optional == 94 && readSize(sentinel) == previousSize &&
+        require(included == 12 && optional == 97 && readSize(sentinel) == previousSize &&
                     readSize(earlier) == previousSize && readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
-                readSize(firstArt) == previousSize && readSize(art) == previousSize,
+                    readSize(firstArt) == previousSize && readSize(art) == previousSize && readSize(previous) == previousSize,
                 "separate full library");
-        std::puts("PASS 12 starters and 94 optional pets through the preview offline reader.");
+        std::puts("PASS 12 starters and 97 optional pets through the preview offline reader.");
     }
 }
 } // namespace

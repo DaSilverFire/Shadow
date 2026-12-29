@@ -117,8 +117,34 @@ void controls(Studio &studio, const fs::path &creator, const fs::path &out) {
             press(VK_HOME);
             click(id("jump shape", 0));
             frame();
+            scope = "fluff and illustrated features";
+            ui.focusKey(id("fluff"));
+            press(VK_RIGHT);
+            expect(finish().groom.fluff == 2, "fluff slider");
+            for (int n = 0; n < 5; ++n) frame();
+            click(Ui::choiceKey(id("head"), 6));
+            expect(finish().groom.head == 4 && !finish().face, "heart head");
+            image(L"features");
+            ui.focusKey(id("tail"));
+            frame();
+            frame();
+            click(Ui::choiceKey(id("tail"), 4));
+            expect(finish().groom.tail == 1 && !finish().tail, "fan tail");
+            press(VK_LEFT);
+            expect(!finish().groom.tail && finish().tail == Finish::Brush, "classic choice replaces new tail");
+            press(VK_RIGHT);
+            ui.focusKey(id("coat pattern"));
+            for (int n = 0; n < 6; ++n) frame();
+            click(Ui::choiceKey(id("coat pattern"), 2));
+            expect(finish().groom.pattern == 2, "rosettes");
+            image(L"patterns");
+            press(VK_END);
+            frame();
             click(Ui::choiceKey(id("ears"), 2));
             expect(finish().ears == Finish::Tall, "classic features still reachable");
+            ui.focusKey(id("jump shape", 1));
+            frame();
+            frame();
             use(id("jump shape", 1));
             frame();
             expect(find(id("body adjustment", 0)).enabled, "return to body shape");
@@ -207,7 +233,8 @@ void controls(Studio &studio, const fs::path &creator, const fs::path &out) {
         frame();
         expect(pages.portable().profile.finish == edited.finish, "make a copy");
         use(id("start over"));
-        expect(finish().regions.empty() && finish().proportions.empty(), "reset draft");
+        expect(finish().regions.empty() && finish().proportions.empty() &&
+                   finish().groom.empty(), "reset draft");
         press(VK_ESCAPE);
         expect(!pages.isCustomizing() && prefs.cat == saved && prefs.profile().finish == edited.finish,
                "discard leaves saved pet unchanged");
@@ -236,5 +263,6 @@ void controls(Studio &studio, const fs::path &creator, const fs::path &out) {
     for (const auto &c : pages.ui.controls)
         if (c.group == id("sheets"))
             expect(c.name != L"Colors" && c.name != L"Shape", "import keeps original materials");
+    shot(studio, *canvas, out, L"Acorn-import");
     std::puts("PASS imported geometry hides unsupported controls");
 }

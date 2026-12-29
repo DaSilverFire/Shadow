@@ -566,7 +566,7 @@ bool Front::fromTray(const RECT &r) {
         return false;
     if (window.handle && (IsWindowVisible(window.handle) || IsIconic(window.handle)) &&
         (desktop || (pages && (pages->isCustomizing() || pages->browsing || pages->choosingFamily() ||
-                               pages->inPhoto() || pages->inDrawing()))))
+                               pages->inPhoto() || pages->inDrawing() || pages->inRhythm()))))
         return open();
     if (panel.handle && IsWindowVisible(panel.handle)) {
         dismiss();
@@ -742,8 +742,10 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
     case WM_SIZE:
         p.due = p.checkCoverAt = 0;
         if (a == SIZE_MINIMIZED) {
-            if (pages)
+            if (pages) {
+                pages->stopRhythmDemo();
                 pages->ui.forget();
+            }
         } else if (p.chain) // at once, or the page would lag behind its frame
             paint(p);
         return 0;
@@ -769,15 +771,35 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
             // In his room he is the pointer, also while the rest of Windows has its arrow.
             HCURSOR c = LoadCursorW(nullptr, pages && pages->ui.overWords() ? IDC_IBEAM : IDC_ARROW);
             POINT point{};
-            if (pages && GetCursorPos(&point) && ScreenToClient(w, &point) && pages->onDivider({point.x / p.k, point.y / p.k}))
+            const bool located = pages && GetCursorPos(&point) && ScreenToClient(w, &point);
+            const Spot cursor{point.x / p.k, point.y / p.k};
+            if (located && pages->onDivider(cursor))
                 c = LoadCursorW(nullptr, IDC_SIZEWE);
+            else if (located && prefs.enabled && prefs.pointerTheme.enabled &&
+                     (pages->page != Page::Play || (desktopLinked && desktop))) {
+                const DWORD role = pages->themeRole(cursor);
+                if (!desktopLinked || !desktop) {
+                    // An isolated preview changes only its own client cursor.
+                    const UINT dpi = UINT(std::lround(p.k * 96));
+                    const auto style = prefs.pointerTheme.style();
+                    if (!dot || dotFor != dpi || dotRole != role || dotLike != style) {
+                        if (dot)
+                            DestroyCursor(dot);
+                        dot = Pointer::themed(dotFor = dpi, dotRole = role, dotLike = style);
+                    }
+                    if (dot)
+                        c = dot;
+                } else if (const auto native = LoadCursorW(nullptr, MAKEINTRESOURCEW(role)))
+                    c = native;
+            }
             else if (pages && pages->wantsDot() &&
                      (!desktopLinked || !desktop ||
                       (!desktop->hasDot() && desktop->state().reason != Desktop::Snipping))) {
                 const UINT dpi = UINT(std::lround(p.k * 96));
-                if (!dot || dotFor != dpi || !(dotLike == prefs.dot)) {
+                if (!dot || dotFor != dpi || dotRole || !(dotLike == prefs.dot)) {
                     if (dot)
                         DestroyCursor(dot);
+                    dotRole = 0;
                     dot = Pointer::make(dotFor = dpi, dotLike = prefs.dot);
                 }
                 c = dot ? dot : c;
@@ -1057,13 +1079,15 @@ bool Front::followFromTray(HWND owner, bool installed) {
 }
 vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromInstalled) {
     const bool art = !tray && pages && pages->inDrawing();
-    const bool follow = tray || art || (pages && pages->pickingFollow());
+    const bool rhythm = !tray && pages && pages->inRhythm();
+    const bool follow = tray || art || rhythm || (pages && pages->pickingFollow());
     const bool installed = tray ? fromInstalled : follow && pages->pickingInstalled;
     auto programs = installed ? installedPrograms() : runningPrograms(follow);
     const auto self = win::Program::fileId(thisFile());
     vector<std::pair<wstring, wstring>> all;
     for (const auto &[key, name] : programs) {
-        if (art ? key == self || prefs.drawing.extra.contains(key) ||
+        if (rhythm ? key == self || prefs.rhythm.rules.contains(key)
+            : art ? key == self || prefs.drawing.extra.contains(key) ||
                       DrawingTools::fallback(key.substr(key.find_last_of(L'\\') + 1), key)
             : follow ? key == self || prefs.followed.contains(key)
                    : prefs.excluded.contains(key) ||
@@ -1074,6 +1098,10 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromIn
     std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) {
         return CompareStringOrdinal(a.second.c_str(), -1, b.second.c_str(), -1, TRUE) == CSTR_LESS_THAN;
     });
+    if (rhythm)
+        std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) {
+            return RhythmGames::suggestion(a.first, a.second) < RhythmGames::suggestion(b.first, b.second);
+        });
     vector<wstring> rows;
     // Disambiguate two installations with identical file descriptions.
     for (size_t i = 0; i < all.size(); ++i) {
@@ -1121,7 +1149,8 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromIn
         return out;
     const COMDLG_FILTERSPEC kinds[] = {{L"Programs", L"*.exe"}};
     dialog->SetFileTypes(1, kinds);
-    dialog->SetTitle(art                      ? L"Add a drawing app"
+    dialog->SetTitle(rhythm                   ? L"Add a rhythm game"
+                     : art                      ? L"Add a drawing app"
                      : follow                   ? L"Follow this app"
                      : pages && pages->aiming ? L"Add a game"
                                               : L"Make way in this app");

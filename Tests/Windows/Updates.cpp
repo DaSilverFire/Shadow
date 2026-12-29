@@ -87,6 +87,8 @@ void catalog(const Path &fixture, const Key &key) {
                         {"0.4.2", "0.4.3"},
                         {"0.4.3", "0.4.4"},
                         {"0.4.4", "0.5.0"},
+                        {"0.5.0", "0.5.1"},
+                        {"0.5.1", "0.5.1.1"},
                         {"0.4.9", "0.4.10"},
                         {"0.4.10", "0.5.0"},
                         {"0.9.10", "1.0.0.0"},
@@ -156,17 +158,17 @@ void catalog(const Path &fixture, const Key &key) {
     test(check(work, source, key).phase == Phase::Ahead && calls == 1, "no downgrade on mixed Mac release");
     row = listing(version);
     test(check(work, source, key).phase == Phase::Current && calls == 2, "current version");
-    row = listing("0.5.1", false);
+    row = listing("0.5.2", false);
     test(check(work, source, key).phase == Phase::Manual && calls == 3, "no unattended unsigned updates");
-    row = listing("0.5.1");
+    row = listing("0.5.2");
     const auto r = check(work, source, key);
-    test(r.phase == Phase::Available && r.package && r.latest == "0.5.1" && calls == 5,
+    test(r.phase == Phase::Available && r.package && r.latest == "0.5.2" && calls == 5,
          "check never downloads a package");
     auto later = listing("1.0.0.0");
     later.replace(later.find("false"), 5, "true");
     auto beta = listing("0.9.99");
     beta.replace(beta.rfind("false"), 5, "true");
-    row = listing("3.8.4") + "," + later + "," + listing("0.5.1") + "," + beta;
+    row = listing("3.8.4") + "," + later + "," + listing("0.5.2") + "," + beta;
     test(check(work, source, key).phase == Phase::Available,
          "skip draft and prerelease even across a numbering change");
     row = listing("3.8.4") + "," + listing(version);
@@ -264,11 +266,11 @@ void rehearsal(const Path &fixture, const Path &out, const char *type) {
 void payload(const Path &fixture, const Path &out, const Key &key) {
     auto original = readText(fixture / feedName, maxFeed);
     auto p = authenticate(original, key);
-    test(p.release.label == "0.5.1" && p.revision == 65000 && p.files.size() == 16, "signed record");
+    test(p.release.label == "0.5.2" && p.revision == 65000 && p.files.size() == 16, "signed record");
     rejects("test key accepted by real app", [&] { authenticate(original, publicKey()); });
-    rejects("wrong tag", [&] { authenticate(original, key, Release{"0.5.1", "v4.1", true}); });
+    rejects("wrong tag", [&] { authenticate(original, key, Release{"0.5.2", "v4.1", true}); });
     auto altered = original;
-    altered.at(altered.find("0.5.1")) = '4';
+    altered.at(altered.find("0.5.2")) = '4';
     rejects("modified release", [&] { authenticate(altered, key); });
     for (const auto *v : {"0.5.2", "0.5.9", "0.5.10", "1.0.0.0"})
         test(authenticate(readText(fixture / (string(v) + ".json"), maxFeed), key).release.label == v,
@@ -279,10 +281,14 @@ void payload(const Path &fixture, const Path &out, const Key &key) {
     const auto zip = readText(fixture / p.file, maxZip);
     if constexpr (build == 59)
         rejects("old reader skips four components",
-                [&] { authenticate(readText(fixture / "0.5.0.1.json", maxFeed), key); });
+                [&] { authenticate(readText(fixture / "0.5.1.1.json", maxFeed), key); });
     else
-        test(authenticate(readText(fixture / "0.5.0.1.json", maxFeed), key).release.label == "0.5.0.1",
+        test(authenticate(readText(fixture / "0.5.1.1.json", maxFeed), key).release.label == "0.5.1.1",
              "strictly later signed point fix recognized");
+    if constexpr (build >= 78) {
+        for (auto label : {"0.5.0.1.json", "0.5.1.json"})
+            rejects(label, [&] { authenticate(readText(fixture / label, maxFeed), key); });
+    }
     if constexpr (build >= 64) {
         for (auto label : {"0.4.4.1.json", "0.4.9.json", "0.4.10.json", "0.5.0.json"})
             rejects(label, [&] { authenticate(readText(fixture / label, maxFeed), key); });
@@ -370,27 +376,27 @@ int wmain(int argc, wchar_t **argv) {
             const Path folder = fs::absolute(argv[2]), trial = fs::absolute(argv[3]);
             const auto key = testKey(folder);
             const auto data = readText(folder / feedName, maxFeed);
-            const auto offer = latest("[" + listing("0.5.0", true, "v0.5.0") + "]");
-            test(offer && offer->signedFeed && offer->label == "0.5.0",
+            const auto offer = latest("[" + listing("0.5.1", true, "v0.5.1") + "]");
+            test(offer && offer->signedFeed && offer->label == "0.5.1",
                  "discover the three-component version");
             rejects("never trust a disposable key in the app",
                     [&] { authenticate(data, publicKey(), *offer); });
-            if (string(version) != "0.5.0") {
+            if (string(version) != "0.5.1") {
                 test(fs::create_directory(trial), "fresh output");
                 const auto pkg = localPackage(folder / feedName, key);
-                test(pkg.release.label == "0.5.0" && pkg.revision > build, "upgrade to a newer build");
+                test(pkg.release.label == "0.5.1" && pkg.revision > build, "upgrade to a newer build");
                 Work work;
                 const auto staged = download(pkg, trial, work, {});
                 verify(staged->stage, pkg);
-                checkIdentity(staged->stage / "Shadow.exe", "0.5.0", pkg.revision);
+                checkIdentity(staged->stage / "Shadow.exe", "0.5.1", pkg.revision);
                 test(!fs::exists(trial / "Shadow.exe"), "no update without consent");
-                std::printf("PASS %s (%d) to 0.5.0 (%d), original reader, local test signature, 16 "
+                std::printf("PASS %s (%d) to 0.5.1 (%d), original reader, local test signature, 16 "
                             "staged files verified, no installation.\n",
                             version, build, int(pkg.revision));
             } else {
                 rejects("current version cannot reinstall itself",
                         [&] { authenticate(data, key, *offer); });
-                std::puts("PASS 0.5.0 rejects a self-update.");
+                std::puts("PASS 0.5.1 rejects a self-update.");
             }
             return 0;
         }

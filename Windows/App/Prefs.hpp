@@ -12,6 +12,7 @@
 #include "StudioLife.hpp"
 #include "PetMesh.hpp"
 #include "Drawing.hpp"
+#include "GameRhythm.hpp"
 
 namespace win {
 /// How one moves, and how long he waits.
@@ -77,12 +78,15 @@ struct Prefs {
     GameSight sight;
     FollowList followed;
     DrawingTools drawing;
+    RhythmGames rhythm;
     void follow(const wstring &identity, const wstring &title) {
         if (Program::validId(identity))
             followed.try_emplace(identity, FollowRule{title.empty() ? identity : title});
     }
     EdgeHabits edges;
     DotStyle dot;      // the same with every pet
+    PointerTheme pointerTheme;
+    DotStyle desktopPointer() const { return pointerTheme.enabled ? pointerTheme.style() : dot; }
     /// Who it is, by the name of his file. That stays the same, whatever he is called. One that
     /// somebody has made has a name of his own instead, which nobody sees.
     wstring cat = L"Shadow";
@@ -100,6 +104,12 @@ struct Prefs {
 
     /// 0 beside the arrow, 1 pinned to the pointer, 2 on a short lead.
     int mode() const { return cursorOnly ? (pinned ? 1 : 2) : 0; }
+    int cursorChoice() const { return pointerTheme.enabled ? 3 : mode(); }
+    void cursorChoice(int m) {
+        pointerTheme.enabled = m == 3;
+        if (!pointerTheme.enabled)
+            mode(m);
+    }
     void mode(int m) {
         cursorOnly = m != 0;
         if (m)

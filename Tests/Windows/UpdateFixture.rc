@@ -2,7 +2,7 @@
 #include <windows.h>
 #include "../../Windows/Version.h"
 #ifdef NEW_FIXTURE
-#define FIXTURE_VERSION 0,5,1,65000
+#define FIXTURE_VERSION 0,5,2,65000
 #else
 #define FIXTURE_VERSION SHADOW_NUMBER
 #endif
@@ -19,7 +19,7 @@ BEGIN
       VALUE "FileDescription", "Shadow updater isolated test"
       VALUE "OriginalFilename", "Shadow.exe"
 #ifdef NEW_FIXTURE
-      VALUE "ProductVersion", "0.5.1"
+      VALUE "ProductVersion", "0.5.2"
 #else
       VALUE "ProductVersion", SHADOW_VERSION
 #endif

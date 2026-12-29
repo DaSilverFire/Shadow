@@ -6,6 +6,7 @@ struct PickPetCard: View {
     let pet: PetCatalog.Entry
     let title: String
     let selected: Bool
+    let update: Bool
     let supply: PetSupply
     let compact: Bool
     let toggle: () -> Void
@@ -30,13 +31,17 @@ struct PickPetCard: View {
             .padding(10)
     }
 
+    private var action: String {
+        (update ? "Update · " : "Get · ") + pet.sizeText
+    }
+
     private var card: some View {
         let border: Color = selected ? look.strong : lit ? look.soft : .clear
         return VStack(spacing: 5) {
             portrait
             Text(title).font(.round(compact ? 16 : 18, .bold))
             Text(pet.breed).font(.round(compact ? 12 : 13, .medium)).foregroundStyle(look.soft)
-            Text(pet.sizeText).font(.round(12, .bold)).monospacedDigit()
+            Text(action).font(.round(12, .bold)).monospacedDigit()
         }
         .foregroundStyle(look.ink)
         .lineLimit(1).minimumScaleFactor(0.70)
@@ -57,7 +62,7 @@ struct PickPetCard: View {
         .overlay(FocusRing(on: keyed && focused, corner: 20, gap: 0))
         .animation(reduced ? nil : .easeOut(duration: 0.1), value: selected)
         .accessibilityIdentifier("pick." + pet.name)
-        .accessibilityLabel(title + ", " + pet.breed + ", " + pet.sizeText)
+        .accessibilityLabel(title + ", " + pet.breed + ", " + action)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(selected ? "Remove from selection" : "Add to selection")
     }

@@ -180,6 +180,59 @@ struct CustomImages {
     }
 };
 
+void wildRenders(Studio &studio, const fs::path &creator, const fs::path &out) {
+    CustomImages images{studio, out, false};
+    expect(bool(images.canvas), "Direct3D grooming target");
+    for (const auto *name : {L"Sprout", L"Campfire", L"Orbit"}) {
+        const auto path = creator / L"WildStudio" / (wstring(name) + L".shadowpet");
+        const auto draft = exchange::read(path.wstring(), SCSpeciesCat);
+        expect(draft.pet && draft.pet->motion() && !draft.pet->finish.groom.empty(), "groomed example");
+        images.inspect(*draft.pet, name);
+    }
+    images.flush();
+    int count = 0, originals = 0;
+    for (const auto *name : {L"Shadow", L"Biscuit", L"Sola", L"Lumi", L"Leo", L"Noodle", L"Hazel", L"Wisp"}) {
+        const auto base = CatFile::named(name)->open();
+        expect(bool(base), "brush-tail sample");
+        Finish brush;
+        brush.groom.fluff = 100;
+        brush.tail = Finish::Brush;
+        const auto groomed = dressed(base, brush);
+        images.inspect(*groomed, wstring(name) + L" brush");
+    }
+    images.flush();
+    std::set<int> families;
+    for (const auto &file : CatFile::all()) {
+        const auto base = file.open();
+        expect(bool(base), "ordinary pet available");
+        const bool big = file.name == L"Sola" || file.name == L"Lumi" || file.name == L"Leo";
+        if (big) {
+            expect(base->family == SCSpeciesCat && base->movement() == SCSpeciesCat,
+                   "new cat movement");
+            images.inspect(*base, file.name);
+            ++originals;
+        }
+        Finish f;
+        f.groom = {1 + count % 4, 1 + (count / 4) % 4, 1 + count % 6, 100, 0x713356};
+        f.proportions.amounts.fill(100);
+        const auto pet = dressed(base, f);
+        expect(pet && pet->motion() == base->motion() && pet->movement() == base->movement(),
+               "grooming preserves the movement guide");
+        images.inspect(*pet, file.name + L" groomed");
+        families.insert(base->family);
+        auto normal = dressed(pet, {});
+        expect(normal && normal->motion() == base->motion() && normal->finish == Finish{},
+               "return to original actor");
+        ++count;
+    }
+    images.flush();
+    expect(originals == 3 && count == 109 && families.size() == 14, "all template species");
+    std::printf("Minimum groomed or new cat clearance at 224 px: %d px\n", images.clearance);
+    expect(images.clearance >= 0, "groomed or new pet clipped in idle or paw view");
+    std::printf("PASS %d Direct3D frames, %d groomed templates, three wild cats, three recipes, 14 rigs\n",
+                images.frames, count);
+}
+
 void renders(Studio &studio, const fs::path &creator, const fs::path &out, bool warp) {
     CustomImages images{studio, out, warp};
     expect(bool(images.canvas), "Direct3D target");
@@ -217,7 +270,7 @@ void renders(Studio &studio, const fs::path &creator, const fs::path &out, bool 
     images.flush();
     std::printf("Minimum clearance at 224 px: %d px\n", images.clearance);
     expect(images.clearance >= 0, "full silhouette inside idle and paw editor tiles");
-    expect(images.subjects == 142, "106 templates, 32 designs, 4 recipes");
+    expect(images.subjects == 145, "109 templates, 32 designs, 4 recipes");
     std::printf("PASS %d Direct3D frames of %d fits and material controls\n", images.frames,
                 images.subjects);
 }

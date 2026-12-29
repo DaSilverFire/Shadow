@@ -1,9 +1,19 @@
 // The desktop window keeps the size preview beside the inspector. In the tray,
 // Motion is the first tab and the other topics keep the same order.
 #include "Pages.hpp"
+#include "Pointer.hpp"
 
 namespace win {
 namespace {
+constexpr DWORD examples[]{32512, 32513, 32649, 32644, 32514};
+Art roleArt(Ui &ui, DWORD role, const DotStyle &style) {
+    const int side = role == 32512 || role == 32513 || role == 32649 ? 120 : 96;
+    auto pixels = Pointer::forRole(role, side, style);
+    for (size_t i = 0; i < pixels.size(); i += 4)
+        for (int c = 0; c < 3; ++c)
+            pixels[i + c] = uint8_t((pixels[i + c] * pixels[i + 3] + 127) / 255);
+    return ui.art(pixels.data(), side, side, side * 4, 3., .5, .5);
+}
 void caption(Ui &ui, Box box, const wstring &name, const wstring &note) {
     const double x = box.x + 41, width = box.w - 45;
     ui.words(name, {x, box.middle().y - 21, width, 21}, ui.fitted(name, {15.5, 800}, width, .8),
@@ -115,10 +125,95 @@ void Pages::controlRoom() {
                        : Box{all.w - 3 * buttonWide - 138, 10, 128, 36});
 }
 
+DWORD Pages::themeRole(Spot p) const {
+    for (size_t i = 0; i < themeTargets.size(); ++i)
+        if (themeTargets[i].has(p))
+            return examples[i];
+    if (ui.overWords())
+        return 32513;
+    for (const auto &control : ui.controls)
+        if (control.enabled && control.box.has(p))
+            return control.role == Ui::Role::Slider ? 32644 : control.role == Ui::Role::Edit ? 32513 : 32649;
+    return 32512;
+}
+void Pages::pointerThemes(Box area) {
+    auto &choice = prefs.pointerTheme;
+    constexpr double gap = 6;
+    const double w = (area.w - 2 * gap) / 3;
+    const double h = std::clamp((area.h - 119) * .5, 53., 76.);
+    const auto key = id("pointer themes");
+    vector<Box> boxes;
+    vector<wstring> labels;
+    for (int i = 0; i < int(std::size(PointerTheme::choices)); ++i) {
+        boxes.push_back({area.x + (i % 3) * (w + gap), area.y + (i / 3) * (h + gap), w, h});
+        labels.emplace_back(PointerTheme::choices[i].name);
+    }
+    int next = ui.choice(key, boxes, choice.index, [&](int i, Box tile, bool on, double lit, bool focus) {
+        ui.describe(Ui::choiceKey(key, i), tile, labels[i] + L" cursor", Ui::Role::Option, on, key);
+        ui.fill(tile, on ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), lit), 13);
+        const auto s = PointerTheme{true, i, 10}.style();
+        const double scale = std::min(1.1, (h - 22) / 34);
+        for (int j = 0; j < 2; ++j) {
+            auto &image = themeCards[2 * i + j];
+            if (!image)
+                image = roleArt(ui, j ? 32649 : 32512, s);
+            if (image)
+                ui.place(image, {tile.middle().x + (j ? 15. : -10.) * scale, tile.middle().y - 7}, scale);
+        }
+        ui.words(labels[i], {tile.x, tile.bottom() - 22, tile.w, 19}, {13, 800},
+                 ui.look.ink(), Side::Middle);
+        if (on) {
+            ui.edge(tile, ui.look.strong(), 2, 13);
+            const Spot mark{tile.right() - 12, tile.y + 12};
+            ui.disc(mark, 7, ui.look.strong());
+            ui.icon(Icon::Check, mark, 9, ui.look.onStrong());
+        }
+        if (focus)
+            ui.focusRing(tile, 13, 0);
+    }, labels, 3);
+    if (next != choice.index && next >= 0) {
+        choice.index = next;
+        changed();
+    }
+    const double y = area.y + 2 * (h + gap);
+    const Box slide{area.x + 53, y + 3, area.w - 106, 32};
+    ui.words(L"Small", {area.x, y, 47, 38}, {13, 700}, ui.look.soft());
+    ui.words(L"Large", {area.right() - 48, y, 48, 38}, {13, 700}, ui.look.soft(), Side::Right);
+    if (ui.slide(id("theme size"), slide, choice.size, 8, 14, 1).changed)
+        changed();
+    ui.describe(id("theme size"), slide, L"Cursor size " + std::to_wstring(int(choice.size)), Ui::Role::Slider);
+    if (sampleTheme != choice) {
+        themeExamples = {};
+        sampleTheme = choice;
+    }
+    if (area.bottom() - y < 92)
+        return;
+    const wchar_t *const names[]{L"Arrow", L"Text", L"Link", L"Resize", L"Busy"};
+    const double row = area.w / std::size(examples);
+    for (int i = 0; i < int(std::size(examples)); ++i) {
+        const Box cell{area.x + row * i, y + 39, row, 54};
+        themeTargets[i] = cell;
+        auto &picture = themeExamples[i];
+        if (!picture)
+            picture = roleArt(ui, examples[i], choice.style());
+        if (picture)
+            ui.place(picture, {cell.middle().x + (i == 0 ? 5 : 0), cell.y + 19}, 1.);
+        ui.words(names[i], {cell.x, cell.bottom() - 16, cell.w, 16}, {11.5, 650},
+                 ui.look.soft(), Side::Middle);
+    }
+    if (area.bottom() - y >= 122) {
+        const wstring hint = L"Your pet stays in Shadow. Hover over a sample to try it.";
+        ui.words(hint, {area.x, y + 99, area.w, 22}, ui.fitted(hint, {12.5, 600}, area.w, .78),
+                 ui.look.soft(), Side::Middle);
+    }
+}
+
 void Pages::links(Box area, bool apps) {
     if (!apps) {
         ui.words(L"Pointer", {area.x, area.y, area.w, 28}, {18, 850}, ui.look.ink());
         pointers({area.x, area.y + 33, area.w, 42});
+        if (prefs.pointerTheme.enabled)
+            return pointerThemes({area.x, area.y + 85, area.w, area.h - 85});
         const wstring text =
             prefs.cursorOnly && !house.cursorAvailable()
                 ? L"The arrow stays visible here. Your pet walks beside it."
@@ -179,13 +274,13 @@ void Pages::links(Box area, bool apps) {
 }
 
 void Pages::reactions(Box area) {
-    const double height = area.h / 7;
+    const double height = area.h / 8;
     bool any = false;
     int i = 0;
     const auto toggle = [&](const char *key, Icon icon, const wchar_t *name, const wchar_t *note,
                             bool &on, const wstring &help = {}) {
-        const Box row{area.x, area.y + height * i, area.w - (i == 5 ? 40 : 0), height};
-        if (++i < 7)
+        const Box row{area.x, area.y + height * i, area.w - (i == 6 ? 40 : 0), height};
+        if (++i < 8)
             rule(ui, row);
         const auto control = id(key);
         ui.describe(control, row, name, Ui::Role::Check, on);
@@ -206,6 +301,20 @@ void Pages::reactions(Box area) {
     toggle("typing", Icon::Keyboard, L"Typing", L"Steps away from text fields", prefs.typing,
            L"Taps along and steps away from text fields. Shadow never stores keys or text.");
     toggle("music", Icon::Note, L"Music", L"Bobs along to playback", prefs.music);
+    const Box rhythm{area.x, area.y + height * i++, area.w, height};
+    const auto games = id("rhythm games");
+    ui.describe(games, rhythm, L"Rhythm games");
+    rule(ui, rhythm);
+    if (ui.press(games, rhythm.in(-3, 1), {Press::Bare, height, 0, 14, 700, false, false, 12},
+                 [&](const Box &, Colour ink) {
+                     ui.icon(Icon::Gamepad, {rhythm.x + 14, rhythm.middle().y}, 21, ui.look.strong());
+                     caption(ui, {rhythm.x - 3, rhythm.y, rhythm.w - 20, rhythm.h}, L"Rhythm games",
+                             prefs.rhythm.rules.empty() ? L"Choose games and try a dance" : L"Dance to selected games");
+                     ui.icon(Icon::Next, {rhythm.right() - 12, rhythm.middle().y}, 14, ink);
+                 })) {
+        openRhythm();
+        return;
+    }
     toggle("power", Icon::Battery, L"Battery", L"Reacts to power and low battery", prefs.power);
     toggle("tricks", Icon::Sparkle, L"Little tricks", L"Yawns, dreams and plays", prefs.tricks);
     toggle("gestures", Icon::Hand, L"Gestures", L"Follows touchpad gestures", prefs.gestures);

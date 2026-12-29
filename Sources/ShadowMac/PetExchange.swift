@@ -142,12 +142,15 @@ import UniformTypeIdentifiers
 
             Omit the (download) annotation from the template name. Choosing one of those bodies requires getting it from Pets first. All movement families work offline. A recipe can include a few custom actions. The remaining ones use built-in movement.
             {"format":"shadow.pet","version":1,"name":"Pip","template":"Shadow","animations":[{"name":"Head tilt","slot":"idle","frames":[{"at":0,"values":{}},{"at":0.38,"values":{"tilt":0.45,"earL":0.7}},{"at":1,"values":{}}]}]}
-            0.4.3 uses normalized local time from 0 through 1 and additive controls in -1…1. Use 2–181 strictly ordered poses including both endpoints. Use matching endpoints for a loop. Optional curve is smooth, linear or hold. Optional strength is 0…1 per action. Use one action per slot, or omit slot to leave a take in the editor. Limits are 64 takes and 4,096 poses total.
+            Shadow uses normalized local time from 0 through 1 and additive controls in -1…1. Use 2–181 strictly ordered poses including both endpoints. Use matching endpoints for a loop. Optional curve is smooth, linear or hold. Optional strength is 0…1 per action. Use one action per slot, or omit slot to leave a take in the editor. Limits are 64 takes and 4,096 poses total.
             Slots — \(Clip.allCases.map(\.actionID).joined(separator:", "))
             Controls — \(PoseLane.allCases.map(\.rawValue).joined(separator:", "))
             For a clip-only GLB, target named joints such as Head, Ear.L, Hand.L, Tail.01 and Root. Use local rotations, translations and supported scales with LINEAR, STEP or CUBICSPLINE samplers. Motion is retargeted to the selected action. Run --check-clips FILE --out NEW_FOLDER to inspect the first assigned take in Motion.png.
 
             Use at most 18 characters for the name. Colors are optional six-digit RGB. For a custom pace, add "motion" with all four numbers, e.g. {"speed":1.05,"sensitivity":1.2,"delay":15,"napAfter":60}. Both times are seconds from the last pointer motion.
+
+            Optional finish.groom integers are head (0 original, 1 apple, 2 wedge, 3 square, 4 heart), tail (0 original, 1 fan, 2 taper, 3 paddle, 4 pom), pattern (0 original, 1 tiger, 2 rosettes, 3 saddle, 4 dapple, 5 tuxedo, 6 marble), fluff (0–100) and pigment (0–16777215). Omit pigment to have Shadow choose a contrasting color.
+            Optional finish.proportions accepts signed integers from -100 through 100 for build, chest, belly, hips, legs, paws, head, ears and tail. Optional finish.regions uses integer RGB for light, dark, head, muzzle, nose, ears, innerEars, chest, belly, back, frontLegs, backLegs, frontPaws, backPaws and tail.
 
             In 0.4.2 or later, mix set pieces on a built-in body. Example with a Clap Club bow and a Bongo Beat jacket
             {"format":"shadow.pet","version":1,"name":"Pep","template":"Shadow","movement":"cat","finish":{"wear":0,"pattern":1,"charm":0,"fabric":15222864,"setPieces":{"head":"cheer","clothes":"bongo"}}}

@@ -65,7 +65,7 @@ struct DesktopRoute: Equatable {
     var allowsEdgePlay: Bool { reason == .active && follower == nil }
     func pointerMode(_ prefs: Preferences) -> Int32 {
         guard reason == .active else { return 0 }
-        return follower?.mode(pinned: prefs.pinned) ?? prefs.pointerMode
+        return follower?.mode(pinned: prefs.pinned) ?? (prefs.pointerTheme == nil ? prefs.pointerMode : 2)
     }
     static func choose(
         _ prefs: Preferences, sleeping: Bool, identifier: String?, detectedGame: Bool, customPointer: Bool,
@@ -77,6 +77,16 @@ struct DesktopRoute: Equatable {
         guard let identifier else { return DesktopRoute(reason: .active) }
         if prefs.exclusions[identifier] != nil { return DesktopRoute(reason: .excluded) }
         let game = detectedGame || prefs.gameSight.games[identifier] != nil
+        if prefs.pointerTheme != nil {
+            // Never substitute a pointer for a game's sight or a precision tool.
+            if game { return DesktopRoute(reason:.game,inGame:true) }
+            if customPointer { return DesktopRoute(reason:.ownCursor) }
+            if fullscreen && !pausedVideo && prefs.roaming.fullscreen { return DesktopRoute(reason:.fullscreen) }
+            if ArtToolWatch.recognizes(identifier) || prefs.extraDrawingApps[identifier] != nil {
+                return DesktopRoute(reason:.active,follower:.game)
+            }
+            return DesktopRoute(reason:.active)
+        }
         // Art programs own their precision cursor, even on a full-screen canvas.
         // Keep app exclusions, game safety, video protection and explicit cursor choices.
         if !game, !identifier.isEmpty, prefs.drawingMode != .off,

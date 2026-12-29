@@ -81,6 +81,18 @@ struct BodyShape {
     }
 };
 
+struct GroomStyle {
+    int head = 0, tail = 0, pattern = 0, fluff = 0;
+    std::optional<uint32_t> pigment;
+    bool operator==(const GroomStyle &) const = default;
+    bool empty() const { return *this == GroomStyle{}; }
+    bool valid() const {
+        return head >= 0 && head <= 4 && tail >= 0 && tail <= 4 && pattern >= 0 && pattern <= 6 &&
+               fluff >= 0 && fluff <= 100 && (!pigment || *pigment <= 0xffffff);
+    }
+    SCGroomStyle native() const { return {head, tail, pattern, pigment ? int(*pigment) : -1, fluff}; }
+};
+
 // These are all the inputs that can change the rest vertices. Keep the
 // original mesh immutable and use the same recipe for a muzzle accessory.
 struct BodyFit {
@@ -88,10 +100,11 @@ struct BodyFit {
     FurColors regions;
     BodyShape proportions;
     bool alien = false;
+    GroomStyle groom;
     bool operator==(const BodyFit &) const = default;
-    bool recolor() const { return !alien && (!regions.empty() || (!design && dye >= 0)); }
+    bool recolor() const { return !alien && (!regions.empty() || groom.pattern || (!design && dye >= 0)); }
     const SCVertex *apply(const SCModel *model, const SCMesh &mesh, vector<SCVertex> &copy) const {
-        if (!design && !recolor() && !proportions.fitted())
+        if (!design && !recolor() && !proportions.fitted() && groom.empty())
             return mesh.vertices;
         if (design) {
             copy.resize(size_t(mesh.vertexCount));
@@ -109,6 +122,8 @@ struct BodyFit {
         }
         if (proportions.fitted() &&
             !sc_shape_body(model, proportions.form(), copy.data(), mesh.vertexCount))
+            return nullptr;
+        if (!groom.empty() && !sc_groom(model, groom.native(), copy.data(), mesh.vertexCount))
             return nullptr;
         return copy.data();
     }

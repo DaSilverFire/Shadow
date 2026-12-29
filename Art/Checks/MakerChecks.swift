@@ -128,6 +128,7 @@ import SwiftUI
         // Asynchronous thumbnail tasks yield between presets.
         wait(1.2)
         try capture("Shape")
+        let cell = (right - body) / 4
         click(body + 51, 156)
         try capture("Slim")
         click(right - 51, 156)
@@ -138,9 +139,15 @@ import SwiftUI
         try capture("Reset")
         click(right - 51, 156)
         click(right - 151, 323)
+        scroll(458)
+        click(right - 88, 188) // Fluff
+        click(body + 1.5 * cell, 286) // Round
+        try capture("HeadShapes")
+        scroll(736)
+        click(body + 0.5 * cell, 306) // Fan
+        try capture("Tails")
         scroll()
         try capture("Features")
-        click((body + 51 + right) / 2, compact ? 149 : 155)
         click(right - 36, bottomEdge - 84)
         try capture("Cards")
         click(rail, colors)
@@ -175,6 +182,7 @@ import SwiftUI
               "fur", finish.furColors, "beans", finish.beans as Any)
         precondition(finish.bodyShape.build == 100 && finish.bodyShape.chest == 0 && finish.bodyShape.belly > 0)
         precondition(finish.furColors.head != nil && finish.furColors.tail != nil)
+        precondition(finish.styling.fluff > 0 && finish.styling.tail == 1)
         precondition(finish.wardrobe.face == .round && finish.wardrobe.mark == .spots)
         precondition(finish.coat != nil && finish.furColors.light == nil && finish.beans != nil)
         let reopened = Preferences(store: store, library: library, supply: supply)

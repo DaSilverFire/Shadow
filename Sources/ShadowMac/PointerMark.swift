@@ -206,6 +206,9 @@ struct TextPointer: Equatable, Codable {
 /// The very point a click goes to, while he is the pointer. It lies on top of him, or
 /// his own paws would cover it.
 final class PointerDot: NSView {
+    /// A new Metal frame can still be pending when the cursor is already
+    /// present on this layer. Account for all three pointer render paths.
+    var isShowing: Bool { !edge.isHidden || !beam.isHidden || !handle.isHidden }
     private let edge = CALayer()
     private let core = CALayer()
     private var reading = false

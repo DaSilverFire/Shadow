@@ -119,7 +119,7 @@ struct PetCollection: View {
             case .mine: return false
             case .here: if !shelf.installed.contains(item.name) { return false }
             case .loved: if !prefs.favoritePets.contains(item.name) { return false }
-            case .more: if shelf.installed.contains(item.name) { return false }
+            case .more: if !shelf.available(item) { return false }
             } }
             return needle.isEmpty
                 || [item.name, item.family.title, item.breed, prefs.name(for: item.name)].contains {
@@ -135,9 +135,11 @@ struct PetCollection: View {
             return left == right ? a.name < b.name : left
         }
     }
-    private func bytes(_ items: [Entry]) -> String {
-        ByteCountFormatter.string(
-            fromByteCount: items.reduce(0) { $0 + Int64($1.length) }, countStyle: .file)
+    private func bytes(_ items: [Entry], installed: Bool = false) -> String {
+        let count = items.reduce(Int64(0)) { total, pet in
+            total + Int64(installed ? shelf.supply.installedLength(pet) : pet.length)
+        }
+        return ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
     }
     private func heading(_ list: [Entry], available: [Entry]) -> some View {
         let extras = entries.filter { !$0.included && shelf.installed.contains($0.name) }
@@ -163,7 +165,7 @@ struct PetCollection: View {
                         .font(.round(compact ? 12 : 13, .medium)).foregroundStyle(look.soft)
                 } else {
                     Text("\(shelf.installed.count) of \(entries.count) on this Mac"
-                         + (extras.isEmpty || compact ? "" : "  ·  \(bytes(extras)) extra"))
+                         + (extras.isEmpty || compact ? "" : "  ·  \(bytes(extras, installed: true)) extra"))
                         .font(.round(compact ? 11 : 13, .medium)).foregroundStyle(look.soft)
                 }
             }.lineLimit(1).minimumScaleFactor(0.8)
@@ -177,7 +179,7 @@ struct PetCollection: View {
                 .disabled(available.isEmpty)
                 .accessibilityIdentifier("library.selectShown")
                 .help((allMarked ? "Uncheck" : "Check") + " the \(available.count) pets shown here")
-            } else if canDownload && shelf.installed.count < entries.count && shelf.current == nil {
+            } else if canDownload && (shelf.installed.count < entries.count || !shelf.updates.isEmpty) && shelf.current == nil {
                 Button {
                     searching = false
                     chooseTab = tab == .fresh ? .fresh : (tab == .loved && !available.isEmpty ? .loved : .available)
@@ -212,8 +214,14 @@ struct PetCollection: View {
                 }
                 if !selecting {
                     Divider()
-                    Button("Get \(available.count) pets · \(bytes(available))") { toAdd = available }
-                        .disabled(available.isEmpty || shelf.current != nil)
+                    let missing = available.filter { !shelf.installed.contains($0.name) }
+                    let updates = available.filter { shelf.updates.contains($0.name) }
+                    if !updates.isEmpty {
+                        Button("Update installed pets · \(bytes(updates))") { toAdd = updates }
+                            .disabled(shelf.current != nil)
+                    }
+                    Button("Get \(missing.count) pets · \(bytes(missing))") { toAdd = missing }
+                        .disabled(missing.isEmpty || shelf.current != nil)
                     Button("Show installed pets") { tab = .here }
                 }
             }
@@ -304,7 +312,8 @@ struct PetCollection: View {
             filters
             if let key = shelf.current {
                 HStack(spacing: 8) {
-                    Text(shelf.total == 1 ? "Getting \(key)" : "Installed \(shelf.completed) of \(shelf.total)")
+                    let verb = shelf.updates.contains(key) ? "Updating" : "Getting"
+                    Text(shelf.total == 1 ? "\(verb) \(key)" : "Installed \(shelf.completed) of \(shelf.total)")
                         .font(.round(13, .semibold)).monospacedDigit().lineLimit(1)
                     ProgressView(value: shelf.fraction).progressViewStyle(.linear).tint(look.ink)
                         .accessibilityLabel("Installing pets")
@@ -363,7 +372,7 @@ struct PetCollection: View {
                             ? "Tap a heart to save a favorite."
                             : tab == .mine
                                 ? "No saved designs match this search."
-                                : tab == .more && shelf.installed.count == entries.count
+                                : tab == .more && shelf.installed.count == entries.count && shelf.updates.isEmpty
                                     ? "All pets are installed." : "No matching pets"
                     )
                     .font(.round(16, .semibold))
@@ -391,6 +400,7 @@ struct PetCollection: View {
                             if let selected = shelf.selection {
                                 PickPetCard(pet: item, title: prefs.name(for: item.name),
                                             selected: selected.contains(item.name),
+                                            update: shelf.updates.contains(item.name),
                                             supply: shelf.supply, compact: compact) {
                                     shelf.toggle(item)
                                 }
@@ -413,13 +423,16 @@ struct PetCollection: View {
         .padding(.horizontal, compact ? 16 : 26).padding(.top, compact ? 16 : 35).padding(.bottom, 14)
         .foregroundStyle(look.ink).background(look.page)
         .confirmationDialog(
-            "Get \(toAdd.count) pets?",
+            updating ? "Update \(toAdd.count) pets?" : "Get \(toAdd.count) pets?",
             isPresented: Binding(
                 get: { !toAdd.isEmpty }, set: { if !$0 { toAdd = [] } }), titleVisibility: .visible
         ) {
-            Button("Get \(bytes(toAdd))") { shelf.install(toAdd, prefs: prefs, select: false) }
+            Button((updating ? "Update " : "Get ") + bytes(toAdd)) {
+                shelf.install(toAdd, prefs: prefs, select: false)
+            }
         } message: {
-            Text("Only the pets shown by your filters will be added. You can remove them here later.")
+            Text(updating ? "Keep your active pet, saved designs and outfits. Each model is checked before replacing the old one."
+                          : "Only the pets shown by your filters will be added. You can remove them here later.")
         }
         .alert(
             "Remove this download?",
@@ -430,7 +443,7 @@ struct PetCollection: View {
             Button("Cancel", role: .cancel) {}
         } message: { item in
             Text(
-                "Frees \(item.sizeText). Settings and outfits stay on this Mac. You can get \(item.name) again."
+                "Frees \(bytes([item], installed: true)). Settings and outfits stay on this Mac. You can get \(item.name) again."
             )
         }
     }
@@ -486,6 +499,10 @@ struct PetCollection: View {
             )
     }
 
+    private var updating: Bool {
+        !toAdd.isEmpty && toAdd.allSatisfy { shelf.updates.contains($0.name) }
+    }
+
     private func activate(_ pet: Entry) {
         if shelf.installed.contains(pet.name) {
             prefs.useInstalled(pet.name)
@@ -494,9 +511,26 @@ struct PetCollection: View {
         }
     }
 
+    @ViewBuilder private func keepOrRemove(_ pet: Entry) -> some View {
+        let id = pet.name
+        if let reason = prefs.libraryReason(id) {
+            Image(systemName: "checkmark.circle").foregroundStyle(look.soft)
+                .help("Kept on this Mac · " + reason).accessibilityLabel(reason)
+        } else {
+            Button {
+                remove = pet
+            } label: {
+                Image(systemName: "minus.circle")
+            }
+            .press(.disc(30, size: 14)).disabled(shelf.current != nil)
+            .accessibilityLabel("Remove \(id) download").help("Free " + bytes([pet], installed: true))
+        }
+    }
+
     private func cell(_ pet: Entry) -> some View {
         let id = pet.name
         let here = shelf.installed.contains(id)
+        let refresh = shelf.updates.contains(id)
         let chosen = prefs.cat == id
         let loved = prefs.favoritePets.contains(id)
         return VStack(spacing: 5) {
@@ -521,6 +555,9 @@ struct PetCollection: View {
                 .buttonStyle(.plain).accessibilityLabel((loved ? "Unfavorite " : "Favorite ") + id)
                 .help(loved ? "Remove from favorites" : "Keep in favorites")
             }
+            .overlay(alignment: .topLeading) {
+                if refresh { keepOrRemove(pet) }
+            }
             VStack(spacing: 2) {
                 Text(prefs.name(for: id)).font(.round(compact ? 16 : 18, .bold))
                 Text(pet.breed).font(.round(compact ? 11.5 : 13, .medium)).foregroundStyle(look.soft)
@@ -530,7 +567,8 @@ struct PetCollection: View {
                     activate(pet)
                 } label: {
                     if here {
-                        Text(chosen ? "Selected" : "Use")
+                        if chosen && refresh { Image(systemName: "checkmark") }
+                        else { Text(chosen ? "Selected" : "Use") }
                     } else if shelf.current == id {
                         Text("Getting…")
                     } else if shelf.pending.contains(id) {
@@ -545,17 +583,20 @@ struct PetCollection: View {
                 .disabled(!here && shelf.current != nil)
                 .accessibilityLabel((here ? (chosen ? "Using " : "Use ") : "Download ") + id)
                 if here && !pet.included {
-                    if let reason = prefs.libraryReason(id) {
-                        Image(systemName: "checkmark.circle").foregroundStyle(look.soft)
-                            .help("Kept on this Mac · " + reason).accessibilityLabel(reason)
-                    } else {
+                    if refresh {
                         Button {
-                            remove = pet
+                            shelf.install([pet], prefs: prefs, select: false)
                         } label: {
-                            Image(systemName: "minus.circle")
+                            Text(shelf.pending.contains(id) ? "Updating…" : "Update")
+                                .lineLimit(1).minimumScaleFactor(0.75)
                         }
-                        .press(.disc(30, size: 14)).disabled(shelf.current != nil)
-                        .accessibilityLabel("Remove \(id) download").help("Free " + pet.sizeText)
+                        .press(Press(kind: .strong, height: 30, side: 9, size: 13))
+                        .disabled(shelf.current != nil)
+                        .help("Update " + id + " · " + pet.sizeText)
+                        .accessibilityLabel("Update " + id + ", " + pet.sizeText)
+                        .accessibilityIdentifier("library.update." + id)
+                    } else {
+                        keepOrRemove(pet)
                     }
                 }
             }

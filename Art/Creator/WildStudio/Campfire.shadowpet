@@ -1,0 +1,22 @@
+{
+  "finish": {
+    "charm": 0,
+    "coat": 13467973,
+    "eyes": 6827292,
+    "fabric": 15222864,
+    "groom": {
+      "fluff": 70,
+      "head": 3,
+      "pattern": 3,
+      "pigment": 5188658,
+      "tail": 4
+    },
+    "pattern": 1,
+    "wear": 0
+  },
+  "format": "shadow.pet",
+  "movement": "dog",
+  "name": "Campfire",
+  "template": "Biscuit",
+  "version": 1
+}

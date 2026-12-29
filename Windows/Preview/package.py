@@ -20,10 +20,10 @@ BUILD = int(
         if line.startswith("#define SHADOW_BUILD ")
     )
 )
-NAME = "Shadow Custom Studio Preview"
-EXE = "Shadow Custom Studio Preview.exe"
-SUFFIX = "0.5.0-Windows-x64-r2.zip"
-PACK = "Shadow-Pets-0.5.0.shadowpack"
+NAME = "Shadow 0.5.1 Preview"
+EXE = "Shadow 0.5.1 Preview.exe"
+SUFFIX = "0.5.1-Windows-x64.zip"
+PACK = "Shadow-Pets-0.5.1.shadowpack"
 
 
 def require(condition, message):
@@ -52,8 +52,8 @@ def check_pack(app, data):
     raw = (app.parent / "pets/PetCatalog.json").read_bytes()
     require(raw in data, "Catalog differs from the one built into the preview")
     index = json.loads(raw)
-    require(index["version"] == "0.5.0" and index["filename"] == PACK, "Wrong pack")
-    require(len(index["pets"]) == 106, "Expected the full 0.5.0 catalog")
+    require(index["version"] == "0.5.1" and index["filename"] == PACK, "Wrong pack")
+    require(len(index["pets"]) == 109, "Expected the full 0.5.1 catalog")
     path = app.parent / PACK
     require(path.is_file() and not path.is_symlink(), "Missing offline pack")
     count = 0
@@ -70,7 +70,7 @@ def check_pack(app, data):
             require(len(block) == pet["length"] and hashlib.sha256(block).hexdigest() == pet["sha256"], pet["name"])
             h.update(block)
             count += 1
-        require(count == 94 and index["size"] == stream.tell() and not stream.read(1), "Incomplete pack")
+        require(count == 97 and index["size"] == stream.tell() and not stream.read(1), "Incomplete pack")
     return path, h.hexdigest()
 
 
@@ -83,16 +83,16 @@ def make(app, out):
     )
     for text in (
         EXE,
-        "0.5.0",
-        "ShadowCustomStudioPreviewWindow074",
-        "CustomStudioPreview074",
-        "Shadow Custom Studio Preview 0.5.0 (74)",
+        "0.5.1",
+        "ShadowPreviewWindow084",
+        "Preview084",
+        "Shadow 0.5.1 Preview (84)",
     ):
         require(
             (text + "\0").encode("utf-16le") in data, f"Missing preview identity {text}"
         )
     require(
-        struct.pack("<6I", 0xFEEF04BD, 0x10000, 5, BUILD, 5, BUILD)
+        struct.pack("<6I", 0xFEEF04BD, 0x10000, 5, 0x10000 | BUILD, 5, 0x10000 | BUILD)
         in data,
         f"Expected preview build {BUILD}",
     )
@@ -102,7 +102,9 @@ def make(app, out):
                 "SoundPreview050", "ShadowSoundPreview050", "Shadow Sound Preview 0.5.0",
                 "ArtStudioPreview050", "ShadowArtStudioPreview050", "ShadowArtStudioPreviewWindow050",
                 "ShadowArtStudioPreviewPanel050", "ArtStudioPreview072", "ShadowArtStudioPreviewWindow072",
-                "ShadowArtStudioPreviewPanel072", "Shadow Art Studio Preview 0.5.0 (72)"):
+                "ShadowArtStudioPreviewPanel072", "Shadow Art Studio Preview 0.5.0 (72)",
+                "CustomStudioPreview074", "ShadowCustomStudioPreviewWindow074",
+                "Shadow Custom Studio Preview 0.5.0 (74)"):
         require(
             old.encode("utf-16le") not in data,
             "An existing profile or singleton was linked",
@@ -126,7 +128,7 @@ def make(app, out):
     require(len(bank) == index["bytes"] and hashlib.sha256(bank).hexdigest() == index["sha256"]
             and bank[:8] == b"SHDWSFX1" and index["rate"] == 24000 and len(index["sounds"]) == 145,
             "The sound bank does not match its inventory")
-    require(bank in data, "Missing or stale sound bank in the Custom Studio Preview")
+    require(bank in data, "Missing or stale preview sound bank")
     check_rooms(data)
     pack, pack_hash = check_pack(app, data)
     files = {
@@ -147,8 +149,8 @@ def make(app, out):
         else:
             continue
         if item == "Creator/README.md":
-            guide = path.read_text().replace(r".\Shadow.exe", '& ".\\Shadow Custom Studio Preview.exe"')
-            files[item] = guide.replace("containing Shadow.exe", "containing Shadow Custom Studio Preview.exe").encode()
+            guide = path.read_text().replace(r".\Shadow.exe", '& ".\\Shadow 0.5.1 Preview.exe"')
+            files[item] = guide.replace("containing Shadow.exe", "containing Shadow 0.5.1 Preview.exe").encode()
         else:
             files[item] = path.read_bytes()
     require(len(files) == 14 and all(files.values()), "Expected 14 preview files")
@@ -178,9 +180,21 @@ def make(app, out):
                 and (sample["finish"].get("regions") or sample["finish"].get("proportions")),
                 "Expected a starter Custom Studio example")
         files["Creator/CustomStudio/" + path.name] = raw
-    require(len(files) == 31 and all(files.values()), "Missing or duplicate example")
+    wild = ROOT / "Art/Creator/WildStudio"
+    examples = {"Sprout": "Shadow", "Campfire": "Biscuit", "Orbit": "Atlas"}
+    require({p.stem for p in wild.glob("*.shadowpet")} == set(examples), "Wild Studio examples incomplete")
+    for name, body in examples.items():
+        path = wild / (name + ".shadowpet")
+        raw = path.read_bytes()
+        sample = json.loads(raw)
+        require(sample["format"] == "shadow.pet" and sample["version"] == 1
+                and sample["name"] == name and sample["template"] in starters
+                and sample["template"] == body and sample["finish"]["groom"]["fluff"] > 0,
+                "Invalid Wild Studio pet")
+        files["Creator/WildStudio/" + path.name] = raw
+    require(len(files) == 34 and all(files.values()), "Missing or duplicate example")
     out.mkdir(parents=True, exist_ok=True)
-    archive = out / ("Shadow-Custom-Studio-Preview-" + SUFFIX)
+    archive = out / ("Shadow-Preview-" + SUFFIX)
     with ZipFile(archive, "x", compression=ZIP_DEFLATED) as z:
         for name, payload in files.items():
             entry = ZipInfo(f"{NAME}/{name}", (2026, 12, 29, 0, 0, 0))
@@ -204,7 +218,7 @@ def make(app, out):
             require(z.read(f"{NAME}/{name}") == data, name)
         with z.open(f"{NAME}/{PACK}") as stream:
             require(digest(stream) == pack_hash, "Offline pack changed during packaging")
-    print("PASS", len(files) + 1, "verified preview files, 94 offline pets, 12 starters, 14 room images and 145 sounds")
+    print("PASS", len(files) + 1, "verified preview files, 97 offline pets, 12 starters, 14 room images and 145 sounds")
     print(pack_hash, PACK)
     with archive.open("rb") as stream:
         print(digest(stream), archive.name)

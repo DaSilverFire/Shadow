@@ -443,6 +443,16 @@ Voice::Sound Voice::sample(const Cat &pet, int cue, double speed, Resource bank)
     const bool calls = cue == cueFor(family, true);
     if (!calls && cue != cueFor(family, false))
         return {};
+    // The original cat call keeps its own recording rate, pitch and timing.
+    // Use the bank only if its separate WAVE resource is unavailable.
+    const bool meow = family == SCSpeciesCat && cue == SCVoiceMeow;
+    if (meow) {
+        auto original = wave(Resource::find(L"MEOW", L"WAVE"));
+        if (!original.samples.empty()) {
+            balance(original.samples, false);
+            return original;
+        }
+    }
     // Keep an imported model's voice tied to the selected motion guide,
     // never to the owner's display name or the name in a recipe.
     const wstring actor = family == pet.family ? pet.name : speciesInfo(family).favorite;
@@ -450,7 +460,8 @@ Voice::Sound Voice::sample(const Cat &pet, int cue, double speed, Resource bank)
     if (bank && bank.size <= INT32_MAX) {
         const auto name = narrow(actor);
         const auto read = [&](int16_t *data, int capacity) {
-            return sc_sound_voice(bank.data, int32_t(bank.size), family, cue, name.c_str(), speed, data, capacity);
+            return sc_sound_voice(bank.data, int32_t(bank.size), family, cue, meow ? nullptr : name.c_str(),
+                                  meow ? 1. : speed, data, capacity);
         };
         const int n = read(nullptr, 0);
         if (n > 0 && n <= SCSoundRate * 6) {
@@ -465,11 +476,11 @@ Voice::Sound Voice::sample(const Cat &pet, int cue, double speed, Resource bank)
             sound = wild(cue, actor, speed);
         else if (family == SCSpeciesDog)
             sound = puppy(calls, actor, speed);
-        else {
-            if (!calls && pet.motion())
+        else if (!calls) {
+            if (pet.motion())
                 sound = purr(pet, speed);
             if (sound.samples.empty())
-                sound = wave(Resource::find(calls ? L"MEOW" : L"PURR", L"WAVE"));
+                sound = wave(Resource::find(L"PURR", L"WAVE"));
         }
     }
     balance(sound.samples, cue == SCVoicePurr);

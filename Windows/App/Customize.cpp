@@ -99,7 +99,7 @@ struct Pages::Draft {
             pictures.assign(many, nullptr);
             on = f, body = c.body, side = s;
         }
-    } samples[int(Rack::Pieces) + 1], winter, motions, shapes[4], builds;
+    } samples[int(Rack::Pieces) + 1], winter, motions, shapes[5], builds;
     // Cache a cropped still of each performance for the current pet and outfit.
     struct {
         vector<Art> pictures;
@@ -589,6 +589,7 @@ void Pages::tailor() {
                 f.tipColor = dye;
                 if (!f.tip) f.tip = Finish::Tip;
                 break;
+            case 16: f.groom.pigment = dye; break;
             default:
                 if (row >= Draft::regionRow && row < Draft::regionRow + FurColors::Count)
                     f.regions[row - Draft::regionRow] = dye;
@@ -1711,8 +1712,9 @@ void Pages::features(const Box &frame) {
     auto &f = d.profile.finish;
     auto &shape = f.proportions;
     constexpr double bodyHeight = 30 + 9 + 105 + 10 + 9 * 39 + 12 + 17;
-    const double high = std::clamp(std::floor((frame.h - 116) / 4), 66., 112.);
-    const double featureHeight = 36 + 4 * (high + 8) + 34;
+    const double high = std::clamp(std::floor((frame.h - 114) / 4), 78., 101.);
+    const double featureHeight = 36 + 46 + 3 * (34 + 2 * (high + 7)) +
+                                 (f.groom.pattern ? 43 : 0) + 2 * (high + 8) + 34;
     MakerList list(ui, id("maker body"), d.lastBodyFocus, frame, 8 + bodyHeight + featureHeight);
     const Box b = list.content();
     double y = b.y;
@@ -1830,66 +1832,120 @@ void Pages::features(const Box &frame) {
     adjustment(L"Tail", BodyShape::Tail, -1.52);
     ui.fill({b.x, y + 7, b.w, 1}, ui.look.ink(.1));
     y += 17;
-    const bool altered = f.face || f.ears || f.tail || f.marks || f.markDye;
+    const bool altered = f.face || f.ears || f.tail || f.marks || f.markDye || !f.groom.empty();
     if (makerTitle(ui, id("reset features"), {b.x, y, b.w, 30}, L"Features", altered)) {
         f.face = Finish::OwnFace;
         f.ears = Finish::OwnEars;
         f.tail = Finish::OwnTail;
         f.marks = Finish::OwnMarks;
         f.markDye.reset();
+        f.groom = {};
         face(-.34);
     }
     jump(true);
     y += 36;
-    // Compare one feature at a time. Keep the selected coat and dyes and leave
-    // all wearables, including the head piece of a complete set, off the samples.
+    double fluff = f.groom.fluff;
+    if (ui.bar(id("fluff"), {b.x, y, b.w, 38}, L"Fluff", std::to_wstring(f.groom.fluff) + L"%",
+               fluff, 0, 100, 2)) {
+        f.groom.fluff = int(std::lround(fluff));
+        face(-1.32);
+    }
+    y += 46;
+    // The classic and fitted silhouettes are one choice per feature. They
+    // never stack, and choosing an original style clears only its own field.
     Finish bare = f.in({});
     bare.face = Finish::OwnFace;
     bare.ears = Finish::OwnEars;
     bare.tail = Finish::OwnTail;
     bare.marks = Finish::OwnMarks;
     bare.proportions = {};
+    bare.groom = {};
+    int made = 0;
     const auto feature = [&](int index, const char *key, const wchar_t *title,
-                             const vector<wstring> &labels, auto member, double yaw) {
+                             const vector<wstring> &labels, double yaw) {
         const bool close = index < 2;
-        const int pixels = close ? 150 : 180;
-        auto &cache = d.shapes[index];
-        // The sign also keys the light/dark outline without changing the sample dimensions.
-        cache.of(*d.dressed, bare, ui.look.dark ? pixels : -pixels, labels.size());
-        const double width = (b.w - 51 - 5 * (labels.size() - 1)) / labels.size();
-        ui.words(title, {b.x, y, 47, high}, {14, 750}, ui.look.ink());
-        vector<Box> boxes;
-        const int chosen = int(f.*member);
-        using Value = std::remove_reference_t<decltype(f.*member)>;
-        for (int i = 0; i < int(labels.size()); ++i) {
-            boxes.push_back({b.x + 51 + i * (width + 5), y, width, high});
-            auto &picture = cache.pictures[i];
-            if (!picture && list.visible(boxes.back())) {
-                auto one = bare;
-                one.*member = Value(i);
-                auto actor = dressed(d.dressed, one);
-                ui.lift();
-                if (close) {
-                    auto image = studio.canvas({pixels, pixels});
-                    if (image) {
-                        studio.clear(*image);
-                        SCPortrait pose{};
-                        const bool longEars = actor->longEars();
-                        sc_model_portrait(actor->motion(), SCSit, .02, yaw,
-                                          pixels * (longEars ? 1.15 : 1.34), &pose);
-                        if (studio.draw(*actor, pose, *image, pixels * .5 - pose.head.x,
-                                        pixels * (longEars ? .69 : .61) - pose.head.y, ui.look.dark))
-                            picture = std::move(image);
-                    }
-                } else
-                    picture = sample(*actor, SCIdle, yaw, pixels);
-                ui.lower();
+        const bool grid = index == 0 || index == 2 || index == 4;
+        const int chosen = index == 0 ? (f.groom.head ? 2 + f.groom.head : int(f.face))
+                         : index == 1 ? int(f.ears)
+                         : index == 2 ? (f.groom.tail ? 3 + f.groom.tail : int(f.tail))
+                         : index == 3 ? int(f.marks) : f.groom.pattern;
+        const auto apply = [index](Finish &style, int i) {
+            switch (index) {
+            case 0:
+                style.face = i < 3 ? Finish::Face(i) : Finish::OwnFace;
+                style.groom.head = std::max(0, i - 2);
+                break;
+            case 1: style.ears = Finish::Ears(i); break;
+            case 2:
+                style.tail = i < 4 ? Finish::Tail(i) : Finish::OwnTail;
+                style.groom.tail = std::max(0, i - 3);
+                break;
+            case 3: style.marks = Finish::Marks(i); break;
+            case 4:
+                style.groom.pattern = i;
+                if (i == 0)
+                    style.groom.pigment.reset();
+                break;
             }
-        }
+        };
+        const int pixels = close ? 152 : 180;
+        auto &cache = d.shapes[index];
         const Id group = id(key);
+        auto neutral = grid ? reference : bare;
+        if (grid) {
+            // A neutral coat keeps even the darkest template legible.
+            neutral.coat = 0xcb8b61;
+            if (index == 4)
+                neutral.groom.pigment = 0x502d43;
+            if (makerTitle(ui, id("reset groom", index), {b.x, y, b.w, 28}, title,
+                           chosen != 0 || (index == 4 && f.groom.pigment))) {
+                apply(f, 0);
+                face(yaw);
+            }
+            y += 34;
+        } else
+            ui.words(title, {b.x, y, 47, high}, {14, 750}, ui.look.ink());
+        cache.of(*d.dressed, neutral, ui.look.dark ? pixels : -pixels, labels.size());
+        const double label = grid ? 0 : 51, width = (b.w - label - 15) / 4;
+        vector<Box> boxes;
+        for (int i = 0; i < int(labels.size()); ++i) {
+            boxes.push_back({b.x + label + (i % 4) * (width + 5), y + (i / 4) * (high + 7), width, high});
+            auto &picture = cache.pictures[i];
+            if (picture || !list.visible(boxes.back()))
+                continue;
+            // Keep scrolling and slider feedback responsive on uncached cards.
+            if (made >= 2) {
+                ui.again();
+                continue;
+            }
+            ++made;
+            auto one = neutral;
+            apply(one, i);
+            auto actor = dressed(d.dressed, one);
+            ui.lift();
+            if (close) {
+                auto image = studio.canvas({pixels, pixels});
+                if (image) {
+                    studio.clear(*image);
+                    SCPortrait pose{};
+                    const bool longEars = actor->longEars();
+                    sc_model_portrait(actor->motion(), SCSit, .02, yaw,
+                                      pixels * (longEars ? 1.14 : 1.33), &pose);
+                    if (studio.draw(*actor, pose, *image, pixels * .5 - pose.head.x,
+                                    pixels * (longEars ? .69 : .61) - pose.head.y, ui.look.dark))
+                        picture = std::move(image);
+                }
+            } else
+                picture = sample(*actor, SCIdle, yaw, pixels);
+            ui.lower();
+        }
         const int next = ui.choice(
             group, boxes, chosen,
             [&](int i, const Box &at, bool selected, double lit, bool focused) {
+                ui.describe(Ui::choiceKey(group, i), at, wstring(title) + L", " + labels[i],
+                            Ui::Role::Option, selected, group);
+                if (!list.visible(at))
+                    return;
                 ui.fill(at, selected ? ui.look.full() : mix(ui.look.pale(), ui.look.paleLit(), lit), 12);
                 const auto &image = cache.pictures[i];
                 const double side = std::min(at.w - 6, high - 27);
@@ -1897,31 +1953,36 @@ void Pages::features(const Box &frame) {
                     ui.picture(image->page.get(),
                                Box::around({at.middle().x, at.y + 4 + (high - 27) * .5}, side, side));
                 ui.words(labels[i], {at.x + 2, at.bottom() - 21, at.w - 4, 17},
-                         ui.fitted(labels[i], {12.5, 750}, at.w - 6, .84), ui.look.ink(), Side::Middle);
+                         ui.fitted(labels[i], {12.5, 750}, at.w - 6, .78), ui.look.ink(), Side::Middle);
                 if (selected) {
-                    const Spot check{at.right() - 11, at.y + 11};
+                    const Spot mark{at.right() - 11, at.y + 11};
                     ui.edge(at, ui.look.strong(), 2, 12);
-                    ui.disc(check, 6.5, ui.look.strong());
-                    ui.icon(Icon::Check, check, 8, ui.look.onStrong());
+                    ui.disc(mark, 6.5, ui.look.strong());
+                    ui.icon(Icon::Check, mark, 8, ui.look.onStrong());
                 }
-                ui.describe(Ui::choiceKey(group, i), at, wstring(title) + L", " + labels[i],
-                            Ui::Role::Option, selected, group);
                 if (focused)
                     ui.focusRing(at, 12, 0);
             },
-            labels);
+            labels, 4);
         if (next != chosen && next >= 0) {
-            f.*member = Value(next);
-            d.yaw = yaw;
-            d.paws = false;
-            ui.again();
+            apply(f, next);
+            face(yaw);
         }
-        y += high + 8;
+        y += grid ? 2 * (high + 7) : high + 8;
     };
-    feature(0, "head", L"Face", {L"Original", L"Round", L"Narrow"}, &Finish::face, -.06);
-    feature(1, "ears", L"Ears", {L"Original", L"Short", L"Tall", L"Tilted"}, &Finish::ears, -.22);
-    feature(2, "tail", L"Tail", {L"Original", L"Slim", L"Plume", L"Brush"}, &Finish::tail, -1.54);
-    feature(3, "marks", L"Marks", {L"Original", L"Socks", L"Blaze", L"Spots"}, &Finish::marks, -.63);
+    feature(0, "head", L"Head shape",
+            {L"Original", L"Round", L"Narrow", L"Apple", L"Wedge", L"Square", L"Heart"}, -.12);
+    feature(2, "tail", L"Tail shape",
+            {L"Original", L"Slim", L"Plume", L"Brush", L"Fan", L"Taper", L"Paddle", L"Pom"}, -1.67);
+    feature(4, "coat pattern", L"Coat pattern",
+            {L"Original", L"Tiger", L"Rosettes", L"Saddle", L"Dapple", L"Tuxedo", L"Marble"}, -.88);
+    if (f.groom.pattern) {
+        if (dyes(16, {b.x, y, b.w, 36}, L"Pattern", Coat, f.groom.pigment, 0x592e35))
+            face(-.88);
+        y += 43;
+    }
+    feature(1, "ears", L"Ears", {L"Original", L"Short", L"Tall", L"Tilted"}, -.22);
+    feature(3, "marks", L"Marks", {L"Original", L"Socks", L"Blaze", L"Spots"}, -.63);
     if (f.marks != Finish::OwnMarks)
         dyes(8, {b.x, y, b.w, 34}, L"Markings", Coat, f.markDye, Finish::cream);
     else

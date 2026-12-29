@@ -119,6 +119,18 @@ struct CompanionSettings: View {
             let available = plan.top + 4 * plan.row + 3 * plan.space + 60
             let start = max(64.0, plan.top - 138)
             ZStack(alignment: .topLeading) {
+                if let theme=prefs.pointerTheme {
+                    VStack(spacing:16) {
+                        CursorDesk(theme:theme,size:prefs.themeSize)
+                        HStack {
+                            Button("Show pet") { prefs.pointerTheme=nil }
+                                .press(Press(kind:.bare,height:44,side:14,size:15))
+                            Spacer()
+                            PauseButton(prefs:prefs,quiet:true,height:44)
+                        }
+                    }
+                    .frame(width:plan.column,height:available-start).padding(.leading,plan.left).padding(.top,start)
+                } else {
                 motionDesk(width: plan.column, height: plan.top - start, words: plan.words)
                     .offset(x: plan.left, y: start)
                 portrait(size: size, paws: plan.paws(prefs.size))
@@ -132,6 +144,7 @@ struct CompanionSettings: View {
                 }
                 .frame(width: plan.column).padding(.top, plan.top).padding(.leading, plan.left)
                 .accessibilityElement(children: .contain).accessibilityLabel("Size and movement")
+                }
                 inspector(compact: false)
                     .frame(width: plan.column, height: available - start, alignment: .top)
                     .padding(.leading, plan.left + plan.column + plan.gap)
@@ -220,7 +233,7 @@ struct CompanionSettings: View {
                     case .cursor: cursorSettings
                     case .reactions:
                         VStack(spacing: 0) {
-                            ReactionSettings(prefs: prefs)
+                            ReactionSettings(prefs: prefs, model: album.model)
                             Divider()
                             settingsLink("Drawing tools", prefs.drawingMode.summary,
                                          icon: "paintbrush.pointed.fill", target: .drawing)
@@ -238,6 +251,9 @@ struct CompanionSettings: View {
     }
 
     private var pointerDescription: String {
+        if prefs.pointerTheme != nil {
+            return prefs.cursorAvailable ? "Just your cursor. The theme follows text, links, resizing and busy states." : "The system cursor is active here."
+        }
         if prefs.cursorOnly && !prefs.cursorAvailable {
             return "The arrow stays visible here. Your pet walks beside it."
         }
@@ -252,9 +268,12 @@ struct CompanionSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Pointer").font(.round(18, .heavy)).padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
-            Pointers(mode: $prefs.pointerMode, height: 34).padding(.vertical, 8)
+            Pointers(mode: $prefs.cursorChoice, height: 34).padding(.vertical, 8)
             Text(pointerDescription).font(.round(13.5, .medium)).foregroundStyle(look.soft)
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
+            if prefs.pointerTheme != nil {
+                ScrollView { PointerThemes(panel:place == .panel,prefs:prefs).padding(.vertical,2) }
+            } else {
             settingsLink(
                 "Cursor dot", "Shape, colors and typing cursor", icon: "circle.inset.filled", target: .dot)
             Divider()
@@ -265,6 +284,7 @@ struct CompanionSettings: View {
             settingsLink(
                 "Crosshair", prefs.gameSight.enabled ? "On in games" : "Fixed aim point in games",
                 icon: "scope", target: .sight)
+            }
         }
     }
 
@@ -360,9 +380,9 @@ private struct Pointers: View {
     @Binding var mode: Int32
     let height: Double
     @Environment(\.look) private var look
-    private static let names: [Int32: String] = [2: "Pet cursor", 1: "Pinned", 0: "Beside arrow"]
+    private static let names: [Int32: String] = [2: "Pet cursor", 1: "Pinned", 0: "Beside", 3: "Cursor only"]
     var body: some View {
-        Choice(name: "Pointer", items: [2, 1, 0], chosen: $mode, words: { Self.names[$0]! }) {
+        Choice(name: "Pointer", items: [2, 1, 0, 3], chosen: $mode, words: { Self.names[$0]! }) {
             item, chosen, lit, focused in
             let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
             ZStack {
@@ -370,6 +390,7 @@ private struct Pointers: View {
                 Text(Self.names[item]!).font(.round(14, chosen ? .bold : .semibold))
             }
             .lineLimit(1).minimumScaleFactor(0.84).foregroundStyle(chosen ? look.onStrong : look.ink)
+            .padding(.horizontal, 4)
             .frame(maxWidth: .infinity).frame(height: height)
             .background(shape.fill(chosen ? look.strong : lit ? look.pale : .clear))
             .overlay(FocusRing(on: focused, corner: 15, gap: 1.5))

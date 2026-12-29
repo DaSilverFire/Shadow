@@ -20,10 +20,10 @@ class PetSupply {
     Path directory;
     vector<PetEntry> catalog;
     mutable std::mutex mutex;
-    mutable std::set<wstring> inspected, installed;
+    mutable std::set<wstring> inspected, installed, previous;
     uint64_t total = 0;
     Path destination(const PetEntry &) const;
-    std::string local(const PetEntry &) const;
+    std::string local(const PetEntry &, bool *prior = nullptr) const;
     static void check(const PetEntry &, const std::string &);
     void loadIndex(Resource);
 
@@ -35,6 +35,8 @@ class PetSupply {
     uint64_t size() const { return total; }
     const PetEntry *find(const wstring &) const;
     bool ready(const wstring &) const;
+    bool updateAvailable(const wstring &) const;
+    bool offered(const wstring &) const;
     static wstring filename();
     Path adjacent() const;
     void validate(const Path &) const;
@@ -42,7 +44,7 @@ class PetSupply {
     void install(const wstring &, const std::string &, const updates::Work &);
     void acquire(const wstring &, const Path &, const updates::Work &, const Progress &);
     void remove(const wstring &);
-    SCModel *load(const wstring &, int links = -1, bool motionOnly = false);
+    SCModel *load(const wstring &, int links = -1, bool motionOnly = false, bool *prior = nullptr);
 };
 
 // Owned by the window controller, shared with replacement pages after a
@@ -56,7 +58,8 @@ class PetDownloads {
     // Checked pets outlive the current search, tray panel and graphics device.
     // Only the UI thread edits this set. Each worker owns a separate snapshot.
     std::set<wstring> picks;
-    bool editing = false, batch = false, cancelling = false;
+    std::set<wstring> replacements;
+    bool editing = false, batch = false, cancelling = false, refreshing = false;
     void finishBatch();
 
   public:
@@ -68,12 +71,13 @@ class PetDownloads {
     size_t count() const { return busy() ? names.size() : 0; }
     size_t completed() const;
     bool selecting() const { return editing; }
+    bool updating(const wstring &name) const { return busy() && replacements.contains(name); }
     const auto &selected() const { return picks; }
     void selectMode(bool);
     void mark(const vector<wstring> &, bool on);
     void getSelected();
     void choosePack(const updates::Path &);
-    void start(vector<wstring> requested, bool select);
+    void start(vector<wstring> requested, bool select, bool refresh = false);
     void cancel();
     void stay() { selection.clear(); }
     wstring poll();

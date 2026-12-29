@@ -21,6 +21,9 @@ final class CatView: NSView {
     private var latestRoot = CGPoint.zero
     private var imageOrigin = CGPoint.zero
     private var drawing = false
+    // A tool switch or new coat can invalidate a queued draw. Keep its
+    // target out of circulation until Metal has actually finished with it.
+    private var writing: Set<ObjectIdentifier> = []
     private var generation: UInt64 = 0
     private(set) var isEmpty = true
     private var reel: Reel?
@@ -59,13 +62,15 @@ final class CatView: NSView {
             turn = canvases.count - 1
             return fresh
         }
-        turn = (turn + 1) % canvases.count
-        // After a cancelled frame the displayed surface can be one step
-        // further back. Leave it untouched until its replacement is ready.
-        if (page.contents as AnyObject?) === canvases[turn].surface {
+        for _ in canvases.indices {
             turn = (turn + 1) % canvases.count
+            let candidate = canvases[turn]
+            guard !writing.contains(ObjectIdentifier(candidate)),
+                  (page.contents as AnyObject?) !== candidate.surface,
+                  (crossing?.contents as AnyObject?) !== candidate.surface else { continue }
+            return candidate
         }
-        return canvases[turn]
+        return nil
     }
     private func cancelDrawing() {
         if drawing { generation &+= 1 }
@@ -83,19 +88,23 @@ final class CatView: NSView {
         latestRoot = root
         page.position = CGPoint(x: root.x - imageOrigin.x, y: root.y - imageOrigin.y)
         page.opacity = Float(opacity)
-        guard !drawing else { return true }
+        guard !drawing, writing.count < 2 else { return !isEmpty || drawing }
         guard let next = canvas(studio, wide: wide, high: high) else { return false }
         let here = CGPoint(x: origin.x * k, y: Double(next.high) - origin.y * k)
         let revision = generation
+        writing.insert(ObjectIdentifier(next))
         drawing = true
         let submitted = studio.draw(model, portrait, on: next, root: here, pixels: k,
                                     outline: outline, artTool: artTool) {
             [weak self] success in
-            guard let self, self.generation == revision else { return }
+            guard let self else { return }
+            self.writing.remove(ObjectIdentifier(next))
+            guard self.generation == revision else { return }
             self.drawing = false
             guard success else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            self.isEmpty = false
             self.imageOrigin = origin
             self.page.contentsScale = k
             self.page.bounds = CGRect(x: 0, y: 0, width: Double(next.wide) / k, height: Double(next.high) / k)
@@ -103,7 +112,10 @@ final class CatView: NSView {
             self.page.contents = next.surface
             CATransaction.commit()
         }
-        if !submitted { drawing = false }
+        if !submitted {
+            writing.remove(ObjectIdentifier(next))
+            drawing = false
+        }
         return submitted
     }
 
@@ -147,16 +159,21 @@ final class CatView: NSView {
         let wide = Int(((room.left + room.right) * k).rounded(.up)) + 1
         let high = Int(((room.up + room.down) * k).rounded(.up)) + 1
         let origin = CGPoint(x: root.x - x, y: root.y - y)
-        if live && showing === model && !isEmpty {
+        if live {
+            // The cursor has its own layer. On first use and when a tool
+            // changes, keep the prior frame until its successor completes.
+            // Never wait on a GPU fence in the live pointer path.
+            showing = model
+            crossing?.contents = nil
             return follow(studio, model, portrait, root, origin: origin, scale: k,
                           wide: wide, high: high, outline: outline, opacity: opacity)
         }
-        // The first frame establishes a visible pet before the arrow is hidden.
+        // Static views and composited special effects need their result immediately.
         guard let canvas = canvas(studio, wide: wide, high: high) else { return false }
         let here = CGPoint(x: (root.x - x) * k, y: Double(canvas.high) - (root.y - y) * k)
         guard studio.draw(model, portrait, on: canvas, root: here, pixels: k, outline: outline,
                           artTool: split == nil && repeatY == nil ? artTool : 0) else { return false }
-        showing = live ? model : nil
+        showing = nil
         imageOrigin = origin
         page.contentsScale = k
         page.bounds = CGRect(x: 0, y: 0, width: Double(canvas.wide) / k, height: Double(canvas.high) / k)

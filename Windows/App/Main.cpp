@@ -13,6 +13,7 @@ constexpr wchar_t className[] = L"ShadowApp";
 enum Command : UINT {
     Toggle = 100,
     UseCursor,
+    CursorOnly,
     Pin,
     Window,
     Customize,
@@ -352,8 +353,10 @@ class App {
         const Motion now_ = prefs.motion();
         row(m, 0, name + L" · " + state.words(), false, false);
         row(m, Toggle, (prefs.enabled ? L"Pause " : L"Resume ") + name);
-        row(m, UseCursor, L"Use " + name + L" as cursor", prefs.cursorOnly);
-        row(m, Pin, L"Pin paws to pointer", prefs.pinned, prefs.cursorOnly);
+        row(m, UseCursor, L"Use " + name + L" as cursor", prefs.cursorOnly && !prefs.pointerTheme.enabled);
+        row(m, Pin, L"Pin paws to pointer", prefs.pinned && !prefs.pointerTheme.enabled,
+            prefs.cursorOnly && !prefs.pointerTheme.enabled);
+        row(m, CursorOnly, L"Cursor only", prefs.pointerTheme.enabled);
         row(m, Window, L"Open as window");
         front->studioMenu(m);
         line(m);
@@ -395,7 +398,7 @@ class App {
         row(m, ExportPet, L"Export pet…");
         if (const auto *outfit = costume(prefs.profile().finish.setAction(), prefs.family()); outfit && !prefs.profile().movement && !prefs.profile().fit)
             row(m, PlayCostume, wstring(L"Play ") + outfit->action, false,
-                state.reason == Desktop::Active && !state.reduced);
+                state.reason == Desktop::Active && !state.reduced && !prefs.pointerTheme.enabled);
         sizeMenu(SizeFrom, petSize, prefs.size, L"Pet size");
         sizeMenu(DotFrom, dotSize, prefs.dot.diameter, L"Dot size");
         sub(presets(SpeedFrom, speeds, now_.speed, times), L"Animation speed · " + times(now_.speed));
@@ -469,7 +472,11 @@ class App {
         else
             switch (c) {
             case Toggle: prefs.enabled = !prefs.enabled; break;
-            case UseCursor: prefs.cursorOnly = !prefs.cursorOnly; break;
+            case UseCursor:
+                if (prefs.pointerTheme.enabled) prefs.cursorChoice(2);
+                else prefs.cursorOnly = !prefs.cursorOnly;
+                break;
+            case CursorOnly: prefs.pointerTheme.enabled = !prefs.pointerTheme.enabled; break;
             case Pin: prefs.pinned = !prefs.pinned; break;
             case Window: front->open(); return;
             case Customize: front->customize(); return;

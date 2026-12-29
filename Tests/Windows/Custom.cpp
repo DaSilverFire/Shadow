@@ -6,6 +6,7 @@
 #include "StudioPresets.hpp"
 #include "Encode.hpp"
 #include "RenderComparison.hpp"
+#include "Desktop.hpp"
 #include <filesystem>
 #include <set>
 #include <stdexcept>
@@ -31,6 +32,20 @@ Json json(const fs::path &file) {
 }
 void files(const fs::path &creator, const fs::path &out) {
     scope = "files";
+    for (const auto *name : {L"Sprout", L"Campfire", L"Orbit"}) {
+        const auto src = creator / L"WildStudio" / (wstring(name) + L".shadowpet");
+        const auto original = json(src);
+        const auto pet = exchange::read(src.wstring(), SCSpeciesCat);
+        const auto &f = pet.profile.finish;
+        expect(pet.pet && !pet.mesh && f.groom.fluff > 0 &&
+                   f.groom.pigment.has_value() && f.groom.pattern && f.groom.head && f.groom.tail,
+               "starter grooming fields");
+        const auto to = out / src.filename();
+        exchange::write(to.wstring(), pet.profile, {});
+        expect(original == json(to) && json(src) == original, "preserve every grooming field");
+        expect(pet.profile == exchange::read(to.wstring(), SCSpeciesDog).profile, "reopen groomed pet");
+        std::printf("PASS %s unchanged in Windows v1 export\n", narrow(name).c_str());
+    }
     for (const auto *name : samples) {
         const auto src = recipe(creator, name);
         auto before = json(src);
@@ -58,7 +73,10 @@ void files(const fs::path &creator, const fs::path &out) {
         PetDraft draft;
         try {
             draft = exchange::read(test.wstring(), SCSpeciesCat);
-        } catch (const std::exception &) {
+        } catch (const std::exception &error) {
+            if (scope == "unsupported preview")
+                expect(std::string_view(error.what()).find("does not support this preview design") != std::string_view::npos,
+                       "explain why this preview file cannot be imported");
             expect(!allowed, "rejected valid custom option");
             ++rejected;
             return Json();
@@ -72,14 +90,45 @@ void files(const fs::path &creator, const fs::path &out) {
     auto empty = data;
     empty["finish"]["regions"] = Json::object();
     empty["finish"]["proportions"] = {{"chest", 0}, {"head", 0}};
+    empty["finish"]["groom"] = {{"head", 0}, {"tail", 0}, {"pattern", 0}, {"fluff", 0}};
     expect(probe(empty, true) == data, "empty and neutral groups omitted");
-    for (auto field : {"regions", "proportions"})
+    for (auto field : {"regions", "proportions", "groom"})
         for (const auto &bad : {Json(1), Json(true), Json::array(), Json("paint")}) {
             auto j = data;
             j["finish"][field] = bad;
             probe(j, false);
         }
     auto all = data;
+    for (const auto &[key, max] : std::map<std::string, int>{
+             {"head", 4}, {"tail", 4}, {"pattern", 6}, {"fluff", 100}, {"pigment", 0xffffff}}) {
+        scope = std::string("groom ") + key;
+        const bool dye = key == "pigment";
+        all["finish"]["groom"][key] = dye ? 0 : max;
+        for (int value = dye ? 0 : 1; value <= max; value += dye ? 0xffffff : 1) {
+            auto j = data;
+            j["finish"]["groom"][key] = value;
+            expect(probe(j, true) == j, "sparse grooming");
+        }
+        for (const auto &bad : {Json(-1), Json(max + 1), Json(1.2), Json(true), Json("1"), Json::array()}) {
+            auto j = data;
+            j["finish"]["groom"][key] = bad;
+            probe(j, false);
+        }
+    }
+    // Preview-only files must never turn into a different saved pet.
+    scope = "unsupported preview";
+    for (const auto *key : {"mascot", "anthro"}) {
+        auto j = data;
+        j["finish"][key] = nullptr;
+        expect(probe(j, true) == data, "null preview key is absent");
+        for (const auto &unsupported : {Json(1), Json(0), Json(false), Json(""), Json::array(),
+                                         Json{{"species", 0}}}) {
+            j["finish"][key] = unsupported;
+            const auto before = json(result);
+            probe(j, false);
+            expect(json(result) == before && json(test) == j, "failed import preserves both files");
+        }
+    }
     for (const auto *key : FurColors::keys) {
         scope = std::string("region ") + key;
         all["finish"]["regions"][key] = 0x5119c0;
@@ -116,7 +165,7 @@ void files(const fs::path &creator, const fs::path &out) {
     const auto asset = out / L"Model.shadowpet";
     expect(bool(model.mesh), "imported geometry");
     exchange::write(asset.wstring(), model.profile, model.mesh);
-    for (auto field : {"regions", "proportions"}) {
+    for (auto field : {"regions", "proportions", "groom"}) {
         auto j = json(asset);
         j["finish"] = {
             {"wear", 0}, {"pattern", int(Pattern::edge)}, {"charm", 0}, {"fabric", Finish::red}};
@@ -124,6 +173,7 @@ void files(const fs::path &creator, const fs::path &out) {
         probe(j, false);
     }
     auto custom = exchange::read(recipe(creator, samples[0]).wstring(), SCSpeciesCat).profile;
+    custom.finish.groom = {3, 2, 5, 92, 0};
     const auto original = custom.finish;
     for (const int kind : {SCFlourishGnarp, SCFlourishGeeble}) {
         auto f = original;
@@ -131,7 +181,9 @@ void files(const fs::path &creator, const fs::path &out) {
         const auto family = kind == SCFlourishGnarp ? SCSpeciesCat : SCSpeciesDog;
         const auto base = family == SCSpeciesCat ? L"Shadow" : L"Biscuit";
         expect(!f.appearance(family).bodyFit(base).recolor(), "alien set suppresses pigments");
-        expect(f.regions == original.regions, "saved colors survive temporary override");
+        expect(f.regions == original.regions && f.groom == original.groom &&
+                   f.appearance(family).bodyFit(base).groom.pattern == 0,
+               "saved colors survive temporary override");
         f.ownMemeCoat = true;
         expect(f.appearance(family).bodyFit(base).recolor(), "own coat restores pigments");
     }
@@ -142,7 +194,8 @@ void files(const fs::path &creator, const fs::path &out) {
     for (const auto &outfit : studioOutfits) {
         const auto next = outfit.look(prefs).dressed(custom);
         expect(next.finish.regions == original.regions &&
-                   next.finish.proportions == original.proportions,
+                   next.finish.proportions == original.proportions &&
+                   next.finish.groom == original.groom,
                "outfit preserves custom body and dyes");
     }
     auto plain = custom;
@@ -170,6 +223,8 @@ void shot(Studio &studio, Studio::Canvas &page, const fs::path &out, const wstri
 
 #include "CustomControls.hpp"
 #include "CustomRender.hpp"
+#include "GameRhythmChecks.hpp"
+#include "RhythmControls.hpp"
 } // namespace
 
 int wmain(int argc, wchar_t **argv) {
@@ -178,18 +233,24 @@ int wmain(int argc, wchar_t **argv) {
     try {
         if (argc != 4)
             throw std::runtime_error(
-                "use --files, --ui, --render or --render-warp with Creator and a new output directory");
+                "use --files, --ui, --wild, --rhythm, --rhythm-ui, --render or --render-warp with Creator and a new output directory");
         const wstring mode = argv[1];
         const fs::path creator(argv[2]), out(argv[3]);
         expect(fs::is_directory(creator) && fs::create_directories(out), "fresh test folder");
         if (mode == L"--files")
             files(creator, out);
-        else if (mode == L"--ui" || mode == L"--render" || mode == L"--render-warp") {
+        else if (mode == L"--rhythm")
+            gameRhythm();
+        else if (mode == L"--ui" || mode == L"--rhythm-ui" || mode == L"--wild" || mode == L"--render" || mode == L"--render-warp") {
             const bool warp = mode == L"--render-warp";
             const auto studio = Studio::open(warp);
             expect(bool(studio), "open Direct3D");
             if (mode == L"--ui")
                 controls(*studio, creator, out);
+            else if (mode == L"--rhythm-ui")
+                rhythmControls(*studio, out);
+            else if (mode == L"--wild")
+                wildRenders(*studio, creator, out);
             else
                 renders(*studio, creator, out, warp);
         } else

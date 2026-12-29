@@ -84,6 +84,8 @@ struct DotStyle {
     TextPointer text;
     ArrowStyle arrows;
     CursorDecor decor;
+    // Only set on a derived desktop theme. The saved pet dot stays separate.
+    int theme = -1;
     void apply(const CursorPalette &p) { outer = p.rim; outline = p.ink; inner = p.core; }
     double textScale(bool selecting) const {
         return std::clamp(1.44 * radius(), 6., 9.) * (selecting ? .68 : 1.) / (2 * radius());
@@ -94,6 +96,29 @@ struct DotStyle {
     double line() const { return std::min(innerRadius() * .45, 1.2 * radius() / 4.5); }
     /// The pale one lets a little through, as long as it is that.
     double rim() const { return outer ? 1 : .95; }
+};
+struct PointerTheme {
+    bool enabled = false;
+    int index = 0;
+    double size = 10;
+    bool operator==(const PointerTheme &) const = default;
+    static constexpr CursorPalette choices[]{
+        {L"Inkwell", 0xffffff, 0x171b26, 0x333c53}, {L"Honey", 0xfff9eb, 0x40232c, 0xffbf42},
+        {L"Lagoon", 0xf2ffff, 0x093450, 0x4ae2ef},  {L"Orchid", 0xfff1ff, 0x391c4a, 0xe0a0ff},
+        {L"Fern", 0xf5ffe8, 0x0e3d31, 0x90e4a2},    {L"Ember", 0xfff6df, 0x4f1827, 0xff7764}};
+    DotStyle style() const {
+        DotStyle s;
+        const int n = s.theme = std::clamp(index, 0, int(std::size(choices)) - 1);
+        s.apply(choices[n]);
+        s.diameter = std::clamp(size, 8., 14.);
+        s.arrows.length = std::clamp(15. + s.diameter, 20., 28.);
+        s.arrows.open = n == 2 || n == 5;
+        s.text.kind = n == 0 || n == 4 ? TextPointer::Beam : n == 2 ? TextPointer::Slim : TextPointer::Split;
+        s.text.color = n ? s.inner : s.outline;
+        s.text.height = s.arrows.length - 3;
+        s.text.weight = n ? 2. : 1.65;
+        return s;
+    }
 };
 // Straight BGRA. The click point is the middle pixel at every angle.
 vector<uint8_t> tipPixels(const DotStyle &, int side, double scale, double time = -1);

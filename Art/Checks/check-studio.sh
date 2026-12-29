@@ -1,10 +1,10 @@
 #!/bin/bash
-# Native, offline verification for the small 0.5.0 Mac distribution.
+# Native, offline verification for the small 0.5.1 Mac distribution.
 # Pass a folder produced by bundle.py and an unused review directory.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-if [[ $# -lt 2 || $# -gt 3 || ! -d "${1:-}/Cats" || -e "${2:-}" || ( $# == 3 && "${3:-}" != --showcase ) ]]; then
-    echo "Usage: Art/Checks/check-studio.sh COLLECTION FRESH_OUTPUT [--showcase]" >&2
+if [[ $# -lt 2 || $# -gt 3 || ! -d "${1:-}/Cats" || -e "${2:-}" || ( $# == 3 && "${3:-}" != --showcase && "${3:-}" != --wild ) ]]; then
+    echo "Usage: Art/Checks/check-studio.sh COLLECTION FRESH_OUTPUT [--showcase|--wild]" >&2
     exit 2
 fi
 root=$(cd "$1" && pwd)
@@ -44,6 +44,7 @@ PLIST
     ln -s "$root/Cats" "$app/Contents/Resources/Cats"
     ln -s "$PWD/Art/Rooms" "$app/Contents/Resources/Rooms"
     python3 -B Art/Pipeline/Audio/stage.py "$app/Contents/Resources/Sounds"
+    cp -X Assets/Sounds/meow.wav "$app/Contents/Resources/Sounds/"
     cp -X Assets/Tangerine.png "$app/Contents/Resources/"
     local opt="-Onone"
     if [[ "$name" == ArtPaperBounds ]]; then opt="-O"; fi
@@ -52,6 +53,23 @@ PLIST
         "$products"/ExecutableModules/ShadowMac-*-testable.o "$products/ShadowCore.o" -lc++
     "$app/Contents/MacOS/check" "$@"
 }
+# Run the offscreen, local-only Wild Studio tests. Use the previous
+# Collection as a separate optional fixture for installed model upgrades.
+if [[ "${3:-}" == --wild ]]; then
+    [[ "$version" == 0.5.1 ]]
+    run_fixture WildChecks "$PWD/Assets/Cats" "$PWD/Art/Creator/WildStudio"
+    run_fixture Overlay051 "$PWD/Assets/Cats"
+    run_fixture FoxFaces "$PWD/Assets/Cats" "$results/Foxes.png"
+    run_fixture GroomViews "$PWD/Assets/Cats" "$results/Recipes" --recipes
+    run_fixture GroomViews "$PWD/Assets/Cats" "$results/Tails" --tails
+    run_fixture GroomViews "$PWD/Assets/Cats" "$results/Brush" --brush
+    if [[ -n "${SHADOW_PREVIOUS_COLLECTION:-}" ]]; then
+        run_fixture Refresh051 "$SHADOW_PREVIOUS_COLLECTION/Cats/PetCatalog.json" \
+            "$SHADOW_PREVIOUS_COLLECTION/Shadow-Pets-0.5.0.shadowpack" "$root/Cats" "$pack" "$area"
+    fi
+    exit 0
+fi
+
 # Regenerate the Studio examples without running the full interaction suite.
 if [[ "${3:-}" == --showcase ]]; then
     command -v ffmpeg >/dev/null

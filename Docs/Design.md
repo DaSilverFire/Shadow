@@ -41,8 +41,9 @@ Small movements start in the ears, the eyes or the tail. Big ones wind up, land 
 | `PetStudio`, `PetColors`, `PetProfile` | Customize: a name, features, colours, an outfit and a personality for each pet, as a draft until Done. A cat that somebody has made is such a profile as well, with the name of the pet whose body he has. |
 | `WardrobeShelf`, `PetWardrobe`, `PetGear`, `PetChristmas` | What there is to put on, and the whole sets. Clothes and markings are drawn onto his coat by the shader. Hats, glasses, bows and packs are small shapes that sit on one of his bones, cut to the height of his head, his eyes or his back. |
 | `TypingSpace` | Whether he is in the way of somebody who writes, and where to wait until the mouse is used again. |
+| `GameRhythm` | An optional, per-game beat response. Processes the selected game locally, or uses the tempo you tap. |
 | `AnimationSounds` | What he can be heard doing. It follows what he really touches and how far he has got, so a fall that is broken off is never heard to land. |
-| `PetAudio`, `PuppyVoice` | A purr as long as the movement, whatever its pace, and the dogs' voices, which are worked out rather than recorded. |
+| `PetAudio`, `PuppyVoice` | The cat’s original meow, the purr loop and recorded calls with synthesized fallbacks. |
 | `AppWindow`, `MenuPanel`, `MenuBar` | Where the pages are shown: a window, or a panel under the cat in the menu bar. |
 
 ### Windows on the screen

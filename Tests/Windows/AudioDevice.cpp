@@ -16,16 +16,19 @@ struct Sink {
     HANDLE tick = nullptr;
     PCM samples;
     bool hold = false;
+    DWORD rate = SCSoundRate;
     int opened = 0;
-    void start(bool pause = false) {
+    void start(bool pause = false, DWORD expectedRate = SCSoundRate) {
         samples.clear();
         hold = pause;
+        rate = expectedRate;
     }
 };
 Sink sink;
 MMRESULT open(HWAVEOUT *out, UINT, const WAVEFORMATEX *f, DWORD_PTR callback, DWORD_PTR, DWORD flags) {
     if (!out || !callback || flags != CALLBACK_EVENT || f->wFormatTag != WAVE_FORMAT_PCM ||
-        f->nChannels != 1 || f->nSamplesPerSec != 24000 || f->wBitsPerSample != 16 || f->nBlockAlign != 2)
+        f->nChannels != 1 || f->nSamplesPerSec != sink.rate || f->nAvgBytesPerSec != 2 * sink.rate ||
+        f->wBitsPerSample != 16 || f->nBlockAlign != 2)
         return MMSYSERR_INVALPARAM;
     ++sink.opened;
     sink.tick = reinterpret_cast<HANDLE>(callback);
@@ -38,7 +41,8 @@ MMRESULT prepare(HWAVEOUT, WAVEHDR *part, UINT) {
 }
 MMRESULT write(HWAVEOUT dev, WAVEHDR *part, UINT) {
     if (dev != reinterpret_cast<HWAVEOUT>(&sink) || !(part->dwFlags & WHDR_PREPARED) ||
-        !part->lpData || (part->dwBufferLength != 480 && part->dwBufferLength != 960))
+        !part->lpData || (sink.rate == 32000 ? part->dwBufferLength != 1280
+                                           : part->dwBufferLength != 480 && part->dwBufferLength != 960))
         return MMSYSERR_INVALPARAM;
     const auto *samples = reinterpret_cast<int16_t *>(part->lpData);
     const bool first = sink.samples.empty();
@@ -157,10 +161,16 @@ void voices() {
             player.react(f, engine.get(), false);
             verify(sink.opened == before, "silent voice trigger");
             player.quiet();
-            sink.start();
+            sink.start(false, f.cue == SCVoiceMeow ? 32000 : SCSoundRate);
             player.react(f, engine.get(), true, 1);
             waitFor(sink.closed);
-            same(Voice::sample(*pet, f.cue, 1, Foley::bank()).samples);
+            if (f.cue == SCVoiceMeow) {
+                auto original = Voice::wave(Resource::find(L"MEOW", L"WAVE"));
+                balance(original.samples, false);
+                same(original.samples);
+            } else {
+                same(Voice::sample(*pet, f.cue, 1, Foley::bank()).samples);
+            }
             ++count;
         }
     }

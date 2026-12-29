@@ -20,6 +20,8 @@ struct DeskLinkStyle: ButtonStyle {
 struct ReactionSettings: View {
     @ObservedObject var prefs: Preferences
     @Environment(\.look) private var look
+    let model: CatModel
+    @State private var choosingGames=false
     @State private var adjustingOutput = false
 
     var body: some View {
@@ -27,7 +29,15 @@ struct ReactionSettings: View {
             option("Typing", "Steps away from text fields", "keyboard", $prefs.typing)
                 .help("Taps along and moves clear. Shadow never stores keys or text.")
             Divider()
-            option("Music", "Bobs along to playback", "music.note", $prefs.music)
+            HStack(spacing:8) {
+                option("Music", "Playback and rhythm games", "music.note", $prefs.music)
+                Button("Games") { choosingGames=true }
+                    .press(Press(kind:.bare,height:30,side:8,size:13))
+                    .accessibilityLabel("Rhythm games")
+                    .sheet(isPresented:$choosingGames) {
+                        RhythmSettings(prefs:prefs,model:model)
+                    }
+            }
             Divider()
             option("Battery", "Reacts to power and low battery", "battery.75percent", $prefs.power)
             Divider()

@@ -132,6 +132,33 @@ inline void SCModel::Motions::apply(shadow::Pose &p, int slot, double phase, boo
     }
 }
 
+static std::unique_ptr<SCModel> borrowActor(const SCModel *source) {
+    // A draft actor only needs the immutable bind data and motion tables,
+    // not a fresh decode of the same ten megabyte body on every edit.
+    auto m = std::make_unique<SCModel>();
+    m->data = source->data;
+    m->size = source->size;
+    std::memcpy(m->name, source->name, sizeof m->name);
+    m->dog = source->dog;
+    m->species = source->species;
+    m->speciesVersion = source->speciesVersion;
+    m->rig = source->rig;
+    m->clips = source->clips;
+    m->tracks = source->tracks;
+    m->purr = source->purr;
+    m->samples = source->samples;
+    m->mesh = source->mesh;
+    m->mesh.name = m->name;
+    m->tailLength = source->tailLength;
+    m->earDrop = source->earDrop;
+    m->earFold = source->earFold;
+    m->earCrown = source->earCrown;
+    m->standing = source->standing;
+    m->riseAt = source->riseAt;
+    m->strideMiddle = source->strideMiddle;
+    return m;
+}
+
 SCModel *sc_motion_actor(const SCModel *source, const SCMotionKey *keys, int32_t count) {
     if (!source || !keys || count < 2 || count > 4096)
         return nullptr;
@@ -158,29 +185,7 @@ SCModel *sc_motion_actor(const SCModel *source, const SCMotionKey *keys, int32_t
     for (const auto &track : bank->frames)
         if (!track.empty() && (track.size() < 2 || track.front().phase != 0 || track.back().phase != 1))
             return nullptr;
-    // A draft actor only needs the immutable bind data and motion tables,
-    // not a fresh decode of the same ten megabyte body on every edit.
-    auto m = std::make_unique<SCModel>();
-    m->data = source->data;
-    m->size = source->size;
-    std::memcpy(m->name, source->name, sizeof m->name);
-    m->dog = source->dog;
-    m->species = source->species;
-    m->speciesVersion = source->speciesVersion;
-    m->rig = source->rig;
-    m->clips = source->clips;
-    m->tracks = source->tracks;
-    m->purr = source->purr;
-    m->samples = source->samples;
-    m->mesh = source->mesh;
-    m->mesh.name = m->name;
-    m->tailLength = source->tailLength;
-    m->earDrop = source->earDrop;
-    m->earFold = source->earFold;
-    m->earCrown = source->earCrown;
-    m->standing = source->standing;
-    m->riseAt = source->riseAt;
-    m->strideMiddle = source->strideMiddle;
+    auto m = borrowActor(source);
     m->edits = std::move(bank);
     return m.release();
 }

@@ -9,31 +9,29 @@ struct ShapeShelf: View {
 
     private var changed: Bool {
         let w = finish.wardrobe
-        return w.face != .natural || w.ears != .natural || w.tail != .natural
+        return w.ears != .natural
             || w.mark != .natural || w.markTint != nil
     }
 
     var body: some View {
         GeometryReader { area in
-            // At the end of the scroll, keep all four feature cards and the
+            // At the end of the scroll, keep the ear and detail controls and the
             // markings color on screen, even in the smallest creator window.
             let row = min(112, max(66, floor((area.size.height - 122) / 4)))
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     MakerBody(model: model, finish: $finish, turning: $turning)
                     Divider()
+                    GroomShelf(model: model, finish: $finish, turning: $turning)
+                    Divider()
                     MakerHeader(title: "Features", changed: changed) {
                         var next = finish.wardrobe
-                        next.face = .natural
                         next.ears = .natural
-                        next.tail = .natural
                         next.mark = .natural
                         next.markTint = nil
                         finish.wardrobe = next
                     }
-                    feature("Face", \.face, yaw: -0.06, height: row, close: true)
                     feature("Ears", \.ears, yaw: -0.22, height: row, close: true)
-                    feature("Tail", \.tail, yaw: -1.54, height: row)
                     feature("Marks", \.mark, yaw: -0.63, height: row)
                     Group {
                         if finish.wardrobe.mark != .natural {

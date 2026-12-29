@@ -46,7 +46,10 @@ class Studio {
     std::shared_ptr<Canvas> load(const Cat &, double yaw, int side);
     vector<uint8_t> face(const Cat &, double brow);
     /// Copies the finished picture to where the processor can read it: premultiplied, BGRA, top row first.
-    bool read(Canvas &, Size part, void *to, size_t row);
+    enum class Readback { Complete, Overlay };
+    bool read(Canvas &, Size part, void *to, size_t row, Readback = Readback::Complete);
+    /// Don't queue more desktop work behind a late GPU copy.
+    bool overlayReady();
 
     ID2D1DeviceContext *pen() const { return context2d.get(); }
     ID2D1Factory1 *shapes() const { return factory2d.get(); }
@@ -121,6 +124,8 @@ class Studio {
     UINT samples = 1; // to a pixel
     Ref<ID3D11Texture2D> staging;
     Size stagingSize;
+    HANDLE copied = nullptr;
+    bool waitingForCopy = false;
     wstring adapterName;
 };
 } // namespace win
