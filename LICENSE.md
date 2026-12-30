@@ -1,24 +1,21 @@
-# Project and runtime notices
+MIT License
 
-## Shadow
+Copyright (c) 2026 DaSilverFire (original Shadow source code only, see NOTICE.md)
 
-The original Shadow source, artwork, models, animations and audio are shared here for viewing. No additional open-source or redistribution license has been selected for the original project. Third-party components keep their respective terms.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-The production toolchain, platform components and runtime libraries retain their own notices and license terms. The original audio effects were generated with OpenAI Sound. [Credits](CREDITS.md) lists their origin and the development tools.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-## Windows build
-
-The Windows package includes the notices and license texts supplied with the MinGW-w64 and GCC runtime components used by the build.
-
-- [MinGW-w64 notices](Windows/Licenses/MinGW-w64.txt)
-- [Winpthreads notice](Windows/Licenses/winpthreads.txt)
-- [GCC Runtime Library Exception](Windows/Licenses/GCC-runtime.txt)
-- [GNU General Public License, version 3](Windows/Licenses/GPL-3.0.txt)
-- [Contributors](Windows/Licenses/AUTHORS)
-- [Nunito, SIL Open Font License](Windows/Licenses/Nunito.txt)
-- [JSON for Modern C++, MIT license](Windows/Licenses/JSON.txt)
-- [Monocypher, BSD two-clause or CC0](Windows/Licenses/Monocypher.txt)
-
-## macOS build
-
-The Mac distribution uses system frameworks, controls and system symbols. Its in-app updater uses [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1). See the [bundled notices](Art/Pipeline/Updates/Sparkle-LICENSE.txt). Signing credentials and notarization records are not part of this repository.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

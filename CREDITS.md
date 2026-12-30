@@ -24,4 +24,4 @@ Shadow has its own code, models, art and animations.
 
 ## Notices
 
-See [LICENSE.md](LICENSE.md) and [Windows/Licenses](Windows/Licenses).
+Shadow’s original code is [MIT licensed](LICENSE.md). The characters, artwork, models, animation data and media are reserved. See the [scope and third-party notices](NOTICE.md) and [Windows license texts](Windows/Licenses).

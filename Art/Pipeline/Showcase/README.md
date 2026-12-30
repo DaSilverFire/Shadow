@@ -1,8 +1,18 @@
 # Shadow on GitHub
 
+The [current cover](Hearth/README.md) brings Shadow and Biscuit into a moonlit room. The desktop and phone layouts each have a four-second animation and a still frame for reduced motion.
+
+The two shorter previews come from the [Living Desktop](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Living-Desktop.mp4) and [wallpaper](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Wallpaper.mp4) films. Save both films to a folder and keep their names. With FFmpeg, Node.js and the sharp package available, render the one-play WebPs and their static counterparts from the repository root.
+
+```sh
+node Art/Pipeline/Showcase/highlights.cjs /path/to/downloads /path/to/output
+```
+
+## Original skyline and download artwork
+
 [![Shadow reaching for the pointer](../../Preview/Showcase/MoonStill.webp)](../../Preview/Showcase/Moon.webp)
 
-The two header layouts use Shadow’s original model. His idle, paw and listening movements come from the app’s Metal renderer. The skyline echoes the painting in Play. Both animations run once for 3½ seconds at 24 frames per second. The page supplies stills for reduced motion and a separate composition for smaller screens.
+The two original header layouts use Shadow’s original model. His idle, paw and listening movements come from the app’s Metal renderer. The skyline echoes the painting in Play. Both animations run once for 3½ seconds at 24 frames per second. The page supplies stills for reduced motion and a separate composition for smaller screens.
 
 [Jun, Ember, Shadow, Biscuit, Clover and Bandit](../../Preview/Showcase/Meadow.webp) stand in a single row on wide screens. The [phone layout](../../Preview/Showcase/Grove.webp) gives them two rows. The illustrations use the shared [tour renderer](../Tour/README.md).
 
