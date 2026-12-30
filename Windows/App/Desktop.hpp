@@ -67,6 +67,7 @@ class Desktop {
             return reason == Active ||
                    (watching && (reason == Game || reason == FullScreen || reason == OwnCursor));
         }
+        bool allowsPlayer() const { return reason == Active && !drawing && !inGame; }
         int pointerMode(const Prefs &p) const {
             if (reason != Active || follower == GameMode::Beside || p.pointerTheme.enabled)
                 return 0;
@@ -142,6 +143,7 @@ class Desktop {
     State state() const;
     /// Every pointer of Windows is the dot at the moment.
     bool hasDot() const { return isDotted; }
+    int playerTempo() const { return musicBpm; }
     /// Windows of ours, where he is on the page himself.
     void home(HWND, bool);
     void displaysChanged() { tell(Displays); }
@@ -203,6 +205,7 @@ class Desktop {
     GameAudio gameAudio;
     Dance dance;
     SCBeat gameBeat{};
+    std::atomic<int> musicBpm{0};
     std::unique_ptr<Studio> studio;
     std::unique_ptr<Stage> stage;
     std::unique_ptr<DesktopLiving> company;

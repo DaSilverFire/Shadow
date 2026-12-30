@@ -1,6 +1,8 @@
 // Exercise the exact cursor rasters, hit roles and real cursor bitmap decoder.
 // Never set a system cursor, inspect a real window, move the mouse or open a UI.
 #include "Pointer.hpp"
+#include <fstream>
+#include <filesystem>
 #include <set>
 #include <stdexcept>
 using namespace win;
@@ -35,6 +37,70 @@ void mapping() {
 }
 int alpha(const vector<uint8_t> &p, int side, int x, int y) {
     return p[4 * size_t(y * side + x) + 3];
+}
+void grip() {
+    for (int side : {32, 40, 48, 64, 96, 128, 192, 256}) {
+        for (const auto &palette : tipColors) {
+            DotStyle style;
+            style.apply(palette);
+            const auto spread = arrowPixels(side, Arrow::Grab, style);
+            const auto curled = arrowPixels(side, Arrow::Grabbing, style);
+            auto mass = [&](const auto &image) {
+                double sum = 0;
+                for (int i = 0; i < side; ++i)
+                    test(!alpha(image, side, i, 0) && !alpha(image, side, i, side - 1) &&
+                             !alpha(image, side, 0, i) && !alpha(image, side, side - 1, i),
+                         "paw margin");
+                for (size_t i = 3; i < image.size(); i += 4)
+                    sum += image[i];
+                test(alpha(image, side, side / 2, side / 2) == 255, "the paw covers the click");
+                return sum / (side * side * 255.);
+            };
+            double open = mass(spread), closed = mass(curled);
+            test(open > .49 && open < .59 && closed > .39 && closed < .47 && closed / open > .75 &&
+                     closed / open < .83,
+                 "four spread toes curl inward");
+        }
+    }
+}
+void toolHotspots() {
+    for (const UINT dpi : {96, 120, 144, 168, 192, 240, 288, 384}) {
+        for (auto role : {Arrow::Dot, Arrow::Link, Arrow::Grab, Arrow::Grabbing, Arrow::Working,
+                          Arrow::Precision, Arrow::Cell, Arrow::ZoomIn, Arrow::ZoomOut, Arrow::Help,
+                          Arrow::Copy, Arrow::Alias, Arrow::Menu, Arrow::Unavailable, Arrow::Remove}) {
+            const auto cursor = Pointer::tool(dpi, role, {});
+            ICONINFO info{};
+            const bool inspected = cursor && GetIconInfo(cursor, &info);
+            BITMAP bitmap{};
+            const bool read =
+                inspected && info.hbmColor && GetObjectW(info.hbmColor, sizeof bitmap, &bitmap);
+            if (info.hbmMask)
+                DeleteObject(info.hbmMask);
+            if (info.hbmColor)
+                DeleteObject(info.hbmColor);
+            if (cursor)
+                DestroyCursor(cursor);
+            test(read && !info.fIcon && bitmap.bmWidth == bitmap.bmHeight &&
+                     info.xHotspot == DWORD(bitmap.bmWidth / 2) && info.yHotspot == info.xHotspot,
+                 "actual cursor bitmap is centred at the hardware hotspot");
+        }
+        const int side = int(44 * dpi / 96);
+        const int width = int(18 * dpi / 96);
+        const auto outline = std::make_shared<vector<uint8_t>>(width * width, 255);
+        const ArrowHint a{Arrow::Grab, width, width, -2, 1, outline};
+        const ArrowHint b{Arrow::Grabbing, width, width, -2, 1, outline};
+        const auto first = hintPixels(side, a, a.unit(1), {}),
+                   second = hintPixels(side, b, b.unit(1), {});
+        int visible = 0;
+        for (int y = 0; y < side; ++y)
+            for (int x = 0; x < side; ++x) {
+                const auto k = 4 * (y * side + x);
+                if (x >= (side + width) / 2 || y >= (side + width) / 2)
+                    visible += std::abs(int(first[k + 3]) - second[k + 3]) > 32;
+            }
+        test(visible > 12 && a.dx == b.dx && a.dy == b.dy && a.outline == b.outline,
+             "private hand remains at the same offset with a visible grip outside its silhouette");
+    }
 }
 void themeRoles() {
     const DWORD all[]{32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646,
@@ -184,8 +250,12 @@ void clickable() {
                             intact &= std::equal(dot.begin() + k, dot.begin() + k + 4, link.begin() + k);
                         else if (link[k + 3] > 150)
                             ++lit;
-                        if (link[k + 3] && (x == 0 || y == 0 || x == side - 1 || y == side - 1 ||
-                                           std::hypot(x - mid, y - mid) > (style.radius() + 5.5) * side / 32. + .5))
+                        if (link[k + 3] &&
+                            (x == 0 || y == 0 || x == side - 1 || y == side - 1 ||
+                             (std::hypot(x - mid, y - mid) > (style.radius() + 7.4) * side / 32. + .75 &&
+                              std::hypot(x - mid - (style.radius() + 4.25) * .88 * side / 32.,
+                                         y - mid + ((style.radius() + 4.25) * .88 + 1.6) * side / 32.) >
+                                  3.7 * side / 32. + .75)))
                             clear = false;
                     }
                 test(intact, "link hover preserves every visible dot pixel and its hot spot");
@@ -410,10 +480,75 @@ void viewers(const wstring &dir) {
     test(misses == 0, "all viewer tool roles at all scales");
     std::printf("Viewer resources passed at 10 scales, %d visible and 10 invisible\n", tested);
 }
+// Same order and logical field of view as the approved cross-platform
+// sheet. Export straight BGRA only in this explicit, isolated test mode.
+void samples(const wchar_t *file) {
+    std::ofstream out(std::filesystem::path(file), std::ios::binary);
+    constexpr int side = 288;
+    constexpr double k = 6;
+    int count = 0;
+    auto emit = [&](const vector<uint8_t> &bits) {
+        test(bits.size() == side * side * 4, "complete sample");
+        out.write(reinterpret_cast<const char *>(bits.data()), bits.size());
+        ++count;
+    };
+    DotStyle s;
+    // Compare the smaller reading dots at a common pixel boundary. The
+    // hardware hotspot is always the center of a pixel, while a Mac point
+    // lies on a pixel boundary at an even backing size. Integrate 2x2
+    // coverage at an odd half-pixel offset for the cross-platform sheet.
+    auto tip = [&](double scale) {
+        const auto high = tipPixels(s, side * 2, scale * 2);
+        vector<uint8_t> data(side * side * 4);
+        for (int y = 1; y < side - 1; ++y)
+            for (int x = 1; x < side - 1; ++x) {
+                int sums[4]{};
+                for (int j = 0; j < 3; ++j)
+                    for (int i = 0; i < 3; ++i) {
+                        const auto *p = high.data() + 4 * ((y * 2 + j) * side * 2 + x * 2 + i);
+                        const int weight = (j == 1 ? 2 : 1) * (i == 1 ? 2 : 1);
+                        for (int c = 0; c < 3; ++c)
+                            sums[c] += p[c] * p[3] * weight;
+                        sums[3] += p[3] * weight;
+                    }
+                auto *pixel = data.data() + 4 * (y * side + x);
+                if (sums[3])
+                    for (int c = 0; c < 3; ++c)
+                        pixel[c] = uint8_t((sums[c] + sums[3] / 2) / sums[3]);
+                pixel[3] = uint8_t((sums[3] + 8) / 16);
+            }
+        emit(data);
+    };
+    tip(k);
+    for (auto a : {Arrow::Link, Arrow::Grab, Arrow::Grabbing, Arrow::Working, Arrow::Precision,
+                   Arrow::Cell, Arrow::ZoomIn, Arrow::ZoomOut, Arrow::Help, Arrow::Copy, Arrow::Alias,
+                   Arrow::Menu, Arrow::Unavailable, Arrow::Remove})
+        emit(toolPixels(side, k, a, s));
+    tip(k * s.textScale(false));
+    for (auto kind : {TextPointer::Beam, TextPointer::Slim, TextPointer::Split, TextPointer::Ring}) {
+        s.text.kind = kind;
+        emit(writingPixels(side, k, s, false));
+    }
+    for (bool open : {false, true}) {
+        s.arrows.open = open;
+        for (auto a : arrows)
+            emit(handlePixels(side, k, a, s));
+    }
+    tip(k * s.textScale(true));
+    out.close();
+    test(count == 31 && bool(out), "31 sample renders written");
+    std::puts("PASS 31 hardware cursor renders, 48 logical points at 6x.");
+}
 } // namespace
 int wmain(int argc, wchar_t **argv) {
     try {
+        if (argc == 3 && wstring(argv[1]) == L"--samples") {
+            samples(argv[2]);
+            return 0;
+        }
         mapping();
+        grip();
+        toolHotspots();
         themeRoles();
         rolesAndColors();
         std::puts("Five role mappings, 13 sizes, both styles, three lengths, dye, selection and "

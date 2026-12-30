@@ -57,6 +57,7 @@ void Pages::moveSettings() {
     if (!studio.rooms.view(ui, b, prefs.playScene, night))
         ui.fill(b, ui.look.room());
     if (ready) {
+        gripArea = b;
         ui.hit(key, b, false);
         const bool down = ui.isDown(key);
         // A wheel event supplies its own client point. It can arrive before

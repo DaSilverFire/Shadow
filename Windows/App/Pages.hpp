@@ -14,6 +14,7 @@
 #include "PhotoBooth.hpp"
 #include "DrawingPad.hpp"
 #include "GameAudio.hpp"
+#include "CursorArrows.hpp"
 
 namespace win {
 class LivingPage;
@@ -30,6 +31,7 @@ struct House {
     bool preview = false;
     std::shared_ptr<LivingHost> live;
     std::function<int()> livingDisplays = [] { return 1; };
+    std::function<int()> musicBpm = [] { return 0; };
     std::function<void(int, int)> inviteGuest = [](int, int) {};
     std::shared_ptr<StudioLife> life = std::make_shared<StudioLife>();
     std::function<void(PhotoOutput)> photo = [](PhotoOutput) {};
@@ -122,6 +124,7 @@ class Pages {
     void openDrawing();
     bool inDrawing() const { return pad.has_value(); }
     bool inRhythm() const { return rhythmOpen; }
+    bool pickingPlayer() const { return rhythmOpen && musicTab; }
     bool inSounds() const { return bool(soundsPage); }
     void openSounds();
     void stopSounds();
@@ -142,6 +145,7 @@ class Pages {
     void textTab() { editing = true; cursorSheet = 1; }
     void arrowsTab() { editing = true; cursorSheet = 2; }
     void stylesTab() { editing = true; cursorSheet = 3; }
+    Arrow toolAt(Spot, bool held) const;
     bool onDivider(Spot p) const {
         return page == Page::Settings && editing && cursorSheet == 2 && (divider.has(p) || ui.isDown(id("practice divider")));
     }
@@ -219,6 +223,7 @@ class Pages {
     std::optional<DrawingPad> pad;
     void rhythmSettings();
     bool rhythmOpen = false, confirmAudio = false, demoRunning = true;
+    bool musicTab = true;
     std::unique_ptr<GameAudio> liveDemo;
     HWND demoWindow = nullptr;
     double demoCheck = 0;
@@ -322,6 +327,11 @@ class Pages {
     SightArt sightPreview;
     int cursorSheet = 0;
     std::array<Art, 5> arrows;
+    std::array<Art, 15> tools;
+    std::array<Box, 15> toolCells{};
+    DotStyle toolStyle;
+    Box gripArea{}, shelfArea{};
+    void toolControls(const Box &);
     DotStyle arrowStyle;
     Box divider;
     double split = .38;

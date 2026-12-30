@@ -2495,16 +2495,7 @@ void Pages::personality(const Box &b) {
 // ---- The dot ------------------------------------------------------------------------------------------
 /// The way Pointer::picture() draws it.
 void Pages::dotSample(Spot m, double scale) {
-    const DotStyle &s = prefs.dot;
-    if (s.decor.shape != TipShape::Dot) {
-        ui.place(sampleTip(), m, scale);
-        return;
-    }
-    const auto ink = [](const DotStyle::Dye &d, uint32_t original, double alpha = 1) { return with(toneOf(d.value_or(original)), alpha); };
-    const double line = s.line() * scale;
-    ui.disc(m, s.radius() * scale, ink(s.outer, DotStyle::cream, s.rim()));
-    ui.disc(m, s.innerRadius() * scale, ink(s.inner, DotStyle::gold));
-    ui.ring(m, s.innerRadius() * scale, ink(s.outline, DotStyle::ink), line); // on the inside of that
+    ui.place(sampleTip(), m, scale);
 }
 // The preview uses the same five bitmaps as the operating system. The
 // divider beneath the controls really resizes the two example panes.
@@ -2580,11 +2571,16 @@ void Pages::editDot() {
     Press bare = Press::bare(36, 15, false);
     bare.side = 12;
     const double done_ = ui.widthOf(strong, L"Done"), reset = ui.widthOf(bare, L"Reset");
-    ui.describe(id("dot reset"), {left + w - done_ - 8 - reset, y, reset, 36}, L"Reset this cursor tab");
+    if (cursorSheet != 4)
+        ui.describe(id("dot reset"), {left + w - done_ - 8 - reset, y, reset, 36},
+                    L"Reset this cursor tab");
     ui.describe(id("dot done"), {left + w - done_, y, done_, 36}, L"Done editing the cursor");
-    if (ui.press(id("dot reset"), {left + w - done_ - 8 - reset, y, reset, 36}, bare, L"Reset", Icon::None,
-                 cursorSheet == 3 ? L"Reset shape, palette and effects" : cursorSheet == 2 ? L"Restore the arrows" :
-                 cursorSheet == 1 ? L"Restore the text cursor" : L"Restore the gold dot")) {
+    if (cursorSheet != 4 && ui.press(id("dot reset"), {left + w - done_ - 8 - reset, y, reset, 36}, bare,
+                                     L"Reset", Icon::None,
+                                     cursorSheet == 3   ? L"Reset shape, palette and effects"
+                                     : cursorSheet == 2 ? L"Restore the arrows"
+                                     : cursorSheet == 1 ? L"Restore the text cursor"
+                                                        : L"Restore the gold dot")) {
         if (cursorSheet == 3) {
             s.decor = {};
             s.apply(tipColors[0]);
@@ -2601,11 +2597,14 @@ void Pages::editDot() {
     }
     bool leave_ = ui.press(id("dot done"), {left + w - done_, y, done_, 36}, strong, L"Done");
     y += 36 + gap;
-    cursorSheet = ui.segments(id("cursor type"), {left, y, w, 32}, {L"Dot", L"Text cursor", L"Arrows", L"Styles"}, cursorSheet);
+    cursorSheet = ui.segments(id("cursor type"), {left, y, w, 32},
+                              {L"Dot", L"Text", L"Arrows", L"Styles", L"Tools"}, cursorSheet);
     y += 32 + gap;
     if (cursorSheet != 3) { accents.stop(); previewBeat = -1; }
-    if (cursorSheet == 2 || cursorSheet == 3) {
+    if (cursorSheet >= 2) {
         if (cursorSheet == 2) arrowControls({left, y, w, shown}, gap);
+        else if (cursorSheet == 4)
+            toolControls({left, y, w, to - y});
         else styles({left, y, w, shown}, gap);
         if (cursorSheet == 3 && mixing.row == 17 && blend())
             s.decor.ink = PalettePicker::rgb(mixing.tone);

@@ -1,9 +1,9 @@
-# Testing Shadow 0.6.0 on Windows
+# Testing Shadow 0.6.1 on Windows
 
 Use a clean source copy, MinGW-w64 and an empty output directory. From the project root, run
 `script/test_core.sh` and set `SHADOW_WINDOWS_AREA` to an absolute build path. If the shared library has
 already been built, point `SHADOW_PETS_BUNDLE` at the folder containing `Cats/PetCatalog.json` and
-`Shadow-Pets-0.6.0.shadowpack`. The resource builder checks that folder against all 109 source models.
+`Shadow-Pets-0.6.1.shadowpack`. The resource builder checks that folder against all 109 source models.
 With the variable unset it builds a fresh library from the same sources.
 
 ```bash
@@ -20,7 +20,7 @@ the full pack, while the starter tests begin with six cats and six dogs.
 ## Living Desktop release checks
 
 Use `make -C Windows OUT="$SHADOW_WINDOWS_AREA" living-tests` for both room drivers.
-Run `DeskGroup.exe <new-folder>` with the 0.6.0 pack beside the executable. It exercises the
+Run `DeskGroup.exe <new-folder>` with the 0.6.1 pack beside the executable. It exercises the
 production controller's shared stage, consent in the main window and panel, pickup, release,
 negative monitor coordinates, the cursor hotspot and suspension on a protected display.
 It never launches the desktop controller or registers shortcuts. The regular profile stays unchanged.
@@ -36,7 +36,13 @@ after the original 20 frames. `Visibility.exe` and `DragRecovery.exe` use synthe
 
 ## Desktop Creator and Faces checks
 
-Build 118 uses the desktop entry point, existing profile and 16-file updater layout. Run the CreatorTools cases below with `CreatorDesktop.exe` to exercise the regular desktop objects using a private test library and offscreen targets. The harness keeps the production launcher out of the test. Give each invocation its own new output directory. Keep test executables out of the portable ZIP.
+For the cursor set, run `Arrows.exe` for isolated bitmap, hardware hotspot and private-hand checks.
+`Arrows.exe --samples <new-file>` exports the 31 states as 288 × 288 straight BGRA rasters in sheet order.
+Use `Custom.exe --rhythm-ui <Creator> <new-folder>` for Music, Games and the Tools tab in both windows.
+The synthetic `RhythmDevice.exe` worker checks foreground loss, background playback, an active call,
+manual tempo, automatic opt-in, game priority and revocation without opening a real audio endpoint.
+
+Build 130 uses the desktop entry point, existing profile and 16-file updater layout. Run the CreatorTools cases below with `CreatorDesktop.exe` to exercise the regular desktop objects using a private test library and offscreen targets. The harness keeps the production launcher out of the test. Give each invocation its own new output directory. Keep test executables out of the portable ZIP.
 
 Run `CreatorDesktop.exe --faces-rigs-warp <Creator> <new-folder>` on Windows for seven software-rendered controls including Briar and Comet. Every software-rendered repeat and restored face must match byte for byte. Comet also repeats the same drawn face before and after the style switch with diagnostic pixel counts. The full hardware test checks all 109 models, compares seven-draw medians and requires identical coverage, geometry, material, pose and framing. Run `Creator.exe --home` for the compact Outfit grid, including wheel and keyboard navigation, the last row and the accessory editor in both themes.
 
@@ -164,7 +170,7 @@ For a rollback trial, compile `GroveBridge.cpp` against the archived 0.4.2 build
 own resources. Name that helper `Reader56.exe` and place it beside the current `GroveBridge.exe`
 target. Run the latter once. Both helpers share only a disposable, redirected HKCU test key.
 
-For each optional frame export, supply an existing empty folder. Only the offscreen app canvas is exported. The queue test belongs in its own `remote` subdirectory with the 0.6.0 pack one level above. It links the local test transport in place of WinHTTP.
+For each optional frame export, supply an existing empty folder. Only the offscreen app canvas is exported. The queue test belongs in its own `remote` subdirectory with the 0.6.1 pack one level above. It links the local test transport in place of WinHTTP.
 
 ## Packaged app
 
@@ -182,8 +188,8 @@ leave production signing and release publication separate.
 For a local compatibility check, pass the portable folder to the fixture script in place of
 `Future.exe`. Compare the resulting ZIP with the private portable ZIP byte for byte. Use
 `Updates.exe --next-package <fixture folder> <new trial path>` with the production readers from
-earlier builds using the current fixture test and each reader's own version header. The 0.5.2 desktop
-reader should accept 0.6.0. Build 118 must reject reinstallation of the same version.
+earlier builds using the current fixture test and each reader's own version header. The 0.6.0 desktop
+reader should accept 0.6.1. Build 130 must reject reinstallation of the same version.
 The fixture key stays in the disposable test directory. Keep this record out of releases.
 
 After authorized signing, use `Updates.exe --inspect-pair <extracted portable folder> <folder with JSON and ZIP>`

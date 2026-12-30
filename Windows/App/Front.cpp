@@ -154,6 +154,8 @@ bool Front::wake() {
     House h;
     h.preview = !desktop;
     h.live = program.live;
+    if (desktopLinked && desktop)
+        h.musicBpm = [this] { return desktop->playerTempo(); };
     h.livingDisplays = [] { return int(Display::all().size()); };
     if (desktopLinked && desktop && program.updates) {
         h.updateView = [this] { return program.updates->view(); };
@@ -695,6 +697,30 @@ void Front::feedMouse(Pane &p, Event::Kind kind, LPARAM b, uint32_t button) {
     pages->ui.feed(e);
     p.due = std::min(p.due, now());
 }
+bool Front::pointTool(Pane &p, Spot cursor, bool held) {
+    if (!pages)
+        return false;
+    const Arrow shape = pages->toolAt(cursor, held);
+    if (shape == Arrow::None ||
+        (desktopLinked && desktop && desktop->state().reason == Desktop::Snipping))
+        return false;
+    const UINT dpi = UINT(std::lround(p.k * 96));
+    const DWORD role = 0x10000u + static_cast<DWORD>(shape);
+    if (!dot || dotRole != role || dotFor != dpi || dotLike != prefs.dot) {
+        const auto next = Pointer::tool(dpi, shape, prefs.dot);
+        if (!next)
+            return false;
+        SetCursor(next);
+        if (dot)
+            DestroyCursor(dot);
+        dot = next;
+        dotRole = role;
+        dotFor = dpi;
+        dotLike = prefs.dot;
+    } else
+        SetCursor(dot);
+    return true;
+}
 LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
     const HWND w = p.handle;
     const bool isWindow = p.where == Where::Window;
@@ -819,6 +845,8 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
             POINT point{};
             const bool located = pages && GetCursorPos(&point) && ScreenToClient(w, &point);
             const Spot cursor{point.x / p.k, point.y / p.k};
+            if (located && pointTool(p, cursor, (GetKeyState(VK_LBUTTON) & 0x8000) != 0))
+                return TRUE;
             if (located && pages->onDivider(cursor))
                 c = LoadCursorW(nullptr, IDC_SIZEWE);
             else if (located && prefs.enabled && prefs.pointerTheme.enabled &&
@@ -876,6 +904,10 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         pressedAt = now(), pressedWhere = at, pressedButton = button;
         SetCapture(w);
         feedMouse(p, Event::Down, b, button);
+        // Captured drags do not receive another WM_SETCURSOR until the
+        // mouse moves. Curl immediately, including a press without motion.
+        if (button == SCPrimary)
+            pointTool(p, {at.x / p.k, at.y / p.k}, true);
         return 0;
     }
     case WM_LBUTTONUP:
@@ -884,6 +916,9 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         feedMouse(p, Event::Up, b, buttonOf(m));
         if (!(a & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
             ReleaseCapture();
+        if (m == WM_LBUTTONUP && dotRole >= 0x10000 && GetCursor() == dot &&
+            !pointTool(p, {GET_X_LPARAM(b) / p.k, GET_Y_LPARAM(b) / p.k}, false))
+            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
         return 0;
     case WM_CANCELMODE:
         if (pages && pages->inMoves())
@@ -1136,18 +1171,21 @@ bool Front::followFromTray(HWND owner, bool installed) {
 vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromInstalled) {
     const bool art = !tray && pages && pages->inDrawing();
     const bool rhythm = !tray && pages && pages->inRhythm();
+    const bool player = rhythm && pages->pickingPlayer();
     const bool follow = tray || art || rhythm || (pages && pages->pickingFollow());
     const bool installed = tray ? fromInstalled : follow && pages->pickingInstalled;
     auto programs = installed ? installedPrograms() : runningPrograms(follow);
     const auto self = win::Program::fileId(thisFile());
     vector<std::pair<wstring, wstring>> all;
     for (const auto &[key, name] : programs) {
-        if (rhythm ? key == self || prefs.rhythm.rules.contains(key)
-            : art ? key == self || prefs.drawing.extra.contains(key) ||
-                      DrawingTools::fallback(key.substr(key.find_last_of(L'\\') + 1), key)
+        if (rhythm
+                ? key == self || (player ? (prefs.rhythm.player && prefs.rhythm.player->identity == key)
+                                         : prefs.rhythm.rules.contains(key))
+            : art    ? key == self || prefs.drawing.extra.contains(key) ||
+                           DrawingTools::fallback(key.substr(key.find_last_of(L'\\') + 1), key)
             : follow ? key == self || prefs.followed.contains(key)
-                   : prefs.excluded.contains(key) ||
-                         (pages && pages->aiming && prefs.sight.games.contains(key)))
+                     : prefs.excluded.contains(key) ||
+                           (pages && pages->aiming && prefs.sight.games.contains(key)))
             continue;
         all.emplace_back(key, name);
     }
@@ -1155,7 +1193,9 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromIn
         return CompareStringOrdinal(a.second.c_str(), -1, b.second.c_str(), -1, TRUE) == CSTR_LESS_THAN;
     });
     if (rhythm)
-        std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) {
+        std::stable_sort(all.begin(), all.end(), [player](const auto &a, const auto &b) {
+            if (player)
+                return MusicPlayer::suggested(a.first) > MusicPlayer::suggested(b.first);
             return RhythmGames::suggestion(a.first, a.second) < RhythmGames::suggestion(b.first, b.second);
         });
     vector<wstring> rows;
@@ -1205,9 +1245,10 @@ vector<std::pair<wstring, wstring>> Front::choosePrograms(HWND tray, bool fromIn
         return out;
     const COMDLG_FILTERSPEC kinds[] = {{L"Programs", L"*.exe"}};
     dialog->SetFileTypes(1, kinds);
-    dialog->SetTitle(rhythm                   ? L"Add a rhythm game"
-                     : art                      ? L"Add a drawing app"
-                     : follow                   ? L"Follow this app"
+    dialog->SetTitle(player                   ? L"Choose a music player or browser"
+                     : rhythm                 ? L"Add a rhythm game"
+                     : art                    ? L"Add a drawing app"
+                     : follow                 ? L"Follow this app"
                      : pages && pages->aiming ? L"Add a game"
                                               : L"Make way in this app");
     dialog->SetOkButtonLabel(L"Add");

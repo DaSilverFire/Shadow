@@ -12,6 +12,8 @@ const HWND window = reinterpret_cast<HWND>(uintptr_t(51));
 const auto key = L"file:c:\\fixtures\\example.exe";
 std::atomic<bool> inFront{true}, audible{false}, denied{false}, silent{false};
 std::atomic<int> attempts{}, starts{}, stops{}, meters{}, packets{}, errors{};
+std::atomic<bool> music{}, activeCall{};
+std::atomic<int> musicChecks{};
 HWND front() { return inFront ? window : nullptr; }
 HANDLE process(DWORD access, BOOL inherit, DWORD id) {
     if (id != pid || access != SYNCHRONIZE || inherit) {
@@ -85,7 +87,8 @@ struct Client final : Object<IAudioClient> {
     HRESULT STDMETHODCALLTYPE SetEventHandle(HANDLE h) override { event = h; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetService(REFIID id, void **out) override { return samples.QueryInterface(id, out); }
     HRESULT STDMETHODCALLTYPE Start() override {
-        if (!event || !inFront || denied) ++errors;
+        if (!event || (!inFront && !(music && audible && !activeCall)) || denied)
+            ++errors;
         ++starts;
         samples.ready = true;
         SetEvent(event);
@@ -108,9 +111,9 @@ HRESULT activate(const WCHAR *path, REFIID id, PROPVARIANT *value,
                  IActivateAudioInterfaceCompletionHandler *callback, IActivateAudioInterfaceAsyncOperation **result) {
     ++attempts;
     const DWORD expected[]{1, pid, 0};
-    if (!path || std::wcscmp(path, L"VAD\\Process_Loopback") || id != __uuidof(IAudioClient) ||
-        !value || value->vt != VT_BLOB || value->blob.cbSize != sizeof expected ||
-        std::memcmp(value->blob.pBlobData, expected, sizeof expected) || !inFront) {
+    if (!path || std::wcscmp(path, L"VAD\\Process_Loopback") || id != __uuidof(IAudioClient) || !value ||
+        value->vt != VT_BLOB || value->blob.cbSize != sizeof expected ||
+        std::memcmp(value->blob.pBlobData, expected, sizeof expected) || (!inFront && !music)) {
         ++errors;
         return E_ACCESSDENIED;
     }
@@ -123,6 +126,18 @@ Program Program::inFront() {
     return {fixture::front(), fixture::pid, L"c:\\fixtures\\example.exe", L"example.exe"};
 }
 wstring Program::identity() const { return L"file:" + path; }
+bool Program::validId(const wstring &id) {
+    return id == fixture::key;
+}
+PlayerOutput musicOutput(const wstring &identity, const vector<wstring> &excluded, DWORD prefer) {
+    using namespace fixture;
+    ++musicChecks;
+    if (identity != key || (prefer && prefer != pid))
+        ++errors;
+    if (!music || activeCall || !excluded.empty())
+        return {};
+    return {pid, audible.load()};
+}
 bool gamePlaying(DWORD process) {
     if (process != fixture::pid) ++fixture::errors;
     ++fixture::meters;
@@ -196,11 +211,47 @@ int wmain() {
             until([] { return stops >= 3; }, "foreground loss stops stream");
             until([&] { return !worker.read(now()).strength; }, "stale beat discarded");
             worker.follow({}, nullptr);
+            // Music follows the chosen player through unrelated foreground
+            // changes. A call, a game rule or revocation releases it.
+            MusicPlayer player{key, manual};
+            music = true;
+            audible = true;
+            const int before = attempts;
+            worker.follow({}, nullptr, false, &player);
+            until([&] { return worker.read(now()).bpm == 137; }, "background manual");
+            check(worker.player() && attempts == before, "player meter uses no stream");
+            player.timing = automatic;
+            worker.follow({}, nullptr, true, &player);
+            check(!worker.tracking(), "preview cannot request a background player");
+            std::map<wstring, wstring> excluded{{L"example.exe", L"Test"}};
+            const int at = musicChecks;
+            worker.follow({}, nullptr, false, &player, &excluded);
+            until([&] { return musicChecks > at; }, "exclusion checked");
+            check(attempts == before, "excluded output denied");
+            worker.follow({}, nullptr, false, &player);
+            until([&] { return worker.read(now()).strength > .1; }, "opt-in background stream");
+            check(std::abs(worker.read(now()).bpm - 150) < 2, "background estimate");
+            activeCall = true;
+            until([] { return stops >= 4; }, "active call stops analysis");
+            activeCall = false;
+            until([] { return starts >= 5; }, "restored player");
+            inFront = true;
+            worker.follow(game, &manual, false, &player);
+            until([&] { return worker.read(now()).bpm == 137; }, "foreground game takes priority");
+            check(!worker.player() && stops == 5, "no background stream during game");
+            worker.follow({}, nullptr, false, &player);
+            until([] { return starts >= 6; }, "player resumes");
+            audible = false;
+            until([] { return stops >= 6; }, "pause withdraws consent to the current stream");
+            worker.follow({}, nullptr);
+            check(!worker.tracking() && !worker.read(now()).strength, "player revoke");
         }
         check(samples.refs == 1 && operation.refs == 1 && client.refs == 1 && starts == stops && !errors,
               "resource and activation boundaries");
-        std::puts("PASS synthetic Windows process audio, manual meter, scoped activation, rejection, silence, "
-                  "release, panel expiry and foreground loss. No real audio device or program queried.");
+        std::puts(
+            "PASS synthetic Windows process audio, manual meter, scoped activation, rejection, silence, "
+            "release, panel expiry, background player, call, pause, game priority and foreground loss. "
+            "No real audio device or program queried.");
         return 0;
     } catch (const std::exception &e) {
         std::fprintf(stderr, "FAIL %s\n", e.what());

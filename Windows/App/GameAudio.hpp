@@ -14,8 +14,11 @@ class GameAudio {
     ~GameAudio();
     GameAudio(const GameAudio &) = delete;
     GameAudio &operator=(const GameAudio &) = delete;
-    void follow(const Program &, const GameTempo *, bool panel = false);
+    void follow(const Program &, const GameTempo *, bool panel = false,
+                const MusicPlayer *player = nullptr,
+                const std::map<wstring, wstring> *excluded = nullptr);
     bool tracking() const;
+    bool player() const;
     SCBeat read(double time) const;
 };
 } // namespace win

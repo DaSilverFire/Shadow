@@ -48,7 +48,7 @@ $(OUT)/o/Next.res: ../Tests/Windows/UpdateFixture.rc Version.h | $(OUT)/o
 # Compile the actual media reader with a private in-memory WinRT producer.
 $(OUT)/Media.exe: $(core) $(filter-out $(OUT)/o/NowPlaying.o,$(testParts)) $(OUT)/o/test-Media.o
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
-$(OUT)/Arrows.exe: $(OUT)/o/Base.o $(OUT)/o/CursorArrows.o $(OUT)/o/ArrowSensor.o $(OUT)/o/TipShapes.o $(OUT)/o/Pointer.o $(OUT)/o/test-Arrows.o
+$(OUT)/Arrows.exe: $(OUT)/o/Base.o $(OUT)/o/CursorArrows.o $(OUT)/o/CursorInk.o $(OUT)/o/ArrowSensor.o $(OUT)/o/TipShapes.o $(OUT)/o/Pointer.o $(OUT)/o/test-Arrows.o
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Wander.exe: $(core) $(testParts) $(OUT)/o/test-Wander.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)

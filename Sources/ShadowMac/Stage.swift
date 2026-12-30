@@ -144,7 +144,7 @@ final class StageView: NSView {
         bubble.family = model.movement
         bubble.say(f, aloud: speaks && f.speech > 0.01, within: bounds, place: place)
     }
-    /// The system pointer stays visible while the pet watches a selection.
+    /// The selection pet and cursor layers can be shown independently.
     func showGuide(_ model: CatModel, _ pose: SCPortrait, at point: CGPoint) {
         root = point
         cat.show(model, pose, at: point, opacity: 1, outline: true)

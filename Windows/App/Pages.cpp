@@ -104,6 +104,8 @@ wstring Pages::wait(double v) {
 }
 double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark) {
     themeTargets = {};
+    gripArea = shelfArea = {};
+    toolCells = {};
     k = scale, now = t, where = w;
     // Consume a completed transfer before choosing the page to draw. In
     // particular there must be no empty frame between the library and Pets.
@@ -181,7 +183,19 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
         const bool follow = pickingFollow();
         for (const auto &[exe, title] : house.programs()) {
             if (rhythmOpen) {
-                if (prefs.rhythm.add(exe, title)) {
+                if (musicTab) {
+                    // A changed player never inherits permission from a
+                    // game or a previous player at another path.
+                    MusicPlayer chosen{exe, {title, demoBpm, false}};
+                    if (!chosen.valid())
+                        continue;
+                    prefs.rhythm.player = std::move(chosen);
+                    prefs.music = true;
+                    confirmAudio = true;
+                    rhythmTaps = {};
+                    demoStart = demoRunning ? now : 0;
+                    break;
+                } else if (prefs.rhythm.add(exe, title)) {
                     rhythmApp = exe;
                     prefs.rhythm.rules.at(exe).bpm = demoBpm;
                     confirmAudio = true;

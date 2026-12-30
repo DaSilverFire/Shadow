@@ -42,7 +42,10 @@ class Pointer {
     static Worn together(const uint8_t *bits, size_t row, Size, POINT hand, const vector<uint8_t> &dot, int dotSide);
 
     /// A 32-pixel I-beam also needs room for its curved tips, thick ink and outline.
-    static constexpr int beamCanvas = 40;
+    static constexpr int beamCanvas = 42;
+    static int toolSide(DWORD role, int base) {
+        return role == 32651 ? std::min(256, (base * 48 + 16) / 32) : base;
+    }
     static int textSide(int plainSide, const DotStyle &s) {
         return s.text.beam() ? std::min(256, (plainSide * beamCanvas + 16) / 32) : plainSide;
     }
@@ -50,6 +53,7 @@ class Pointer {
     static vector<uint8_t> picture(int side, const DotStyle & = {}, bool hollow = false, TextMouse::Phase = TextMouse::Phase::Plain);
     static HCURSOR make(UINT dpi, const DotStyle &, bool hollow = false);
     static HCURSOR themed(UINT dpi, DWORD role, const DotStyle &);
+    static HCURSOR tool(UINT dpi, Arrow, const DotStyle &);
     static POINT hotspot(DWORD role, int side, const DotStyle &);
     static vector<uint8_t> forRole(DWORD role, int side, const DotStyle &, bool typing = false,
                                    TextMouse::Phase = TextMouse::Phase::Plain);

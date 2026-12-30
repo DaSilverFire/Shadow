@@ -48,14 +48,16 @@ class Activation final : public IActivateAudioInterfaceCompletionHandler {
     }
 };
 
-// Every handle belongs to one visit to the selected game's foreground
-// window. A late callback can finish but can never start a stream itself.
+// A foreground game requires the exact window. A player has no window
+// requirement and must instead own an active, unshared playback session.
 struct Visit {
     HWND window = nullptr;
     DWORD process = 0;
     wstring identity;
     int bpm = 0;
     bool automatic = false;
+    bool player = false;
+    vector<wstring> excluded;
     bool operator==(const Visit &) const = default;
 };
 
@@ -72,7 +74,8 @@ struct Stream {
         if (data) CloseHandle(data);
     }
     bool open(const Visit &visit, HANDLE changed) {
-        if (!data || !visit.automatic || !visit.process || GetForegroundWindow() != visit.window)
+        if (!data || !visit.automatic || !visit.process ||
+            (!visit.player && GetForegroundWindow() != visit.window))
             return false;
         Ref<Activation> callback;
         *callback.put() = new (std::nothrow) Activation;
@@ -152,26 +155,50 @@ struct GameAudio::State {
             sampled = clock;
         }
     }
-    void listen(const Visit &selected, uint64_t revision) {
-        const auto current = Program::inFront();
-        if (current.window != selected.window || current.process != selected.process ||
-            current.identity() != selected.identity)
-            return;
+    void listen(Visit selected, uint64_t revision) {
+        if (selected.player) {
+            const auto output = musicOutput(selected.identity, selected.excluded);
+            if (!output.pid || !output.audible || output.pid == GetCurrentProcessId())
+                return;
+            selected.process = output.pid;
+        } else {
+            const auto current = Program::inFront();
+            if (current.window != selected.window || current.process != selected.process ||
+                current.identity() != selected.identity)
+                return;
+        }
         // Pin the process for this activation and stop on process exit or
         // foreground loss even if a foreground notification is delayed.
         HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, selected.process);
         if (!process) return;
         struct Close { HANDLE h; ~Close() { CloseHandle(h); } } close{process};
+        double checkAt = 0, heardAt = now();
         const auto allowed = [&] {
             const double lease = expires.load();
-            return !finish && ticket == revision && (!lease || now() < lease) && GetForegroundWindow() == selected.window &&
-                   WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+            if (finish || ticket != revision || (lease && now() >= lease) ||
+                WaitForSingleObject(process, 0) != WAIT_TIMEOUT)
+                return false;
+            if (!selected.player)
+                return GetForegroundWindow() == selected.window;
+            const double t = now();
+            if (t >= checkAt) {
+                // Revalidate *after* pinning the process, after asynchronous
+                // activation and periodically while following the same track.
+                const auto output = musicOutput(selected.identity, selected.excluded, selected.process);
+                if (output.pid != selected.process || finish || ticket != revision)
+                    return false;
+                if (output.audible)
+                    heardAt = t;
+                checkAt = t + .16;
+            }
+            return t - heardAt < .42;
         };
         if (!allowed()) return;
         if (!selected.automatic) {
             double start = 0, last = -1;
             do {
-                const bool heard = gamePlaying(selected.process);
+                const bool heard =
+                    selected.player ? now() - heardAt < .20 : gamePlaying(selected.process);
                 const double t = now();
                 if (!allowed()) break;
                 if (heard) {
@@ -184,7 +211,10 @@ struct GameAudio::State {
         }
         std::unique_ptr<SCRhythm, decltype(&sc_rhythm_free)> detector(sc_rhythm_new(), sc_rhythm_free);
         game_audio::Stream stream;
-        if (!detector || !stream.open(selected, changed) || !allowed() || !stream.start())
+        if (!detector || !stream.open(selected, changed))
+            return;
+        checkAt = 0;
+        if (!allowed() || !stream.start())
             return;
         HANDLE events[]{changed, process, stream.data};
         while (allowed()) {
@@ -217,12 +247,12 @@ struct GameAudio::State {
                 ResetEvent(self->changed);
             }
             if (self->finish) break;
-            if (visit.process) {
+            if (visit.process || visit.player) {
                 self->listen(visit, revision);
                 self->share(revision, {}, 0);
             }
             if (self->ticket == revision && !self->finish)
-                WaitForSingleObject(self->changed, visit.process ? 4000 : INFINITE);
+                WaitForSingleObject(self->changed, visit.player ? 450 : visit.process ? 4000 : INFINITE);
         }
         CoUninitialize();
         return 0;
@@ -240,12 +270,20 @@ GameAudio::~GameAudio() {
         CloseHandle(worker);
     }
 }
-void GameAudio::follow(const Program &app, const GameTempo *rule, bool panel) {
+void GameAudio::follow(const Program &app, const GameTempo *rule, bool panel, const MusicPlayer *music,
+                       const std::map<wstring, wstring> *excluded) {
     game_audio::Visit visit;
     if (rule && rule->valid() && app.window && app.process && app.process != GetCurrentProcessId() &&
         !app.identity().empty())
         visit = {app.window, app.process, app.identity(), rule->bpm, rule->automatic};
-    if (!state && !visit.process) return;
+    else if (!rule && !panel && music && music->valid()) {
+        visit = {nullptr, 0, music->identity, music->timing.bpm, music->timing.automatic, true};
+        if (excluded)
+            for (const auto &p : *excluded)
+                visit.excluded.push_back(p.first);
+    }
+    if (!state && !visit.process && !visit.player)
+        return;
     if (!state) {
         state = std::make_shared<State>();
         if (!state->changed) { state.reset(); return; }
@@ -266,7 +304,10 @@ void GameAudio::follow(const Program &app, const GameTempo *rule, bool panel) {
     SetEvent(state->changed);
 }
 bool GameAudio::tracking() const {
-    return state && state->request.process != 0; // Only the desktop thread writes request.
+    return state && (state->request.process != 0 || state->request.player);
+}
+bool GameAudio::player() const {
+    return state && state->request.player;
 }
 SCBeat GameAudio::read(double time) const {
     if (!tracking()) return {};

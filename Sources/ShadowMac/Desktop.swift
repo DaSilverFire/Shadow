@@ -9,11 +9,13 @@ struct Display {
     let open: SCDisplay
     /// How tall the menu bar is. It is there even when it hides itself.
     let barHeight: Double
+    let cameraInset: CGFloat
     init(_ screen: NSScreen) {
         let bar = max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
-        self.init(frame: screen.frame, barHeight: min(60, bar), free: screen.visibleFrame)
+        self.init(frame: screen.frame, barHeight: min(60, bar), free: screen.visibleFrame, cameraInset: screen.safeAreaInsets.top)
     }
-    init(frame: NSRect, barHeight: Double = 24, free: NSRect? = nil) {
+    init(frame: NSRect, barHeight: Double = 24, free: NSRect? = nil, cameraInset: CGFloat = 0) {
+        self.cameraInset = cameraInset
         self.frame = frame
         self.barHeight = barHeight
         let rest = free ?? NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height - barHeight)
@@ -244,12 +246,20 @@ final class Desktop: NSObject {
             if self.surroundings.screenshot || self.surroundings.guide != nil { self.yieldForScreenshot() }
             self.expedite()
         }
-        survey.changed = { [weak self] owner in
+        survey.changed = { [weak self] _ in
             guard let self else { return }
-            for index in self.survey.plan.movies.blocked { self.panels[index]?.hideCat() }
-            if let app = NSRunningApplication(processIdentifier: owner), app.isActive {
-                self.refresh(foreground: app)
+            let blocked = self.survey.plan.movies.blocked
+            for index in blocked { self.panels[index]?.hideCat() }
+            // The auxiliary pointer panel and a desktop portrait are separate
+            // windows. A playing display must never retain either one.
+            if let guide = self.pointerGuide.panel,
+               blocked.contains(where: { self.displays.indices.contains($0) && self.displays[$0].frame == guide.frame }) {
+                self.pointerGuide.clear()
+                self.cursor.release(revoke:true, preserveShape:true)
             }
+            // An asynchronous survey can complete during a focus handoff,
+            // when the original owner is no longer active, or was PID zero.
+            self.refresh()
         }
         survey.surveyed = { [weak self] owner, windows in
             if let self, self.reason == .active, self.outing == .none,
@@ -299,6 +309,7 @@ final class Desktop: NSObject {
             NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
             NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification,
             NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
+            NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
         ] {
             center.addObserver(self, selector: #selector(workspaceChanged(_:)), name: kind, object: nil)
         }
@@ -380,6 +391,9 @@ final class Desktop: NSObject {
             preferences.living.desktopSession=false
             return
         }
+        if app.bundleIdentifier == preferences.rhythm.player?.id, preferences.rhythm.player != nil {
+            expedite()
+        }
         if Surroundings.captureTool(app.bundleIdentifier) {
             surroundings.lookAgain()
             expedite()
@@ -414,7 +428,7 @@ final class Desktop: NSObject {
         default: break
         }
         if note.name == NSWorkspace.activeSpaceDidChangeNotification {
-            survey.lookAgain(after: 0.25)
+            survey.lookAgain(after: 0.04)
         }
         if reason == .active && note.name == NSWorkspace.activeSpaceDidChangeNotification {
             // A Space change often arrives just before the activation. Asking
@@ -478,9 +492,16 @@ final class Desktop: NSObject {
     }
     private func world(typing: Bool) -> SCWorld {
         SCWorld(
-            tricks: preferences.tricks ? 1 : 0, music: (rhythm.live || music?.playing == true) ? 1 : 0,
+            tricks: preferences.tricks ? 1 : 0, music: preferences.music ? (rhythm.live ? 2 : (music?.playing == true ? 1 : 0)) : 0,
             tired: preferences.power && power?.tired == true ? 1 : 0,
             typed: typing ? KeyCount.now : 0)
+    }
+    var musicBeatStatus: String {
+        guard let player = preferences.rhythm.player else { return "Choose a player or browser." }
+        if !preferences.music { return "Turn on Music for beat reactions." }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return "Reduce Motion pauses beat sync." }
+        if preferences.exclusions[player.id] != nil { return "This app is excluded." }
+        return rhythm.status(for: player)
     }
     /// Only listen for players while he is there to enjoy them.
     private func followMusic(_ wanted: Bool) {
@@ -595,7 +616,8 @@ final class Desktop: NSObject {
         let needsPlan = preferences.enabled && !sleeping
         let owner: pid_t? = needsPlan ? (process ?? 0) : nil
         if owner != survey.process { sourceDisplay = nil }
-        survey.watch(owner, on: needsPlan ? surroundings.displays : [])
+        survey.watch(owner, on: needsPlan ? surroundings.displays : [],
+                     topInsets: needsPlan ? displays.map(\.cameraInset) : [])
         let movies = survey.plan.movies
         let pointer = movies.blocked.isEmpty && movies.paused.isEmpty ? nil : displayIndex(at: NSEvent.mouseLocation)
         movieDisplay = movies.activeDisplay(for: process, pointer: pointer)
@@ -606,10 +628,6 @@ final class Desktop: NSObject {
             displayAsleep: sleeping, ownCursor: manners.makingWay, fullscreen: covered,
             avoidVideo: movieDisplay != nil, pausedVideo: resumed)
         artWatch.follow(proposed.drawing && preferences.drawingMode == .auto ? front : nil)
-        let dance = preferences.rhythm.permits(front?.bundleIdentifier,route:proposed,
-            music:preferences.music,still:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-            pointerOnly:solo,sight:preferences.gameSight.enabled,screens:displays.count)
-        rhythm.configure(dance ? process : nil,preferences.rhythm.mode(for:front?.bundleIdentifier ?? "")) { [weak self] in self?.expedite() }
         let next = proposed.reason
         let changed = route != proposed || preferences.suspension != next
         if changed {
@@ -628,7 +646,7 @@ final class Desktop: NSObject {
         if solo || next != .game || !preferences.gameSight.enabled { gameMarker.hide() }
         if next == .active {
             if !wantsDot {
-                cursor.release(revoke: true)
+                cursor.release(revoke: true, preserveShape: selectingScreenshot)
                 cursorMode = false
                 retryCursorAt = 0
                 if !preferences.cursorAvailable { preferences.cursorAvailable = true }
@@ -649,7 +667,6 @@ final class Desktop: NSObject {
                 pulse.frugal = wasLowPower
                 pulse.start(on: NSScreen.main)
             }
-            followMusic(!solo && preferences.music)
             followFingers(!solo && preferences.gestures)
             expedite()
         } else if solo && next.isMakingWay {
@@ -670,7 +687,33 @@ final class Desktop: NSObject {
         } else {
             suspend()
         }
+        // Decide after choosing a retreat. An unchanged seat still needs
+        // preference updates, and an occupied spare screen cannot host a pet.
+        refreshMusic(front: front)
         if changed { stateChanged?() }
+    }
+    static func canHearMusic(enabled: Bool, solo: Bool, reason: Suspension, watching: Bool) -> Bool {
+        enabled && !solo && (reason == .active || (watching && reason.isMakingWay))
+    }
+    private func refreshMusic(front: NSRunningApplication?) {
+        let enabled = Self.canHearMusic(enabled: preferences.music, solo: solo,
+                                        reason: reason, watching: outing == .watching)
+        followMusic(enabled)
+        guard enabled else { rhythm.stop(); return }
+        let dance = preferences.rhythm.permits(front?.bundleIdentifier,route:route,
+            music:preferences.music,still:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            pointerOnly:solo,sight:preferences.gameSight.enabled,screens:displays.count)
+        let wake: () -> Void = { [weak self] in self?.expedite() }
+        if dance {
+            rhythm.configure(front?.processIdentifier,preferences.rhythm.mode(for:front?.bundleIdentifier ?? ""),wake:wake)
+        } else if let player=preferences.rhythm.player,
+                  preferences.music, !solo, preferences.exclusions[player.id] == nil,
+                  !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                  !LivingBuild.preview, route.reason == .active, !route.inGame, !route.drawing {
+            rhythm.selectPlayer(player,config:preferences.rhythm,wake:wake)
+        } else {
+            rhythm.stop()
+        }
     }
     func request(_ clip: Clip) {
         guard reason == .active || outing == .watching else { return }
@@ -719,6 +762,11 @@ final class Desktop: NSObject {
         inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: MouseSample.mask) { [weak self] e in
             guard let self, self.reason == .active else { return }
             if self.selectingScreenshot || self.lofty || IsSecureEventInputEnabled() {
+                if self.selectingScreenshot, !self.surroundings.awaitingGuide,
+                   self.surroundings.guide?.canReplacePointer == true, !self.lofty,
+                   !IsSecureEventInputEnabled(), self.cursor.owned {
+                    self.cursor.reassert()
+                }
                 self.expedite()
                 return
             }
@@ -736,7 +784,7 @@ final class Desktop: NSObject {
             }
             else { self.mouseSample.note(e) }
             self.pad?.scrolled(e)
-            if e.type == .leftMouseDown && (self.company.riding || !self.survey.plan.movies.paused.isEmpty) {
+            if e.type == .leftMouseDown {
                 self.survey.lookAgain(after: 0.04)
             }
             if e.type == .leftMouseDown || e.type == .rightMouseDown { self.expectMenu() }
@@ -1011,13 +1059,11 @@ final class Desktop: NSObject {
         let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard let seat = next.seat else {
             if reason == .video {
-                followMusic(false)
                 goAway()
                 return
             }
             if outing == .leaving || outing == .gone { return }
             if there && !calm {
-                followMusic(false)
                 outing = .leaving
                 set(out: next, now: now)
             } else {
@@ -1032,7 +1078,6 @@ final class Desktop: NSObject {
             sc_enter(engine, calm ? next.at : Retreat.outside(next.at, on: displays[seat].limits, size: preferences.size))
         }
         outing = .watching
-        followMusic(preferences.music)
         set(out: next, now: now)
     }
     private func set(out next: Retreat, now: Double) {
@@ -1196,6 +1241,7 @@ final class Desktop: NSObject {
         if abs(1 - stature) < 0.002 { stature = 1 }
         var options = preferences.options
         options.size *= stature
+        rhythm.observe(now:now)
         sc_tell(engine, world(typing: mayType))
         var input = SCInput()
         input.now = now
@@ -1307,15 +1353,19 @@ final class Desktop: NSObject {
     }
 
     /// A screenshot often starts without changing the frontmost application.
-    /// Release *before* evaluating home, Dock and app-specific pointer rules.
+    /// A verified selection or ordinary dialog can carry the pointer lease across.
+    /// Always yield on protected screens, secure fields and unknown shields.
     private func yieldForScreenshot() {
         readyToVisit = false
         deskTricks.picked = nil
+        if surroundings.guide?.canReplacePointer != true || surroundings.awaitingGuide ||
+            !wantsDot || lofty || IsSecureEventInputEnabled() {
+            cursor.release(revoke: true, preserveShape: true)
+        }
         guard !selectingScreenshot else { return }
         selectingScreenshot = true
         contact = 0
         soloPress = false
-        cursor.release(revoke: true, preserveShape: true)
         cursorMode = false
         currentMode = 0
         surroundings.watch.forget()
@@ -1344,8 +1394,14 @@ final class Desktop: NSObject {
         guard reason == .active else { return }
         let mouse = NSEvent.mouseLocation
         let point = SCPoint(x: mouse.x, y: -mouse.y)
-        guard let index = displayIndex(at: mouse) else { pointerGuide.clear(); return }
+        guard let index = displayIndex(at: mouse) else {
+            if selectingScreenshot { cursor.release(revoke: true, preserveShape: true) }
+            pointerGuide.clear()
+            return
+        }
+        if displays.count > 1 { pulse.follow(screen(of: index)) }
         if survey.plan.movies.blocked.contains(index) {
+            if selectingScreenshot { cursor.release(revoke: true, preserveShape: true) }
             pointerGuide.clear()
             refresh()
             return
@@ -1366,17 +1422,44 @@ final class Desktop: NSObject {
             lastPoint = mouse
             lastTick = now
             if let context = PointerGuide.resolve(surroundings.guide, shield: surroundings.screenshot,
-                secureInput: secureInput, systemSession: lofty || locked || away || screenAsleep) {
+                secureInput: secureInput, systemSession: lofty || locked || away || screenAsleep || surroundings.awaitingGuide) {
                 let theme = preferences.pointerTheme
+                let selecting = context == .selection
+                let replace = context.canReplacePointer && wantsDot && !secureInput && cursor.pointerIsVisible != nil
+                if !replace { cursor.release(revoke: true, preserveShape: true) }
                 pointerGuide.show(context, at: mouse, display: displays[index], ceiling: ceiling,
                     model: model, size: preferences.size, pet: !solo && theme == nil,
                     held: context == .selection && NSEvent.pressedMouseButtons & 1 != 0, now: now,
                     target: surroundings.number, reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                    style: theme?.style(size: preferences.themeSize) ?? preferences.dotStyle, theme: theme)
-                pulse.next(after: context == .systemOnly ? 0.05 : 1.0 / 60, moving: false)
+                    style: theme?.style(size: preferences.themeSize) ?? preferences.dotStyle, theme: theme,
+                    customPointer: replace)
+                if selecting {
+                    // The selector can pause a display link. Keep a short
+                    // fallback active only while this surface is in use.
+                    pulse.bridge(until: now + 0.16)
+                }
+                if replace {
+                    if pointerGuide.visiblePointer(above: surroundings.number, now: now) {
+                        if selecting {
+                            cursor.followSelection(in: displays[index].area(below: ceiling), now: now)
+                        } else {
+                            // Dialogs never reserve a region or drag. If the OS needs
+                            // its own pointer, keep only the pet beside the prompt.
+                            cursor.shelter(nil)
+                            _ = cursor.acquire(now: now, preserveShape: true)
+                        }
+                    } else {
+                        cursor.release(revoke: true, preserveShape: true)
+                    }
+                    if !cursor.owned || cursor.pointerIsVisible != false {
+                        pointerGuide.suppressPointer(now: now)
+                    }
+                }
+                pulse.next(after: context == .systemOnly ? 0.05 : 1.0 / 60, moving: selecting)
                 return
             }
             pointerGuide.clear()
+            cursor.shelter(nil)
             selectingScreenshot = false
             retryCursorAt = now
             suppressed = false
@@ -1390,7 +1473,6 @@ final class Desktop: NSObject {
             suppressed = false
             stature = Self.nearlyGone
         }
-        if displays.count > 1 { pulse.follow(screen(of: index)) }
         let now = ProcessInfo.processInfo.systemUptime
         let elapsed = min(0.1, max(0, now - lastTick))
         lastTick = now
@@ -1474,6 +1556,7 @@ final class Desktop: NSObject {
             ? sc_cursor_bounds(point, limits[index], limits, Int32(limits.count))
             : limits[index]
         let typing = mayType
+        rhythm.observe(now:now)
         let activity = world(typing: typing)
         sc_tell(engine, activity)
         sc_gesture(engine, gesture)

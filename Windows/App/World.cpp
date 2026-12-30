@@ -62,6 +62,14 @@ Program Program::from(HWND root) {
                 p.process = owner;
         }
     }
+    const auto window = p.window;
+    p = processInfo(p.process);
+    p.window = window;
+    return p;
+}
+Program Program::processInfo(DWORD pid) {
+    Program p;
+    p.process = pid;
     const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, p.process);
     if (!h)
         return p;
@@ -596,6 +604,67 @@ bool gamePlaying(DWORD process) {
             return true;
     }
     return false;
+}
+PlayerOutput musicOutput(const wstring &identity, const vector<wstring> &excluded, DWORD prefer) {
+    if (!Program::validId(identity))
+        return {};
+    Ref<IMMDeviceEnumerator> devices;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                __uuidof(IMMDeviceEnumerator), devices.any())))
+        return {};
+    // Browsers normally play through a different PID than the one owning
+    // the visible window. Only accept an exact package ID or full image
+    // path, and never a shared session, title, substring or friendly name.
+    PlayerOutput result{};
+    for (auto flow : {eRender, eCapture}) {
+        if (flow == eCapture && !result.pid)
+            break;
+        Ref<IMMDeviceCollection> endpoints;
+        UINT count = 0;
+        if (FAILED(devices->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, endpoints.put())) ||
+            FAILED(endpoints->GetCount(&count)))
+            return {};
+        for (UINT i = 0; i < count; ++i) {
+            Ref<IMMDevice> device;
+            Ref<IAudioSessionManager2> manager;
+            Ref<IAudioSessionEnumerator> all;
+            int n = 0;
+            if (FAILED(endpoints->Item(i, device.put())) ||
+                FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
+                                        manager.any())) ||
+                FAILED(manager->GetSessionEnumerator(all.put())) || FAILED(all->GetCount(&n))) {
+                if (flow == eCapture)
+                    return {};
+                continue;
+            }
+            for (int j = 0; j < n; ++j) {
+                Ref<IAudioSessionControl> session;
+                AudioSessionState state{};
+                if (FAILED(all->GetSession(j, session.put())) || FAILED(session->GetState(&state)) ||
+                    state != AudioSessionStateActive)
+                    continue;
+                const auto info = session.as<IAudioSessionControl2>();
+                DWORD pid = 0;
+                if (!info || info->GetProcessId(&pid) != S_OK || !pid || pid == GetCurrentProcessId())
+                    continue;
+                const auto p = Program::processInfo(pid);
+                if (p.identity() != identity || p.exe.empty())
+                    continue;
+                // Avoid dancing to a call. Only the session state is checked
+                // on input endpoints. Never open an input stream or meter.
+                if (flow == eCapture ||
+                    std::find(excluded.begin(), excluded.end(), p.exe) != excluded.end())
+                    return {};
+                Ref<Meter> level;
+                float peak = 0;
+                session->QueryInterface(meterID, level.any());
+                const bool on = level && SUCCEEDED(level->GetPeakValue(&peak)) && peak > .0004f;
+                if ((on && (!result.audible || pid == prefer)) || (!result.pid && pid == prefer))
+                    result = {pid, on};
+            }
+        }
+    }
+    return result;
 }
 Ears::Ears(HANDLE s) : quit(CreateEventW(nullptr, TRUE, FALSE, nullptr)), stir(s) { thread = CreateThread(nullptr, 0, run, this, 0, nullptr); }
 Ears::~Ears() {

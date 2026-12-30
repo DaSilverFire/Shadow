@@ -56,65 +56,22 @@ HANDLE launch(const wstring &words, DWORD *number = nullptr) {
 
 vector<uint8_t> Pointer::picture(int side, const DotStyle &s, bool hollow, TextMouse::Phase phase) {
     using Phase = TextMouse::Phase;
-    // Gold like his eyes, if nobody has chosen something else. The dark line keeps it clear of a
-    // pale page and the light one of a dark page, and of him.
-    if (!hollow && phase == Phase::Plain && s.decor.shape != TipShape::Dot)
-        return tipPixels(s, side, side / 32.);
-    vector<uint8_t> out(size_t(side) * side * 4);
     if (phase == Phase::Hidden)
-        return out;
-    const bool text = phase != Phase::Plain;
-    const bool beam = text && s.text.beam();
-    const bool thin = text && s.text.kind == TextPointer::Dot;
-    const double k = side / (beam ? double(beamCanvas) : 32.) * (thin ? s.textScale(phase == Phase::Selecting) : 1);
-    const double middle = side / 2 + .5;
-    const auto dye = [](uint32_t v) { return std::array<double, 3>{(v & 255) / 255., (v >> 8 & 255) / 255., (v >> 16 & 255) / 255.}; }; // blue, green, red
-    const auto disc = dye(s.outer.value_or(DotStyle::cream)), line = dye(s.outline.value_or(DotStyle::ink)), core = dye(s.inner.value_or(DotStyle::gold));
-    const auto inside = [](double radius, double d) { return std::clamp(radius - d + .5, 0., 1.); };
-    if (beam) {
-        // Distance to a round stroke. The two tips curl outward along short quadratic arcs.
-        const auto pen = dye(s.text.color.value_or(DotStyle::ink));
-        const double rim = pen[2] * .25 + pen[1] * .66 + pen[0] * .09 > .56 ? .05 : 1;
-        const double r = s.text.length() * .5, half = s.text.width() * .5;
-        const double start = s.text.kind == TextPointer::Split ? 2.75 : 0;
-        for (int y = 0; y < side; y++)
-            for (int x = 0; x < side; x++) {
-                const double u = std::abs(x + .5 - middle) / k, v = std::abs(y + .5 - middle) / k;
-                if (u > r * .37 + 4 || v > r + 4)
-                    continue;
-                double distance = std::hypot(u, v - std::clamp(v, start, r));
-                if (s.text.kind != TextPointer::Slim && v > r - 6) {
-                    double a = 0, b = r - 1.5;
-                    for (int j = 1; j <= 6; j++) {
-                        const double t = j / 6., c = t * (1 - t) + r * .37 * t * t, d = r - 1.5 * (1 - t) * (1 - t);
-                        const double dx = c - a, dy = d - b, f = std::clamp(((u - a) * dx + (v - b) * dy) / (dx * dx + dy * dy), 0., 1.);
-                        distance = std::min(distance, std::hypot(u - a - f * dx, v - b - f * dy));
-                        a = c, b = d;
-                    }
-                }
-                uint8_t *pixel = out.data() + size_t(y * side + x) * 4;
-                const double fg = inside(half * k, distance * k), bg = inside((half + 1) * k, distance * k) * .98;
-                for (int i = 0; i < 3; i++)
-                    pixel[i] = uint8_t(std::lround(255 * mix(rim, pen[i], fg)));
-                pixel[3] = uint8_t(std::lround(255 * (fg + bg * (1 - fg)) * (hollow ? .68 : 1)));
-            }
-        return out;
+        return vector<uint8_t>(size_t(side) * side * 4);
+    if (phase == Phase::Plain && !hollow)
+        return tipPixels(s, side, side / 32.);
+    if (phase != Phase::Plain && s.text.beam())
+        return writingPixels(side, side / double(beamCanvas), s, hollow);
+    auto text = s;
+    text.decor = {};
+    if (phase != Phase::Plain) {
+        if (s.text.kind == TextPointer::Ring)
+            return writingPixels(side, side / 32., text, false);
+        return tipPixels(text, side, side / 32. * s.textScale(phase == Phase::Selecting));
     }
-    hollow = text ? s.text.kind == TextPointer::Ring : hollow;
-    for (int y = 0; y < side; y++)
-        for (int x = 0; x < side; x++) {
-            const double d = std::hypot(x + .5 - middle, y + .5 - middle);
-            const double hole = hollow ? inside((s.innerRadius() - .7) * k, d) : 0, faint = hollow ? .58 * (1 - hole) : 1;
-            const double edge = inside(s.radius() * k, d) * s.rim() * faint, dark = inside(s.innerRadius() * k, d) * faint;
-            const double middle_ = hollow ? 0 : inside((s.innerRadius() - s.line()) * k, d);
-            double c[4] = {};
-            for (size_t i = 0; i < 3; i++)
-                c[i] = mix(mix(disc[i], line[i], dark), core[i], middle_);
-            c[3] = edge + dark * (1 - edge);
-            for (int i = 0; i < 4; i++)
-                out[size_t(y * side + x) * 4 + i] = uint8_t(std::lround(255 * std::clamp(c[i], 0., 1.)));
-        }
-    return out;
+    // While typing, keep the character underneath the dot legible.
+    text.text.kind = TextPointer::Ring;
+    return writingPixels(side, side / 32., text, true);
 }
 int Pointer::cursorSide(UINT dpi) { return sideFor(dpi); }
 vector<uint8_t> Pointer::forRole(DWORD id, int side, const DotStyle &style, bool typing, TextMouse::Phase phase) {
@@ -137,8 +94,14 @@ POINT Pointer::hotspot(DWORD id, int side, const DotStyle &s) {
 HCURSOR Pointer::themed(UINT dpi, DWORD role, const DotStyle &s) {
     const int base = sideFor(dpi);
     const int side = role == 32512 || role == 32649 || role == 32513
-                         ? std::min(256, (base * 40 + 16) / 32) : base;
+                         ? std::min(256, (base * 40 + 16) / 32)
+                         : toolSide(role, base);
     return make(forRole(role, side, s), side, hotspot(role, side, s), dpi);
+}
+HCURSOR Pointer::tool(UINT dpi, Arrow role, const DotStyle &s) {
+    const int base = sideFor(dpi);
+    const int side = std::min(256, (base * 48 + 16) / 32);
+    return make(toolPixels(side, side / 48., role, s), side, {side / 2, side / 2}, dpi);
 }
 HCURSOR Pointer::make(UINT dpi, const DotStyle &s, bool hollow) {
     if (s.theme >= 0)
@@ -155,7 +118,9 @@ void Pointer::style(const DotStyle &s, UINT dpi) {
 }
 bool Pointer::replace(DWORD id, UINT dpi, TextMouse::Phase phase, bool typing) {
     const int base = sideFor(dpi);
-    const int side = standardArrow(id) != Arrow::None || phase == TextMouse::Phase::Plain ? base : textSide(base, how);
+    const int side = standardArrow(id) != Arrow::None || phase == TextMouse::Phase::Plain
+                         ? toolSide(id, base)
+                         : textSide(base, how);
     const auto c = how.theme >= 0 ? themed(dpi, id, how)
                                   : make(forRole(id, side, how, typing, phase), side, {side / 2, side / 2}, dpi);
     if (!c)
@@ -439,7 +404,7 @@ bool Pointer::wear(const uint8_t *bits, size_t row, Size size, POINT hand, UINT 
     if (!shape)
         return false;
     if (dot.empty() || dotFor != dpi || shape != wornRole) {
-        dotSide = sideFor(dotFor = dpi);
+        dotSide = toolSide(shape, sideFor(dotFor = dpi));
         if (shape == 32513)
             dotSide = textSide(dotSide, how);
         wornRole = shape;

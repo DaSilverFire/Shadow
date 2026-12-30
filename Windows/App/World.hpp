@@ -23,6 +23,7 @@ struct Program {
     wstring appId;     // package application ID when supplied by Windows
     static Program inFront();
     static Program from(HWND);
+    static Program processInfo(DWORD pid);
     wstring identity() const;
     static wstring fileId(wstring path);
     static bool validId(const wstring &);
@@ -86,6 +87,13 @@ class Menus {
 
 // ---- Sound and power ------------------------------------------------------------------------
 bool gamePlaying(DWORD process);
+// Match Windows' active output to the chosen application. Only session
+// metadata and meter levels are used here. No audio samples are requested.
+struct PlayerOutput {
+    DWORD pid = 0;
+    bool audible = false;
+};
+PlayerOutput musicOutput(const wstring &identity, const vector<wstring> &excluded, DWORD prefer = 0);
 /// Looks now and then whether a player or a browser is sending sound out, and hears when the
 /// volume is changed. On a thread of its own, as Windows can take its time to answer.
 class Ears {

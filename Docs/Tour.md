@@ -1,12 +1,26 @@
 # A tour of Shadow
 
-[Home](../README.md) · [Get Shadow](https://github.com/DaSilverFire/Shadow/releases/tag/v0.6.0) · [Creator guide](../Art/Creator/README.md)
+[Home](../README.md) · [Get Shadow](https://github.com/DaSilverFire/Shadow/releases/tag/v0.6.1) · [Creator guide](../Art/Creator/README.md)
 
-## Living Desktop · 0.6.0
+## The new cursors · 0.6.1
 
-[![Shadow and Biscuit in the Living Desktop practice room](../Art/Preview/Friends060.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Living-Desktop.mp4)
+[![The open paw and the closed paw, enlarged and at three cursor sizes](../Art/Preview/Grip061.png)](../Art/Preview/Cursors061.png)
 
-[Meet the roommates](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Living-Desktop.mp4) · [Watch the four grips](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Drag.mp4) · [Compare short and long scrolls](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Scroll.mp4) · [Follow Shadow under the wallpaper](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Wallpaper.mp4)
+Grab something in an app that uses an open hand. The paw curls around the same click point as you drag. Release to open it. [See all 31 cursor examples](../Art/Preview/Cursors061.png), including text selection and both sets of resize arrows. The sheet shows the Mac version in Honey. Apps that draw their own tools may use different symbols.
+
+## Follow the beat
+
+Open **Settings → Reactions → Beats → Music** and choose a player or browser. For Apple Music on the web, select the browser playing the song. Pause sound in other tabs if you want the pet to follow one track.
+
+- **My tempo** checks whether the app is playing sound. Tap a tempo or adjust the slider. This also works when protected audio prevents automatic detection.
+- **Detect beats** analyzes the chosen app on your computer, including audio from other tabs. On Mac it requires macOS 14.2 or later and system audio permission. It never saves the stream or uses the microphone.
+- **Remove** clears the chosen player. Reduce Motion pauses beat sync.
+
+## Living Desktop
+
+[![Shadow and Biscuit in the Living Desktop practice room](../Art/Preview/Friends060.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Living-Desktop.mp4)
+
+[Meet the roommates](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Living-Desktop.mp4) · [Watch the four grips](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Drag.mp4) · [Compare short and long scrolls](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Scroll.mp4) · [Follow Shadow under the wallpaper](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Wallpaper.mp4)
 
 Give your pointer pet some company. Open **Studio → Living Desktop** and try a playdate in the practice room. You can have three pets together, each with a personality of its own.
 
@@ -30,7 +44,7 @@ Open **Settings → Cursor → Try moves**. Drag, release and repeat. Shadow cyc
 
 [![Workshop details for eyes, ears, fur and accessories](../Art/Preview/Details060.png)](../Art/Creator/Details/README.md)
 
-Open [Nova](../Art/Creator/Details/Nova.shadowpet) from the [Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip) with **File → Import Pet** on Mac or **Ctrl+O** on Windows. Try changing the star pupils, shaping the ears separately or moving the stars on the cap. Turn [Bramley](../Art/Creator/Details/Bramley.shadowpet) around to see the painted satchel. Save favorite colors in named palettes and adjust how much a handmade accessory bounces.
+Open [Nova](../Art/Creator/Details/Nova.shadowpet) from the [Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Creator-Kit-0.6.1.zip) with **File → Import Pet** on Mac or **Ctrl+O** on Windows. Try changing the star pupils, shaping the ears separately or moving the stars on the cap. Turn [Bramley](../Art/Creator/Details/Bramley.shadowpet) around to see the painted satchel. Save favorite colors in named palettes and adjust how much a handmade accessory bounces.
 
 [Try all four designs](../Art/Creator/Details) · [Workshop details guide](../Art/Creator/Details/README.md)
 
@@ -45,11 +59,11 @@ Open [Nova](../Art/Creator/Details/Nova.shadowpet) from the [Creator Kit](https:
 
 Your clicks still reach the app underneath. Try **Pets → Customize** to paint a marking, give Shadow a wink or build a tiny hat. Prefer a dog, a fox or a rabbit? Open **Pets → Pet library** to meet the rest of the collection.
 
-[Try the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip) · [Choose a pet](#meet-your-new-neighbors) · [Teach a move](#make-a-pet-and-teach-it-a-move)
+[Try the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Creator-Kit-0.6.1.zip) · [Choose a pet](#meet-your-new-neighbors) · [Teach a move](#make-a-pet-and-teach-it-a-move)
 
 ## Workshop
 
-Give Shadow a crescent moon, a white sock or a wink you drew yourself. In **Pets**, choose **Customize** or **+** to start. You can also [download the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip) and open **Solstice** to try a six-frame meow.
+Give Shadow a crescent moon, a white sock or a wink you drew yourself. In **Pets**, choose **Customize** or **+** to start. You can also [download the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Creator-Kit-0.6.1.zip) and open **Solstice** to try a six-frame meow.
 
 | [Paint a coat ▶](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Workshop.mp4) | [Animate a face ▶](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Faces.mp4) |
 | --- | --- |
@@ -71,9 +85,9 @@ Meet **Sola**, **Lumi** and **Leo** in **Pets → Pet library**. If **Update** a
 | [![Brush tails at different levels of fluff](../Art/Preview/Brush051.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Fluff.mp4) | [![Inkwell, Honey, Lagoon, Orchid, Fern and Ember cursor themes](../Art/Preview/Cursors051.png)](../Art/Preview/Cursors051.png) |
 | Try a new head, coat pattern or tail in **Customize → Shape**. Drag the pet to see the fluff from the side. [Open three sample designs](../Art/Creator/WildStudio). | In **Settings → Cursor**, pick **Cursor only**. Try a link, a text field and a window edge. Switch back to your pet whenever you like. |
 
-**Playing a rhythm game?** Open **Settings → Reactions → Music**, choose a game and tap the tempo. Optional beat detection uses the selected game's audio locally. Shadow leaves the microphone alone and never saves the audio.
+**Playing a rhythm game?** Open **Settings → Reactions → Beats → Games**. Choose a game and tap the tempo. Optional beat detection uses the selected game's audio locally. Shadow leaves the microphone alone and never saves the audio.
 
-[Watch the tails move](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Fluff.mp4) · [Hear the new voices](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Wild-Studio.mp3) · [Get the offline collection](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Pets-0.6.0.shadowpack)
+[Watch the tails move](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Fluff.mp4) · [Hear the new voices](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Wild-Studio.mp3) · [Get the offline collection](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Pets-0.6.1.shadowpack)
 
 ## Make a pet your own
 
@@ -128,7 +142,7 @@ Start with **six cats and six dogs**. In [Pets → Pet library](../Art/Preview/L
 <details>
 <summary><strong>Taking Shadow offline?</strong></summary>
 
-Already installed pets carry over. For offline installs, download the [0.6.0 pet pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Pets-0.6.0.shadowpack). On Mac, open the Pet library menu and choose **Use a local pack…**. On Windows, select **Choose pack** or put the file beside `Shadow.exe`. Pick the pets you want to keep. You can remove unused downloads from the library.
+Already installed pets carry over. For offline installs, download the [0.6.1 pet pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Pets-0.6.1.shadowpack). On Mac, open the Pet library menu and choose **Use a local pack…**. On Windows, select **Choose pack** or put the file beside `Shadow.exe`. Pick the pets you want to keep. You can remove unused downloads from the library.
 
 </details>
 
@@ -142,13 +156,13 @@ When a fullscreen app or custom cursor takes over, a free display becomes a play
 
 ## One bow, two jackets
 
-[![Shadow in Clap Club, Shadow wearing just the bow with a sweater, Flynn in Lead Singer and Noodle in Disco Dook](../Art/Preview/Sets042.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Wardrobe-0.6.0.zip)
+[![Shadow in Clap Club, Shadow wearing just the bow with a sweater, Flynn in Lead Singer and Noodle in Disco Dook](../Art/Preview/Sets042.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Wardrobe-0.6.1.zip)
 
 Open **Pets → Customize → Outfit → Pieces**. Give Shadow the **Ribbon bow** from Clap Club and the **Teal varsity** jacket from Bongo Beat. Switch to **Red varsity** to complete Clap Club and watch him jump up to clap. You can replay the reaction from **Sets**.
 
 Mix **130 pieces from 54 sets** across fourteen pet families. Only a complete set unlocks its special reaction. The regular Free Roam tricks work in any outfit.
 
-[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Wardrobe-0.6.0.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Mixes-0.6.0.zip) · [See the set catalog](../Art/Creator/SetCatalog.json)
+[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Wardrobe-0.6.1.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Mixes-0.6.1.zip) · [See the set catalog](../Art/Creator/SetCatalog.json)
 
 Extract the wardrobe and open **Meet the pets.html**. Watch all 54 reactions, save a piece or an outfit, then open its `.shadowpet` file in Shadow and choose **Create**.
 
@@ -208,7 +222,7 @@ Choose a circle, diamond, square, star, flower, heart or paw. Try a comet trail 
 <details>
 <summary><strong>Cursor styles, games and full-screen video</strong></summary>
 
-- **Settings → Cursor → Cursor dot** lets you choose its size and three colors. A link adds two small arcs. The text cursor, [resize arrows](../Art/Preview/Arrows.png) and [tool symbols](../Art/Preview/PointerSymbols.png) use your colors. App-drawn tools can look different.
+- **Settings → Cursor → Cursor dot** lets you choose its size and three colors. The [text cursor, resize arrows and tool symbols](../Art/Preview/Cursors061.png) use your colors. App-drawn tools can look different.
 - [Settings → Apps → Follow apps](../Art/Preview/FollowApps.png) lets you choose which games and apps keep a companion beside the pointer. A separate crosshair stays still and silent.
 - [Free Roam](../Art/Preview/FreeRoam.png) keeps detected full-screen videos clear. On Windows, a paused video in another Brave tab no longer sends your pet away from an ordinary or maximized window. Full-screen playback detection depends on the browser and the playback information it shares.
 
@@ -221,7 +235,7 @@ No account is required. Designs and settings stay on your computer. Sound starts
 
 In supported drawing apps, Auto uses tool labels when available. On Mac, detecting toolbar selections requires existing Accessibility access. You can choose a fixed brush or pencil without it.
 
-During a Mac screenshot selection, the dot marks the selection point while your pet watches nearby. Protected system screens control their own pointer. Shadow uses pointer signals and window geometry. It never saves keystrokes. The Mac video check uses app identity, optional playback state and display wake requests. It does not read page titles, watch the video, sample audio or record the desktop.
+During Mac screenshot selection, your pet follows the selection point at a smaller size. Shadow respects your system pointer setting where macOS allows it. Protected system screens control their own pointer. Shadow uses pointer signals and window geometry. It never saves keystrokes. The Mac video check uses app identity, optional playback state and display wake requests. It does not read page titles, watch the video, sample audio or record the desktop.
 
 </details>
 
@@ -232,7 +246,7 @@ During a Mac screenshot selection, the dot marks the selection point while your 
 Open **Customize → Animate**. Add a pose, tilt the head or raise a paw, then drag the timeline to try it out. Import a clip or save a take to try later. The other actions keep their family movement. [See the Windows editor](../Art/Preview/WindowsAnimate043.png). Try [Mittens and a little wave](../Art/Creator/Mittens.shadowpet) or [the motion-only GLB](../Art/Creator/Hello.glb).
 
 
-Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip) includes [Acorn](../Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](../Art/Creator/Fig.shadowpet), a rabbit with fox movement. Get Clover first to open Fig.
+Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Creator-Kit-0.6.1.zip) includes [Acorn](../Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](../Art/Creator/Fig.shadowpet), a rabbit with fox movement. Get Clover first to open Fig.
 
 [Creator guide](../Art/Creator/README.md) · [Instructions for AI agents](../Art/Creator/AGENTS.md) · [Editable Blender files](../Art/Blender)
 

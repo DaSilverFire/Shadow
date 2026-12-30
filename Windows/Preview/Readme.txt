@@ -9,7 +9,7 @@ Your saved pets, settings and private sounds stay on this computer.
 For a portable copy, extract the whole ZIP into a separate folder and
 open Shadow Drag Preview.exe. Setup and portable copies of 116
 share their own preview profile. They leave regular Shadow alone.
-Keep Shadow-Pets-0.6.0.shadowpack next to the app for all 97 optional
+Keep Shadow-Pets-0.6.1.shadowpack next to the app for all 97 optional
 pets. This is the same verified library used in Shadow 0.5.2.
 
 TRY MOVES

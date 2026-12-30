@@ -3,7 +3,7 @@ import AppKit
 /// A handle and a temporary tool use different geometry. Both are centered on
 /// the original click point, even when the visible artwork is asymmetric.
 enum CursorGlyph: Equatable {
-    case tip(PointerTheme, link:Bool)
+    case tip(PointerTheme, link: Bool)
     case arrow(CursorArrow)
     case tool(CursorTool)
 
@@ -16,7 +16,7 @@ enum CursorGlyph: Equatable {
     }
     func image(style: DotStyle, scale: Double) -> CGImage {
         switch self {
-        case .tip(let theme,let link): return theme.image(link:link,style:style,density:scale)
+        case .tip(let theme, let link): return theme.image(link: link, style: style, density: scale)
         case .arrow(let role): return ArrowInk.image(role, style: style, scale: scale)
         case .tool(.link): return LinkInk.image(style, side: side, scale: scale, includeDot: true)
         case .tool(let role): return ToolInk.image(role, style: style, side: side, scale: scale)
@@ -49,205 +49,314 @@ enum CursorTool: String, CaseIterable {
     }
 }
 
-/// The live control draws only the brackets. Its dot remains the very same
-/// layer with the same colors, scale and hotspot on either side of the link.
+/// Leave the whole live dot to PointerDot, including its shape and animation.
+/// A standalone sample uses the same circle artwork at the original diameter.
 enum LinkInk {
     static func image(_ style: DotStyle, side: Double, scale: Double, includeDot: Bool) -> CGImage {
-        let n = Int((side * min(6, max(1, scale))).rounded())
-        let density = Double(n) / side
-        let page = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n*4,
-                             space: CGColorSpace(name:CGColorSpace.sRGB)!,
-                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        page.translateBy(x: Double(n)/2, y: Double(n)/2)
-        page.scaleBy(x: density, y: density)
-        if includeDot {
-            for (r,ink) in [(style.radius,style.rim), (style.innerRadius,style.line),
-                            (style.innerRadius-style.lineWidth,style.center)] {
-                page.setFillColor(ink)
-                page.fillEllipse(in:CGRect(x:-r,y:-r,width:2*r,height:2*r))
-            }
-        }
-        let gap = style.radius + 3.25
-        let arc = Double.pi * 25 / 180
-        page.setLineCap(.round)
-        for (w,color) in [(3.45,style.rim),(2.31,style.line),(1.11,style.center)] {
-            page.setLineWidth(w)
-            page.setStrokeColor(color)
-            for mid in [0.0,Double.pi] {
-                page.addArc(center:.zero,radius:gap,startAngle:mid-arc,endAngle:mid+arc,clockwise:false)
-                page.strokePath()
-            }
-        }
-        return page.makeImage()!
+        ToolInk.image(.link, style: style, side: side, scale: scale, includeDot: includeDot)
     }
 }
 
-/// Original, small vector drawings. Only the dot preferences provide colors.
+/// Draw in logical points around the click, positive y down. The rim and
+/// keyline follow DotStyle even for inverted ink and bright contrast palettes.
 private struct ToolInk {
     let c: CGContext
     let style: DotStyle
+    var rim: CGColor { style.rim }
+    var ink: CGColor { style.line }
+    var gold: CGColor { style.center }
 
-    static func image(_ role: CursorTool, style: DotStyle, side: Double, scale: Double) -> CGImage {
+    // The Beacon and Inkwell fills sit very close to their outlines.
+    // Borrow the contrasting rim for the inside of the paw or stamp.
+    private var detail: CGColor {
+        func light(_ color: CGColor) -> CGFloat {
+            guard let v = color.components, v.count >= 3 else { return 0 }
+            return 0.21 * v[0] + 0.72 * v[1] + 0.07 * v[2]
+        }
+        let base = light(gold)
+        let contrast = abs(light(ink) - base)
+        return contrast < 0.24 && abs(light(rim) - base) > contrast ? rim : ink
+    }
+
+    static func image(
+        _ role: CursorTool, style: DotStyle, side: Double, scale: Double,
+        includeDot: Bool = true
+    ) -> CGImage {
         let n = Int((side * min(6, max(1, scale))).rounded())
         let density = Double(n) / side
-        let paper = CGContext(
+        let page = CGContext(
             data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        paper.translateBy(x: Double(n) * 0.5, y: Double(n) * 0.5)
-        let size = density * min(1.12, max(0.92, style.arrows.span / 24))
-        paper.scaleBy(x: size, y: -size)
-        paper.setLineCap(.round)
-        paper.setLineJoin(.round)
-        ToolInk(c: paper, style: style).draw(role)
-        return paper.makeImage()!
+        page.translateBy(x: Double(n) / 2, y: Double(n) / 2)
+        page.scaleBy(x: density, y: density)
+        if role == .link && includeDot {
+            let r = style.radius
+            if let dot = CursorShape.circle.image(style, pixels: Int(ceil(4 * r * density))) {
+                page.interpolationQuality = .high
+                page.draw(dot, in: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r))
+            }
+        }
+        let unit = role == .link ? 1 : min(1.12, max(0.92, style.arrows.span / 24))
+        page.scaleBy(x: unit, y: -unit)
+        page.setLineCap(.round)
+        page.setLineJoin(.round)
+        ToolInk(c: page, style: style).draw(role)
+        return page.makeImage()!
     }
 
+    private func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
+    private func oval(_ x: Double, _ y: Double, _ rx: Double, _ ry: Double) -> CGPath {
+        CGPath(ellipseIn: CGRect(x: x - rx, y: y - ry, width: 2 * rx, height: 2 * ry), transform: nil)
+    }
+    private func disc(_ r: Double) -> CGPath { oval(0, 0, r, r) }
+    private func box(_ r: Double, _ corner: Double) -> CGPath {
+        CGPath(
+            roundedRect: CGRect(x: -r, y: -r, width: r * 2, height: r * 2),
+            cornerWidth: corner, cornerHeight: corner, transform: nil)
+    }
+    private func line(_ a: CGPoint, _ b: CGPoint) -> CGPath {
+        let path = CGMutablePath()
+        path.addLines(between: [a, b])
+        return path
+    }
+    private func arc(_ radius: Double, _ start: Double, _ end: Double) -> CGPath {
+        let path = CGMutablePath()
+        path.addArc(center: .zero, radius: radius, startAngle: start, endAngle: end, clockwise: false)
+        return path
+    }
     private func pen(_ path: CGPath, _ color: CGColor, _ width: Double) {
         c.addPath(path)
         c.setLineWidth(width)
         c.setStrokeColor(color)
         c.strokePath()
     }
-    private func solid(_ path: CGPath, _ color: CGColor) {
+    private func fill(_ path: CGPath, _ color: CGColor) {
         c.addPath(path)
         c.setFillColor(color)
         c.fillPath()
     }
-    private func outline(_ path: CGPath, width: Double = 1.7) {
-        pen(path, style.rim, width + 3.4)
-        pen(path, style.line, width + 1.6)
-        pen(path, style.center, width)
+    private func stroke(_ path: CGPath, _ width: Double) {
+        pen(path, rim, width + 4.45)
+        pen(path, ink, width + 2.5)
+        pen(path, gold, width)
     }
-    private func disk(_ radius: Double) -> CGPath {
-        CGPath(
-            ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2), transform: nil
-        )
+    private func enamel(_ path: CGPath) {
+        pen(path, rim, 5.1)
+        pen(path, ink, 2.95)
+        fill(path, gold)
+        let b = path.boundingBoxOfPath
+        c.saveGState()
+        c.addPath(path)
+        c.clip()
+        let inks = [rim.copy(alpha: 0.43)!, gold.copy(alpha: 0)!, ink.copy(alpha: 0)!, ink.copy(alpha: 0.23)!]
+        let surface = CGGradient(
+            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            colors: inks as CFArray, locations: [0, 0.34, 0.63, 1])!
+        c.drawLinearGradient(
+            surface, start: p(b.midX - b.width * 0.22, b.minY), end: p(b.midX + b.width * 0.18, b.maxY),
+            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        c.restoreGState()
     }
-    private func token(_ path: CGPath) {
-        pen(path, style.rim, 3.8)
-        pen(path, style.line, 2.0)
-        solid(path, style.center)
+    private func gleam(_ radius: Double) {
+        pen(arc(radius, 3.53, 4.16), rim, 1.04)
     }
-    private func lines(_ segments: [[CGPoint]]) -> CGPath {
+    private func star(_ x: Double, _ y: Double, _ r: Double) -> CGPath {
         let path = CGMutablePath()
-        for run in segments { path.addLines(between: run) }
+        path.move(to: p(x, y - r))
+        path.addQuadCurve(to: p(x + r, y), control: p(x + r * 0.18, y - r * 0.18))
+        path.addQuadCurve(to: p(x, y + r), control: p(x + r * 0.18, y + r * 0.18))
+        path.addQuadCurve(to: p(x - r, y), control: p(x - r * 0.18, y + r * 0.18))
+        path.addQuadCurve(to: p(x, y - r), control: p(x - r * 0.18, y - r * 0.18))
+        path.closeSubpath()
         return path
     }
-    private func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
-
     private func draw(_ role: CursorTool) {
         switch role {
+        case .link:
+            let r = style.radius + 4.25
+            stroke(arc(r, 2.50, 3.78), 1.75)
+            stroke(arc(r, -0.40, 0.64), 1.75)
+            pen(arc(r, 3.25, 3.60), rim, 0.84)
+            let glint = star(r * 0.88, -r * 0.88 - 1.6, 2.0)
+            pen(glint, rim, 3.15)
+            pen(glint, ink, 1.8)
+            fill(glint, gold)
+        case .grab: openPaw()
+        case .grabbing: curledPaw()
         case .zoomIn, .zoomOut:
-            outline(lines([[p(4.8, 4.8), p(10.6, 10.6)]]), width: 2.6)
-            token(disk(6.8))
-            let sign = CGMutablePath()
-            sign.addLines(between: [p(-3.4, 0), p(3.4, 0)])
-            if role == .zoomIn { sign.addLines(between: [p(0, -3.4), p(0, 3.4)]) }
-            pen(sign, style.line, 1.75)
-        case .link: break // LinkInk keeps the dot at its native size.
-        case .grab, .grabbing:
-            hand(role)
-        case .precise, .cell:
+            stroke(line(p(5.3, 5.3), p(11, 11)), 4.0)
+            pen(line(p(8.8, 9.7), p(10.5, 11.4)), ink.copy(alpha: 0.34)!, 1.0)
+            enamel(disc(8))
+            fill(disc(5.6), ink)
+            fill(disc(4.65), rim)
+            gleam(6.8)
+            pen(line(p(-2.8, 0), p(2.8, 0)), ink, 1.75)
+            if role == .zoomIn { pen(line(p(0, -2.8), p(0, 2.8)), ink, 1.75) }
+        case .precise:
             let ticks = CGMutablePath()
-            for sign in [-1.0, 1.0] {
-                ticks.addLines(between: [p(sign * 4.9, 0), p(sign * 9.1, 0)])
-                ticks.addLines(between: [p(0, sign * 4.9), p(0, sign * 9.1)])
+            for a in [-1.0, 1.0] {
+                ticks.addLines(between: [p(a * 6.1, 0), p(a * 10.6, 0)])
+                ticks.addLines(between: [p(0, a * 6.1), p(0, a * 10.6)])
             }
-            outline(ticks, width: 1.35)
-            if role == .cell {
-                token(CGPath(rect: CGRect(x: -2.1, y: -2.1, width: 4.2, height: 4.2), transform: nil))
-            } else {
-                token(disk(1.45))
-            }
-        case .unavailable:
-            outline(disk(7.25), width: 2.1)
-            outline(lines([[p(-4.7, -4.7), p(4.7, 4.7)]]), width: 1.7)
+            stroke(ticks, 1.55)
+            enamel(disc(1.85))
+            fill(oval(-0.67, -0.7, 0.63, 0.55), rim)
+        case .cell:
+            let cross = CGMutablePath()
+            cross.addLines(between: [
+                p(-3, -9.5), p(3, -9.5), p(3, -3), p(9.5, -3), p(9.5, 3), p(3, 3),
+                p(3, 9.5), p(-3, 9.5), p(-3, 3), p(-9.5, 3), p(-9.5, -3), p(-3, -3),
+            ])
+            cross.closeSubpath()
+            enamel(cross)
+            pen(box(1.9, 0.65), detail, 1.18)
+            pen(line(p(-1.5, -8.1), p(0.7, -8.1)), rim, 1.1)
         case .busy:
-            let arc = CGMutablePath()
-            arc.addArc(center: .zero, radius: 8, startAngle: -1.20, endAngle: 3.72, clockwise: false)
-            outline(arc, width: 2)
-            token(disk(2.1))
+            stroke(arc(8.35, -1.27, 3.04), 2.6)
+            pen(arc(8.35, 0.14, 0.70), rim, 1.0)
+            let head = star(-6.9, -5.6, 3.1)
+            pen(head, rim, 3.7)
+            pen(head, ink, 2.1)
+            fill(head, gold)
+            enamel(disc(2.8))
+            gleam(1.55)
+        case .unavailable:
+            let ban = CGMutablePath()
+            ban.addEllipse(in: CGRect(x: -8.45, y: -8.45, width: 16.9, height: 16.9))
+            ban.move(to: p(-5.98, -5.98))
+            ban.addLine(to: p(5.98, 5.98))
+            stroke(ban, 2.65)
+            pen(arc(8.45, 3.86, 4.48), rim, 1)
         case .help, .copy, .alias, .menu, .remove:
-            let size = min(7, style.radius)
-            token(disk(size))
-            let offset = 4 + size * 0.85
-            c.translateBy(x: offset, y: offset)
-            token(disk(5.6))
-            let path = CGMutablePath()
-            switch role {
-            case .copy:
-                path.addLines(between: [p(-2.9, 0), p(2.9, 0)])
-                path.addLines(between: [p(0, -2.9), p(0, 2.9)])
-            case .remove:
-                path.addLines(between: [p(-2, -2), p(2, 2)])
-                path.addLines(between: [p(2, -2), p(-2, 2)])
-            case .menu:
-                for y in [-2.3, 0, 2.3] { path.addLines(between: [p(-2.8, y), p(2.8, y)]) }
-            case .help:
-                path.move(to: p(-1.9, -2.0))
-                path.addCurve(to: p(0.45, 0.25), control1: p(-1.4, -4.45), control2: p(4.6, -2.9))
-                path.addQuadCurve(to: p(0, 1.1), control: p(0, 0.4))
-                path.addLines(between: [p(0, 3.15), p(0, 3.2)])
-            case .alias:
-                path.move(to: p(-2.9, 2.5))
-                path.addQuadCurve(to: p(2.5, -1.8), control: p(-2.6, -1.8))
-                path.addLines(between: [p(0.25, -3.25), p(2.7, -1.9), p(1, 0.45)])
-            default: break
-            }
-            pen(path, style.line, 1.55)
+            badge(role)
         }
     }
 
-    /// Open hand and closed dragging hand remain separate tool cursors.
-    private func hand(_ role: CursorTool) {
-        let palm = CGMutablePath()
-        let detail = CGMutablePath()
-        if role == .grab {
-            palm.move(to: p(-5.6, 0))
-            palm.addLine(to: p(-7.25, -6.25))
-            palm.addCurve(to: p(-4.48, -7.1), control1: p(-7.85, -8.6), control2: p(-5.2, -9.0))
-            palm.addLine(to: p(-2.6, -2.05))
-            palm.addLine(to: p(-3.2, -9.05))
-            palm.addCurve(to: p(-0.2, -9.2), control1: p(-3.35, -11.25), control2: p(-0.4, -11.8))
-            palm.addLine(to: p(0.4, -2.45))
-            palm.addLine(to: p(1.3, -8.6))
-            palm.addCurve(to: p(4.28, -8.3), control1: p(1.5, -10.8), control2: p(4.47, -10.4))
-            palm.addLine(to: p(3.86, -1.63))
-            palm.addLine(to: p(5.85, -6.15))
-            palm.addCurve(to: p(8.45, -5.2), control1: p(6.8, -8.0), control2: p(9, -6.8))
-            palm.addLine(to: p(6.85, 1.25))
-            palm.addCurve(to: p(4.7, 7.7), control1: p(6.62, 4.25), control2: p(6, 6.4))
-            palm.addLine(to: p(4.7, 9))
-            palm.addLine(to: p(-2.9, 9))
-            palm.addLine(to: p(-2.9, 7.55))
-            palm.addQuadCurve(to: p(-10, 0.6), control: p(-6.6, 5.2))
-            palm.addCurve(to: p(-7.7, -1.4), control1: p(-11.45, -1.5), control2: p(-9.35, -3.3))
-            palm.addLine(to: p(-5.25, 0.9))
-            detail.move(to: p(-4, 0.5))
-            detail.addQuadCurve(to: p(-1.8, 3.35), control: p(-1.6, 1.25))
-        } else {
-            palm.move(to: p(-6.5, -2.55))
-            palm.addLine(to: p(-6.5, -4.7))
-            palm.addCurve(to: p(-3.05, -5.1), control1: p(-6.55, -7.1), control2: p(-3.35, -7.1))
-            palm.addCurve(to: p(0.8, -5.6), control1: p(-2.7, -7.85), control2: p(0.65, -7.7))
-            palm.addCurve(to: p(4.25, -4.65), control1: p(2.4, -7.15), control2: p(4.2, -6.05))
-            palm.addCurve(to: p(7.3, -3.1), control1: p(5.55, -5.4), control2: p(7.3, -4.95))
-            palm.addCurve(to: p(4.35, 5.6), control1: p(7.45, 0.55), control2: p(6.7, 3.35))
-            palm.addLine(to: p(4.35, 7))
-            palm.addLine(to: p(-3.95, 7))
-            palm.addLine(to: p(-3.95, 5.8))
-            palm.addCurve(to: p(-8.55, -0.33), control1: p(-6.1, 4.25), control2: p(-8.55, 2.7))
-            palm.addQuadCurve(to: p(-6.5, -2.55), control: p(-8.9, -2.75))
-            detail.move(to: p(-6.45, -2.55))
-            detail.addLine(to: p(-1.72, -2.0))
-            detail.addCurve(to: p(-4, 1.3), control1: p(1.25, -1.35), control2: p(-0.4, 1.65))
-            for x in [-3.05, 0.8, 4.25] {
-                detail.addLines(between: [p(x, x < 3 ? -5.25 : -4.6), p(x, -2.55)])
-            }
+    // Four toes open toward the viewer, then curl inward for dragging.
+    private func openPaw() {
+        c.rotate(by: -0.12)
+        let paw = CGMutablePath()
+        paw.move(to: p(0, -8))
+        paw.addCurve(to: p(6, -6.35), control1: p(2, -13.4), control2: p(6.9, -11.5))
+        paw.addCurve(to: p(10.35, 0.1), control1: p(10.6, -9.5), control2: p(13.3, -4))
+        paw.addCurve(to: p(0, 10), control1: p(8.8, 2.3), control2: p(9.25, 10.3))
+        paw.addCurve(to: p(-10.35, 0.1), control1: p(-9.25, 10.3), control2: p(-8.8, 2.3))
+        paw.addCurve(to: p(-6, -6.35), control1: p(-13.3, -4), control2: p(-10.6, -9.5))
+        paw.addCurve(to: p(0, -8), control1: p(-6.9, -11.5), control2: p(-2, -13.4))
+        paw.closeSubpath()
+        enamel(paw)
+        for s in [-1.0, 1.0] {
+            fill(oval(s * 3, -6.30, 1.85, 2.67), detail)
+            c.saveGState()
+            c.translateBy(x: s * 8.05, y: -2.84)
+            c.rotate(by: s * 0.47)
+            fill(oval(0, 0, 1.66, 2.45), detail)
+            c.restoreGState()
         }
-        palm.closeSubpath()
-        token(palm)
-        pen(detail, style.line, 1.12)
+        let pad = CGMutablePath()
+        pad.move(to: p(-5, 3.4))
+        pad.addCurve(to: p(0, -2.1), control1: p(-4.2, 1.6), control2: p(-2.6, -2.1))
+        pad.addCurve(to: p(5, 3.4), control1: p(2.6, -2.1), control2: p(4.2, 1.6))
+        pad.addCurve(to: p(0, 6.5), control1: p(6.6, 7.55), control2: p(3.4, 8.4))
+        pad.addCurve(to: p(-5, 3.4), control1: p(-3.4, 8.4), control2: p(-6.6, 7.55))
+        fill(pad, detail)
+        let shine = detail == rim ? gold : rim
+        fill(oval(-3.55, -7.2, 0.72, 0.94), shine)
+        fill(oval(-8.65, -3.3, 0.72, 0.88), shine)
+        pen(line(p(-2.5, 2.95), p(-1.25, 1.35)), shine, 1.18)
+    }
+    private func curledPaw() {
+        c.rotate(by: -0.12)
+        let paw = CGMutablePath()
+        paw.move(to: p(0, -6.38))
+        paw.addCurve(to: p(5.51, -4.74), control1: p(1.69, -8.64), control2: p(5.03, -8.21))
+        paw.addCurve(to: p(9.49, 1.02), control1: p(9.1, -5.94), control2: p(11.67, -2.09))
+        paw.addCurve(to: p(0, 9.77), control1: p(8.1, 5.24), control2: p(7.1, 9.8))
+        paw.addCurve(to: p(-9.49, 1.02), control1: p(-7.1, 9.8), control2: p(-8.1, 5.24))
+        paw.addCurve(to: p(-5.51, -4.74), control1: p(-11.67, -2.09), control2: p(-9.1, -5.94))
+        paw.addCurve(to: p(0, -6.38), control1: p(-5.03, -8.21), control2: p(-1.69, -8.64))
+        paw.closeSubpath()
+        enamel(paw)
+        let pad = CGMutablePath()
+        pad.move(to: p(-4.8, 3.69))
+        pad.addCurve(to: p(0, -1.16), control1: p(-4.1, 1.2), control2: p(-2.35, -1.16))
+        pad.addCurve(to: p(4.8, 3.69), control1: p(2.35, -1.16), control2: p(4.1, 1.2))
+        pad.addCurve(to: p(0, 6.47), control1: p(6.2, 7.76), control2: p(3.3, 8.08))
+        pad.addCurve(to: p(-4.8, 3.69), control1: p(-3.3, 8.08), control2: p(-6.2, 7.76))
+        fill(pad, detail)
+        for s in [-1.0, 1.0] {
+            c.saveGState()
+            c.scaleBy(x: s, y: 1)
+            let fold = CGMutablePath()
+            fold.move(to: p(10.04, -0.46))
+            fold.addCurve(to: p(4.32, 1.97), control1: p(9.68, 2.98), control2: p(6.28, 4.70))
+            fold.addCurve(to: p(0, -1.3), control1: p(2.15, 3.29), control2: p(0, 1.59))
+            fill(fold, gold)
+            let lip = CGMutablePath()
+            lip.move(to: p(9.68, -0.31))
+            lip.addQuadCurve(to: p(4.33, 1.72), control: p(6.78, 2.49))
+            lip.addCurve(to: p(0, -1.3), control1: p(3.23, 0.46), control2: p(0.64, 1.45))
+            lip.addCurve(to: p(4.32, 1.97), control1: p(0, 1.59), control2: p(2.15, 3.29))
+            lip.addCurve(to: p(10.04, -0.46), control1: p(6.28, 4.70), control2: p(9.68, 2.98))
+            fill(lip, ink.copy(alpha: 0.145)!)
+            pen(fold, detail, 1.33)
+
+            let crease = CGMutablePath()
+            crease.move(to: p(3.72, 2.21))
+            crease.addCurve(to: p(5.82, -3.75), control1: p(4.99, 1.28), control2: p(5.55, -0.52))
+            crease.addQuadCurve(to: p(4.77, 2.52), control: p(6.64, -0.22))
+            fill(crease, detail)
+            c.restoreGState()
+        }
+        let center = CGMutablePath()
+        center.move(to: p(-0.68,-1.21))
+        center.addQuadCurve(to: p(0,-5.34), control: p(-0.72,-4.02))
+        center.addQuadCurve(to: p(0.68,-1.21), control: p(0.72,-4.02))
+        fill(center, detail)
+        pen(line(p(-2.52, 4.8), p(-1.8, 3.84)), detail == rim ? gold : rim, 1.12)
+        let glint = CGMutablePath()
+        glint.move(to: p(-3.75,-4.21))
+        glint.addQuadCurve(to: p(-2.48,-5.8), control:p(-3.49,-5.36))
+        pen(glint,rim,1.21)
+    }
+    private func badge(_ role: CursorTool) {
+        let size = min(7, max(4, style.radius))
+        enamel(disc(size))
+        gleam(size - 1.3)
+        let shift = 5 + size * 0.78
+        c.translateBy(x: shift, y: shift)
+        if role == .copy || role == .menu {
+            enamel(box(6.3, 2.7))
+            pen(line(p(-4.4, -5.05), p(-2.45, -5.05)), rim, 0.78)
+        } else {
+            enamel(disc(6.9))
+            gleam(5.55)
+        }
+        let glyph = CGMutablePath()
+        switch role {
+        case .help:
+            glyph.move(to: p(-2.10, -1.99))
+            glyph.addCurve(to: p(0, 0.85), control1: p(-0.95, -6.15), control2: p(5.0, -2.55))
+            glyph.addLine(to: p(0, 1.16))
+            fill(oval(0, 3.6, 1.03, 1.03), detail)
+        case .copy:
+            glyph.addLines(between: [p(-3.55, 0), p(3.55, 0)])
+            glyph.addLines(between: [p(0, -3.55), p(0, 3.55)])
+        case .remove:
+            glyph.addLines(between: [p(-2.64, -2.64), p(2.64, 2.64)])
+            glyph.addLines(between: [p(-2.64, 2.64), p(2.64, -2.64)])
+        case .menu:
+            for y in [-3.0, 0, 3.0] { glyph.addLines(between: [p(-3.4, y), p(3.4, y)]) }
+        case .alias:
+            glyph.move(to: p(-3.8, 2.85))
+            glyph.addQuadCurve(to: p(0.9, -1.15), control: p(-3.1, -1.15))
+            glyph.addLine(to: p(3.6, -1.15))
+            glyph.move(to: p(0.95, -3.8))
+            glyph.addLine(to: p(3.6, -1.15))
+            glyph.addLine(to: p(0.95, 1.65))
+        default: break
+        }
+        pen(glyph, detail, role == .menu ? 1.65 : 1.95)
     }
 }

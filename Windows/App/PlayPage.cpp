@@ -384,6 +384,7 @@ void Pages::strip(const Box &b) {
         if (room->games().progress().active()) said.clear();
     } else {
         const double stride = w / shelfItems.size();
+        shelfArea = {x, bottom, w, window ? 67. : 50.};
         for (int i = 0; i < int(shelfItems.size()); ++i) {
             const Item item = shelfItems[i];
             const Box tile{x + i * stride + 1, bottom, stride - 2, window ? 67. : 50.};

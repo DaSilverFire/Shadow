@@ -55,7 +55,15 @@ struct MacReleases {
     }
 
     static func older(_ lhs: String, than rhs: String) -> Bool {
-        guard let a = parts(lhs), let b = parts(rhs) else { return false }
+        // Locally installed alpha builds precede the matching public version.
+        // Keep the GitHub listing parser strict about public asset names.
+        func rank(_ version: String) -> [Int]? {
+            let alpha = version.hasSuffix("a")
+            let label = alpha ? String(version.dropLast()) : version
+            guard let components = parts(label) else { return nil }
+            return components + [alpha ? 0 : 1]
+        }
+        guard let a = rank(lhs), let b = rank(rhs) else { return false }
         return a.lexicographicallyPrecedes(b)
     }
 
@@ -205,7 +213,7 @@ final class ShadowUpdates: NSObject, ObservableObject {
     func check(automatic: Bool = false, alert: Bool = false) {
         if LivingBuild.preview {
             wantsAlert=alert
-            report("Preview build", "This copy stays on 0.6.0. Use your regular copy of Shadow to check for releases.")
+            report("Preview build", "This preview stays on its current version. Use your regular copy of Shadow to check for releases.")
             return
         }
         guard !automatic || daily else { return }

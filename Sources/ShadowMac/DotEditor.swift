@@ -6,23 +6,10 @@ struct DotSample: View {
     let scale: Double
 
     var body: some View {
-        let size = 2 * style.innerRadius * scale
         let width = 2 * style.radius * scale
-        if style.details.shape != .circle,
-           let icon = style.details.shape.image(style, pixels:Int(ceil(width*3))) {
-            Image(decorative:icon,scale:3).resizable().interpolation(.high).frame(width:width,height:width)
+        if let icon = style.details.shape.image(style, pixels:Int(ceil(width*4))) {
+            Image(decorative:icon,scale:4).resizable().interpolation(.high).frame(width:width,height:width)
                 .accessibilityHidden(true)
-        } else {
-        ZStack {
-            Circle().fill(Color(cgColor: style.rim))
-            Circle().fill(Color(cgColor: style.center))
-                .overlay(
-                    Circle().strokeBorder(Color(cgColor: style.line), lineWidth: style.lineWidth * scale)
-                )
-                .frame(width: size, height: size)
-        }
-        .frame(width: 2 * style.radius * scale, height: 2 * style.radius * scale)
-        .accessibilityHidden(true)
         }
     }
 }
@@ -196,10 +183,14 @@ struct DotEditor: View {
                 if pen.kind == .ring {
                     let r = style.innerRadius
                     let circle = Path(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r))
-                    c.opacity = 0.58
+                    c.opacity = 0.9
                     c.stroke(
                         circle, with: .color(Color(cgColor: style.rim)), lineWidth: 2 * (style.radius - r))
-                    c.stroke(circle, with: .color(Color(cgColor: style.line)), lineWidth: 0.7)
+                    c.stroke(circle, with: .color(Color(cgColor: style.line)), lineWidth: 0.96)
+                    var shine=Path()
+                    shine.addArc(center:.zero,radius:max(0.35,r-1.28),startAngle:.radians(-0.66),
+                                 endAngle:.radians(-2.92),clockwise:true)
+                    c.stroke(shine,with:.color(Color(cgColor:style.center)),style:StrokeStyle(lineWidth:0.9,lineCap:.round))
                 } else {
                     for outer in [true, false] {
                         c.stroke(
@@ -207,6 +198,10 @@ struct DotEditor: View {
                             style: StrokeStyle(
                                 lineWidth: pen.width + (outer ? 2 : 0), lineCap: .round, lineJoin: .round))
                     }
+                    let caps = Path(pen.caps)
+                    c.stroke(caps,with:.color(Color(cgColor:pen.outline)),style:StrokeStyle(lineWidth:3.1,lineJoin:.round))
+                    c.stroke(caps,with:.color(Color(cgColor:pen.ink)),style:StrokeStyle(lineWidth:1.36,lineJoin:.round))
+                    c.fill(caps,with:.color(Color(cgColor:style.center)))
                 }
             }
         }

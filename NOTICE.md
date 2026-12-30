@@ -28,7 +28,7 @@ The Windows package includes the notices and license texts supplied with the Min
 - [Nunito, SIL Open Font License](Windows/Licenses/Nunito.txt)
 - [JSON for Modern C++, MIT license](Windows/Licenses/JSON.txt)
 - [Monocypher, BSD two-clause or CC0](Windows/Licenses/Monocypher.txt)
-- [Unicode character data for pet names, Unicode License v3](Windows/Readme.txt#L402-L444), including the generated data in [LetterData.inc](Windows/App/LetterData.inc)
+- [Unicode character data for pet names, Unicode License v3](Windows/Readme.txt), including the generated data in [LetterData.inc](Windows/App/LetterData.inc)
 
 ### macOS build
 

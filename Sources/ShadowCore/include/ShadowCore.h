@@ -169,7 +169,7 @@ typedef struct {
 // What goes on around him, besides the mouse. Tell him whenever any of it changes.
 typedef struct {
     int32_t tricks; // 1 lets him do things of his own accord now and then
-    int32_t music;  // 1 while something is playing
+    int32_t music;  // 1 for player activity, 2 while following a selected live beat
     int32_t tired;  // 1 while the battery is low
     uint32_t typed; // keys pressed so far. How many, never which
 } SCWorld;

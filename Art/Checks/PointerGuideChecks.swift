@@ -79,6 +79,15 @@ import ShadowCore
                                               full:false,selector:false,elevated:false) == .dialog(prompt))
         precondition(PointerGuide.classify(owner:"demo",level:0,bounds:prompt,
                                               full:false,selector:false,elevated:false) == nil)
+        for owner in ["com.apple.UserNotificationCenter","com.apple.usernotificationcenter",
+                      "com.apple.CoreServicesUIAgent","com.apple.tccd"] {
+            for level in [0,8,24,103,104] {
+                let route=PointerGuide.classify(owner:owner,level:level,bounds:prompt,full:false,selector:false,elevated:false)
+                precondition(route == .dialog(prompt) && route?.canReplacePointer == true)
+            }
+        }
+        precondition(PointerGuide.Context.selection.canReplacePointer)
+        precondition(!PointerGuide.Context.systemOnly.canReplacePointer && !PointerGuide.Context.field.canReplacePointer)
         let domain = "local.shadowcat.selector-check." + UUID().uuidString
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
@@ -89,9 +98,28 @@ import ShadowCore
             DesktopRoute.choose(prefs,sleeping:sleep,identifier:ui,detectedGame:false,
                                 customPointer:true,fullscreen:true,avoidVideo:video)
         }
+        for identity in ["com.apple.dock","com.apple.DOCK","com.apple.notificationcenterui","com.apple.NotificationCenter","com.apple.controlcenter"] {
+            for shape in [CGRect(x:0,y:0,width:1200,height:84), CGRect(x:0,y:0,width:84,height:900), area,prompt] {
+                for z in [20,24,107,1200] {
+                    precondition(PointerGuide.classify(owner:identity,level:z,bounds:shape,full:shape==area,
+                                                      selector:false,elevated:true) == nil)
+                }
+            }
+        }
+        for target in [ui,"com.apple.dock","com.apple.notificationcenterui","com.apple.UserNotificationCenter","com.apple.CoreServicesUIAgent","com.apple.tccd"] {
+            for mode:Int32 in [0,1,2] {
+                prefs.pointerMode = mode
+                let path = DesktopRoute.choose(prefs,sleeping:false,identifier:target,detectedGame:false,
+                                               customPointer:true,fullscreen:true)
+                precondition(path.reason == .active && path.pointerMode(prefs) == mode)
+            }
+        }
+        prefs.pointerMode = 0
         precondition(route().reason == .active && route().pointerMode(prefs) == 0)
         prefs.pointerTheme = .lagoon
-        precondition(route().reason == .active && route().pointerMode(prefs) == 0)
+        precondition(route().reason == .active && route().pointerMode(prefs) == 2)
+        precondition(MacReleases.older("0.6.0",than:"0.6.1a") && MacReleases.older("0.6.1a",than:"0.6.1"))
+        precondition(!MacReleases.older("0.6.1a",than:"0.6.0"))
         precondition(route(sleep:true).reason == .screen && route(video:true).reason == .video)
         prefs.exclusions[ui] = "Screenshot"
         precondition(route().reason == .excluded)
@@ -120,7 +148,7 @@ import ShadowCore
         let panel = CGRect(x:-315,y:65,width:210,height:114)
         let tiny = PointerGuide.portraitSize(87,in:small,dialog:panel)
         precondition(tiny >= 24 && tiny < 62)
-        let fit = PointerGuide.position(at:CGPoint(x:-160,y:96),in:small,size:tiny,avoiding:panel,dragStart:nil)
+        let fit = PointerGuide.position(at:CGPoint(x:-160,y:96),in:small,size:tiny,avoiding:panel)
         precondition(fit != nil && !panel.insetBy(dx:-tiny*0.78,dy:-tiny*0.78).contains(fit!))
         print("PASS narrow dialog placement")
         var cases=0
@@ -128,25 +156,73 @@ import ShadowCore
             for col in 0...32 {
                 for row in 0...20 {
                     let mouse=CGPoint(x:area.minX + CGFloat(col)/32*area.width,y:area.minY + CGFloat(row)/20*area.height)
-                    guard let place=PointerGuide.position(at:mouse,in:area,size:w,avoiding:nil,dragStart:nil) else {
-                        preconditionFailure("missing spot")
-                    }
-                    precondition(area.contains(place) && hypot(mouse.x-place.x,mouse.y-place.y)>w*0.78+16)
                     if prompt.contains(mouse) {
-                        let pet=PointerGuide.position(at:mouse,in:area,size:w,avoiding:prompt,dragStart:nil)!
+                        let pet=PointerGuide.position(at:mouse,in:area,size:w,avoiding:prompt)!
                         precondition(!prompt.insetBy(dx:-w*0.78,dy:-w*0.78).contains(pet))
                     }
-                    if let pet=PointerGuide.position(at:mouse,in:area,size:w,avoiding:nil,
-                                                    dragStart:CGPoint(x:area.midX,y:area.midY)) {
-                        let box=CGRect(x:min(mouse.x,area.midX),y:min(mouse.y,area.midY),
-                                       width:abs(mouse.x-area.midX),height:abs(mouse.y-area.midY))
-                        precondition(!box.insetBy(dx:-w*0.78,dy:-w*0.78).contains(pet))
+                    let center = CGPoint(x:area.midX,y:area.midY)
+                    for radius in [3.5,4.5,9.0,11.0] {
+                        for origin: CGPoint? in [nil,center,CGPoint(x:area.maxX+500,y:area.midY)] {
+                            let p=PointerGuide.selectionPosition(at:mouse,in:area,size:w,dragStart:origin,cursorRadius:radius)!
+                            precondition(area.insetBy(dx:0.78*w,dy:0.78*w).contains(p))
+                            let distance=hypot(p.x-mouse.x,p.y-mouse.y)
+                            // A full selection can leave no nearby outside edge. Even then,
+                            // do not put him at the opposite end of the selection.
+                            precondition(distance >= w*0.72+radius+1.9 && distance < w*1.17+12)
+                            if let start=origin, start != mouse {
+                                let box=CGRect(x:min(mouse.x,start.x),y:min(mouse.y,start.y),
+                                               width:abs(mouse.x-start.x),height:abs(mouse.y-start.y))
+                                let pad=0.8*w+2,reach=0.8*w+max(6,radius+2)
+                                let safe=area.insetBy(dx:pad,dy:pad)
+                                let fits = (mouse.x<=start.x && mouse.x-reach>=safe.minX) ||
+                                    (mouse.x>=start.x && mouse.x+reach<safe.maxX) ||
+                                    (mouse.y<=start.y && mouse.y-reach>=safe.minY) ||
+                                    (mouse.y>=start.y && mouse.y+reach<safe.maxY)
+                                if fits {precondition(!box.insetBy(dx:-w*0.78,dy:-w*0.78).contains(p))}
+                            }
+                        }
                     }
                     cases += 1
                 }
             }
         }
         print("PASS", cases, "positions, dialog separation, selection, protected shield")
+        let firstCorner = PointerGuide.selectionPosition(at: CGPoint(x:area.minX+1,y:area.maxY-1), in: area,
+                                                size: 66, dragStart: nil, cursorRadius:4.5)!
+        let nextCorner = PointerGuide.selectionPosition(at: CGPoint(x:area.minX+8,y:area.maxY-8), in: area,
+                                               size: 66, dragStart: nil, cursorRadius:4.5)!
+        precondition(abs(nextCorner.x-firstCorner.x-7)<0.01 && abs(nextCorner.y-firstCorner.y+7)<0.01)
+        print("PASS moving corners and alpha version ordering")
+        for w in [32.0,48,66] {
+            let mid=CGPoint(x:area.midX,y:area.midY)
+            let p=PointerGuide.selectionPosition(at:mid,in:area,size:w,dragStart:nil,cursorRadius:4.5)!
+            let old=hypot(w*0.78+28,w*0.78+17)
+            let distance=hypot(p.x-mid.x,p.y-mid.y)
+            precondition(distance <= old*0.53)
+            print("Size",w,"center-to-pointer",old,"->",distance)
+        }
+        let synthetic=Surroundings { id,_,_ in
+            switch id {
+            case 71:return Surroundings.Reading(guide:.dialog(prompt))
+            case 72:return Surroundings.Reading(guide:.systemOnly)
+            default:return Surroundings.Reading()
+            }
+        }
+        synthetic.check(window:71,pet:0,now:clock())
+        wait(0.05)
+        precondition(synthetic.guide == .dialog(prompt) && !synthetic.awaitingGuide)
+        synthetic.lookAgain()
+        precondition(synthetic.awaitingGuide)
+        synthetic.check(window:71,pet:0,now:clock())
+        synthetic.check(window:72,pet:0,now:clock())
+        precondition(synthetic.awaitingGuide && synthetic.guide == nil)
+        wait(0.08)
+        precondition(synthetic.guide == .systemOnly && !synthetic.awaitingGuide)
+        synthetic.check(window:73,pet:0,now:clock())
+        wait(0.05)
+        precondition(!synthetic.awaitingGuide && synthetic.guide == nil)
+        print("PASS 24948 compact placements and transitions between owners")
+        if CommandLine.arguments.contains("--geometry-only") { return }
         // A short, nonactivating test surface. No text, imitation of a system
         // alert, or access to another application's window contents.
         let midpoint=CGPoint(x:screen.frame.midX,y:screen.frame.midY)
@@ -184,6 +260,11 @@ import ShadowCore
         precondition(higher && !window.surface.isEmpty && !window.isKeyWindow && !window.canBecomeKey && window.ignoresMouseEvents)
         let local=CGPoint(x:midpoint.x-screen.frame.minX,y:midpoint.y-screen.frame.minY)
         precondition(window.surface.guidePetVisible && window.surface.guidePointer == local)
+        precondition(guide.visiblePointer(above:dialog.windowNumber,now:clock()))
+        precondition(!guide.visiblePointer(above:dialog.windowNumber+1,now:clock()))
+        guide.suppressPointer(now:clock())
+        precondition(window.surface.guidePointer == nil && window.surface.guidePetVisible)
+        precondition(!guide.visiblePointer(above:dialog.windowNumber,now:clock()))
         var chosen=DotStyle().shaped(.heart)
         chosen.inner = 0xff4488
         chosen.diameter = 15
@@ -202,13 +283,24 @@ import ShadowCore
         wait(0.06)
         precondition(!window.surface.guidePetVisible && window.surface.guidePointer == local)
         print("PASS chosen pet, heart, cursor-only theme, prompt hit testing, no typing or click effects")
+        guide.show(.selection, at:midpoint, display:displays[0],ceiling:ceiling,model:model,
+                   size:72,pet:true,held:false,now:clock(),target:0,reduced:false,customPointer:false)
+        // The live canvas schedules the first Metal frame asynchronously after
+        // leaving cursor-only mode. The native-pointer handoff is immediate.
+        precondition(window.surface.guidePointer == nil)
+        let drawnBy=clock()+0.8
+        while !window.surface.guidePetVisible && clock()<drawnBy { wait(0.01) }
+        precondition(window.surface.guidePetVisible && window.surface.guidePointer == nil)
+        guide.show(.selection, at:midpoint, display:displays[0],ceiling:ceiling,model:model,
+                   size:72,pet:false,held:false,now:clock(),target:0,reduced:false,theme:.lagoon)
+        precondition(!window.surface.guidePetVisible && window.surface.guidePointer == local)
         guide.show(.systemOnly,at:midpoint,display:displays[0],ceiling:ceiling,model:model,size:72,pet:true,held:false,
                    now:clock(),target:0,reduced:true)
         precondition(guide.panel == nil && !window.isVisible && !NSApp.isActive)
         print("PASS ordinary modal and clear")
         let first = CGPoint(x:screen.frame.minX + 1,y:screen.frame.minY + 1)
         let far = CGPoint(x:screen.frame.maxX - 1,y:screen.frame.maxY - 1)
-        precondition(PointerGuide.position(at:far,in:screen.frame,size:66,avoiding:nil,dragStart:first) != nil)
+        precondition(PointerGuide.selectionPosition(at:far,in:screen.frame,size:66,dragStart:first,cursorRadius:4.5) != nil)
         let surface = StageView(frame:screen.frame)
         var checked = 0
         let variants: [(CursorShape, PointerTheme?)] = CursorShape.allCases.map { ($0,nil) }

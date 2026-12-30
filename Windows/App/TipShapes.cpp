@@ -124,7 +124,7 @@ vector<uint8_t> tipPixels(const DotStyle &s, int side, double scale, double time
         return {};
     vector<uint8_t> pixels(size_t(side) * side * 4);
     const double ratio = s.innerRadius() / s.radius();
-    const double inner = std::max(ratio * .55, ratio - s.line() / s.radius());
+    const double inner = std::max(.37, ratio - .76 * s.line() / s.radius());
     const uint32_t color[]{0, s.outer.value_or(DotStyle::cream), s.outline.value_or(DotStyle::ink),
                            s.inner.value_or(DotStyle::gold)};
     const double turn = s.decor.turn(time), radius = s.radius() * scale * s.decor.pulse(time);
@@ -136,11 +136,42 @@ vector<uint8_t> tipPixels(const DotStyle &s, int side, double scale, double time
     for (int y = lo; y <= hi; ++y)
         for (int x = lo; x <= hi; ++x) {
             int count[4]{};
+            double white = 0, shade = 0;
             constexpr int n = 4;
             for (int j = 0; j < n; ++j)
                 for (int i = 0; i < n; ++i) {
                     const double u = x - origin + (i + .5) / n - .5, v = y - origin + (j + .5) / n - .5;
-                    ++count[paint(s.decor.shape, u * co + v * si, u * si - v * co, ratio, inner)];
+                    const double tx = u * co + v * si, ty = u * si - v * co;
+                    const int layer = paint(s.decor.shape, tx, ty, ratio, inner);
+                    ++count[layer];
+                    if (layer != 3 || (x == origin && y == origin))
+                        continue;
+                    // Match the enamel highlight of the stationary dot during a pulse and a spin.
+                    const double span = s.decor.shape == TipShape::Paw
+                                            ? .56
+                                            : inner * (s.decor.shape == TipShape::Spark     ? .48
+                                                       : s.decor.shape == TipShape::Diamond ? .75
+                                                       : s.decor.shape == TipShape::Heart   ? .73
+                                                                                            : 1.);
+                    const double px =
+                        (tx + (s.decor.shape == TipShape::Heart ? .19 * inner : 0.)) / span;
+                    const double py = (ty + (s.decor.shape == TipShape::Paw     ? .25
+                                             : s.decor.shape == TipShape::Heart ? -.18 * inner
+                                                                                : 0.)) /
+                                      span;
+                    const double t = std::clamp(((px + .25) * .42 + (1 - py) * 2) / 4.1764, 0., 1.);
+                    const double a = t < .46  ? mix(.55, .02, t / .46)
+                                     : t < .6 ? .02 * (.6 - t) / .14
+                                              : 0.;
+                    const double b = t > .6 ? .32 * (t - .6) / .4 : 0.;
+                    const double qx = px * std::cos(.58) + py * std::sin(.58),
+                                 qy = py * std::cos(.58) - px * std::sin(.58);
+                    auto inside = [](double x, double y) { return x * x + y * y <= 1; };
+                    const double gloss = inside((qx + .06) / .35, (qy - .5) / .16)     ? .92
+                                         : inside((qx - .575) / .115, (qy + .41) / .1) ? .44
+                                                                                       : 0.;
+                    white += a * (1 - gloss) + gloss;
+                    shade += b * (1 - gloss);
                 }
             if (count[0] == n * n)
                 continue;
@@ -148,8 +179,9 @@ vector<uint8_t> tipPixels(const DotStyle &s, int side, double scale, double time
             auto *dst = pixels.data() + size_t(y * side + x) * 4;
             for (int k = 0; k < 3; ++k) {
                 const auto component = [&](int i) { return (color[i] >> (8 * k)) & 255; };
-                dst[k] = uint8_t(
-                    std::lround((a * component(1) + b * component(2) + c * component(3)) / alpha));
+                dst[k] = uint8_t(std::lround((a * component(1) + (b + shade) * component(2) +
+                                              (c - white - shade) * component(3) + white * 255) /
+                                             alpha));
             }
             dst[3] = uint8_t(std::lround(255 * alpha / (n * n)));
         }

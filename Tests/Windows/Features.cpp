@@ -671,6 +671,22 @@ static void movies() {
         const auto spare = live.protection(other, 2, true);
         check(spare.movie(2) < 0 && spare.movie(0) == 0 && spare.movie(1) == 1 && spare.blocked.size() == 2,
               "second window of the same process keeps following on its own screen");
+        const Program editor{HWND(42), 99, {}, L"editor.exe"};
+        const Program player{HWND(2), 41, {}, b.exe};
+        for (int turn = 0; turn < 6; ++turn) {
+            const auto handoff =
+                live.protection(turn % 2 ? editor : Program{}, turn % 2 ? 2 : -1, false);
+            check(handoff.movie(0) == 0 && handoff.movie(1) == 1 && handoff.movie(2) < 0,
+                  "switching focus elsewhere leaves both playing monitors protected");
+        }
+        check(live.protection(player, 1, false).blocked == std::set<int>{0},
+              "a restored standalone player releases its old display before the next poll");
+        check(live.protection(editor, 0, true).blocked == std::set<int>{1},
+              "new fullscreen surface cannot inherit the previous browser movie");
+        check(live.protection(editor, 1, true).blocked == std::set<int>{0},
+              "new fullscreen surface cannot inherit the previous standalone player");
+        check(live.protection(player, 2, true).blocked == std::set<int>({0, 2}),
+              "moving a player clears the old display and protects the new one");
         check(tabs.deadline() > 5 && tabs.deadline() <= 5.67, "a stalled service cannot pin a stale browser video");
         live.expire();
         check(live.blocked == std::set<int>{1} && live.browserVideo.empty(), "expiration keeps the dedicated player clear");
@@ -1202,6 +1218,22 @@ static void settings() {
     check(p.dot.outer == outer && p.dot.diameter == radius && p.dot.text.kind == TextPointer::Dot, "3.2 settings load with the default text dot");
     check(p.dot.arrows == ArrowStyle{}, "older profiles gain directional arrows and move handles");
     check(p.edges.enabled && !p.sight.enabled && !p.sound && p.pets.empty(), "new controls have safe defaults");
+    check(!p.rhythm.player, "existing users have no automatic music player");
+    {
+        const auto player = Program::fileId(L"C:\\Music\\Browser.exe");
+        p.rhythm.player = MusicPlayer{player, {L"Browser", 171, true}};
+        check(p.rhythm.add(player, L"Game"), "same app may have an independent game rule");
+        p.save();
+        check(Prefs::load().rhythm == p.rhythm,
+              "player identity, tempo and approval restored independently");
+        p.rhythm.player.reset();
+        p.save();
+        const auto gameOnly = Prefs::load().rhythm;
+        check(!gameOnly.player && gameOnly.rules == p.rhythm.rules,
+              "player reset clears just its own permission");
+        p.rhythm.rules.clear();
+        p.save();
+    }
     check(p.sight.roam == RoamSettings{} && p.sight.roam.enabled && p.sight.roam.memes,
           "old profiles default to enabled roaming acts");
     const DWORD off = 0, on = 1;

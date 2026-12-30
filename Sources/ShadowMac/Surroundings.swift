@@ -102,6 +102,9 @@ final class Surroundings {
     // interactive layer needs the pointer. Its idle backdrop and thumbnail do not.
     private(set) var screenshot = false
     private(set) var guide: PointerGuide.Context?
+    // A window change can replace a normal sheet with a protected system
+    // surface. Wait for its own inspection before borrowing another cursor.
+    private(set) var awaitingGuide = false
     static func captureTool(_ owner: String?) -> Bool {
         let id = owner?.lowercased()
         return id == "com.apple.screencaptureui" || id == "com.apple.screenshot.launcher"
@@ -179,6 +182,7 @@ final class Surroundings {
         takesOver = false
         screenshot = false
         guide = nil
+        awaitingGuide = false
         overDialog = false
         lookAgain()
     }
@@ -200,6 +204,7 @@ final class Surroundings {
     private var asked = 0
     /// Another app came to the front, and may have brought a window that belongs on top.
     func lookAgain() {
+        if guide != nil { awaitingGuide = true }
         revision &+= 1
         requested = false
         requestedAt = -.infinity
@@ -267,7 +272,10 @@ final class Surroundings {
 
     func check(window found: Int, pet him: Int, now: Double) {
         guard found != number || him != asked || now >= nextOrderCheck else { return }
-        if found != number { guide = nil }
+        if found != number {
+            awaitingGuide = found > 0 && (awaitingGuide || guide != nil || screenshot)
+            guide = nil
+        }
         if found != number || him != asked {
             lastOrderRequest = -.infinity
             level = 0
@@ -319,7 +327,7 @@ final class Surroundings {
                     return
                 }
                 self.requestedAt = -.infinity
-                let different = self.level != reading.level || self.belongsToDock != reading.dock
+                let different = self.awaitingGuide || self.level != reading.level || self.belongsToDock != reading.dock
                     || self.takesOver != reading.covers || self.overDialog != reading.dialog
                     || self.frame != reading.frame || self.screenshot != reading.screenshot || self.guide != reading.guide
                 self.level = reading.level
@@ -327,9 +335,10 @@ final class Surroundings {
                 self.belongsToDock = reading.dock
                 self.takesOver = reading.covers
                 self.screenshot = reading.screenshot
+                self.awaitingGuide = false
                 self.guide = reading.guide
                 self.overDialog = reading.dialog
-                if reading.covers || reading.dialog {
+                if reading.covers || reading.dialog || reading.guide != nil {
                     self.nextOrderCheck = ProcessInfo.processInfo.systemUptime + (reading.covers ? 0.075 : 0.16)
                 }
                 if different { self.changed?() }
@@ -361,7 +370,14 @@ final class Surroundings {
         // The desktop picture can belong to the Dock as well. That is far below.
         let app = owner > 0 ? NSRunningApplication(processIdentifier: owner) : nil
         let bundle = app?.bundleIdentifier
-        reading.dock = level > 0 && bundle == "com.apple.dock"
+        reading.dock = level > 0 && bundle?.lowercased() == "com.apple.dock"
+        if level > 0, PointerGuide.desktopSurface(bundle) {
+            // Keep the normal desktop renderer. Recheck the stacking order
+            // if the system panel has come in above us.
+            reading.dialog = true
+            reading.covers = !Self.above(found, pet: him)
+            return reading
+        }
         if isSelector(owner: bundle, level: level, coversDisplay: reading.covers && !reading.dialog) {
             reading.screenshot = true
             reading.covers = true

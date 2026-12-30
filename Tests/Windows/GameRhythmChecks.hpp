@@ -2,6 +2,21 @@
 // A simulated player and generated impulses. No audio devices, audio
 // sessions, foreground windows, user input or real program identities.
 void gameRhythm() {
+    expect(Dance::activity(true, true, {.4, .8, 135}, false) == 2, "selected beat stays live");
+    expect(Dance::activity(true, true, {}, true) == 0, "no false beat on unrelated audio");
+    expect(Dance::activity(true, false, {}, true) == 1, "legacy presence");
+    expect(Dance::activity(false, true, {.4, .8, 135}, true) == 0, "music off");
+    expect(Desktop::Route{}.allowsPlayer(), "ordinary app permits music");
+    for (auto reason : {Desktop::Crosshair, Desktop::Snipping, Desktop::Game, Desktop::Video,
+                        Desktop::Disabled, Desktop::Excluded, Desktop::FullScreen, Desktop::Screen})
+        expect(!Desktop::Route{reason}.allowsPlayer(), "suspended music source");
+    for (bool automatic : {true, false}) {
+        const MusicPlayer sample{Program::fileId(L"C:\\Music\\Player.exe"),
+                                 {L"Player | sample", 162, automatic}};
+        expect(MusicPlayer::parse(sample.record()) == sample, "player consent roundtrip");
+        expect(!MusicPlayer::parse(sample.record() + L"\tM|120|bad"), "ambiguous player");
+        expect(!MusicPlayer::parse(L"file:player.exe\tA|140|Player"), "no basename only");
+    }
     scope = "rhythm";
     const auto key = Program::fileId(L"C:\\Test\\osu!.exe");
     RhythmGames settings;

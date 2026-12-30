@@ -391,7 +391,11 @@ void arrows(Studio &studio) {
         const double x = panel ? 149 : 373, y = panel ? 424 : 425;
         const Spot grip{x,y};
         expect(!s.pages.onDivider(grip), "no invisible divider in the main dot tab");
-        s.click({panel ? 232. : 490., panel ? 132. : 154.});
+        // Use the real segment, including the fifth (Tools) tab. The
+        // previous hard-coded four-tab center now falls over Styles.
+        const auto arrowsTab = s.center(Ui::choiceKey(id("cursor type"), 2));
+        expect(arrowsTab.x > 0 && arrowsTab.x < s.width(), "Arrows tab visible");
+        s.click(arrowsTab);
         expect(s.pages.onDivider(grip), "arrows tab exposes a real divider");
         s.click({panel ? 280. : 535.,panel ? 277. : 284.});
         expect(mark.arrows.open, "open tips");

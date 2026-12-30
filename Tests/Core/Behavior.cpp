@@ -1512,6 +1512,52 @@ static void company() {
     sc_tell(m.ct, {0, 0, 0, 0});
     m.wait(.2);
     EXPECT(m.out.clip != SCGroove && m.until(SCSleep, 6));
+    // The desktop supplies real sit and nap timers, even with tricks disabled.
+    // A verified playback start gets a response without waiting out either timer.
+    for (int rate : {30, 60, 120}) {
+        for (int mode : {0, 1, 2}) {
+            Sim day(mode, 9, rate);
+            day.settings.idleDelay = 15;
+            sc_nap_after(day.ct, 60);
+            sc_tell(day.ct, {0, 0, 0, 0});
+            day.wait(.5);
+            sc_tell(day.ct, {0, 1, 0, 0});
+            EXPECT(day.until(SCGroove, 1.4));
+            day.wait(.45);
+            EXPECT(day.out.clip == SCGroove);
+            day.sweep({905, 450}, .24);
+            EXPECT(day.out.clip != SCGroove);
+            EXPECT(day.until(SCGroove, 2.0));
+            sc_tell(day.ct, {0, 0, 0, 0});
+            day.wait(.3);
+            EXPECT(day.out.clip != SCGroove);
+            EXPECT(day.until(SCSleep, 66));
+            // A sleeping loop may be cached on the window server for half a second.
+            day.step(.5);
+            sc_tell(day.ct, {0, 1, 0, 0});
+            day.step(.5);
+            day.wait(2.);
+            EXPECT(day.out.clip == SCGroove);
+            // Even a long music session must eventually allow a scheduled nap.
+            for (int i = 0; i < 150 && day.out.clip != SCSleep; ++i) day.step(.5);
+            EXPECT(day.out.clip == SCSleep);
+            sc_tell(day.ct, {0, 0, 0, 0});
+            day.wait(.5);
+            sc_tell(day.ct, {0, 1, 0, 0});
+            day.wait(.75);
+            EXPECT(day.out.clip == SCGroove);
+        }
+    }
+    // Explicit timing keeps a real beat alive past the default nap deadline.
+    Sim pulse(2, 8, 60);
+    pulse.settings.idleDelay = 15;
+    sc_nap_after(pulse.ct, 25);
+    sc_tell(pulse.ct, {0, 2, 0, 0});
+    EXPECT(pulse.until(SCGroove, 1.4));
+    for (int i = 0; i < 420; ++i) pulse.step(.5);
+    EXPECT(pulse.out.clip == SCGroove);
+    sc_tell(pulse.ct, {0, 0, 0, 0});
+    EXPECT(pulse.until(SCSleep, 6.));
     // ---- The charger, and a battery that runs low.
     for (double rest : {.6, 1.9, 9.}) {
         Sim s(2, 8, 60);

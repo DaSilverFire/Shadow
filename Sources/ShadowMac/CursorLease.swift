@@ -95,7 +95,7 @@ final class CursorLease {
         return false
     }
     /// Try to become the pointer. False means that nothing has changed on screen.
-    func claim(now: Double) -> Bool {
+    func claim(now: Double, preserveShape: Bool = false) -> Bool {
         if owned { return true }
         guard now >= retryAfter else { return false }
         guard prepare() else {
@@ -103,7 +103,7 @@ final class CursorLease {
             return false
         }
         // Whoever set the pointer last is in charge of it. See rule 3.
-        _ = setPointer?(connectionID, 0)
+        if !preserveShape { _ = setPointer?(connectionID, 0) }
         guard hide() else {
             // The permission takes a few milliseconds to arrive. That is no refusal.
             retryAfter = clock - preparedAt < 0.15 ? now : now + 0.2
@@ -116,16 +116,33 @@ final class CursorLease {
     }
     /// Call for every picture while Shadow is the pointer. It answers false when
     /// another app has held on to the arrow, and by then the arrow is back for good.
-    func acquire(now: Double) -> Bool {
-        guard owned else { return claim(now: now) }
+    func acquire(now: Double, preserveShape: Bool = false) -> Bool {
+        guard owned else { return claim(now: now, preserveShape: preserveShape) }
         reassert()
         extendLifeline()
         guard let since = refusedSince else { return true }
         // A moment is a handover. Longer than that, someone needs the arrow.
         if clock - since < 0.3 { return true }
-        release(revoke: true)
+        release(revoke: true, preserveShape: preserveShape)
         retryAfter = now + 0.2
         return false
+    }
+    /// A verified selector can already own the cursor region when the
+    /// user switches from the system pointer to a custom one. Reserve just
+    /// this display before claiming, and unwind it on a refused claim.
+    func followSelection(in area: CGRect, now: Double) {
+        if !owned {
+            guard now >= retryAfter, prepare() else { return }
+            if !sheltering, let reserve, let region = makeRegion?(area)?.takeRetainedValue() {
+                sheltering = reserve(connectionID, region) == 0
+            }
+        } else if !sheltering {
+            shelter(area)
+        }
+        if !acquire(now: now, preserveShape: true) && sheltering {
+            _ = reserve?(connectionID, nil)
+            sheltering = false
+        }
     }
     /// Hide the arrow again if something has just shown it. Asking costs a few
     /// microseconds, so this can run for every mouse movement.

@@ -185,22 +185,41 @@ struct TextPointer: Equatable, Codable {
         return c.x*0.25 + c.y*0.66 + c.z*0.09 > 0.56
             ? CGColor(gray:0.05,alpha:0.98) : CGColor(gray:1,alpha:0.98)
     }
-    /// All paths are symmetric around the actual mouse location.
+    /// A flared pair of nibs leaves the insertion point open in Split.
+    /// A continuous hairline marks that exact point in the other styles.
     var path: CGPath {
-        let p = CGMutablePath(), r = length/2
+        let p=CGMutablePath(), r=length/2
         for s in [-1.0,1.0] {
-            let end = r*s
-            p.move(to:CGPoint(x:0, y:kind == .ends ? 2.75*s:0))
-            p.addLine(to:CGPoint(x:0,y:end))
+            let y = r*s
+            p.move(to:CGPoint(x:0,y:kind == .ends ? s*min(3.3,0.39*r) : 0))
+            p.addLine(to:CGPoint(x:0,y:y))
             if kind != .slim {
-                for x in [-1.0,1.0] {
-                    p.move(to:CGPoint(x:0,y:end-1.5*s))
-                    p.addQuadCurve(to:CGPoint(x:x*r*0.37,y:end),control:CGPoint(x:x*0.5,y:end))
+                let w=min(5.2,r*0.41)
+                for d in [-1.0,1.0] {
+                    p.move(to:CGPoint(x:0,y:y-s*r*0.21))
+                    p.addQuadCurve(to:CGPoint(x:d*w,y:y-s*0.28),
+                                   control:CGPoint(x:d*w*0.23,y:y+s*0.46))
                 }
             }
         }
         return p
     }
+    var caps: CGPath {
+        let path=CGMutablePath()
+        for s in [-1.0,1.0] {
+            let y=(length/2 - (kind == .slim ? 0.3 : 0.75))*s
+            let w=kind == .slim ? 1.14 : (kind == .ends ? 1.84:1.62)
+            let h=kind == .slim ? 1.55 : w
+            path.move(to:CGPoint(x:0,y:y+h))
+            path.addQuadCurve(to:CGPoint(x:w,y:y),control:CGPoint(x:w*0.46,y:y+h*0.42))
+            path.addQuadCurve(to:CGPoint(x:0,y:y-h),control:CGPoint(x:w*0.46,y:y-h*0.42))
+            path.addQuadCurve(to:CGPoint(x:-w,y:y),control:CGPoint(x:-w*0.46,y:y-h*0.42))
+            path.addQuadCurve(to:CGPoint(x:0,y:y+h),control:CGPoint(x:-w*0.46,y:y+h*0.42))
+            path.closeSubpath()
+        }
+        return path
+    }
+
 }
 
 /// The very point a click goes to, while he is the pointer. It lies on top of him, or
@@ -225,6 +244,10 @@ final class PointerDot: NSView {
     private var style = DotStyle()
     private let beam = CAShapeLayer()
     private let stroke = CAShapeLayer()
+    private let bezel = CAShapeLayer()
+    private let inlay = CAShapeLayer()
+    private let jewel = CAShapeLayer()
+    private let ringGlint = CAShapeLayer()
     private var lastBeam: TextPointer?
     private var backing = 0.0
     private let handle = CALayer()
@@ -242,6 +265,8 @@ final class PointerDot: NSView {
         wantsLayer = true
         paint()
         edge.addSublayer(core)
+        core.addSublayer(ringGlint)
+        core.masksToBounds = true
         shape.isHidden = true
         shape.actions = ["contents":NSNull(), "position":NSNull(), "bounds":NSNull(), "hidden":NSNull()]
         edge.addSublayer(shape)
@@ -256,6 +281,13 @@ final class PointerDot: NSView {
         }
         layer?.addSublayer(beam)
         beam.addSublayer(stroke)
+        for layer in [bezel,inlay,jewel,ringGlint] {
+            layer.actions = ["path":NSNull(), "fillColor":NSNull(), "strokeColor":NSNull(), "hidden":NSNull()]
+            layer.lineJoin = .round
+        }
+        beam.addSublayer(bezel)
+        beam.addSublayer(inlay)
+        beam.addSublayer(jewel)
         handle.isHidden = true
         handle.actions = ["contents":NSNull(), "position":NSNull(), "hidden":NSNull(), "bounds":NSNull()]
         layer?.addSublayer(handle)
@@ -271,11 +303,27 @@ final class PointerDot: NSView {
         edge.backgroundColor = reading ? nil : style.rim
         edge.borderColor = style.rim
         edge.borderWidth = reading ? style.radius - style.innerRadius : 0
-        edge.opacity = reading ? 0.58 : 1
+        edge.opacity = reading ? 0.90 : 1
         core.position = CGPoint(x: style.radius, y: style.radius)
         core.backgroundColor = reading ? nil : style.center
         core.borderColor = style.line
-        core.borderWidth = reading ? 0.7 : style.lineWidth
+        core.borderWidth = reading ? 0.96 : style.lineWidth*0.76
+        // Keep the original two layers and pulse animation, with one cached
+        // image clipped to the colored core. Never rasterize during movement.
+        let ratio = style.innerRadius/style.radius
+        core.contentsRect = CGRect(x:(1-ratio)/2,y:(1-ratio)/2,width:ratio,height:ratio)
+        core.contents = reading ? nil : CursorShape.circle.image(style,pixels:108)
+        ringGlint.isHidden = !reading
+        if reading {
+            let path=CGMutablePath()
+            path.addArc(center:CGPoint(x:style.innerRadius,y:style.innerRadius),
+                        radius:max(0.35,style.innerRadius-1.28),startAngle:0.66,endAngle:2.92,clockwise:false)
+            ringGlint.fillColor=nil
+            ringGlint.strokeColor=style.center
+            ringGlint.lineCap = .round
+            ringGlint.lineWidth=0.9
+            ringGlint.path=path
+        }
     }
 
     private func tip(_ style: DotStyle, at point: CGPoint?, density: Double, normal: Bool,
@@ -392,7 +440,7 @@ final class PointerDot: NSView {
         guard let point else { return }
         let k = window?.backingScaleFactor ?? 2
         if showBeam {
-            if lastBeam != writing || backing != k {
+            if lastBeam != writing || backing != k || jewel.fillColor != style.center {
                 lastBeam = writing
                 backing = k
                 let path = writing.path
@@ -404,6 +452,19 @@ final class PointerDot: NSView {
                 stroke.position = .zero
                 stroke.strokeColor = writing.ink
                 stroke.lineWidth = writing.width
+                for cap in [bezel,inlay,jewel] {
+                    cap.bounds=beam.bounds
+                    cap.position = .zero
+                    cap.contentsScale=k
+                    cap.path=writing.caps
+                    cap.lineWidth = cap === bezel ? 3.1 : 1.36
+                }
+                bezel.fillColor=writing.ink
+                bezel.strokeColor=writing.outline
+                inlay.strokeColor=writing.ink
+                inlay.fillColor=writing.ink
+                jewel.fillColor=style.center
+                jewel.strokeColor=nil
                 beam.strokeColor = writing.outline
                 beam.lineWidth = writing.width + 2.0
             }

@@ -77,10 +77,12 @@ struct DesktopRoute: Equatable {
         guard let identifier else { return DesktopRoute(reason: .active) }
         if prefs.exclusions[identifier] != nil { return DesktopRoute(reason: .excluded) }
         let game = detectedGame || prefs.gameSight.games[identifier] != nil
-        // The system selector can take focus with a full-display shield
-        // and its own cursor. Continue tracking it without claiming its cursor.
-        if !game && Surroundings.captureTool(identifier) {
-            return DesktopRoute(reason: .active, follower: .game)
+        // These Apple surfaces are part of normal desktop use, even when
+        // they cover the screen. Respect the user's pointer mode and theme.
+        // Only an identified live selector may take the guide route.
+        if !game && (Surroundings.captureTool(identifier) || PointerGuide.desktopSurface(identifier)
+                     || PointerGuide.permissionOwner(identifier)) {
+            return DesktopRoute(reason: .active)
         }
         if prefs.pointerTheme != nil {
             // Never substitute a pointer for a game's sight or a precision tool.

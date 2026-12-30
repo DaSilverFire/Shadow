@@ -356,13 +356,13 @@ void Pages::reactions(Box area) {
     toggle("music", Icon::Note, L"Music", L"Bobs along to playback", prefs.music);
     const Box rhythm{area.x, area.y + height * i++, area.w, height};
     const auto games = id("rhythm games");
-    ui.describe(games, rhythm, L"Rhythm games");
+    ui.describe(games, rhythm, L"Beats");
     rule(ui, rhythm);
     if (ui.press(games, rhythm.in(-3, 1), {Press::Bare, height, 0, 14, 700, false, false, 12},
                  [&](const Box &, Colour ink) {
                      ui.icon(Icon::Gamepad, {rhythm.x + 14, rhythm.middle().y}, 21, ui.look.strong());
-                     caption(ui, {rhythm.x - 3, rhythm.y, rhythm.w - 20, rhythm.h}, L"Rhythm games",
-                             prefs.rhythm.rules.empty() ? L"Choose games and try a dance" : L"Dance to selected games");
+                     caption(ui, {rhythm.x - 3, rhythm.y, rhythm.w - 20, rhythm.h}, L"Beats",
+                             L"Music players, browsers and games");
                      ui.icon(Icon::Next, {rhythm.right() - 12, rhythm.middle().y}, 14, ink);
                  })) {
         openRhythm();

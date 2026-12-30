@@ -64,19 +64,32 @@ double segment(double x, double y, double ax, double ay, double bx, double by) {
     const double k = std::clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0., 1.);
     return std::hypot(x - ax - k * dx, y - ay - k * dy);
 }
-// Signed distance to one arrowhead and its half of the shaft. Rotating the
-// geometry before sampling keeps both diagonals as crisp as the straight ones.
-double arm(double x, double y, double tip, bool open, bool move) {
+// Circular wings and a scooped heel. The four-way handle needs shorter
+// wings so the core of each arrow stays distinct from its neighbours.
+double arm(double x, double y, double reach, bool open, bool four) {
     x = std::abs(x);
     y = std::abs(y);
-    const double d = tip * (move ? .31 : .40), b = tip - d, width = d * (move ? .80 : .88);
-    const double stroke = segment(x, y, 0, 0, b + d * .68, 0) - .97;
-    const double slash = segment(x, y, b, width, tip, 0);
+    const double tip = reach - (open ? 2.81 : 2.38);
+    const double wing = four ? 2.32 + (reach - 10) * .32 : 4.52 + (reach - 12) * .31;
+    const double shaft = std::hypot(std::max(0., x - tip + .54), y) - (four ? .93 : 1.08);
+    const double heel = four ? std::max(tip - wing, wing + 4.05) : tip - wing * 1.01;
+    const double depth = tip - heel, length = std::hypot(depth, wing);
+    const double along = ((tip - x) * depth + y * wing) / length - length * .5;
+    const double normal = ((x - tip) * wing + y * depth) / length;
+    const double offset = (open ? 1.28 : 1.16) * length;
+    const double circle = std::hypot(along, normal + offset) - std::hypot(offset, length * .5);
+    const double outside = std::abs(along) * offset <= (normal + offset) * length * .5
+                               ? std::abs(circle)
+                               : std::hypot(along - (along < 0 ? -.5 : .5) * length, normal);
     if (open)
-        return std::min(stroke, slash - 1.07);
-    const double head = std::min(slash, std::hypot(x - b, std::max(0., y - width)));
-    const bool inside = x >= b && y * d <= (tip - x) * width;
-    return std::min(stroke, (inside ? -head : head) - .46);
+        return std::min(shaft, outside - (four ? .84 : 1.));
+    const double scoop = depth * .24, u = std::min(1., y / wing);
+    const double inner = heel + scoop * (1 - u * u);
+    const double shoulder = y > wing ? std::hypot(x - heel, y - wing)
+                                     : std::abs(x - inner) / std::hypot(1., 2 * scoop * u / wing);
+    const double distance = std::min(outside, shoulder);
+    const bool inside = y <= wing && x >= inner && circle <= 0;
+    return std::min(shaft, (inside ? -distance : distance) - .57);
 }
 struct Palette {
     uint32_t light, dark, accent;
@@ -95,59 +108,17 @@ struct Palette {
         p[3] = uint8_t(std::lround(255 * edge));
     }
 };
-// The two short arcs leave the dot, its click point and a gap of clear
-// pixels intact. Draw once per cursor style or DPI change, not per frame.
-vector<uint8_t> linkDot(int side, const DotStyle &style) {
-    auto link = style;
-    link.decor = {}; // The interaction mark stays a dot with two arcs.
-    auto data = Pointer::picture(side, link);
-    const Palette ink(style);
-    const double scale = side / 32.;
-    const double r = style.radius() + 3.25;
-    constexpr double angle = 25 * pi / 180;
-    const double xTip = r * std::cos(angle), yTip = r * std::sin(angle);
-    for (int y = 0; y < side; ++y)
-        for (int x = 0; x < side; ++x) {
-            auto *pixel = data.data() + 4 * size_t(y * side + x);
-            if (pixel[3])
-                continue;
-            const double u = std::abs(x - side / 2) / scale, v = std::abs(y - side / 2) / scale;
-            const double d = v * xTip <= u * yTip ? std::abs(std::hypot(u, v) - r)
-                                                  : std::hypot(u - xTip, v - yTip);
-            ink.write(pixel, (d - .56) / .65, scale * .65);
-        }
-    return data;
-}
 // Each symbol has a dark keyline and a pale rim. The working end of
 // the tool stays on pixel (side/2, side/2) even at fractional scale.
 double symbol(Arrow role, double x, double y) {
     const double r = std::hypot(x, y);
     switch (role) {
-    case Arrow::Precision:
-        return std::min({r - 1.16, std::abs(r - 4.) - .50,
-                         segment(std::abs(x), std::abs(y), 4, 0, 10.4, 0) - .62,
-                         segment(std::abs(y), std::abs(x), 4, 0, 10.4, 0) - .62});
     case Arrow::Up:
         return std::min({r - 1.47, segment(x, y, 0, .35, 0, 10.6) - 1.,
                          segment(std::abs(x), y, 0, 0, 5.3, 5.5) - 1.24});
-    case Arrow::Unavailable:
-        return std::min(std::abs(r - 8.15) - 1.22, segment(x, y, -5.65, -5.65, 5.65, 5.65) - 1.07);
     case Arrow::Wait:
         return std::min({r - 1.71, segment(std::abs(x), std::abs(y), .05, 8.4, 5.86, 8.4) - 1.04,
                          segment(std::abs(x), std::abs(y), .0, .0, 5.2, 7.4) - 1.02});
-    case Arrow::Working: {
-        const double a = x - 6.8, b = y + 6.8;
-        const double arc = a > .05 && b > .05
-                               ? std::min(std::hypot(a, b - 3.55), std::hypot(a - 3.55, b))
-                               : std::abs(std::hypot(a, b) - 3.55);
-        return std::min(r - 2.85, arc - 1.04);
-    }
-    case Arrow::Help: {
-        const double a = x - 7.35, b = y + 7.51;
-        double curve = b > 0 && a < .0 ? 100 : std::abs(std::hypot(a, b) - 2.86);
-        return std::min({r - 2.86, curve - .92, segment(a, b, 0., 2.85, -.23, 4.8) - .97,
-                         std::hypot(a + .23, b - 8.6) - 1.13});
-    }
     case Arrow::Location:
         return std::min({r - 1.47, segment(std::abs(x), y, 0., 0., 4.18, -5.82) - 1.11,
                          std::abs(std::hypot(x, y + 7.17) - 4.36) - 1.08});
@@ -161,7 +132,6 @@ double symbol(Arrow role, double x, double y) {
 vector<uint8_t> draw(int side, Arrow kind, double scale, const DotStyle &style, const ArrowHint *under) {
     vector<uint8_t> data(size_t(side) * side * 4);
     const Palette ink(style);
-    const double tip = style.arrows.span() * .5 - (style.arrows.open ? 2.85 : 2.32);
     const bool diagonal = kind == Arrow::Falling || kind == Arrow::Rising;
     const bool split = under && under->split();
     for (int j = 0; j < side; ++j)
@@ -192,14 +162,7 @@ vector<uint8_t> draw(int side, Arrow kind, double scale, const DotStyle &style, 
                 ink.write(pixel, std::min({handle, stem, cap}), scale,
                           std::clamp((u - 2.5) / 3., .0, 1.));
             } else {
-                // Extend the points past a deliberately enlarged dot on a title bar.
-                const double reach = under ? std::max(tip, style.radius() + 6.3) : tip;
-                double d = arm(x, y, reach, style.arrows.open, kind == Arrow::Move);
-                if (kind == Arrow::Move)
-                    d = std::min(d, arm(y, x, reach, style.arrows.open, true));
-                if (!under)
-                    d = std::min(d, std::hypot(x, y) - 1.85);
-                ink.write(pixel, d, scale);
+                continue;
             }
         }
     return data;
@@ -255,6 +218,26 @@ vector<uint8_t> accent(int side, const ArrowHint &hint, double scale, const DotS
             }
             ink.write(pixels.data() + n * 4, d, scale, hue);
         }
+    if (glove) {
+        // App-owned handles stay above the click-through layer. Show the
+        // open or closed paw on the cuff, clear of the native fingertips.
+        const int badge = 2 * int(std::ceil(9 * scale)), inset = std::lround(12 * scale);
+        const auto paw = toolPixels(badge, scale * .52, hint.shape, style);
+        const int from = side / 2 + inset - badge / 2;
+        for (int y = 0; y < badge; ++y)
+            for (int x = 0; x < badge; ++x) {
+                if (from + x < 0 || from + y < 0 || from + x >= side || from + y >= side)
+                    continue;
+                const auto *src = paw.data() + 4 * (y * badge + x);
+                auto *dst = pixels.data() + 4 * ((from + y) * side + from + x);
+                const int a = src[3], b = (dst[3] * (255 - a) + 127) / 255;
+                if (!a)
+                    continue;
+                for (int c = 0; c < 3; ++c)
+                    dst[c] = uint8_t((src[c] * a + dst[c] * b) / (a + b));
+                dst[3] = uint8_t(a + b);
+            }
+    }
     return pixels;
 }
 } // namespace
@@ -276,12 +259,12 @@ vector<uint8_t> themePixels(int side, bool link, const DotStyle &style) {
     const double k = side / 40. * (.8 + (std::clamp(style.diameter, 8., 14.) - 8.) * .065);
     const bool dart = style.theme == 2 || style.theme == 5;
     const bool round = style.theme == 3 || style.theme == 4;
-    const SCPoint classic[]{{0,0}, {16.4,14.4}, {9.2,14.4}, {12.7,21.7},
-                            {8.3,23.7}, {4.8,16.4}, {0,21.3}};
-    const SCPoint wedge[]{{0,0}, {18,14}, {9.5,14.6}, {4.2,21}};
-    const SCPoint leaf[]{{0,0}, {6,4.5}, {12,9.4}, {16.3,13.6}, {16.8,14.9}, {15.2,15.5},
-                         {9.4,15}, {12,21}, {11.4,22.8}, {10,23.2}, {8,22.6}, {5,16.6},
-                         {1.7,19.6}, {.4,20}, {0,19.6}};
+    const SCPoint classic[]{{0, 0},      {16.4, 14.4}, {9.2, 14.4}, {12.7, 21.7},
+                            {8.3, 23.7}, {4.8, 16.4},  {0, 21.3}};
+    const SCPoint wedge[]{{0, 0}, {18, 14}, {9.5, 14.6}, {4.2, 21}};
+    const SCPoint leaf[]{{0, 0},       {6, 4.5},  {12, 9.4},   {16.3, 13.6}, {16.8, 14.9},
+                         {15.2, 15.5}, {9.4, 15}, {12, 21},    {11.4, 22.8}, {10, 23.2},
+                         {8, 22.6},    {5, 16.6}, {1.7, 19.6}, {.4, 20},     {0, 19.6}};
     const auto outline = [](const auto &path, double x, double y) {
         bool inside = false;
         double nearest = 100;
@@ -301,7 +284,8 @@ vector<uint8_t> themePixels(int side, bool link, const DotStyle &style) {
             const double x = (i - hot.x) / k, y = (j - hot.y) / k;
             auto *pixel = data.data() + size_t(j * side + i) * 4;
             if (link) {
-                const double palm = std::max(std::abs(x - 5.45) - 6.35, std::abs(y - 14.8) - 5.05) - 1.35;
+                const double palm =
+                    std::max(std::abs(x - 5.45) - 6.35, std::abs(y - 14.8) - 5.05) - 1.35;
                 const double thumb = segment(x, y, -5.15, 12.2, 1.9, 20.1) - 1.98;
                 double hand = std::min({palm, thumb, segment(x, y, 0, 2.05, 0, 14) - 2.05});
                 for (int finger = 0; finger < 3; ++finger) {
@@ -309,27 +293,116 @@ vector<uint8_t> themePixels(int side, bool link, const DotStyle &style) {
                     hand = std::min(hand, segment(x, y, at, 8 + finger, at, 12.5) - 1.96);
                 }
                 const double cuff = std::hypot(std::max(0., std::abs(x - 5.5) - 4.05),
-                                               std::max(0., std::abs(y - 22) - .45)) - 1.7;
+                                               std::max(0., std::abs(y - 22) - .45)) -
+                                    1.7;
                 ink.write(pixel, std::min(hand, cuff), k, cuff < 0);
                 if (cuff <= 1.03 && y > 17)
                     ink.write(pixel, cuff, k);
             } else {
-                const double d = dart ? outline(wedge, x, y) : round ? outline(leaf, x, y)
-                                                                      : outline(classic, x, y);
+                const double d = dart    ? outline(wedge, x, y)
+                                 : round ? outline(leaf, x, y)
+                                         : outline(classic, x, y);
                 const double glint = segment(x, y, 3, 6, dart ? 4.7 : 3, 13);
                 ink.write(pixel, d, k, 1. - .84 * std::clamp((.64 - glint) * k + .5, 0., 1.));
             }
         }
     return data;
 }
+// Shadow's own arrow and a title bar use the same lighting. The native
+// arrow owns the rivet in the latter case, so extend only its handles.
+vector<uint8_t> handlePixels(int side, double scale, Arrow kind, const DotStyle &style, bool onDot) {
+    vector<uint8_t> image(size_t(side) * side * 4);
+    const bool open = style.arrows.open;
+    const double reach = std::max(style.arrows.span() * .5, onDot ? style.radius() + 9.1 : 0.);
+    const double pivot = 2.03 + (reach - 12) * .08;
+    const int n = scale < 1.75 ? 3 : scale < 3.5 ? 2 : 1;
+    const double density = scale * n;
+    const auto cover = [=](double d) { return std::clamp(.5 - density * d, 0., 1.); };
+    const auto shape = [=](double x, double y) {
+        constexpr double axis = .7071067811865476;
+        switch (kind) {
+        case Arrow::Horizontal:
+            return arm(x, y, reach, open, false);
+        case Arrow::Vertical:
+            return arm(y, x, reach, open, false);
+        case Arrow::Falling:
+            return arm((x + y) * axis, (y - x) * axis, reach, open, false);
+        case Arrow::Rising:
+            return arm((x - y) * axis, (y + x) * axis, reach, open, false);
+        default:
+            return arm(std::max(std::abs(x), std::abs(y)), std::min(std::abs(x), std::abs(y)), reach,
+                       open, true);
+        }
+    };
+    const Palette ink(style);
+    for (int row = 0; row < side; ++row)
+        for (int col = 0; col < side; ++col) {
+            double sum[3]{}, total = 0;
+            for (int i = 0; i < n; ++i)
+                for (int j = 0; j < n; ++j) {
+                    const double x = ((col - side / 2) * n + j + .5 - n * .5) / density;
+                    const double y = ((row - side / 2) * n + i + .5 - n * .5) / density;
+                    const double rim = std::hypot(x, y) - pivot, d = shape(x, y);
+                    const double a = cover(std::min(d - 1.81, rim - 1.74));
+                    if (!a)
+                        continue;
+                    const double line = cover(std::min(d - 1.10, rim - 1.07));
+                    const bool lit = d < .5 && rim > .75;
+                    const double light = lit ? shape(x - .30, y - .43) - shape(x + .30, y + .43) : 0.;
+                    const double bevel = std::clamp(1.14 + d, 0., 1.);
+                    const double shadow = std::clamp((.52 * x + y - .57) * .39, 0., .58);
+                    const double gleam =
+                        rim < 1.3 ? cover(std::hypot((x + .66) * .91, (y + .86) * 1.09) - .55) : 0.;
+                    for (int c = 0; c < 3; ++c) {
+                        auto component = [c](uint32_t v) { return double(v >> (8 * c) & 255); };
+                        const double cream = component(ink.light), edge = component(ink.dark),
+                                     gold = component(ink.accent);
+                        const double shine = component(DotStyle::cream),
+                                     shade = style.inner ? edge : component(0xca5d10);
+                        double color = mix(cream, edge, line);
+                        if (lit) {
+                            const double body =
+                                light > 0 ? mix(gold, shine, std::min(.8, .76 * light * bevel))
+                                          : mix(gold, shade, std::min(.55, -.52 * light * bevel));
+                            color = mix(color, body, cover(d));
+                        }
+                        if (rim < 1.3) {
+                            color = mix(color, edge, cover(rim - 1.02));
+                            color = mix(color, mix(gold, shade, shadow), cover(rim));
+                            color = mix(color, shine, gleam);
+                        }
+                        sum[c] += color * a;
+                    }
+                    total += a;
+                }
+            if (!total)
+                continue;
+            auto *p = image.data() + 4 * (row * side + col);
+            for (int c = 0; c < 3; ++c)
+                p[c] = row == side / 2 && col == side / 2 ? uint8_t(ink.accent >> (8 * c))
+                                                          : uint8_t(std::lround(sum[c] / total));
+            p[3] = uint8_t(std::lround(255 * total / (n * n)));
+        }
+    return image;
+}
 vector<uint8_t> arrowPixels(int side, Arrow kind, const DotStyle &style) {
-    if (kind == Arrow::Link)
-        return linkDot(side, style);
-    return draw(side, kind, side / 32., style, nullptr);
+    if (kind >= Arrow::Horizontal && kind <= Arrow::Move)
+        return handlePixels(side, side / 32., kind, style);
+    if (kind == Arrow::Wait || kind == Arrow::Up || kind == Arrow::Person || kind == Arrow::Location)
+        return draw(side, kind, side / 32., style, nullptr);
+    if (kind == Arrow::None)
+        return vector<uint8_t>(size_t(side) * side * 4);
+    // At large sizes a badge needs extra space below the click. The
+    // enclosing bitmap grows in the Windows role path for those cursors.
+    const bool badge = kind == Arrow::Help || kind == Arrow::Alias || kind == Arrow::Copy ||
+                       kind == Arrow::Menu || kind == Arrow::Remove;
+    return toolPixels(side, side / (badge ? 48. : 32.), kind, style);
 }
 vector<uint8_t> hintPixels(int side, ArrowHint hint, double unit, const DotStyle &style) {
     if (hint.shape == Arrow::Link)
-        return linkDot(side, style);
+        return arrowPixels(side, Arrow::Link, style);
+    if (hint.shape >= Arrow::Horizontal && hint.shape <= Arrow::Move)
+        return handlePixels(side, unit, hint.shape, style, true);
     return hint.outline ? accent(side, hint, unit, style) : draw(side, hint.shape, unit, style, &hint);
 }
 } // namespace win

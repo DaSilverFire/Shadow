@@ -595,10 +595,14 @@ void Desktop::consider(bool sure) {
         deskTricks.pending = {};
     }
     enter(proposed, p);
-    const bool listenForBeat = hand->real() && !solo && prefs.enabled && prefs.music && !reduced && cat && !writing->secret() &&
-                               blocked.empty() && !sleeping && external && !snipping &&
+    const bool listenForBeat = hand->real() && !solo && prefs.enabled && prefs.music && !reduced &&
+                               cat && !writing->secret() && blocked.empty() && !sleeping && !snipping &&
                                proposed.allowsDance(outing == Outing::Watching);
-    gameAudio.follow(p, listenForBeat ? prefs.rhythm.find(p) : nullptr);
+    const auto *gameRule = listenForBeat && external ? prefs.rhythm.find(p) : nullptr;
+    const auto *player = !gameRule && listenForBeat && proposed.allowsPlayer() && prefs.rhythm.player
+                             ? &*prefs.rhythm.player
+                             : nullptr;
+    gameAudio.follow(p, gameRule, false, player, &prefs.excluded);
     if (!gameAudio.tracking()) {
         gameBeat = {};
         dance = {};
@@ -687,7 +691,7 @@ void Desktop::enter(Route proposed, const Program &p) {
         }
         senses->listen({hand->real(), hand->real() && !route.follows() && prefs.typing,
                         hand->real() && prefs.gestures && !route.drawing});
-        ears->listen(prefs.music);
+        ears->listen(prefs.music && !prefs.rhythm.player && !reduced);
         if (outing != Outing::None)
             comeBack();
         else if (other)
@@ -818,7 +822,7 @@ void Desktop::makeWay(const Program &p) {
         sc_enter(engine, Retreat::outside(next.at, destination.limits, prefs.size * destination.scale));
     }
     outing = Outing::Watching;
-    ears->listen(prefs.music);
+    ears->listen(prefs.music && !prefs.rhythm.player && !reduced);
     setOut(next, t);
 }
 void Desktop::setOut(const Retreat &next, double t) {
@@ -1072,7 +1076,8 @@ void Desktop::ride(POINT mouse, double t) {
 }
 SCWorld Desktop::world() const {
     // Unrelated player sessions must never drive a selected game's dance.
-    const bool music = gameAudio.tracking() ? gameBeat.strength > 0 : prefs.music && ears->playing;
+    const int music = Dance::activity(prefs.music && !reduced, gameAudio.tracking(), gameBeat,
+                                      ears->playing && !prefs.rhythm.player);
     return {prefs.tricks, music, prefs.power && battery.tired, senses->keys};
 }
 /// A password is nothing to tap along to.
@@ -1145,6 +1150,7 @@ double Desktop::tick() {
         }
     } group{*this};
     gameBeat = gameAudio.read(now());
+    musicBpm = gameAudio.player() && gameBeat.strength > 0 ? int(std::lround(gameBeat.bpm)) : 0;
     if (gameBeat.strength <= 0) dance = {};
     if (solo)
         return cursorTick();
@@ -1193,9 +1199,11 @@ double Desktop::tick() {
     const bool moved = mouse.x != last.x || mouse.y != last.y;
     // In a window of ours he is at home. There he is on the page, large or in his room.
     const bool home_ = isHome(mouse);
-    if (gameAudio.tracking() && (home_ || writing->secret() || blocked.contains(index))) {
+    if (gameAudio.tracking() &&
+        ((home_ && !gameAudio.player()) || writing->secret() || blocked.contains(index))) {
         gameAudio.follow({}, nullptr);
         gameBeat = {};
+        musicBpm = 0;
     }
     if (home_)
         readyToVisit = false;

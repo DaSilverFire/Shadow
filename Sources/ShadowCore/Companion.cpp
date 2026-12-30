@@ -272,7 +272,7 @@ struct SCCompanion {
 
     // Music, and a battery that runs low.
     double grooved = 0, singing = 0, droop = 0, gazing = 0;
-    bool heard = false;
+    int heard = 0;
 
     struct Strike {
         int side = SCLeft;
@@ -1355,9 +1355,16 @@ struct SCCompanion {
         covet(moved, dt);
         suspect(moved, speed);
         type(moved, opt);
-        if (world.music && !heard && (mode == Mode::Lie || sleeping(mode)) && !moved) {
+        // Playback activity is already debounced by the host. A new session
+        // must not inherit the spent dance budget or an overdue nap. Otherwise
+        // a sleeping pet enters Groove and immediately lies down on this tick.
+        if (world.music && (!heard || (world.music == 2 && heard != 2))) {
             grooved = 0;
-            play(Mode::Groove, .45); // his favourite, by the look of it
+            if (!moved && !posing && !loading && !holding && !strike.on &&
+                (mode == Mode::Lie || sleeping(mode) || (mode == Mode::Sit && !watching()))) {
+                if (scheduled()) quiet = 0;
+                play(Mode::Groove, .45);
+            }
         }
         heard = world.music;
         switch (mode) {
@@ -1434,7 +1441,7 @@ struct SCCompanion {
             else if (sleepy > 270.) {
                 plan = SCLie;
                 play(Mode::Stand, .22);
-            } else if (world.music && grooved < 40. && now - since > 5.) {
+            } else if (world.music && (world.music == 2 || (grooved < 40. && now - since > 5.))) {
                 play(Mode::Groove, .30);
             } else if (now > amuseDue)
                 amuse();
@@ -1466,7 +1473,7 @@ struct SCCompanion {
                 rouse(brisk());
             else if (scheduled() && quiet >= lieAfter(opt))
                 play(Mode::Lie, .15);
-            else if (world.music && quiet > opt.idleDelay + .25 && grooved < 180.)
+            else if (world.music && quiet > std::min(.65, opt.idleDelay + .25) && (grooved < 180. || world.music == 2))
                 play(Mode::Groove, .24);
             else if (scheduled()) {
                 // Let him settle into the seated loop before any fidget. Keep
@@ -1496,9 +1503,9 @@ struct SCCompanion {
             grooved += dt;
             if (moved || loading)
                 rouse(brisk());
-            else if (scheduled() && quiet >= lieAfter(opt))
+            else if (scheduled() && quiet >= lieAfter(opt) && world.music != 2)
                 play(Mode::Lie, .30);
-            else if (!world.music || grooved > (watching() ? 40. : 180.)) {
+            else if (!world.music || (world.music != 2 && grooved > (watching() ? 40. : 180.))) {
                 play(Mode::Sit, .26);
                 if (!scheduled())
                     quiet = opt.idleDelay;
@@ -2075,6 +2082,9 @@ struct SCCompanion {
         if (loading) {
             if (quiet > .22)
                 play(Mode::Load, .30);
+        } else if (world.music && quiet > .65 && (grooved < 180. || world.music == 2)) {
+            // A long personal sit delay should not look like a missed song.
+            play(Mode::Groove, .32);
         } else if (quiet > opt.idleDelay) {
             play(Mode::Sit, .34);
             asided = false;

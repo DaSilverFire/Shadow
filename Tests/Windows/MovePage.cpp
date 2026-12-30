@@ -110,8 +110,10 @@ void tryMoves(Studio &studio, const fs::path &root, int w, int h, double scale, 
     image(L"02-Ready");
     const Spot p{w * .39, h * .49};
     const auto drag = [&](int i) {
+        check(pages.toolAt(p, false) == Arrow::Grab, "moves pad offers the open paw");
         ui.feed({Event::Down, p, SCPrimary});
         draw();
+        check(pages.toolAt(p, true) == Arrow::Grabbing, "moves pad curls on a stationary press");
         check(!pages.movePad->demonstrating() && pages.movePad->dragging, "manual takeover");
         for (int n = 1; n <= 10; ++n) {
             ui.feed({Event::Move, {p.x + n * 6, p.y + n}});
@@ -126,9 +128,13 @@ void tryMoves(Studio &studio, const fs::path &root, int w, int h, double scale, 
         ui.feed({Event::Move, {w + 30., h + 40.}});
         draw();
         check(pages.movePad->dragging && pages.movePad->frame.hotspot.x < w * scale, "captured outside");
+        check(pages.toolAt({w + 30., h + 40.}, true) == Arrow::Grabbing, "captured grip stays curled");
         ui.feed({Event::Up, {w + 30., h + 40.}, SCPrimary});
         draw();
         check(!pages.movePad->dragging && pages.movePad->playing == -1, "released outside");
+        check(pages.toolAt({w + 30., h + 40.}, false) == Arrow::None &&
+                  pages.toolAt(p, false) == Arrow::Grab,
+              "release restores the original role");
     }
     tap(id("move replay", 3));
     for (int n = 0; n < 20; ++n)

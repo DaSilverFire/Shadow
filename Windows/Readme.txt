@@ -1,8 +1,8 @@
-SHADOW FOR WINDOWS 0.6.0 (BUILD 118)
+SHADOW FOR WINDOWS 0.6.1 (BUILD 130)
 =====================================
 
 START HIM
-  To find Shadow in Start, run Shadow-0.6.0-Windows-x64-Setup.exe.
+  To find Shadow in Start, run Shadow-0.6.1-Windows-x64-Setup.exe.
   Setup installs for your Windows account. Open at sign-in is optional.
   Change it later in Settings > Apps. Uninstall from Windows Settings
   to remove the app and its shortcuts. Your pet library stays on this PC.
@@ -89,7 +89,7 @@ CREATE A PET
   your accessories and set their bounce. These changes save as version 4
   and require Shadow 0.6.0. Saved palettes stay local.
 
-  The separate Shadow-Creator-Kit-0.6.0.zip includes examples. Try
+  The separate Shadow-Creator-Kit-0.6.1.zip includes examples. Try
   Solstice for a six-frame voice or Truffle for a 3D grin. Open a file
   with Ctrl+O. See Creator\README.md for more on drawing and sharing.
 
@@ -104,22 +104,22 @@ CUSTOM STUDIO
   settings in a .shadowpet file. Imported 3D models keep their own shape
   and colors.
 
-RHYTHM GAMES
-  Turn on Music in Settings > Reactions. Open Rhythm games to try a
-  silent dance, then choose Add a game. Select an open or installed game.
-  Shadow suggests osu!, Friday Night Funkin', A Dance of Fire and Ice
-  and Bits & Bops when available. You choose which games to add.
+MUSIC AND GAMES
+  Open Settings > Reactions > Beats. In Music, choose a player or
+  browser such as Spotify or Brave. Choosing one turns on Music.
+  Shadow can follow that app even while you use another window.
+  In Games, add an open or installed game. A game in front gets
+  priority over the selected music player.
 
-  Manual starts with a tempo you can set from 60 to 240 BPM. Tap along
-  with the song or move the slider. Shadow checks that the selected
-  game is playing sound using its Windows volume meter.
+  My tempo uses the Windows volume meter to tell when the selected
+  app is audible. Tap along with a song or set 60 to 240 BPM.
+  Choose Detect beats and confirm to let Shadow analyze the selected
+  app's audio and its child processes. A browser can play sound from
+  multiple tabs. Shadow never records, saves or sends audio.
 
-  Choose Automatic and confirm for that game to follow its beat.
-  Shadow analyzes playback from the selected game and its child
-  processes while the game is in front. Samples stay in memory.
-  Shadow does not use your microphone, save audio or send it anywhere.
-  If Windows cannot isolate the game audio, use Manual. Switching back
-  to Manual stops analysis. Removing a game clears its saved choice.
+  Use My tempo to stop analysis or if Windows cannot isolate playback.
+  Remove the player or game to forget its choice. Turn Music off in
+  Reactions to stop both kinds of playback response.
 
   Your pet needs to be visible to dance. Reduce Motion, Cursor only,
   exclusions and crosshair mode take priority. In a full-screen game,
@@ -152,7 +152,7 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Windows 0.5.2 can update directly to 0.6.0. To update by hand,
+  Windows 0.6.0 can update directly to 0.6.1. To update by hand,
   quit Shadow, extract the complete ZIP into a new folder and start the new copy.
   Your pets and settings carry over. Keep the old folder as a backup.
   The updater also understands four-part fixes.
@@ -181,7 +181,7 @@ PET LIBRARY
 
   Shadow reads just the selected pets from GitHub or an offline pack. To use
   the pack, select Choose pack, drop the file on Shadow or put the matching
-  Shadow-Pets-0.6.0.shadowpack next to Shadow.exe. The pack contains the 97
+  Shadow-Pets-0.6.1.shadowpack next to Shadow.exe. The pack contains the 97
   additional bodies. Each pet is verified before being added. All 14 ways
   of moving are built in, even when the matching bodies are still available
   to download.
@@ -261,7 +261,7 @@ WHAT YOU SHOULD SEE
   Under Settings > Cursor, choose Cursor only to use one of six themes
   without a desktop pet. The animals remain available in Play and Studio.
   Choose a pet mode again to restore your saved dot.
-  In a pet mode, Cursor dot changes the colours and size of the dot. Open its Text cursor tab
+  In a pet mode, Cursor dot changes the colours and size of the dot. Open its Text tab
   to try five different marks. My dot gets smaller when you select text. With Typing on, the
   mark disappears when you type and comes back when you use the mouse.
   In Cursor dot > Styles, pick a shape and palette, then try a motion, a
@@ -271,12 +271,16 @@ WHAT YOU SHOULD SEE
   use your dot colours. Drag the example divider to try them. Look for horizontal
   or vertical arrows on edges, diagonals on corners and four points for moving.
   Title-bar feedback is optional. Where Windows would show a pointing hand,
-  two short arcs appear beside your dot. Click at the centre as usual.
+  two short arcs and a sparkle appear beside your dot. Click at the centre as usual.
+  In Cursor dot > Tools, hover over the samples. Hold Grab to curl the
+  paw, then release to open it. Try moves and the Play toy shelf also
+  use the paw when you drag.
   Precision selection, busy, help and unavailable actions have their own symbols.
   In supported image viewers, zoom in and out, then drag the picture. Your
   colours follow the lens and the hand used to move the image.
   Apps with private pointers keep the original symbol and its exact click point.
-  Shadow adds a matching outline. A pointer drawn inside the image itself may
+  Shadow adds a matching outline and a small paw on supported hand
+  cursors. A pointer drawn inside the image itself may
   stay unchanged. Choose Beside arrow to keep the ordinary Windows pointer.
   Right-click the tray icon for Pet size and Dot size presets. The sliders in Settings
   keep your exact values between presets. Sounds are off until you enable them.

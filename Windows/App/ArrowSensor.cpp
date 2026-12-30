@@ -277,7 +277,16 @@ ArrowHint ArrowSensor::look(POINT p, bool titleBars, bool down, double t, bool d
         held = Arrow::None;
         if (Pointer::isOrdinary(info.hCursor))
             return {};
-        return clientCursor(info.hCursor, desktopApp);
+        DWORD ownerPid = 0;
+        GetWindowThreadProcessId(WindowFromPoint(p), &ownerPid);
+        if (ownerPid == GetCurrentProcessId())
+            return {};
+        auto hint = clientCursor(info.hCursor, desktopApp);
+        // Some viewers reuse their open-hand resource while captured.
+        // Keep the resource and its original hot spot, update just our mark.
+        if (down && hint.shape == Arrow::Grab)
+            hint.shape = Arrow::Grabbing;
+        return hint;
     }
     if (down && !start) {
         // Captured drags may cross arbitrary edges and text. A file drag

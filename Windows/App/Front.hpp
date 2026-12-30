@@ -75,6 +75,7 @@ class Front {
     };
     template <Where target> static LRESULT CALLBACK procedure(HWND, UINT, WPARAM, LPARAM);
     LRESULT event(Pane &, UINT, WPARAM, LPARAM);
+    bool pointTool(Pane &, Spot, bool held);
     LRESULT touch(Pane &, LPARAM screen); // which part of the window is there
     std::optional<updates::Action> pendingUpdate;
     void updateTick();

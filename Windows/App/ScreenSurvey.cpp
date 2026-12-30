@@ -97,12 +97,14 @@ ScreenMap::Protection ScreenMap::protection(const Program &p, int display, bool 
     // protects its own monitor without sending this window's pet away.
     for (const auto &row : full) {
         const bool same = row.owner == p.process && row.window == uintptr_t(p.window);
-        if (browserVideo.contains(row.screen) && browser(row.exe)) {
-            // A resize or window switch can beat the next worker sample.
-            if ((same && (!fullscreen || display != row.screen)) ||
-                (!same && display == row.screen && browser(p.exe)))
-                result.blocked.erase(row.screen);
-        }
+        // A restore or a different full-display surface can beat the next
+        // media sample. A focus change on another monitor cannot end the
+        // movie still visible here. Recheck a replacement player below.
+        const bool restored = same && (!fullscreen || display != row.screen);
+        const bool replaced = !same && display == row.screen &&
+                              (fullscreen || (browserVideo.contains(row.screen) && browser(p.exe)));
+        if (restored || replaced)
+            result.blocked.erase(row.screen);
         if (same && fullscreen && row.screen == display && result.blocked.contains(display))
             result.foreground = display;
     }

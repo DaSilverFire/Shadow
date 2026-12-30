@@ -1,7 +1,7 @@
 import AppKit
 
 /// Geometry and layers share the same local origin at the exact click point.
-/// The default dot retains its two plain layers, including text selection.
+/// The dot uses the same layered fill in the editor and at the live hotspot.
 enum CursorShape: String, CaseIterable, Codable {
     case circle = "Dot"
     case lozenge = "Diamond"
@@ -38,7 +38,7 @@ enum CursorShape: String, CaseIterable, Codable {
                 let end = CGPoint(x: r * sin(a), y: -r * cos(a))
                 p.addQuadCurve(
                     to: end,
-                    control: CGPoint(x: r * 0.22 * (cos(a) + sin(a)), y: r * 0.22 * (sin(a) - cos(a))))
+                    control: CGPoint(x: r * 0.32 * (cos(a) + sin(a)), y: r * 0.32 * (sin(a) - cos(a))))
             }
             p.closeSubpath()
         case .petal:
@@ -112,30 +112,72 @@ enum CursorShape: String, CaseIterable, Codable {
             c.setFillColor(ink)
             c.fillPath()
         }
+        // The cached enamel is lit once, at style/scale changes. Preserve a
+        // solid center, even on the tiniest dot and over a white desktop.
+        func lens(_ area: CGPath, _ span: Double, _ x: Double = 0, _ y: Double = 0) {
+            c.saveGState()
+            defer { c.restoreGState() }
+            c.addPath(area)
+            c.setFillColor(style.center)
+            c.fillPath()
+            c.addPath(area)
+            c.clip()
+            let white = CGColor(srgbRed:1,green:1,blue:1,alpha:1)
+            let colors = [white.copy(alpha:0.55)!,white.copy(alpha:0.02)!,
+                          style.line.copy(alpha:0)!, style.line.copy(alpha:0.32)!] as CFArray
+            let light=CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB)!,
+                                 colors:colors,locations:[0,0.46,0.6,1])!
+            c.drawLinearGradient(light, start:CGPoint(x:x-span*0.25,y:y+span),
+                                end:CGPoint(x:x+span*0.17,y:y-span),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+            c.translateBy(x:x,y:y)
+            c.rotate(by:0.58)
+            c.setFillColor(white.copy(alpha:0.92)!)
+            c.fillEllipse(in:CGRect(x:-span*0.41,y:span*0.34,width:span*0.70,height:span*0.32))
+            c.setFillColor(white.copy(alpha:0.44)!)
+            c.fillEllipse(in:CGRect(x:span*0.46,y:-span*0.51,width:span*0.23,height:span*0.20))
+        }
+        let center = max(0.37,ratio - 0.76*style.lineWidth/style.radius)
         switch self {
         case .paw:
-            let outline = r * (0.055 + 0.23 * (1 - ratio))
-            let toe = path(r - outline)
-            c.addPath(toe)
+            let outline = r * (0.054 + 0.23 * (1 - ratio))
+            let pad = path(r - outline)
+            c.addPath(pad)
             c.setStrokeColor(style.rim)
             c.setLineWidth(2 * outline)
             c.strokePath()
-            c.addPath(toe)
+            c.addPath(pad)
             c.setStrokeColor(style.line)
-            c.setLineWidth(1.34 * outline)
+            c.setLineWidth(1.27 * outline)
             c.strokePath()
-            c.addPath(toe)
-            c.setFillColor(style.center)
-            c.fillPath()
+            lens(pad,r*0.56,0,-r*0.25)
         case .petal:
-            fill(self, r, style.rim)
-            fill(self, r * ratio, style.line)
-            fill(.circle, r * ratio * 0.58, style.center)
-        default:
-            fill(self, r, style.rim)
-            fill(self, r * ratio, style.line)
-            let scale = max(ratio * 0.55, ratio - style.lineWidth / style.radius)
-            fill(self, r * scale, style.center)
+            fill(self,r,style.rim)
+            fill(self,r*min(0.9,max(0.68,ratio)),style.line)
+            for i in 0..<6 {
+                let t=Double(i)*Double.pi/3
+                let b=0.224*r
+                let x=0.47*r*cos(t), y=0.47*r*sin(t)
+                c.setFillColor(style.center)
+                c.fillEllipse(in:CGRect(x:x-b,y:y-b,width:2*b,height:2*b))
+            }
+            fill(.circle,r*0.36,style.line)
+            lens(CursorShape.circle.path(r*0.235),r*0.235)
+        case .star:
+            fill(self,r,style.rim)
+            fill(self,r*ratio,style.line)
+            lens(path(r*center),r*center*0.48)
+        case .lozenge:
+            fill(self,r,style.rim)
+            fill(self,r*ratio,style.line)
+            lens(path(r*center),r*center*0.75)
+        case .heart:
+            fill(self,r,style.rim)
+            fill(self,r*ratio,style.line)
+            lens(path(r*center),r*center*0.73,-0.19*r*center,0.18*r*center)
+        case .block,.circle:
+            fill(self,r,style.rim)
+            fill(self,r*ratio,style.line)
+            lens(path(r*center),r*center)
         }
         return c.makeImage()
     }

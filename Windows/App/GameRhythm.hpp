@@ -34,9 +34,42 @@ struct GameTempo {
     }
 };
 
+// A single music player can provide a beat in the background. Consent is
+// stored with the full app ID in one value, separately from frontmost games.
+struct MusicPlayer {
+    wstring identity;
+    GameTempo timing;
+    bool operator==(const MusicPlayer &) const = default;
+    bool valid() const { return Program::validId(identity) && timing.valid(); }
+    wstring record() const { return identity + L"\t" + timing.record(); }
+    static std::optional<MusicPlayer> parse(const wstring &s) {
+        const auto separator = s.find(L'\t');
+        if (separator == wstring::npos)
+            return {};
+        const auto rule = GameTempo::parse(s.substr(separator + 1));
+        if (!rule)
+            return {};
+        MusicPlayer player{s.substr(0, separator), *rule};
+        if (!player.valid())
+            return {};
+        return player;
+    }
+    static bool suggested(const wstring &id) {
+        const auto exe = id.substr(id.find_last_of(L'\\') + 1);
+        for (const auto *name :
+             {L"spotify.exe", L"brave.exe", L"chrome.exe", L"msedge.exe", L"firefox.exe",
+              L"applemusic.exe", L"vlc.exe", L"musicbee.exe", L"tidal.exe", L"itunes.exe"})
+            if (exe == name)
+                return true;
+        return id.starts_with(L"app:") &&
+               (id.find(L"spotify") != wstring::npos || id.find(L"applemusic") != wstring::npos ||
+                id.find(L"zunemusic") != wstring::npos);
+    }
+};
 struct RhythmGames {
     static constexpr size_t limit = 64;
     std::map<wstring, GameTempo> rules;
+    std::optional<MusicPlayer> player;
     // Suggestions only affect the sort order of a user-opened picker.
     // Authorization always uses the entire selected identity below.
     static int suggestion(const wstring &id, const wstring &label) {
@@ -102,6 +135,13 @@ struct TempoTaps {
 
 struct Dance {
     double mix = 0;
+    static int activity(bool enabled, bool selected, SCBeat beat, bool playing) {
+        if (!enabled)
+            return 0;
+        if (selected)
+            return beat.strength > 0 && beat.bpm > 0 ? 2 : 0;
+        return playing ? 1 : 0;
+    }
     static SCBeat manual(int bpm, double elapsed) {
         if (bpm < 60 || bpm > 240 || !std::isfinite(elapsed) || elapsed < 0) return {};
         const double step = elapsed * (bpm / 120.);

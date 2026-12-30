@@ -22,7 +22,7 @@ struct ReactionSettings: View {
     @Environment(\.look) private var look
     let model: CatModel
     var openSounds: () -> Void
-    @State private var choosingGames=false
+    @State private var choosingBeats = false
     @State private var adjustingOutput = false
 
     var body: some View {
@@ -32,10 +32,11 @@ struct ReactionSettings: View {
             Divider()
             HStack(spacing:8) {
                 option("Music", "Beat reactions", "music.note", $prefs.music)
-                Button("Games") { choosingGames=true }
+                Button("Beats") { choosingBeats = true }
                     .press(Press(kind:.bare,height:30,side:8,size:13))
-                    .accessibilityLabel("Rhythm games")
-                    .sheet(isPresented:$choosingGames) {
+                    .accessibilityLabel("Beats for music and games")
+                    .help("Choose a music player, browser or rhythm game")
+                    .sheet(isPresented: $choosingBeats) {
                         RhythmSettings(prefs:prefs,model:model)
                     }
             }

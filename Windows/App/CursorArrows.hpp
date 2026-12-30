@@ -32,7 +32,10 @@ enum class Arrow {
     Pan,
     Cell,
     VerticalText,
-    Tool
+    Tool,
+    Menu,
+    Remove,
+    Dot
 };
 struct ArrowHint {
     Arrow shape = Arrow::None;
@@ -46,6 +49,11 @@ Arrow standardArrow(DWORD cursor);
 Arrow hitArrow(LRESULT hit, bool titleBars);
 // Straight-alpha BGRA, click point at floor(side / 2) on both axes.
 vector<uint8_t> arrowPixels(int side, Arrow, const DotStyle &);
+// The hardware bitmap is centered on its active pixel. Larger offscreen
+// samples use the same paths at an explicit number of pixels per point.
+vector<uint8_t> toolPixels(int side, double scale, Arrow, const DotStyle &);
+vector<uint8_t> writingPixels(int side, double scale, const DotStyle &, bool faint);
+vector<uint8_t> handlePixels(int side, double scale, Arrow, const DotStyle &, bool onDot = false);
 vector<uint8_t> themePixels(int side, bool link, const DotStyle &);
 // The supplemental layer never owns a cursor or accepts input.
 vector<uint8_t> hintPixels(int side, ArrowHint, double unit, const DotStyle &);

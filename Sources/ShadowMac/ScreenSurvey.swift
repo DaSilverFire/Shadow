@@ -65,7 +65,9 @@ final class ScreenSurvey {
     private let queue = DispatchQueue(label: "local.shadowcat.spare", qos: .utility)
     private let inspect: () -> [Window]?
     typealias Playback = ([Window], [CGRect]) -> [FullscreenVideo.Evidence]
-    private let playback: Playback
+    private let playback: ([Window], [CGRect], [CGFloat], FullscreenVideo.Presentation) -> [FullscreenVideo.Evidence]
+    private var presentation = FullscreenVideo.Presentation()
+    private var topInsets = [CGFloat]()
     private var screens = [CGRect]()
     private var timer: Timer?
     private var expiry: Timer?
@@ -74,40 +76,47 @@ final class ScreenSurvey {
     private var inFlight = false
     private var again = false
     private var interval = 1.25
+    private var settlingUntil = -Double.infinity
+    private var missing = Set<Int>()
     private var video = FullscreenVideo()
     private(set) var process: pid_t?
     private(set) var plan = ScreenPlan()
     var changed: ((pid_t) -> Void)?
     var surveyed: ((pid_t, [Window]) -> Double?)?
 
-    convenience init(inspect: @escaping () -> [Window]? = ScreenSurvey.windows) {
-        self.init(inspect: inspect, playback: FullscreenVideo.measure)
+    init(inspect: @escaping () -> [Window]? = ScreenSurvey.windows) {
+        self.inspect = inspect
+        self.playback = FullscreenVideo.measure
     }
     init(inspect: @escaping () -> [Window]?, playback: @escaping Playback) {
         self.inspect = inspect
-        self.playback = playback
+        self.playback = { rows, displays, _, _ in playback(rows, displays) }
     }
     deinit {
         expiry?.invalidate()
         timer?.invalidate()
     }
 
-    func watch(_ owner: pid_t?, on areas: [CGRect]) {
-        guard process != owner || areas != screens else { return }
+    func watch(_ owner: pid_t?, on areas: [CGRect], topInsets insets: [CGFloat] = []) {
+        let sameDisplays = areas == screens && insets == topInsets
+        guard process != owner || !sameDisplays else { return }
         generation &+= 1
         timer?.invalidate()
         timer = nil
         // Changing focus must not expose a movie on a second monitor.
-        let keepMovies = owner != nil && areas == screens
+        let keepMovies = owner != nil && sameDisplays
         let movies = keepMovies ? plan.movies : FullscreenVideo.Decision()
         let occupied = keepMovies ? plan.occupied : []
         if !keepMovies {
             video = FullscreenVideo()
+            presentation = FullscreenVideo.Presentation()
+            missing.removeAll()
             expiry?.invalidate()
             expiry = nil
         }
         process = owner
         screens = areas
+        topInsets = insets
         plan = ScreenPlan(occupied: occupied, movies: movies)
         interval = 1.25
         again = false
@@ -136,12 +145,25 @@ final class ScreenSurvey {
     }
     func lookAgain(after delay: Double = 0) {
         guard process != nil else { return }
+        // A Space or app switch can precede the actual full-screen window.
+        // Catch the end of the transition without polling fast at idle.
+        settlingUntil = ProcessInfo.processInfo.systemUptime + 0.72
+        schedule(after: delay)
+    }
+    private func schedule(after delay: Double) {
+        guard process != nil else { return }
+        // Coalesce hints toward the earliest scan. Repeated clicks and a
+        // completing background query must never push a pending hint back.
+        if delay > 0, let timer, timer.isValid, timer.fireDate.timeIntervalSinceNow <= delay { return }
         timer?.invalidate()
         timer = nil
         if delay <= 0 {
             measure()
         } else {
-            let wake = Timer(timeInterval: delay, repeats: false) { [weak self] _ in self?.measure() }
+            let wake = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+                self?.timer = nil
+                self?.measure()
+            }
             wake.tolerance = min(0.13, delay * 0.12)
             timer = wake
             RunLoop.main.add(wake, forMode: .common)
@@ -155,12 +177,20 @@ final class ScreenSurvey {
         }
         let revision = generation
         let displays = screens
+        let insets = topInsets
+        let options = NSApp?.currentSystemPresentationOptions ?? []
+        presentation.foreground = owner
+        presentation.presenting = options.contains(.fullScreen) || options.contains(.hideMenuBar) ? owner : nil
+        let context = presentation
         inFlight = true
         queue.async { [weak self, inspect, playback] in
             let sampled = ProcessInfo.processInfo.systemUptime
-            let rows = autoreleasepool { inspect() }
+            let windows = autoreleasepool { inspect() }
+            // A floating video can be above the menu bar. Never turn those
+            // extra layers into furniture ledges or ordinary app windows.
+            let rows = windows.map { $0.filter { $0.layer < 25 } }
             let result = rows.map { ScreenPlan.arrange($0, app: owner, screens: displays) }
-            let evidence = rows.map { playback($0, displays) }
+            let evidence = windows.map { playback($0, displays, insets, context) }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.inFlight = false
@@ -170,24 +200,43 @@ final class ScreenSurvey {
                     let fresh = remaining > 0 ? evidence : evidence.map {
                         FullscreenVideo.Evidence(surface: $0.surface, report: .unknown)
                     }
+                    if remaining > 0 {
+                        self.presentation.update(fresh, rows: rows, screens: displays)
+                    }
                     result.movies = self.video.apply(fresh, now: now)
+                    // WindowServer can briefly drop a surface while replacing
+                    // it. Confirm a disappearance once. Never carry a pause or
+                    // its history into the gap or a replacement window.
+                    let previous = self.plan.movies.player
+                    let absent = Set(previous.keys).subtracting(result.movies.player.keys)
+                    // A delayed snapshot cannot confirm an exit. Wait for
+                    // fresh geometry before restoring the pointer follower.
+                    let gone = remaining > 0 ? absent.subtracting(self.missing) : absent
+                    for display in gone {
+                        result.movies.blocked.insert(display)
+                        result.movies.player[display] = previous[display]
+                    }
+                    self.missing = remaining > 0 ? gone : []
                     self.renewPause(!result.movies.paused.isEmpty, remaining: remaining)
                     if self.plan != result {
                         self.plan = result
                         self.changed?(owner)
                     }
                     if revision == self.generation {
-                        self.interval = min(result.movies.sampling, self.surveyed?(owner, rows) ?? 1.25)
+                        let settling = now < self.settlingUntil && result.movies.player.isEmpty
+                        let cadence = gone.isEmpty ? (settling ? 0.18 : 1.25) : 0.12
+                        self.interval = min(cadence, result.movies.sampling, self.surveyed?(owner, rows) ?? 1.25)
                     }
                 } else if revision == self.generation {
                     self.expirePause()
+                    self.interval = 0.32
                 }
                 guard self.process != nil, !self.inFlight else { return }
                 if self.again {
                     self.again = false
-                    self.lookAgain()
+                    self.schedule(after: 0)
                 } else {
-                    self.lookAgain(after: self.interval)
+                    self.schedule(after: self.interval)
                 }
             }
         }
@@ -199,9 +248,10 @@ final class ScreenSurvey {
                 kCGNullWindowID) as? [[String: Any]]
         else { return nil }
         let me = ProcessInfo.processInfo.processIdentifier
+        let ceiling = Int(CGWindowLevelForKey(.screenSaverWindow))
         return list.prefix(384).compactMap { row in
             guard let owner = row[kCGWindowOwnerPID as String] as? pid_t, owner > 0, owner != me,
-                let layer = row[kCGWindowLayer as String] as? Int, layer >= 0, layer < 25,
+                let layer = row[kCGWindowLayer as String] as? Int, layer >= 0, layer < ceiling,
                 let id = row[kCGWindowNumber as String] as? UInt, id != 0,
                 let bounds = row[kCGWindowBounds as String] as? NSDictionary,
                 let rect = CGRect(dictionaryRepresentation: bounds), rect.width > 23, rect.height > 11,

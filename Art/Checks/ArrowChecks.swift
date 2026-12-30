@@ -11,6 +11,7 @@ import AppKit
         checkGrips()
         checkSystemCursors()
         checkPixels()
+        checkTextChanges()
         print(
             "Title drags, custom grips, saved styles, 180 arrows, 84 tool rasters and busy cleanup passed")
     }
@@ -312,5 +313,34 @@ import AppKit
         stage.showDot(at: p)
         precondition(glyph.isHidden && dot.layer!.sublayers!.first!.isHidden == false)
         stage.rest()
+    }
+
+    // A custom dot can enter and leave a text field between two frames.
+    // Confirm no stale shape or hit region survives a style change.
+    private static func checkTextChanges() {
+        let view=PointerDot(frame:CGRect(x:0,y:0,width:90,height:90))
+        var n=0
+        for palette in CursorDetails.Palette.allCases {
+            for shape in CursorShape.allCases {
+                for d in [7.0,9.0,12.5,18.0] {
+                    for kind in TextPointer.Kind.allCases {
+                        var style=DotStyle().colored(palette).shaped(shape)
+                        style.writing.kind=kind
+                        style.diameter=d
+                        for mode: TextMouse.Phase in [.plain,.hover,.selecting,.plain,.hidden] {
+                            let point=CGPoint(x:33.25,y:42.75)
+                            view.show(at:point,away:0,style:style,textCursor:mode)
+                            precondition((mode == .hidden) != view.isShowing && view.hitTest(point)==nil)
+                            if kind.usesBeam && (mode == .hover || mode == .selecting) {
+                                let beam=view.layer!.sublayers!.compactMap{$0 as? CAShapeLayer}.first!
+                                precondition(!beam.isHidden && beam.position==point)
+                            }
+                            n+=1
+                        }
+                    }
+                }
+            }
+        }
+        print("PASS",n,"text and custom shape switches")
     }
 }

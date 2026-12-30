@@ -821,6 +821,13 @@ Prefs Prefs::load() {
         }
         RegCloseKey(beats);
     }
+    wchar_t musicRecord[4640]{};
+    DWORD bytes = sizeof musicRecord;
+    if (RegGetValueW(HKEY_CURRENT_USER, home, L"BeatPlayer.v1", RRF_RT_REG_SZ, nullptr, musicRecord,
+                     &bytes) == ERROR_SUCCESS &&
+        bytes >= sizeof(wchar_t) && bytes <= sizeof musicRecord && bytes % sizeof(wchar_t) == 0 &&
+        !musicRecord[bytes / sizeof(wchar_t) - 1])
+        p.rhythm.player = MusicPlayer::parse(wstring(musicRecord, bytes / sizeof(wchar_t) - 1));
     kept.rhythm = p.rhythm;
     kept.known = true, kept.pets = p.pets, kept.excluded = p.excluded, kept.marked = s.games;
     kept.followed = p.followed;
@@ -844,6 +851,10 @@ void Prefs::save() const {
         kept.artApps = drawing.extra;
     }
     if (!kept.known || kept.rhythm != rhythm) {
+        if (rhythm.player && rhythm.player->valid())
+            write(home, L"BeatPlayer.v1", rhythm.player->record());
+        else
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, home, L"BeatPlayer.v1");
         for (const auto &[id, rule] : kept.rhythm.rules)
             if (!rhythm.rules.contains(id))
                 RegDeleteKeyValueW(HKEY_CURRENT_USER, rhythmApps, id.c_str());
