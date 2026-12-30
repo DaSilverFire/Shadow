@@ -61,17 +61,37 @@ import SwiftUI
         let pack=URL(fileURLWithPath:args[2])
         let folder=URL(fileURLWithPath:args[3],isDirectory:true).appendingPathComponent(UUID().uuidString)
         let manager=FileManager.default
-        try manager.createDirectory(at:folder,withIntermediateDirectories:true)
+        let picked = folder.appendingPathComponent("Picked", isDirectory: true)
+        try manager.createDirectory(at: picked, withIntermediateDirectories: true)
         let suite="local.shadow.libraryChecks."+UUID().uuidString
         let store=UserDefaults(suiteName:suite)!
         defer {store.removePersistentDomain(forName:suite);try? manager.removeItem(at:folder)}
-        let supply=PetSupply(bundled:assets,root:folder.appendingPathComponent("Picked"))
+        let supply = PetSupply(bundled: assets, root: picked)
         let prefs=Preferences(store:store,library:PetLibrary(folder.appendingPathComponent("Made")),supply:supply)
         let shelf=prefs.downloads
         let catalog=supply.catalog!
         let all=catalog.pets
         let preinstalled=shelf.installed
-        precondition(preinstalled.count==12 && all.count==109)
+        let playroom = catalog.version == "0.7.0"
+        let expected = playroom ? 118 : 109
+        precondition(preinstalled.count == 12 && all.count == expected)
+        let newPets: Set<String> = ["Lotus", "Kiwi", "Shelly", "Oat", "Clove", "Nimbus", "Lilac", "Burr", "Posy"]
+        if playroom {
+            precondition(Set(CatModel.habitats.keys) == newPets)
+            let fresh = all.filter { newPets.contains($0.name) }
+            precondition(fresh.count == 9 && fresh.allSatisfy(shelf.available))
+            for entry in fresh {
+                let expectedPet = CatModel.habitats[entry.name]!
+                precondition(entry.breed == expectedPet.breed && entry.family == expectedPet.family)
+                precondition(supply.face(entry.name) != nil)
+            }
+            shelf.beginSelection()
+            shelf.toggleShown(fresh)
+            precondition(shelf.selection == newPets && shelf.selectedPets.count == 9)
+            shelf.endSelection()
+            precondition(shelf.installed == preinstalled && shelf.current == nil)
+            print("All nine Playroom entries are optional, discoverable and selectable together.")
+        }
         precondition(FamilyPicker.availableFamilies(prefs:prefs,installed:preinstalled)==[.cat,.dog])
         for f in PetSpecies.allCases {
             precondition(supply.face(f.favorite) != nil)
@@ -113,7 +133,7 @@ import SwiftUI
         shelf.toggleShown(foxes)
         precondition(shelf.selection==firstThree)
         shelf.toggleShown(all)
-        precondition(shelf.selectedPets.count==97 && shelf.selectedPets.allSatisfy{!$0.included})
+        precondition(shelf.selectedPets.count == expected - 12 && shelf.selectedPets.allSatisfy{!$0.included})
         shelf.toggleShown(all)
         precondition(shelf.selection?.isEmpty==true)
         shelf.endSelection()
@@ -146,7 +166,7 @@ import SwiftUI
         precondition(shelf.installed==preinstalled.union(firstThree) && prefs.cat==start)
         precondition(!shelf.installed.contains("Ember") && prefs.collectionOpen)
         precondition(FamilyPicker.availableFamilies(prefs:prefs,installed:shelf.installed)==[.cat,.dog,.rabbit,.bear,.wolf])
-        print("Mixed choices, filtered selection, 97 available, immediate and partial cancellation, 2-item resume and duplicate protection passed.")
+        print("Mixed choices, filtered selection, \(expected - 12) available, immediate and partial cancellation, 2-item resume and duplicate protection passed.")
 
         let partial=folder.appendingPathComponent("truncated-data.shadowpack")
         let other=[item("Ash"),item("Churro"),item("Jun")]
@@ -229,10 +249,29 @@ import SwiftUI
         shelf.toggleShown(all)
         shelf.installSelected(prefs:prefs)
         try await wait(shelf)
-        precondition(shelf.installed.count==109 && shelf.selection==nil && shelf.fraction==1 && prefs.cat==start)
+        precondition(shelf.installed.count == expected && shelf.selection==nil && shelf.fraction==1 && prefs.cat==start)
         shelf.beginSelection()
         precondition(shelf.selection==nil)
         precondition(Set(PetSupply(bundled:assets,root:supply.root).files().map(CatModel.name))==shelf.installed)
-        print("Full library passed. All 109 verified, no active download, no duplicate entries and no desktop switch.")
+        precondition(shelf.current == nil && shelf.issue == nil && shelf.pending.isEmpty)
+        if playroom {
+            let installed = supply.files()
+            for name in newPets.sorted() {
+                let entry = item(name)
+                let design = PetFile(name: "Test " + name, template: name)
+                let pet = try design.draft(files: installed)
+                precondition(pet.model.name == name && pet.model.family == entry.family)
+                precondition(pet.model.movement == entry.family && !shelf.available(entry))
+                let alternate: PetSpecies = entry.family == .hamster ? .otter : .hamster
+                var copy = design
+                copy.movement = alternate
+                let other = try copy.draft(files: installed)
+                precondition(other.model.name == name && other.model.family == entry.family)
+                precondition(other.model.movement == alternate && pet.model.movement == entry.family)
+            }
+            precondition(prefs.cat == start && prefs.incoming == nil)
+            print("Nine stock designs and nine movement overrides kept their own bodies and did not select a pet.")
+        }
+        print("Full library passed. All \(expected) verified, no active download, no duplicate entries and no desktop switch.")
     }
 }

@@ -63,6 +63,10 @@ bool DesktopLiving::step(const Prefs &p, const CatRef &cat, const vector<Display
             raw |= 1u << (selected - 1);
     }
     frame.touch = press.update(raw, selected, true);
+    frame.allowPointerPlay = p.living.pointerPlay && !sample.reduced && !sample.suppressPlay && !raw;
+    if (sample.real && frame.allowPointerPlay &&
+        ((GetAsyncKeyState(VK_XBUTTON1) | GetAsyncKeyState(VK_XBUTTON2)) & 0x8000))
+        frame.allowPointerPlay = false;
     bool moving = false;
     if (sample.real && p.living.windows)
         scanLedges(frame, displays, omitted, front, sample.time, surveyAt, moving);

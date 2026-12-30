@@ -30,7 +30,48 @@ bool roundButton(Ui &u, Id key, Box box, const wstring &title, Icon icon) {
     return u.press(key, box, {Press::Pale, box.h, 0, 14, 740, true}, L"", icon, title);
 }
 bool pairEvent(int e) {
-    return (e >= SCLiveChase && e <= SCLiveSleepTogether) || e == SCLiveCompete;
+    return (e >= SCLiveChase && e <= SCLiveSleepTogether) || e == SCLiveCompete ||
+           e == SCLiveTag || e == SCLiveHighFive || e == SCLiveLeapfrog ||
+           e == SCLiveDuet || e == SCLiveBoop;
+}
+bool ledgeEvent(int event) {
+    return event == SCLiveJump || event == SCLiveLedgePeek || event == SCLiveBalance ||
+           event == SCLiveClimb || event == SCLiveSlide;
+}
+// Keep the painted edge, hit target and simulated window in the same
+// coordinate space. Reserve landing room above and a clear side to climb.
+struct PracticeWindow {
+    Box stage;
+    double size, width, height;
+    PracticeWindow(Box play, double preferred) : stage(play) {
+        const double natural = std::min(play.w * .17, play.h * .285) * (preferred / 108. * .44 + .68);
+        size = std::min({std::clamp(natural, 36., 108.), play.w * .185, play.h * .335});
+        width = std::min(play.w * .39, 242.);
+        height = std::max(std::min(play.h * .33, 115.), 1.31 * size);
+    }
+    Spot limit(Spot p) const {
+        const double top = std::max(.34, 1.30 * size / stage.h);
+        return {std::clamp(p.x, .018, 1. - width / stage.w - .018),
+                std::clamp(p.y, top, std::max(top, 1. - height / stage.h - .04))};
+    }
+    Box at(Spot p) const {
+        p = limit(p);
+        return {stage.x + p.x * stage.w, stage.y + p.y * stage.h, width, height};
+    }
+};
+bool pointerTrick(int event) {
+    return event == SCLivePounce || event == SCLiveOrbit;
+}
+constexpr const wchar_t *periods[]{L"Morning", L"Afternoon", L"Evening", L"Night"};
+constexpr const wchar_t *styles[]{L"Adaptive", L"Playful", L"Cozy", L"Social", L"Classic"};
+constexpr const wchar_t *styleNotes[]{
+    L"Learn from practice at each time of day.",
+    L"More games, toys and surprises.",
+    L"More naps, snacks and petting.",
+    L"More time playing with friends.",
+    L"Keep the original mix of activities."};
+wstring spotName(const LivingPiece &piece) {
+    return LivingArt::title(piece.kind) + wstring(L" #") + std::to_wstring(piece.key);
 }
 } // namespace
 LivingPage::LivingPage(Prefs &p, House &h) : prefs(p), house(h), scene(0x45766e696e67ull) {}
@@ -124,7 +165,7 @@ void LivingPage::roster(Ui &u, Box b, const Portrait &portrait) {
     }
     const auto count = 1 + int(!who(1).empty()) + int(!who(2).empty());
     line(u, {b.x, b.y + height * 3, b.w, 23},
-         std::to_wstring(count) + L" of 3 pets  ·  Choose a pet to set its personality", 12, true,
+         std::to_wstring(count) + L" of 3 pets  ·  Choose a pet for personality & habits", 12, true,
          Side::Middle);
     if (b.h - height * 3 > 70)
         u.paragraph(L"A timed visit ends automatically. Your regular companion returns when the guest "
@@ -151,14 +192,18 @@ void LivingPage::personality(Ui &u, Box b) {
     const Box grid{b.x, b.y + top + 6, b.w, std::min(183., b.h - top - footer - note - 11)};
     for (int i = 0; i < 7; ++i) {
         auto row = cell(grid, i, 2, 4, 5.);
-        if (i == 6)
-            row.w = grid.w;
         const auto key = id("living trait", i);
         u.describe(key, row, traits[i], Ui::Role::Option, i == old, id("living temperament"));
         if (u.press(key, row, {i == old ? Press::Strong : Press::Pale, row.h, 5, 13, 750}, traits[i],
                     Icon::None, characterNotes[i]) &&
             settings.personality(member, i))
             changed(u);
+    }
+    if (chip(u, id("living habits"), cell(grid, 7, 2, 4, 5.), L"Spots & routines", Icon::Heart,
+             false, L"Set a favorite spot and change this pet’s daily routine")) {
+        habitMember = member;
+        card = Habits;
+        u.again();
     }
     line(u, {b.x, grid.bottom() + 2, b.w, note}, characterNotes[old], 12.3, true, Side::Middle);
     if (!chosen)
@@ -176,6 +221,207 @@ void LivingPage::personality(Ui &u, Box b) {
         card = Main;
         changed(u);
     }
+}
+void LivingPage::habits(Ui &u, Box b) {
+    auto &living = prefs.living;
+    const auto *visit = chosen && !living.visitors[chosen - 1].id.empty() ? &living.visitors[chosen - 1] : nullptr;
+    const auto member = visit ? visit->id : who(chosen);
+    // A visit can end while its chooser is open. Never edit the returning resident by accident.
+    if (member.empty() || member != habitMember) {
+        card = Main;
+        resetDemo();
+        u.again();
+        return;
+    }
+    if (card == ChooseSpot)
+        return spots(u, b, member);
+    if (card == ChooseRoutine)
+        return routines(u, b, member);
+    auto habit = living.habit(member);
+    const auto *item = living.piece(habit.favorite);
+    const auto period = LivingHabit::period(hour);
+    const auto &lesson = habit.periods[period];
+    const double h = std::min(38., (b.h - 77.) / 3.);
+    const double gap = b.h < 235 ? 5 : 9;
+    if (roundButton(u, id("living habit back"), {b.x, b.y, 29, 29}, L"Back to personality", Icon::Previous)) {
+        card = Character;
+        resetDemo();
+        u.again();
+    }
+    const auto heading = (visit ? visit->name : name(chosen)) + L"  ·  Habits";
+    line(u, {b.x + 37, b.y, b.w - (habit.practiced() ? 118 : 38), 29}, heading, 15);
+    if (habit.practiced() && chip(u, id("living forget"), {b.right()-77,b.y,77,29}, L"Forget", Icon::Undo, false,
+                                   L"Clear this pet’s learned routines for all four times of day")) {
+        habit.periods = {};
+        if (living.setHabit(member, habit)) {
+            message(L"Learned routines cleared");
+            changed(u);
+        }
+    }
+    const Box favorite{b.x, b.y + 29 + gap, b.w, h};
+    const double action = item ? 80. : 0.;
+    const auto select = [&](const char *key, Box r, const wstring &title, const wstring &value, Icon icon) {
+        const auto i = id(key);
+        u.describe(i, r, title + L", " + value);
+        return u.press(i, r, {Press::Pale, r.h, 4, 13, 740, false, false, 12},
+            [&](const Box &row, Colour color) {
+                u.icon(icon, {row.x+16, row.middle().y}, 15, color);
+                line(u,{row.x+30,row.y,84,row.h},title,12.5);
+                line(u,{row.x+116,row.y,row.w-139,row.h},value,12.5,true,Side::Middle);
+                u.icon(Icon::Next,{row.right()-12,row.middle().y},11,color);
+            });
+    };
+    if (select("living favorite",{favorite.x,favorite.y,favorite.w-action,h},L"Favorite spot",
+               item ? spotName(*item) : wstring(L"Choose an item"),Icon::Heart)) {
+        resetDemo();
+        card = ChooseSpot;
+        u.again();
+    }
+    if (item) {
+        const bool available = item->display < screens && member == who(chosen) && prefs.enabled;
+        const bool enabled = u.enabled;
+        u.enabled = enabled && (available || trial.has_value());
+        if (chip(u, id("living try favorite"), {favorite.right()-74, favorite.y, 74, h},
+                 trial ? L"End" : L"Try", trial ? Icon::Pause : Icon::Play, bool(trial),
+                 available ? L"Try this favorite spot in the room" : L"The pet and its display need to be available")) {
+            if (trial)
+                resetDemo();
+            else {
+                performer = chosen;
+                screenIndex = item->display;
+                perform(u, item->kind == SCLiveBoxItem ? SCLiveBoxNap : SCLiveBed + item->kind - 1, item);
+            }
+        }
+        u.enabled = enabled;
+    }
+    const Box routine{b.x, favorite.bottom()+gap, b.w, h};
+    if (select("living routine", routine, L"Routine", styles[habit.routine], Icon::Motion)) {
+        resetDemo();
+        card = ChooseRoutine;
+        u.again();
+    }
+    const double y = routine.bottom() + gap;
+    const Box day{b.x, y, b.w, std::min(66., b.bottom()-y-25)};
+    for (int i = 0; i < 4; ++i) {
+        const auto r = cell(day,i,4,1,4);
+        const auto &p = habit.periods[i];
+        const bool now = i == period;
+        const wstring label = p.learned ? styles[p.learned] : L"Auto";
+        u.fill(r, u.look.ink(now ? .087 : .039), 9);
+        if (now)
+            u.edge(r,u.look.strong(),1.4,9);
+        const double mid = r.middle().y;
+        line(u, {r.x+2, mid-17, r.w-4, 16}, periods[i], 11.8, true, Side::Middle);
+        line(u, {r.x+2, mid, r.w-4, 16}, label, 12.5, false, Side::Middle);
+    }
+    const auto hint = item && item->display >= screens ? L"Favorite saved until its display returns"
+                      : habit.routine ? L"Learning paused. Choose Adaptive to resume."
+                      : lesson.pending ? wstring(L"One more ") + styles[lesson.pending] + L" act to learn this routine"
+                      : lesson.learned ? wstring(periods[period]) + L"  ·  Learned " + styles[lesson.learned]
+                                       : L"Try two similar activities in Acts to teach a routine";
+    line(u, {b.x,day.bottom()+1,b.w,24}, hint, 12.2, true, Side::Middle);
+    if (b.bottom()-day.bottom() >= 53)
+        line(u, {b.x,day.bottom()+25,b.w,22},
+             !living.spontaneous ? L"Spontaneous activities are off in Options."
+             : item ? L"The favorite follows this item when you move it."
+                    : L"Add furniture in Decor to create new spots.", 12, true, Side::Middle);
+}
+void LivingPage::spots(Ui &u, Box b, const wstring &member) {
+    auto &living = prefs.living;
+    auto habit = living.habit(member);
+    auto choose = [&](unsigned key) {
+        habit.favorite = key;
+        if (living.setHabit(member, habit)) {
+            card = Habits;
+            changed(u);
+        }
+    };
+    if (roundButton(u, id("living spots back"), {b.x,b.y,30,30}, L"Back to habits", Icon::Previous)) {
+        card = Habits;
+        u.again();
+    }
+    line(u,{b.x+37,b.y,b.w-145,30},L"Favorite spot",15);
+    if (chip(u,id("living any spot"),{b.right()-105,b.y,105,30},L"No favorite",
+             habit.favorite ? Icon::None : Icon::Check,!habit.favorite))
+        choose(0);
+    int n = int(living.furniture.size());
+    if (!n) {
+        line(u,b,L"Place furniture in Decor to pick a spot.",14,true,Side::Middle);
+        return;
+    }
+    const int columns = n < 3 ? 2 : 3;
+    const int rows = (n + columns - 1) / columns;
+    const Box grid{b.x,b.y+38,b.w,std::min(b.h-38,rows*102.)};
+    for (int i=0;i<n;++i) {
+        const auto &item=living.furniture[i];
+        const Box row=cell(grid,i,columns,rows,5);
+        const auto key=id("living pick spot",int(item.key));
+        const auto title=spotName(item);
+        const bool picked=habit.favorite==item.key;
+        const auto display=(item.display>=screens ? L"Away · " : L"Display ") + std::to_wstring(item.display+1);
+        u.describe(key,row,title+L", "+display,Ui::Role::Option,picked,id("living spots"));
+        if(u.press(key,row,{Press::Pale,row.h,4,13,740,false,false,12},[&](const Box &r,Colour color){
+            const bool showScreen=r.h>=67;
+            const double reserve=showScreen?34:19;
+            const double size=std::min(r.w*.59,(r.h-reserve)*1.07);
+            art.item(u,item.kind,{r.middle().x, r.y+(r.h-reserve)*.5+size*.27},size,LivingArt::Whole);
+            line(u,{r.x+3,r.bottom()-reserve,r.w-6,17},title,12,false,Side::Middle);
+            if(showScreen)
+                line(u,{r.x+3,r.bottom()-18,r.w-6,15},display,11,true,Side::Middle);
+            else if(item.display>=screens)
+                u.icon(Icon::EyeOff,{r.x+11,r.y+12},12,color);
+            if(picked) {
+                u.edge(r.in(1),u.look.strong(),1.7,12);
+                u.icon(Icon::Check,{r.right()-12,r.y+12},13,u.look.strong());
+            }
+        })) choose(item.key);
+    }
+}
+void LivingPage::routines(Ui &u, Box b, const wstring &member) {
+    auto habit = prefs.living.habit(member);
+    if (roundButton(u, id("living routines back"), {b.x,b.y,30,30}, L"Back to habits", Icon::Previous)) {
+        card = Habits;
+        u.again();
+    }
+    line(u,{b.x+37,b.y,b.w-40,30},L"Daily routine",16);
+    const Box grid{b.x,b.y+37,b.w,std::min(320.,b.h-37.)};
+    constexpr Icon symbols[]{Icon::Motion,Icon::Ball,Icon::Half,Icon::Heart,Icon::Paw};
+    for(int i=SCLiveAdaptive;i<=SCLiveClassic;++i) {
+        const auto r=cell(grid,i,1,5,5);
+        const auto key=id("living pick routine",i);
+        const bool on=habit.routine==i;
+        u.describe(key,r,wstring(styles[i])+L". "+styleNotes[i],Ui::Role::Option,on,id("living routines"));
+        if(u.press(key,r,{Press::Pale,r.h,5,13,740,false,false,12},[&](const Box &row, Colour color) {
+            u.icon(symbols[i],{row.x+20,row.middle().y},19,color);
+            line(u,{row.x+39,row.middle().y-18,row.w-68,20},styles[i],13.5);
+            line(u,{row.x+39,row.middle().y+1,row.w-68,16},styleNotes[i],12,true);
+            if(on) {
+                u.edge(row.in(1),u.look.strong(),1.7,12);
+                u.icon(Icon::Check,{row.right()-17,row.middle().y},15,u.look.strong());
+            }
+        })) {
+            habit.routine=i;
+            if(prefs.living.setHabit(member,habit)) {
+                card=Habits;
+                changed(u);
+            }
+        }
+    }
+}
+void LivingPage::practice(Ui &u, int event) {
+    perform(u, event);
+    // Only the explicit Acts button teaches. A borrowed stand-in, a decor trial,
+    // a favorite visit and all automatic desktop events leave the record alone.
+    const auto member = who(lead);
+    if (!trial || !prefs.enabled || member.empty() || (!lead && trial->cat != member))
+        return;
+    auto habit = prefs.living.habit(member);
+    if (!habit.practice(event, hour) || !prefs.living.setHabit(member, habit))
+        return;
+    const auto &lesson = habit.periods[LivingHabit::period(hour)];
+    message(lesson.pending ? wstring(L"One more ") + styles[lesson.pending] + L" act"
+                           : wstring(L"Learned ") + styles[lesson.learned] + L" routine");
+    changed(u);
 }
 void LivingPage::visit(Ui &u, Box b) {
     auto &v = prefs.living.visitors[chosen - 1];
@@ -339,7 +585,7 @@ void LivingPage::furniture(Ui &u, Box b) {
         const double h = compact ? 30. : 36.;
         if (roundButton(u, id("living all items"), {b.x, b.y, h, h}, L"All furniture", Icon::Previous))
             editing = false;
-        line(u, {b.x + h + 7, b.y, b.w - h - 145, h}, LivingArt::title(piece.kind), 15);
+        line(u, {b.x + h + 7, b.y, b.w - h - 145, h}, spotName(piece), 15);
         if (chip(u, id("living try"), {b.right() - 131, b.y, 56, 31}, trial ? L"Stop" : L"Try",
                  Icon::None, !trial, L"Play with this piece in the practice room")) {
             if (trial)
@@ -400,7 +646,7 @@ void LivingPage::furniture(Ui &u, Box b) {
         }
         if (chip(u, id("living remove"), cell(bottom, 1, 2, 1), L"Put away", Icon::Bin)) {
             resetDemo();
-            objects.erase(objects.begin() + selected);
+            prefs.living.removeSpot(piece.key);
             selected = std::min(selected, int(objects.size()) - 1);
             editing = false;
             drag = None;
@@ -484,7 +730,7 @@ void LivingPage::options(Ui &u, Box b) {
     else
         u.paragraph(wstring(hint) + L" Pet, hold to pick up, then release gently.",
                     {b.x, b.y + 61, b.w, note - 5}, {13, 640}, u.look.soft());
-    const Box rows{b.x, b.y + 60 + note, b.w, std::min(162., b.h - note - 60)};
+    const Box rows{b.x, b.y + 60 + note, b.w, std::min(162., b.h - note - 84)};
     bool changedAny = false;
     u.describe(id("living perches"), cell(rows, 0, 1, 3, 5), L"Walk on window ledges", Ui::Role::Check,
                data.windows);
@@ -498,13 +744,15 @@ void LivingPage::options(Ui &u, Box b) {
         u.tile(id("living play"), cell(rows, 1, 1, 3, 5), L"Spontaneous play", data.spontaneous,
                L"Let pets choose social games, furniture and rare surprises.");
     changedAny |= u.tile(id("living pointer"), cell(rows, 2, 1, 3, 5), L"Play with the pointer",
-                         data.pointerPlay, L"Race or imitate the pointer. The real one never moves.");
+                         data.pointerPlay, L"Enable pointer games in the room and on the desktop.");
+    line(u, {b.x, rows.bottom()+2, b.w, 21}, L"Wiggle sideways to pounce. Draw a circle to start an orbit.",
+         11.5, true, Side::Middle);
     if (changedAny)
         changed(u);
-    if (b.bottom() - rows.bottom() > 39)
+    if (b.bottom() - rows.bottom() > 64)
         u.paragraph(house.preview ? L"Desktop mode and one-time visits end when you quit the preview."
                                   : L"Your room stays saved. One-time visits end when you quit Shadow.",
-                    {b.x, rows.bottom() + 7, b.w, b.bottom() - rows.bottom() - 7}, {12.5, 630},
+                    {b.x, rows.bottom() + 27, b.w, b.bottom() - rows.bottom() - 27}, {12.5, 630},
                     u.look.soft());
 }
 void LivingPage::perform(Ui &u, int event, const LivingPiece *item) {
@@ -514,7 +762,7 @@ void LivingPage::perform(Ui &u, int event, const LivingPiece *item) {
     auto &living = p.living;
     living.windows = true;
     living.spontaneous = false;
-    living.pointerPlay = event == SCLiveCompete || event == SCLiveMimic;
+    living.pointerPlay = event == SCLiveCompete || event == SCLiveMimic || pointerTrick(event);
     lead = who(performer).empty() ? 0 : performer;
     partner = -1;
     // A practice clip should not switch pets halfway through its performance.
@@ -528,8 +776,24 @@ void LivingPage::perform(Ui &u, int event, const LivingPiece *item) {
     const bool canine = event == SCLiveDizzy;
     if (canine || event == SCLiveKnock) {
         const auto needed = canine ? SCSpeciesDog : SCSpeciesCat;
-        const auto actual = scene.cat(lead);
-        if (!actual || actual->movement() != needed) {
+        auto matches = [&](int slot) {
+            const auto id = who(slot);
+            if (id.empty())
+                return false;
+            if (slot) {
+                const auto &v = prefs.living.visitors[slot - 1];
+                if (v.active(time) && v.pet)
+                    return v.pet->movement() == needed;
+            }
+            const auto *file = prefs.file(id);
+            return file && prefs.profile(id).movement.value_or(file->family) == needed;
+        };
+        if (!matches(lead)) {
+            lead = 0;
+            while (lead < SCLivePetLimit && !matches(lead))
+                ++lead;
+        }
+        if (lead == SCLivePetLimit) {
             lead = 0;
             p.cat = canine ? L"Biscuit" : L"Shadow";
             p.pets.erase(p.cat); // only in the disposable example
@@ -550,7 +814,7 @@ void LivingPage::perform(Ui &u, int event, const LivingPiece *item) {
     if (item) {
         living.furniture = {*item};
         propKey = item->key;
-    } else if (event == SCLiveKnock || event >= SCLiveBoxNap) {
+    } else if (event == SCLiveKnock || (event >= SCLiveBoxNap && event <= SCLiveToy)) {
         int kind = event == SCLiveKnock    ? SCLiveFoodItem
                    : event == SCLiveBoxNap ? SCLiveBoxItem
                                            : event - SCLiveBed + 1;
@@ -566,7 +830,7 @@ void LivingPage::perform(Ui &u, int event, const LivingPiece *item) {
     example = event;
     started = time;
     feedback.clear();
-    mouse = {.34, .75};
+    mouse = pointerTrick(event) ? Spot{.5, .58} : Spot{.34, .75};
     u.again();
 }
 void LivingPage::performances(Ui &u, Box b) {
@@ -588,28 +852,42 @@ void LivingPage::performances(Ui &u, Box b) {
         }
     }
     const int choice = u.segments(id("living acts"), {b.x, b.y + h + 5, b.w, h},
-                                  {L"Together", L"Surprises", L"Furniture"}, theater);
+                                  {L"New", L"Together", L"Surprises", L"At home"}, theater);
     if (choice != theater) {
         theater = choice;
         resetDemo();
     }
-    static const int groups[3][8]{
-        {SCLiveChase, SCLiveWrestle, SCLiveCuddle, SCLiveGroom, SCLiveSteal, SCLiveSleepTogether,
-         SCLiveCompete, SCLivePet},
+    static constexpr int groups[4][10]{
+        {SCLiveClimb, SCLiveSlide, SCLiveLedgePeek, SCLiveBalance, SCLiveDuet,
+         SCLiveBoop, SCLiveHighFive, SCLiveLeapfrog, SCLivePounce, SCLiveOrbit},
+        {SCLiveTag, SCLiveChase, SCLiveWrestle, SCLiveCuddle, SCLiveGroom, SCLiveSteal,
+         SCLiveSleepTogether, SCLiveCompete},
         {SCLiveJump, SCLiveFall, SCLiveKnock, SCLiveDizzy, SCLiveStartle, SCLiveMimic, SCLiveZoomies,
          SCLiveToss},
-        {SCLiveBed, SCLiveScratch, SCLiveEat, SCLiveTunnel, SCLiveToy, SCLiveBoxNap}};
-    const int count = theater == 2 ? 6 : 8;
-    const Box grid{b.x, b.y + 2 * h + 11, b.w, b.h - 2 * h - 11};
+        {SCLivePet, SCLiveLift, SCLiveBed, SCLiveScratch, SCLiveEat, SCLiveTunnel, SCLiveToy, SCLiveBoxNap}};
+    const int count = theater == 0 ? 10 : 8;
+    const bool caption = b.h >= 246;
+    const Box grid{b.x, b.y + 2 * h + 11, b.w, b.h - 2 * h - 11 - (caption ? 25. : 0.)};
     for (int i = 0; i < count; ++i) {
         const auto event = groups[theater][i];
-        if (chip(u, id("living act", event), cell(grid, i, 2, count / 2, 5), LivingArt::action(event),
+        if (chip(u, id("living act", event), cell(grid, i, 2, count / 2, compact ? 4. : 5.), LivingArt::action(event),
                  example == event ? Icon::Pause : Icon::Play, example == event)) {
             if (example == event)
                 resetDemo();
             else
-                perform(u, event);
+                practice(u, event);
         }
+    }
+    if (caption) {
+        const auto habit = prefs.living.habit(who(performer));
+        const int period = LivingHabit::period(hour);
+        const auto &lesson = habit.periods[period];
+        const wstring info = habit.routine ? wstring(styles[habit.routine]) + L"  ·  Learning paused"
+                             : lesson.pending ? wstring(periods[period]) + L"  ·  One more " +
+                                                    styles[lesson.pending] + L" act to learn"
+                             : lesson.learned ? wstring(periods[period]) + L"  ·  Learned " + styles[lesson.learned]
+                                              : L"Practice two similar acts to teach a routine";
+        line(u, {b.x, grid.bottom()+3, b.w, 22}, info, 12, true, Side::Middle);
     }
 }
 } // namespace win
@@ -621,7 +899,7 @@ void LivingPage::movePiece(Ui &u, SCPoint p, bool final) {
     piece.u = std::clamp(p.x, .06, .94);
     piece.v = std::clamp(p.y, .15, .92);
     piece.perch = prefs.living.windows && shelf && std::abs(piece.v - mock.y) * area.h < 18 &&
-                  piece.u > mock.x && piece.u < mock.x + .40;
+                  piece.u > mock.x && piece.u < mock.x + PracticeWindow(area, prefs.size).width / area.w;
     if (piece.perch)
         piece.v = mock.y;
     if (final)
@@ -633,11 +911,10 @@ void LivingPage::simulate(Ui &u, const CatRef &main, Box play) {
     const double k = u.k;
     const bool over = u.enabled && u.over(play) && u.in.inside;
     const bool perches = shelf && p.living.windows;
-    const double size =
-        std::clamp(std::min(play.w * .17, play.h * .285) * (p.size / 108. * .44 + .68), 36., 108.);
-    const double w = std::min(play.w * .41, 242.), h = std::min(play.h * .33, 115.);
+    const PracticeWindow pane(play, p.size);
+    const double size = pane.size;
     const auto at = u.in.at;
-    const auto ledge = [&] { return Box{play.x + mock.x * play.w, play.y + mock.y * play.h, w, h}; };
+    const auto ledge = [&] { return pane.at(mock); };
     const bool primary = (u.in.pressed & SCPrimary) != 0;
     bool editingMap = tab == Place && !trial;
     int hit = -1;
@@ -666,7 +943,7 @@ void LivingPage::simulate(Ui &u, const CatRef &main, Box play) {
                     petHit = true;
             }
     if (over && primary && (!petHit || trial) && drag == None && !confirm &&
-        (!trial || example == SCLiveJump)) {
+        (!trial || ledgeEvent(example))) {
         if (hit >= 0) {
             selected = hit;
             editing = true;
@@ -690,10 +967,7 @@ void LivingPage::simulate(Ui &u, const CatRef &main, Box play) {
         } else {
             const double x = (at.x + offset.x - play.x) / play.w,
                          y = (at.y + offset.y - play.y) / play.h;
-            if (drag == Window) {
-                mock = {std::clamp(x, .018, 1. - w / play.w - .018),
-                        std::clamp(y, .34, 1. - h / play.h - .04)};
-            } else
+            if (drag == Furniture)
                 movePiece(u, {x, y}, end);
             if (end)
                 drag = None;
@@ -701,6 +975,7 @@ void LivingPage::simulate(Ui &u, const CatRef &main, Box play) {
     }
     LivingFrame input;
     input.now = time;
+    input.hour = hour;
     input.reduced = u.reduced;
     input.paused = !prefs.enabled;
     input.defaultDisplay = screenIndex;
@@ -715,13 +990,14 @@ void LivingPage::simulate(Ui &u, const CatRef &main, Box play) {
     if (perches) {
         const auto slab = ledge();
         input.windows.push_back({mockHandle, simulated(slab), 1});
-        if (example != SCLiveJump)
+        if (!ledgeEvent(example))
             input.windows.push_back(
                 {mockHandle + 1,
                  simulated({play.x + .64 * play.w, play.y + .60 * play.h, play.w * .30, play.h * .22}),
                  1});
     }
-    if (over && drag == None && !editingMap && !trial && !confirm && !(u.in.held & SCPrimary)) {
+    const bool aiming = trial && pointerTrick(example) && over && !confirm;
+    if (over && drag == None && !editingMap && (!trial || aiming) && !confirm && !(u.in.held & SCPrimary)) {
         mouse = {std::clamp((at.x - play.x) / play.w, .045, .955),
                  std::clamp((at.y - play.y) / play.h, .12, .91)};
     }
@@ -729,10 +1005,11 @@ void LivingPage::simulate(Ui &u, const CatRef &main, Box play) {
     if (!over && !trial && drag == None)
         mouse = {.46, .72};
     SCPoint cursor{(play.x + play.w * mouse.x) * k, (play.y + play.h * mouse.y) * k};
-    if (hands)
+    if (hands || aiming)
         cursor = {std::clamp(at.x, play.x + 1, play.right() - 1) * k,
                   std::clamp(at.y, play.y + 1, play.bottom() - 1) * k};
     input.pointer = cursor;
+    input.allowPointerPlay = trial || (hands && !u.in.held && !u.in.pressed);
     if (!trial) {
         // Keep the hand at its exact position for the pick test. Only the
         // stage companion's following target needs head and tail clearance.
@@ -750,6 +1027,13 @@ void LivingPage::simulate(Ui &u, const CatRef &main, Box play) {
         beganPlaying = time;
     }
     const auto request = scene.step(p, input, trial ? CatRef{} : main);
+    if (trial && pointerTrick(example) && !aiming) {
+        // Practice target only. Real pointer movement always belongs to the user.
+        const Spot mark{cursor.x / k, cursor.y / k};
+        u.edge(Box::around(mark, 18, 18), {1, 1, 1, .8f}, 1.5, 9);
+        u.disc(mark, 5, {.15f, .09f, .21f, .9f});
+        u.disc(mark, 3.25, {1, .85f, .47f, 1});
+    }
     art.room(u, scene, play);
     if (hands && !u.reduced && prefs.enabled && !prefs.pointerTheme.enabled) {
         DotStyle dot = prefs.dot;
@@ -808,17 +1092,35 @@ void LivingPage::room(Ui &u, const CatRef &cat, Box b) {
     const bool perches = shelf && (trial || prefs.living.windows);
     // A small movable sample window and a lower fixed one for landing.
     // Only the title rail and rounded painted panel belong to this room.
+    const PracticeWindow pane(play, (trial ? trial->size : prefs.size));
+    // Apply the drag before drawing the pane. The render and the actor
+    // sample must see the same ledge even while a pointer moves quickly.
+    if (drag == Window && u.in.inside)
+        mock = {(u.in.at.x + offset.x - play.x) / play.w,
+                (u.in.at.y + offset.y - play.y) / play.h};
+    mock = pane.limit(mock);
     const auto sample = [&](Box r, bool main) {
-        const double title = std::min(27., r.h * .55);
+        const double title = std::min(27., r.h * (main ? .38 : .55));
         u.shadow(r, 10, 5, 3, .15);
-        u.fill(r, u.look.card(), 10);
-        const Box view{r.x + 5, r.y + title, r.w - 10, r.h - title - 5};
+        auto card = u.look.card();
+        if (main) card.a = .36f;
+        u.fill(r, card, 10);
+        if (main) {
+            u.clip({r.x,r.y,r.w,title});
+            u.fill(r, u.look.card(), 10);
+            u.unclip();
+        }
+        const Box view{r.x + 4, r.y + title, r.w - 8, r.h - title - 4};
         u.clip(view);
         const bool night = u.look.dark;
-        const auto sky = night  ? Colour{.16f, .17f, .31f, 1}
+        auto sky = night  ? Colour{.16f, .17f, .31f, 1}
                          : main ? Colour{.57f, .83f, .89f, 1}
                                 : Colour{.95f, .64f, .51f, 1};
-        const auto horizon = night ? Colour{.57f, .36f, .53f, 1} : Colour{1, .88f, .67f, 1};
+        auto horizon = night ? Colour{.57f, .36f, .53f, 1} : Colour{1, .88f, .67f, 1};
+        if (main) {
+            sky.a = .63f;
+            horizon.a = .53f;
+        }
         u.blend(view, sky, horizon, true);
         u.disc({view.x + view.w * (main ? .72 : .30), view.y + .38 * view.h}, view.h * .19,
                night ? Colour{1, .93f, .72f, 1} : Colour{1, .95f, .71f, 1});
@@ -850,7 +1152,11 @@ void LivingPage::room(Ui &u, const CatRef &cat, Box b) {
                                : Colour{.38f, .22f, .31f, 1});
             }
         u.unclip();
-        u.edge(r, u.look.ink(.16), 1, 10);
+        if (main) {
+            u.edge(r.in(.85), {1,1,1,.68f}, 1.35, 9);
+            u.fill({r.x+1,r.y+title-1,r.w-2,1}, u.look.ink(.15));
+        }
+        u.edge(r, u.look.ink(main ? .36 : .16), 1, 10);
         if (!main)
             for (int i = 0; i < 3; ++i)
                 u.disc({r.x + 10 + i * 8, r.y + title * .5}, 2.2, u.look.ink(.4));
@@ -863,6 +1169,8 @@ void LivingPage::room(Ui &u, const CatRef &cat, Box b) {
             u.icon(Icon::Cross, center, 8, {1, 1, 1, 1});
             if (u.hit(close, button)) {
                 shelf = false;
+                if (trial && ledgeEvent(example))
+                    acted = true; // also end a demo closed during its approach
                 mockHandle += 2;
                 drag = None;
                 u.again();
@@ -873,11 +1181,9 @@ void LivingPage::room(Ui &u, const CatRef &cat, Box b) {
         }
     };
     if (perches) {
-        if (example != SCLiveJump)
+        if (!ledgeEvent(example))
             sample({play.x + .64 * play.w, play.y + .60 * play.h, play.w * .30, play.h * .22}, false);
-        sample({play.x + mock.x * play.w, play.y + mock.y * play.h, std::min(play.w * .41, 242.),
-                std::min(play.h * .33, 115.)},
-               true);
+        sample(pane.at(mock), true);
     }
     if (trial && example == SCLiveZoomies) {
         u.fill({play.middle().x - 1, play.y, 2, play.h}, u.look.ink(.32));
@@ -894,7 +1200,8 @@ void LivingPage::room(Ui &u, const CatRef &cat, Box b) {
     if (tab == Place && !trial)
         screen(u, strip);
     else {
-        auto text = trial ? wstring(L"Try it  ·  ") + LivingArt::action(example)
+        auto text = trial && compact && !feedback.empty() && time < feedbackUntil ? feedback
+                    : trial ? wstring(L"Try it  ·  ") + LivingArt::action(example)
                     : !feedback.empty() && time < feedbackUntil ? feedback
                     : !prefs.enabled                            ? wstring(L"Resume Shadow to play")
                     : scene.waiting() ? wstring(L"Getting your pets ready…")
@@ -959,6 +1266,7 @@ void LivingPage::liveToggle(Ui &u) {
 bool LivingPage::draw(Ui &u, const CatRef &cat, Box b, bool small, const Portrait &face) {
     compact = small;
     time = u.now;
+    hour = std::clamp(house.livingHour(), 0, 23);
     if (previous > 0 && (time - previous > 1 || previous > time)) {
         scene.reset();
         drag = None;
@@ -975,7 +1283,9 @@ bool LivingPage::draw(Ui &u, const CatRef &cat, Box b, bool small, const Portrai
     if (!ink.open() && u.take(VK_ESCAPE)) {
         if (confirm)
             confirm = false;
-        else if (card == Visit)
+        else if (card == ChooseSpot || card == ChooseRoutine)
+            card = Habits;
+        else if (card == Visit || card == Habits)
             card = Character;
         else if (card != Main)
             card = Main;
@@ -1021,7 +1331,8 @@ bool LivingPage::draw(Ui &u, const CatRef &cat, Box b, bool small, const Portrai
     const double width = compact ? b.w : std::clamp(b.w * .43, 332., 416.);
     const Box roomArea =
         compact ? Box{b.x, top, b.w, 198} : Box{b.x, top, b.w - width - 14, b.bottom() - top - 15};
-    const bool fullPicker = compact && card == Invite && tab == Friends && !confirm;
+    const bool fullPicker = compact && tab == Friends && !confirm &&
+                            (card == Invite || card == ChooseSpot || card == ChooseRoutine);
     const auto topControls = fullPicker ? top : compact ? roomArea.bottom() + 6 : top;
     const Box cardBox{b.right() - width, topControls, width,
                       b.bottom() - topControls - (compact ? 0 : 15)};
@@ -1079,6 +1390,8 @@ bool LivingPage::draw(Ui &u, const CatRef &cat, Box b, bool small, const Portrai
             personality(u, content);
         else if (card == Visit)
             visit(u, content);
+        else if (card == Habits || card == ChooseSpot || card == ChooseRoutine)
+            habits(u, content);
         else
             roster(u, content, face);
     }

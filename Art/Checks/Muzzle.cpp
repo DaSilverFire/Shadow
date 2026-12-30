@@ -23,6 +23,12 @@ void check(const SCModel &model, const SCVertex *vertices) {
         return;
     }
     assert(modelHead && view.vertices && view.indices);
+    auto expected = !std::strcmp(model.name,"Lotus") ? SCMouthAxolotl :
+                    !std::strcmp(model.name,"Kiwi") ? SCMouthGecko :
+                    !std::strcmp(model.name,"Shelly") ? SCMouthTurtle :
+                    (!std::strcmp(model.name,"Oat") || !std::strcmp(model.name,"Clove")) ?
+                        SCMouthCapybara : SCMouthStandard;
+    assert(view.fit.profile == expected);
     assert(view.headCount >= int(model.mesh.parts[2].count));
     assert(view.mouthCount > 0 && view.mouthCount % 3 == 0);
     bool chin = false, tip = false;
@@ -76,12 +82,20 @@ void check(const SCModel &model, const SCVertex *vertices) {
     const V3 chinPoint{0, view.fit.tipY+.025, 1.169};
     const auto rest = sample(0, 0), pant = sample(.82f, 0);
     assert(length(at(rest.skin[48], chinPoint) - chinPoint) < 1.e-5);
-    assert(at(pant.skin[48], chinPoint).z < chinPoint.z - .12);
-    assert(at(rest.skin[63]).y > view.fit.tipY);
-    assert(at(pant.skin[63]).y < view.fit.tipY - .04);
-    assert(at(pant.skin[63]).z < at(pant.skin[48], chinPoint).z - .03);
-    assert(at(sample(.82f, 1).skin[63]).y > view.fit.tipY);
-    assert(at(sample(.82f, -1).skin[63]).z > at(pant.skin[63]).z + .09);
+    if (view.fit.profile) {
+            assert(at(pant.skin[48], chinPoint).z < chinPoint.z - .072);
+            assert(at(pant.skin[63]).y > view.fit.tipY);
+            assert(at(sample(.82f,1).skin[63]).y > view.fit.tipY);
+            const bool flick = at(sample(.82f,-1).skin[63]).y < view.fit.tipY;
+            assert(flick == (view.fit.profile==SCMouthGecko));
+        } else {
+        assert(at(pant.skin[48], chinPoint).z < chinPoint.z - .12);
+        assert(at(rest.skin[63]).y > view.fit.tipY);
+        assert(at(pant.skin[63]).y < view.fit.tipY - .04);
+        assert(at(pant.skin[63]).z < at(pant.skin[48], chinPoint).z - .03);
+        assert(at(sample(.82f, 1).skin[63]).y > view.fit.tipY);
+        assert(at(sample(.82f, -1).skin[63]).z > at(pant.skin[63]).z + .09);
+    }
     // Sweep the whole range including the point where the tongue emerges.
     for (float voice : {-1.f, 0.f, .53f, 1.f}) {
         auto previous = sample(0, voice);

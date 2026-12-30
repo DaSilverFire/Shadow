@@ -305,6 +305,9 @@ import ShadowCore
         book.layout.surprises = true
         book.layout.pointerGames = false
         book.layout.nature["Shadow"] = .natural
+        // Exercise the original bed handoff independently of local time.
+        // Adaptive can choose a chase or a sprint in the afternoon.
+        book.layout.setHabit(LivingHabit(routine: .classic), for: "Shadow")
         group.prepare(prefs, main: model)
         tick(420)
         verify(group.driven && group.actors[0].event == SCLiveBed.rawValue,
@@ -349,8 +352,9 @@ import ShadowCore
             let prefs = Preferences(store: store, library: PetLibrary(root.appendingPathComponent("Models")), supply: supply)
             finalPreferences = prefs
             finalBook = prefs.living
-            guard supply.files().count == 12, let path = supply.file("Shadow"), let model = CatModel(url: path) else {
-                verify(false, "Use a starter collection with twelve models.")
+            guard let entries = supply.catalog?.pets, entries.filter({$0.included}).count == supply.files().count,
+                  [12,15,21].contains(supply.files().count), let path = supply.file("Shadow"), let model = CatModel(url: path) else {
+                verify(false, "Use the original or Habitats starter collection.")
                 return
             }
             finalModel = model

@@ -55,10 +55,12 @@ void run(const Path &root, const Path &sample, bool all) {
     constexpr auto imprint = L"Software\\ShadowCat\\ImprintPreview102";
     constexpr auto lift = L"Software\\ShadowCat\\LiftPreview104";
     constexpr auto library106 = L"Software\\ShadowCat\\SoundLibraryPreview106";
-    constexpr auto preview = L"Software\\ShadowCat\\DragPreview116";
+    constexpr auto drag116 = L"Software\\ShadowCat\\DragPreview116";
+    constexpr auto habitats132 = L"Software\\ShadowCat\\HabitatsPreview132";
+    constexpr auto preview = L"Software\\ShadowCat\\PlayroomPreview134";
     PWSTR app = nullptr;
     require(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &app)), "local profile");
-    const auto expected = Path(app) / L"Shadow Drag Preview 0.6.0 (116)";
+    const auto expected = Path(app) / L"Shadow Playroom Preview 0.7.0 (134)";
     CoTaskMemFree(app);
     require(root == expected && !updates::fs::exists(root), "use a fresh preview profile");
     const DWORD previousSize = 58;
@@ -79,7 +81,7 @@ void run(const Path &root, const Path &sample, bool all) {
                             sizeof previousSize) == ERROR_SUCCESS, "seed Art Studio 72");
     require(RegSetKeyValueW(HKEY_CURRENT_USER, previous, L"Size", REG_DWORD, &previousSize,
                             sizeof previousSize) == ERROR_SUCCESS, "seed Custom Studio 74");
-    for (auto key : {wild, prior, workshop, faces, living, wallpaper, trail, undercover, imprint, lift, library106})
+    for (auto key : {wild, prior, workshop, faces, living, wallpaper, trail, undercover, imprint, lift, library106, drag116, habitats132})
         require(RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Size", REG_DWORD, &previousSize,
                                 sizeof previousSize) == ERROR_SUCCESS, "seed previous preview");
     Prefs p = Prefs::load();
@@ -153,7 +155,8 @@ void run(const Path &root, const Path &sample, bool all) {
     require(readSize(preview) == 84 && readSize(sentinel) == previousSize && readSize(earlier) == previousSize &&
                 readSize(wild) == previousSize && readSize(prior) == previousSize && readSize(workshop) == previousSize && readSize(faces) == previousSize && readSize(living) == previousSize &&
                 readSize(wallpaper) == previousSize && readSize(trail) == previousSize && readSize(undercover) == previousSize &&
-                readSize(imprint) == previousSize && readSize(lift) == previousSize && readSize(library106) == previousSize &&
+                readSize(imprint) == previousSize && readSize(lift) == previousSize && readSize(library106) == previousSize && readSize(drag116) == previousSize &&
+                readSize(habitats132) == previousSize &&
                 readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
                 readSize(firstArt) == previousSize && readSize(art) == previousSize && readSize(previous) == previousSize,
             "separate size");
@@ -254,7 +257,7 @@ void run(const Path &root, const Path &sample, bool all) {
     require(updates::isPlain(root / L"Models" / (id.substr(7) + L".mesh"), false) &&
                 bool(exchange::stored(id)),
             "preview model location");
-    std::puts("PASS isolated data, desktop and eighteen earlier profiles unchanged, 6 records, focus, rotation, "
+    std::puts("PASS isolated data, desktop and twenty earlier profiles unchanged, 6 records, focus, rotation, "
               "trick, cursor, named looks, deletion, undo, Jun from offline pack and Acorn model.");
     if (all) {
         size_t included = 0, optional = 0;
@@ -270,14 +273,15 @@ void run(const Path &root, const Path &sample, bool all) {
             }
             require(supply.ready(entry.name), "reopen every local body");
         }
-        require(included == 12 && optional == 97 && readSize(sentinel) == previousSize &&
+        require(included == 21 && optional == 97 && readSize(sentinel) == previousSize &&
                     readSize(wild) == previousSize && readSize(prior) == previousSize && readSize(workshop) == previousSize && readSize(faces) == previousSize && readSize(living) == previousSize &&
                     readSize(wallpaper) == previousSize && readSize(trail) == previousSize && readSize(undercover) == previousSize &&
-                    readSize(imprint) == previousSize && readSize(lift) == previousSize && readSize(library106) == previousSize &&
+                    readSize(imprint) == previousSize && readSize(lift) == previousSize && readSize(library106) == previousSize && readSize(drag116) == previousSize &&
+                readSize(habitats132) == previousSize &&
                     readSize(earlier) == previousSize && readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
                     readSize(firstArt) == previousSize && readSize(art) == previousSize && readSize(previous) == previousSize,
                 "separate full library");
-        std::puts("PASS 12 starters and 97 optional pets through the preview offline reader.");
+        std::puts("PASS 21 starters and 97 optional pets through the preview offline reader.");
     }
     const auto path = sample.parent_path() / L"Details" / L"Nova.shadowpet";
     const auto bytes = exchange::readBytes(path.wstring());
@@ -311,12 +315,12 @@ struct PreviewWindowTests {
             auto practice = Prefs::load();
             auto host = std::make_shared<LivingHost>();
             Front preview(practice, {[] {}, [] {}, [] {}, nullptr, [] {}, host});
-            require(preview.wake() && preview.pages->inMoves() && preview.page == Page::Settings &&
+            require(preview.wake() && preview.pages->inLiving() && preview.page == Page::Studio &&
                     !host->enabled() && host->status() == LiveHold::Off && !preview.desktop &&
-                    !preview.program.updates && !Voice::previewing(), "preview opens silently into the isolated movement pad");
+                    !preview.program.updates && !Voice::previewing(), "preview opens silently into the isolated Playroom room");
             preview.pages->turn(Page::Cats);
             preview.pages->openSounds();
-            require(preview.pages->inSounds() && !preview.pages->inMoves(), "sound library remains available");
+            require(preview.pages->inSounds() && !preview.pages->inLiving(), "sound library remains available");
             preview.pages->openTool(Pages::Tool::Living);
             require(preview.pages->inLiving() && !preview.pages->inSounds(), "Living Desktop is still available");
             preview.pages->turn(Page::Cats);

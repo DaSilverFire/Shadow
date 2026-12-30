@@ -577,7 +577,10 @@ void sc_rhythm_pose(const SCModel *, SCBeat beat, double mix, SCPortrait *pictur
 // (including any creator look). Release the temporary mesh after GPU upload.
 // The original 48 joints and all vertices in the file stay unchanged.
 typedef struct SCMuzzle SCMuzzle;
-typedef struct { float tipY, reach, width; } SCSnout;
+// Native profile of the visible mesh. Alternate movement or a nickname
+// never changes its mouth. Values live only in the one-time GPU fit.
+enum SCMouthProfile { SCMouthStandard, SCMouthAxolotl, SCMouthGecko, SCMouthTurtle, SCMouthCapybara };
+typedef struct { float tipY, reach, width; int32_t profile; } SCSnout;
 typedef struct {
     SCSnout fit;
     const SCVertex *vertices;

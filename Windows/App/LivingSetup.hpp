@@ -1,6 +1,7 @@
 #pragma once
 #include "Pets.hpp"
 #include "LivingSafety.hpp"
+#include "LivingHabit.hpp"
 
 namespace win {
 struct Prefs;
@@ -19,6 +20,7 @@ struct LivingVisit {
     int64_t since = 0;
     wstring token;
     std::shared_ptr<const PetDraft> recipe;
+    LivingHabit habit; // private to this imported visitor, never written to its recipe
     bool repeats() const { return since > 0; }
     bool active(double t) const;
     double remaining(double t) const;
@@ -55,6 +57,10 @@ struct LivingSetup {
     wstring occupant(int index, double t) const;
     int personality(const wstring &id) const;
     bool personality(const wstring &id, int value);
+    LivingHabit habit(const wstring &id) const;
+    bool setHabit(const wstring &id, LivingHabit);
+    const LivingPiece *piece(unsigned key) const;
+    bool removeSpot(unsigned key);
     bool invite(const Prefs &, int index, const wstring &id, int minutes, double t);
     bool guest(int index, CatRef pet, wstring name, int minutes, double t);
     bool schedule(int index, int minutes, bool returns, double t, const wstring &directory = {}, int64_t wall = 0);
@@ -73,5 +79,6 @@ struct LivingSetup {
 
   private:
     unsigned serial = 2;
+    std::map<wstring, LivingHabit> habits;
 };
 } // namespace win

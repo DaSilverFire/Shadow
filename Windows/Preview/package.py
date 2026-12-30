@@ -20,9 +20,9 @@ BUILD = int(
         if line.startswith("#define SHADOW_BUILD ")
     )
 )
-NAME = "Shadow Drag Preview"
-EXE = "Shadow Drag Preview.exe"
-SUFFIX = f"0.6.0-Windows-x64-{BUILD}.zip"
+NAME = "Shadow Playroom Preview"
+EXE = "Shadow Playroom Preview.exe"
+SUFFIX = f"0.7.0-Windows-x64-{BUILD}.zip"
 PET_VERSION = json.loads(next(line.split(maxsplit=2)[2] for line in
                               (ROOT / "Windows/Version.h").read_text().splitlines()
                               if line.startswith("#define SHADOW_PET_VERSION ")))
@@ -96,7 +96,11 @@ def check_pack(app, data):
     require(raw in data, "Catalog differs from the one built into the preview")
     index = json.loads(raw)
     require(index["version"] == PET_VERSION and index["filename"] == PACK, "Wrong pack")
-    require(len(index["pets"]) == 109, "Expected the full 109-pet catalog")
+    require(len(index["pets"]) == 118, "Expected the full 118-pet catalog")
+    included = {p["name"]: p["species"] for p in index["pets"] if p["included"]}
+    require(len(included)==21 and all(included.get(name)==family for name,family in
+            (("Lotus",6),("Kiwi",7),("Shelly",11),("Oat",11),("Clove",11),
+             ("Nimbus",8),("Lilac",8),("Burr",10),("Posy",10))), "Missing Playroom preview pets")
     path = app.parent / PACK
     require(path.is_file() and not path.is_symlink(), "Missing offline pack")
     count = 0
@@ -126,22 +130,28 @@ def make(app, out):
     )
     for text in (
         EXE,
-        "0.6.0",
-        "ShadowDragPanel116",
-        r"Local\ShadowDragPreview116",
-        "ShadowDragWindow116",
-        "DragPreview116",
-        "Shadow Drag Preview 0.6.0 (116)",
+        "0.7.0",
+        "ShadowPlayroomPanel134",
+        r"Local\ShadowPlayroomPreview134",
+        "ShadowPlayroomWindow134",
+        "PlayroomPreview134",
+        # Keep the original profile folder and expose the current build title.
+        "Shadow Playroom Preview 0.7.0 (134)",
+        f"Shadow Playroom Preview 0.7.0 ({BUILD})",
     ):
         require(
             (text + "\0").encode("utf-16le") in data, f"Missing preview identity {text}"
         )
     require(
-        struct.pack("<6I", 0xFEEF04BD, 0x10000, 6, BUILD, 6, BUILD)
+        struct.pack("<6I", 0xFEEF04BD, 0x10000, 7, BUILD, 7, BUILD)
         in data,
         f"Expected preview build {BUILD}",
     )
-    for old in (r"Software\ShadowCat\SoundLibraryPreview106", "ShadowSoundLibraryWindow106",
+    for old in (r"Software\ShadowCat\HabitatsPreview132", "ShadowHabitatsWindow132",
+                "ShadowHabitatsPanel132", "Shadow Habitats Preview 0.7.0 (132)",
+                r"Software\ShadowCat\DragPreview116", "ShadowDragWindow116",
+                "ShadowDragPanel116", "Shadow Drag Preview 0.6.0 (116)",
+                r"Software\ShadowCat\SoundLibraryPreview106", "ShadowSoundLibraryWindow106",
                 "ShadowSoundLibraryPanel106", "Shadow Sound Library Preview 0.6.0 (106)",
                 r"Software\ShadowCat\LiftPreview104", "ShadowLiftWindow104",
                 "ShadowLiftPanel104", "Shadow Lift Preview 0.6.0 (104)",
@@ -176,11 +186,11 @@ def make(app, out):
     imports = imported_names(data)
     require("RegisterHotKey" in imports and "UnregisterHotKey" in imports and
             all((arg + "\0").encode("utf-16le") in data
-                for arg in ("--hide-pet", "--show-pet", "--toggle-pet", "--check-library", "--check-moves")),
+                for arg in ("--hide-pet", "--show-pet", "--toggle-pet", "--check-library", "--check-moves", "--check-playroom")),
             "Missing shortcut, sound or movement checks")
     require("OpenMutexW" in imports and all((key + "\0").encode("utf-16le") in data for key in
             (r"Local\ShadowCatCompanion", r"Local\ShadowLivingPreview094", r"Local\ShadowWallpaperPreview096",
-             r"Local\ShadowTrailPreview098", r"Local\ShadowUndercoverPreview100", r"Local\ShadowImprintPreview102", r"Local\ShadowLiftPreview104", r"Local\ShadowSoundLibraryPreview106")),
+             r"Local\ShadowTrailPreview098", r"Local\ShadowUndercoverPreview100", r"Local\ShadowImprintPreview102", r"Local\ShadowLiftPreview104", r"Local\ShadowSoundLibraryPreview106", r"Local\ShadowDragPreview116", r"Local\ShadowHabitatsPreview132")),
             "Missing simultaneous-launch interlock")
     for name in (
         "SetSystemCursor",
@@ -228,8 +238,14 @@ def make(app, out):
         else:
             continue
         if item == "Creator/README.md":
-            guide = path.read_text().replace(r".\Shadow.exe", '& ".\\Shadow Drag Preview.exe"')
-            files[item] = guide.replace("containing Shadow.exe", "containing Shadow Drag Preview.exe").encode()
+            guide = path.read_text().replace(r".\Shadow.exe", '& ".\\Shadow Playroom Preview.exe"')
+            guide = guide.replace("containing Shadow.exe", "containing Shadow Playroom Preview.exe")
+            guide = guide.replace("Shadow-Pets-0.6.1.shadowpack", PACK)
+            guide = guide.replace("The starter includes six cats and six dogs.",
+                                  "The preview includes six cats, six dogs and nine new neighbors.")
+            guide = guide.replace("For all 109 pets, sets and animations, use Shadow 0.5.1 or later on both computers.",
+                                  "For the new animals, use the matching 0.7.0 Playroom preview on both computers.")
+            files[item] = guide.encode()
         else:
             files[item] = path.read_bytes()
     require(len(files) == 14 and all(files.values()), "Expected 14 preview files")
@@ -319,9 +335,9 @@ def make(app, out):
                 and 0 < len(detail["decals"]) <= 32, f"Unexpected detail recipe {name}")
         files["Creator/Details/" + sample.name] = raw
     files["Creator/Details/README.md"] = Path(__file__).with_name("DetailsGuide.md").read_bytes()
-    require(len(files) == 48 and all(files.values()), "Incomplete Windows Drag preview")
+    require(len(files) == 48 and all(files.values()), "Incomplete Windows Playroom preview")
     out.mkdir(parents=True, exist_ok=True)
-    archive = out / ("Shadow-Drag-Preview-" + SUFFIX)
+    archive = out / ("Shadow-Playroom-Preview-" + SUFFIX)
     with ZipFile(archive, "x", compression=ZIP_DEFLATED) as z:
         for name, payload in files.items():
             entry = ZipInfo(f"{NAME}/{name}", (2026, 12, 29, 0, 0, 0))
@@ -345,7 +361,7 @@ def make(app, out):
             require(z.read(f"{NAME}/{name}") == data, name)
         with z.open(f"{NAME}/{PACK}") as stream:
             require(digest(stream) == pack_hash, "Offline pack changed during packaging")
-    print("PASS", len(files) + 1, "verified files, 97 offline pets, 12 starters, 14 room images, 12 furniture layers, 4 detail recipes and 145 sounds")
+    print("PASS", len(files) + 1, "verified files, 97 offline pets, 21 starters, 14 room images, 12 furniture layers, 4 detail recipes and 145 sounds")
     print(pack_hash, PACK)
     with archive.open("rb") as stream:
         print(digest(stream), archive.name)

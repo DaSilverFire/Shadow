@@ -16,7 +16,7 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
-PREVIEW = "Shadow Drag Preview"
+PREVIEW = "Shadow Playroom Preview"
 SHIPPING = "Shadow"
 NAMESPACE = uuid.UUID("95595165-0647-4570-bcb7-2aa7c9add560")
 BLOCK = 32768
@@ -122,7 +122,9 @@ def gather(folder, label):
 
 def database(root, files, label, version, build):
     leaf = label + ".exe"
-    identity = "preview-116" if label == PREVIEW else "desktop"
+    # This identifier is shared by the Playroom series so 136 can upgrade
+    # 134. The product code includes the build and remains unique.
+    identity = "preview-134" if label == PREVIEW else "desktop"
     product = guid(f"{identity}:{version}:{build}")
     upgrade = guid(identity)
     fingerprint = "\n".join(r["sha256"] + " " + r["name"] for r in files)
@@ -307,7 +309,7 @@ END
 
 def launcher(root, info, cxx="x86_64-w64-mingw32-g++", rc="x86_64-w64-mingw32-windres"):
     header(root, info)
-    binary = "Shadow-" + ("Drag-Preview-" if info["label"] == PREVIEW else "")
+    binary = "Shadow-" + ("Playroom-Preview-" if info["label"] == PREVIEW else "")
     binary += f"{info['version']}-Windows-x64"
     binary += f"-{info['build']}-Setup.exe" if info["label"] == PREVIEW else "-Setup.exe"
     subprocess.run([rc, "-O", "coff", "Setup.rc", "-o", "Setup.res"], cwd=root, check=True)

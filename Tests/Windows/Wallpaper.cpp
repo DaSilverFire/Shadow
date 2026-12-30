@@ -196,7 +196,7 @@ struct Patch {
             check(ink(picture) > 800, "visible animal relief");
             ++opened;
         }
-        check(opened == 109 && studio.paperUpdates() == uploads + opened, "one upload for each animal");
+        check(opened == 118 && studio.paperUpdates() == uploads + opened, "one upload for each animal");
         check(studio.paperUsage().imprints == usage.imprints + opened && studio.paperUsage().profiles == usage.profiles,
               "built-in animal unexpectedly used a family silhouette");
         check(samples.size() == SCSpeciesCount + 3, "expected ear variants for fox, dog and rabbit");

@@ -1,6 +1,7 @@
 // Compare fixed-pose renders on a private D3D11 texture. No window, input or profile access.
 #include "Encode.hpp"
 #include "Model.hpp"
+#include "RenderComparison.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -316,6 +317,161 @@ void checkTurns(Studio &studio, Studio::Canvas &canvas, const Cat &pet) {
     }
 }
 
+// The tongue stays inside the pond and capybara mouths. The gecko
+// alone extends it on a deliberate lick. Verify the endpoints in an
+// identity head pose, independent of lighting, camera and fur color.
+int fittedProfile(const Cat &pet) {
+    const int wanted = pet.name == L"Lotus" ? SCMouthAxolotl : pet.name == L"Kiwi" ? SCMouthGecko :
+                       pet.name == L"Shelly" ? SCMouthTurtle :
+                       (pet.name == L"Oat" || pet.name == L"Clove") ? SCMouthCapybara : SCMouthStandard;
+    if (!pet.dog) {
+        require(wanted == SCMouthStandard, "custom mouth body has no jaw");
+        return wanted;
+    }
+    const auto mesh = sc_model_mesh(pet.model);
+    SCMuzzleMesh result{};
+    std::unique_ptr<SCMuzzle, decltype(&sc_muzzle_free)> jaw(
+        sc_muzzle_make(pet.model, mesh.vertices, mesh.vertexCount, &result), sc_muzzle_free);
+    require(jaw && result.headCount && result.mouthCount && result.fit.profile == wanted,
+            "fitted mouth profile");
+    if (wanted == SCMouthStandard)
+        return wanted;
+    const auto anchor = mouthRest(pet);
+    const double lip = wanted==SCMouthAxolotl ? 1.282 : wanted==SCMouthGecko ? 1.238 :
+                       wanted==SCMouthCapybara ? 1.203 : 1.195;
+    require(anchor[0]==0 && std::abs(anchor[1]-result.fit.tipY)<.00001 &&
+            anchor[2]==lip && anchor[3]==1, "toy and dream use the fitted lip");
+    const auto tip = [&](float articulation) {
+        SCPortrait p{};
+        p.boneCount = 48;
+        for (int n=0;n<p.boneCount;++n)
+            p.skin[n][0] = p.skin[n][5] = p.skin[n][10] = 1;
+        p.face.jaw = 1;
+        p.face.articulation = articulation;
+        sc_muzzle_pose(result.fit, &p);
+        require(p.boneCount == SCBoneLimit, "jaw motion");
+        return p.skin[SCBoneLimit-1][7] - result.fit.tipY;
+    };
+    require(tip(0) > .04 && tip(1) > .04, "tongue must stay behind the lip");
+    require(wanted == SCMouthGecko ? tip(-1)<-.1 : tip(-1)>.04, "only a gecko flicks its tongue");
+    return wanted;
+}
+
+// Render the fitted heads of pond pets, capybaras and controls using the
+// same movement family. Drawing a replacement nose retains the fitted
+// mouth, so this also checks the ink path of the cleft-free head material.
+void pondChecks(bool software) {
+    auto studio = Studio::open(software);
+    require(bool(studio), "Direct3D 11");
+    auto page = studio->canvas({side,side});
+    require(bool(page), "pond target");
+    int probes=0, original=0, rendered=0;
+    int rawPairs=0, spikes=0, peakRaw=0, peakMedian=0, comparisons=0;
+    const int blocks=software ? 1 : 3;
+    const wchar_t *names[]{L"Lotus",L"Kiwi",L"Shelly",L"Jun",L"Taffy",L"Brie",L"Biscuit",
+                           L"Oat",L"Clove",L"Nimbus",L"Lilac",L"Burr",L"Posy"};
+    for (auto *name:names) {
+        label = narrow(name);
+        const auto *file = CatFile::named(name);
+        require(file && file->name == name, "missing mouth fixture");
+        const auto base = file->open();
+        require(bool(base), "open mouth model");
+        const int profile = fittedProfile(*base);
+        if (profile) ++probes; else ++original;
+        CreatorDesign design;
+        auto &art = design.expressions;
+        art.style[FaceArt::Nose] = -1;
+        art.frames[FaceArt::Nose] = {FaceArt::starter(FaceArt::Nose, false)};
+        require(design.valid(), "valid custom nose");
+        Finish f;
+        f.creator = CreatorRef(design);
+        const auto edited = dressed(base, f);
+        const auto center = mouthRest(*base);
+        for (double turn:{-.72,0.,.72}) {
+            SCPortrait pose{};
+            sc_model_portrait(base->model,SCMeow,.54,turn,452,&pose);
+            const auto focus = projectFace(pose, {}, center, -2.).value_or(pose.head);
+            pose.markCount=pose.poolCount=0;
+            auto sample = [&](const Cat &cat, float opening, float voice) {
+                pose.face = {};
+                pose.face.jaw=opening;
+                pose.face.articulation=voice;
+                studio->clear(*page);
+                require(studio->draw(cat,pose,*page,side/2-focus.x,side/2-focus.y,false), "draw pond mouth");
+                Frame image(cells*4);
+                require(studio->read(*page,page->size,image.data(),side*4),"read pond mouth");
+                ++rendered;
+                return image;
+            };
+            // Isolate occasional driver-dependent color rounding by taking
+            // independent measurements before and after the edit. Keep the
+            // existing final thresholds. Software and alpha are always exact.
+            const auto material=base->finish;
+            const auto model=base->model;
+            pose.face={};
+            const auto initial=pose;
+            const auto measure = [&] {
+                std::array<Frame,3> medians;
+                for (int k=0;k<blocks;++k) {
+                    CoatDraws set;
+                    for (auto &frame:set) {
+                        frame=sample(*base,0,0);
+                        require(std::memcmp(&pose,&initial,sizeof pose)==0 &&
+                                base->finish==material && base->model==model,"unchanged pose, head and finish");
+                    }
+                    medians[k]=steadyCoat(set,side,10*cells/(128*128));
+                    require(!medians[k].empty(),"identical mouth coverage and bounded noise");
+                    for (size_t i=0;i<set.size();++i) {
+                        const Delta raw(set[i],set[0]);
+                        peakRaw=std::max(peakRaw,raw.peak);
+                        if (i) { ++rawPairs; if (!raw.same()) ++spikes; }
+                        const ThumbnailDifference diff(set[i],medians[k],side);
+                        require(!diff.alpha && diff.peak<=64 && diff.total<=128*cells/(128*128) &&
+                                diff.aboveOne<=10*cells/(128*128) && diff.distinct<=2*cells/(128*128) &&
+                                (!software || !diff.total), "stable repeated mouth draws");
+                    }
+                }
+                if (!software) {
+                    for (size_t i=0;i<medians[0].size();++i) {
+                        auto &m=medians[0][i];
+                        const auto a=medians[1][i], b=medians[2][i];
+                        m=std::clamp(m,std::min(a,b),std::max(a,b));
+                    }
+                }
+                return std::move(medians[0]);
+            };
+            const auto compare = [&](const Frame &left,const Frame &right,const char *why) {
+                const Delta d(left,right);
+                ++comparisons;
+                peakMedian=std::max(peakMedian,d.peak);
+                if (!d.same() || file->name==L"Jun")
+                    std::printf("DIFF %s %.2f %s peak %d total %d over %d largest %d\n",label.c_str(),
+                                turn,why,d.peak,d.total,d.outliers,d.largest);
+                require(d.same() && (!software || !d.total), why);
+            };
+            const auto neutral=measure();
+            compare(neutral,measure(),"stock face before editing");
+            const auto open=sample(*base,.94f,0);
+            const auto call=sample(*base,.94f,1);
+            const auto lick=sample(*base,.94f,-1);
+            const auto nose=sample(*edited,0,0);
+            const auto restored=measure();
+            require(Delta(neutral,open,false).ink>20 && Delta(neutral,call,false).ink>20,
+                    "jaw opens in both states");
+            if (profile==SCMouthGecko && turn==0)
+                require(Delta(lick,open,false).ink>12, "gecko tongue flick is visible");
+            if (turn==0)
+                require(Delta(nose,neutral,false).ink>6, "custom nose ink is visible");
+            compare(neutral,restored,"stock face restored");
+        }
+    }
+    require(probes==5 && original==8 && rendered==39*(4+3*7*blocks) && comparisons==78,
+            "complete mouth comparison");
+    std::printf("PASS %d raw pairs (%d outside single-pair bound, peak %d), %d median comparisons peak %d, "
+                "exact alpha and CPU, WARP %d\n",rawPairs,spikes,peakRaw,comparisons,peakMedian,int(software));
+    std::printf("PASS 3 pond pets, 2 capybaras, 8 standard controls, %d frames, custom ink and restored faces\n",rendered);
+}
+
 void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     controls();
     label = warp ? "software" : "default";
@@ -327,7 +483,7 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     // catalog separately from the renders so missing views still fail.
     const auto &files = CatFile::all();
     const auto &looks = PetDesign::all();
-    require(files.size() == 109 && looks.size() == 32, "incomplete model or coat catalog");
+    require(files.size() == 118 && looks.size() == 32, "incomplete model or coat catalog");
     const int rows = int(files.size() + looks.size());
     int canineRows = 0;
     for (const auto &file : files)
@@ -336,9 +492,11 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     const int paintedRows = rows - canineRows;
     Frame sheet(path ? size_t(columns) * rows * cells * 4 : 0);
     int row = 0, views = 0, rear = 0, variations = 0, pants = 0, profiles = 0, winks = 0, interrupted = 0;
+    int tuckedViews=0, tuckedProfiles=0;
     const auto inspect = [&](const Cat &pet, const wstring &name) {
         label = narrow(name);
         require(row < rows, "unexpected design");
+        const int profile = fittedProfile(pet);
         const auto rest = mouthRest(pet);
         require(rest[3] > 0, "missing lip");
         const Unlit unlit(pet);
@@ -454,6 +612,15 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
                     rear += 2;
                     continue;
                 }
+                if (profile != SCMouthStandard) {
+                    require(Delta(plain,pant,false).ink>20 && Delta(plain,bark,false).ink>20,
+                            "jaw must open on a call and an idle breath");
+                    ++tuckedViews;
+                    if (i>=6) ++tuckedProfiles;
+                    save(pant, i<5 ? i : i-1);
+                    if (i==2) save(bark,7);
+                    continue;
+                }
                 if (pink <= 28 || pink <= tucked || (i >= 6 && outside <= 8))
                     std::fprintf(stderr, "%s pant %d, bark %d, outside %d\n", label.c_str(), pink, tucked, outside);
                 require(pink > 28 && pink > tucked, "tongue must retract on a bark");
@@ -538,7 +705,8 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
     std::printf("PASS %d interrupted pops against matched controls\n", interrupted);
     performances(*studio, poses);
     require(row == rows && views == paintedRows * 10 && rear == rows * 2 && variations == paintedRows * 2 &&
-                pants == canineRows * 7 && profiles == canineRows * 2 && winks == paintedRows * 26, "missing coverage");
+                tuckedViews == 35 && tuckedProfiles == 10 && pants == (canineRows-5)*7 &&
+                profiles == (canineRows-5)*2 && winks == paintedRows*26, "missing coverage");
     std::printf("PASS %d eye samples over both winks on cats and rabbits\n", winks);
     if (path)
         require(encode(path, sheet.data(), columns * side, rows * side), "write sheet");
@@ -550,6 +718,11 @@ void run(const wchar_t *path, const wchar_t *poses, bool warp) {
 int wmain(int argc, wchar_t **argv) {
     try {
         require(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "COM initialization");
+        if (argc==2 && (!std::wcscmp(argv[1], L"--pond") || !std::wcscmp(argv[1], L"--pond-warp"))) {
+            pondChecks(!std::wcscmp(argv[1], L"--pond-warp"));
+            CoUninitialize();
+            return 0;
+        }
         const bool warp = argc == 2 && !std::wcscmp(argv[1], L"--warp");
         run(!warp && argc > 1 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr, warp);
         CoUninitialize();

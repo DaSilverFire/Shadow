@@ -574,6 +574,7 @@ void Desktop::consider(bool sure) {
                            (external && RegionSelector::visible(p.window, &p)));
     const bool detected = external && prefs.enabled && !sleeping && !prefs.excluded.count(p.exe) && hand->plays(p);
     const bool full = external && !sleeping && prefs.enabled && hand->real() && p.fills(displays);
+    foregroundFull = full;
     const bool paused = full && scene.confirmedPause(p);
     const int foreground = (full || !scene.blocked.empty()) ? displayOf(p.window, displays) : -1;
     auto video = scene.protection(p, foreground, full);
@@ -887,13 +888,16 @@ void Desktop::comeBack() {
 bool Desktop::mind(POINT p, bool moved, double elapsed) {
     const uint32_t count = senses->reports, fresh = std::min<uint32_t>(count - reports, 60);
     reports = count;
+    region = {};
+    if (const int i = Display::at(displays, {double(p.x), double(p.y)}); i >= 0) {
+        const auto &d = displays[size_t(i)];
+        region = hand->real() ? PointerRegion::at(d, p, foregroundFull || route.inGame)
+                              : PointerRegion::classify(d, p, nullptr, nullptr, false);
+    }
     if (route.inGame || route.follows() || !hand->real())
         return false;
-    bool edge = true;
-    if (const int i = Display::at(displays, {double(p.x), double(p.y)}); i >= 0) {
-        const auto &d = displays[size_t(i)].limits;
-        edge = p.x < d.left + 2 || p.x > d.left + d.width - 3 || p.y < d.top + 2 || p.y > d.top + d.height - 3;
-    }
+    if (region.shell)
+        return region.observe(manners,Shape::Ordinary,moved,int(fresh),false,elapsed);
     if (!moved && !fresh)
         return false;
     // Foreground changes wake hear(). Reuse that identity between changes.
@@ -901,7 +905,7 @@ bool Desktop::mind(POINT p, bool moved, double elapsed) {
     // report is unnecessary, especially on a high-refresh display.
     if (frontApp.process == GetCurrentProcessId())
         return false;
-    return manners.look(shapeOf(frontApp), moved, int(fresh), edge, hand->held() != 0, elapsed);
+    return region.observe(manners,shapeOf(frontApp),moved,int(fresh),hand->held()!=0,elapsed);
 }
 /// On his way, or watching. The mouse is only something to look at.
 double Desktop::roam() {
@@ -1364,7 +1368,7 @@ double Desktop::tick() {
     if (trick)
         sc_trick(engine, trick, -1);
     edges.prepare(engine, in, o, limits[size_t(index)], limits, prefs.edges,
-                  allowed && !pendingCostume.kind && !deskTricks.pending.kind && !trick && !sc_trick_active(engine));
+                  allowed && !region.skipEdge && !pendingCostume.kind && !deskTricks.pending.kind && !trick && !sc_trick_active(engine));
     // Keep the application's exact cursor and feed strokes to the quiet
     // locomotion path. A fast pencil stroke is not a shake or a toy toss.
     const bool drawing = route.drawing && !home_ && goal == 1 && !riding && !cat->imported &&
@@ -1396,11 +1400,12 @@ double Desktop::tick() {
                           !blocked.contains(index) && t - lastTyping >= .8 && !isAway &&
                           !edges.traveling() && !stage->chase.active() && wait == SCWaitOff &&
                           !sc_trick_active(engine) && !sc_flourish_active(engine);
-    if (safeDesk && prefs.living.enabled) {
+    if (safeDesk && !region.taskbar && prefs.living.enabled) {
         if (!company)
             company = std::make_unique<DesktopLiving>(*studio, GetTickCount64() ^ 0x4c697665);
         group.used = company->step(prefs, cat, displays, blocked, scene, {f, portrait},
-                                   {at, t, frontApp.window, polled, reduced, battery.saving, hand->real()});
+                                   {at, t, frontApp.window, polled, reduced, battery.saving, hand->real(),
+                                    interrupt});
         if (!group.used)
             stage->protect(displays, blocked);
     }

@@ -98,6 +98,14 @@ struct PetProfileArchive: Codable {
     static let classicKey = "petProfiles.v1"
     static let extraKey = "petProfiles.riverside.v1"
     private static let outfitsKey = "petProfiles.outfits.v1"
+    // A reader from 0.6.1 rejects the entire dictionary on an unknown hat.
+    // Keep the new choice outside all shared dictionaries, including mixes.
+    private static let orangeKey = "petProfiles.orange.v1"
+    private struct Orange: Codable {
+        let template: String?
+        let created: Date?
+        let tint: UInt32?
+    }
     // 0.4.2 decodes all families together. Protect its two archives from
     // future enum cases and keep editor tracks through an older app's save.
     private static let groveKey = "petProfiles.grove.v1"
@@ -203,7 +211,15 @@ struct PetProfileArchive: Codable {
         var classic = [String: PetProfile]()
         var extra = Self()
         var grove = Grove()
-        for (id, original) in profiles {
+        var compatible = profiles
+        var oranges = [String: Orange]()
+        for (id, profile) in profiles where profile.finish.wardrobe.hat == .orange {
+            oranges[id] = Orange(template: profile.template, created: profile.created,
+                                 tint: profile.finish.wardrobe.hatTint)
+            compatible[id]?.finish.wardrobe.hat = .none
+            compatible[id]?.finish.wardrobe.hatTint = nil
+        }
+        for (id, original) in compatible {
             guard var profile = grove.separate(original, id:id) else { continue }
             if newBody(profile.template ?? id) {
                 extra.additions[id] = profile
@@ -218,7 +234,10 @@ struct PetProfileArchive: Codable {
         let encoder = JSONEncoder()
         guard let prior = try? encoder.encode(classic), let more = try? encoder.encode(extra),
               let modern = try? encoder.encode(grove),
-              saveOutfits(profiles.compactMapValues(MixedOutfit.init), to: store) else { return false }
+              let hats = try? encoder.encode(oranges),
+              saveOutfits(compatible.compactMapValues(MixedOutfit.init), to: store) else { return false }
+        if oranges.isEmpty { store.removeObject(forKey: orangeKey) }
+        else { store.set(hats, forKey: orangeKey) }
         if grove.bodies.isEmpty && grove.layers.isEmpty { store.removeObject(forKey: groveKey) }
         else { store.set(modern, forKey: groveKey) }
         if extra.moves.isEmpty && extra.additions.isEmpty {
@@ -256,6 +275,16 @@ struct PetProfileArchive: Codable {
             profiles[id]?.finish = finish
             recovered = true
         }
+        let current = profiles.compactMapValues(MixedOutfit.init)
+        let saved = store.data(forKey: orangeKey).flatMap {
+            try? decoder.decode([String: Orange].self, from: $0)
+        } ?? [:]
+        for (id, hat) in saved {
+            guard let profile = profiles[id], profile.template == hat.template,
+                  profile.created == hat.created, profile.finish.wardrobe.hat == .none else { continue }
+            profiles[id]?.finish.wardrobe.hat = .orange
+            profiles[id]?.finish.wardrobe.hatTint = hat.tint
+        }
         // A preview may have saved the new cases to the original key. Make
         // those libraries safe for rollback even without a subsequent edit.
         if earlyPreview || recovered {
@@ -263,7 +292,6 @@ struct PetProfileArchive: Codable {
         } else {
             // Cover inline mixes from build 55 on first open. Forget a
             // deleted pet or an outfit explicitly changed in the older app.
-            let current = profiles.compactMapValues(MixedOutfit.init)
             if current != stored { _ = saveOutfits(current, to: store) }
         }
         return profiles
@@ -279,9 +307,35 @@ extension CatModel {
     func faceImage() -> CGImage? {
         let side = 144
         let tall = longEars || setSilhouette != nil || finish.wardrobe.hat != .none || finish.wardrobe.ears == .tall
-        let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * (imported != nil ? 0.99 : setSilhouette != nil ? 1.21 : tall ? 1.34 : 1.62))
+        var scale = imported != nil ? 0.99 : setSilhouette != nil ? 1.21 : tall ? 1.34 : 1.62
+        var center = tall ? 0.64 : faceCenter
+        var eyeLineX = 0.50
+        // The silhouette belongs to the visible template, even when a
+        // custom design has a different name or a different movement rig.
+        if imported == nil {
+            switch Self.name(url) {
+            // Keep the entire profile, including a long fin, plume or tail,
+            // in the picker. Measurements are fractions of its 144 pt tile.
+            case "Lotus":
+                scale = 0.89; eyeLineX = 0.325; center = tall ? 0.56 : 0.50
+            case "Kiwi":
+                scale = 0.88; eyeLineX = 0.30; center = tall ? 0.54 : 0.445
+            case "Shelly":
+                scale = min(scale, 1.20); eyeLineX = 0.34; center = tall ? 0.59 : 0.53
+            case "Burr", "Posy":
+                scale = min(scale,1.36); eyeLineX = 0.37; center = tall ? 0.59 : 0.545
+            case "Oat", "Clove":
+                scale = min(scale, tall ? 1.21 : 1.37)
+                eyeLineX = 0.39
+                center = tall ? 0.455 : 0.375
+            case "Nimbus", "Lilac":
+                scale = min(scale, 1.02); eyeLineX = 0.455; center = 0.40
+            default: break
+            }
+        }
+        let p = portrait(.sit, phase: 0.02, yaw: -0.42, size: Double(side) * scale)
         let root = imported == nil
-            ? CGPoint(x: Double(side) * 0.5 - p.head.x, y: Double(side) * (tall ? 0.64 : faceCenter) - p.head.y)
+            ? CGPoint(x: Double(side) * eyeLineX - p.head.x, y: Double(side) * center - p.head.y)
             : CGPoint(x: Double(side) * 0.54, y: Double(side) * 0.83)
         guard let studio = CatRenderer.shared, let canvas = studio.canvas(wide: side, high: side),
             studio.draw(self, p, on: canvas, root: root, pixels: 1),

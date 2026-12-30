@@ -48,7 +48,12 @@ final class DeskPractice:NSView {
     private var cursorTime:Double?
     private var moving=false
     private let focus=CAShapeLayer()
+    private let pane=CALayer()
+    private let paper=CALayer()
+    private let lines=[CALayer(),CALayer(),CALayer()]
     private let rail=CALayer()
+    private let aim=CAShapeLayer()
+    private var targeting=false
     private var ledge=CGPoint(x:0.67,y:0.424)
     private var railID:UInt=1024
     private var history=CGSize.zero
@@ -65,6 +70,22 @@ final class DeskPractice:NSView {
     override init(frame:NSRect) {
         super.init(frame:frame)
         wantsLayer=true;clipsToBounds=true
+        layer?.addSublayer(pane)
+        pane.cornerRadius=12
+        pane.backgroundColor=LivingInk.color(0xfff4df)
+        pane.borderColor=CGColor(srgbRed:0.25,green:0.15,blue:0.26,alpha:0.23)
+        pane.borderWidth=1
+        pane.shadowColor=CGColor(gray:0.12,alpha:1);pane.shadowOffset=CGSize(width:1,height:-4)
+        pane.shadowOpacity=0.21;pane.shadowRadius=6
+        pane.addSublayer(paper);paper.cornerRadius=6;paper.backgroundColor=LivingInk.color(0x9bcfc2)
+        let icon=CAShapeLayer()
+        icon.path=LivingInk.symbol(1);icon.fillColor=LivingInk.color(0xfff1be)
+        icon.setAffineTransform(.init(scaleX:8,y:8))
+        paper.addSublayer(icon)
+        for (i,line) in lines.enumerated() {
+            pane.addSublayer(line);line.cornerRadius=2.5
+            line.backgroundColor=LivingInk.color([0x81748c,0xe9b790,0xd6c4bc][i])
+        }
         layer?.addSublayer(rail)
         rail.backgroundColor=LivingInk.color(0x443452)
         rail.cornerRadius=12;rail.borderWidth=1;rail.borderColor=CGColor(gray:1,alpha:0.32)
@@ -91,6 +112,11 @@ final class DeskPractice:NSView {
         focus.fillColor=CGColor(gray:1,alpha:0.11);focus.strokeColor=LivingInk.color(0xffdf83)
         focus.lineWidth=2.5;focus.lineDashPattern=[6,4];focus.zPosition=100
         focus.isHidden=true;layer?.addSublayer(focus)
+        // This mark is part of the practice room. The live pointer is never repositioned.
+        aim.path=CGPath(ellipseIn:CGRect(x:-5,y:-5,width:10,height:10),transform:nil)
+        aim.lineWidth=2;aim.strokeColor=LivingInk.color(0x46303b);aim.fillColor=LivingInk.color(0xffd362)
+        aim.shadowOpacity=0.3;aim.shadowRadius=2;aim.shadowOffset=CGSize(width:0,height:-1)
+        aim.zPosition=101;aim.isHidden=true;layer?.addSublayer(aim)
         setAccessibilityElement(true);setAccessibilityRole(.group)
         setAccessibilityLabel("Living Desktop practice room")
     }
@@ -206,7 +232,9 @@ final class DeskPractice:NSView {
         var options=info.prefs.options
         options.size=scale
         let display=SCDisplay(left:0,top:0,width:w,height:h)
-        let target=pointer ?? SCPoint(x:w*0.50-scale*0.46,y:h*0.84+scale*0.17)
+        if let request=pending {targeting=request.move==SCLivePounce || request.move==SCLiveOrbit}
+        if info.editing || drag != nil || railDrag || !inside {layout.pointerGames=false}
+        let target=targeting && !inside ? SCPoint(x:w*0.5,y:h*0.58) : pointer ?? SCPoint(x:w*0.50-scale*0.46,y:h*0.84+scale*0.17)
         var dot=target
         var burst=pressed
         if info.effects && layout.cursor.active && !inside && !reduced {
@@ -226,11 +254,30 @@ final class DeskPractice:NSView {
         CATransaction.begin();CATransaction.setDisableActions(true)
         defer {CATransaction.commit()}
         var windows=[SCRoamSurface]()
+        if let move=pending?.move, move==SCLiveClimb || move==SCLiveSlide {
+            let r=shelfFrame
+            if max(r.minX,w-r.maxX)<1.12*scale || r.maxY<scale || h-r.maxY<1.17*scale {
+                ledge=CGPoint(x:0.67,y:0.424)
+            }
+        }
         rail.isHidden = !shelfActive
+        pane.isHidden = !shelfActive
         if shelfActive {
             let r=shelfFrame
             rail.frame=r
-            windows.append(SCRoamSurface(key:railID,box:SCDisplay(left:r.minX,top:h-r.maxY,width:r.width,height:r.height),perch:1))
+            let height=max(r.height,min(r.maxY-4,scale*1.28))
+            pane.frame=CGRect(x:r.minX,y:r.maxY-height,width:r.width,height:height)
+            let free=height-r.height
+            paper.isHidden=free<29
+            let edge=min(40,max(18,free*0.64))
+            paper.frame=CGRect(x:12,y:(free-edge)/2,width:edge,height:edge)
+            paper.sublayers?.first?.position=CGPoint(x:edge/2,y:edge/2)
+            for (j,line) in lines.enumerated() {
+                line.isHidden=paper.isHidden || (j==2 && free<37)
+                line.frame=CGRect(x:edge+24,y:free/2+(free<37 ? 3:7)-CGFloat(j)*8-2,
+                                  width:(r.width-edge-40)*[0.72,0.93,0.52][j],height:4)
+            }
+            windows.append(SCRoamSurface(key:railID,box:SCDisplay(left:r.minX,top:h-r.maxY,width:r.width,height:height),perch:1))
         }
         if let command=pending {
             // A replay sets the fallen toy back on its shelf. Remove just
@@ -249,6 +296,9 @@ final class DeskPractice:NSView {
         group.advance(now:now,options:options,layout:layout,pointer:target,held:held ? 1:0,press:pressed ? 1:0,
                       screens:[display],displayIDs:[0],windows:windows,primary:frame,yaw:portrait.yaw,studio:true,reduced:reduced)
         pressed=false
+        targeting=group.actors.contains { $0.visible != 0 && ($0.event==SCLivePounce.rawValue || $0.event==SCLiveOrbit.rawValue) }
+        aim.position=place(target)
+        aim.isHidden = !targeting || inside
         group.replaceIfNeeded(&frame,&portrait)
         stage.show(main,portrait,frame,dotted:false,speaks:false,now:now,outline:!main.hasPaleLine,cushion:group.cushion(0),place:place)
         stage.decorate(group,style:layout.cursor,point:place(dot),click:burst,now:now,reduced:reduced,place:place)

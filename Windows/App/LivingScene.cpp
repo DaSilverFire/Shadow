@@ -183,11 +183,24 @@ int LivingScene::count() const {
 }
 double LivingScene::step(const Prefs &p, const LivingFrame &in, const CatRef &main,
                          const Follower *desktop) {
+    const auto habits=[&] {
+        const int hour=in.hour ? *in.hour : LivingHabit::localHour();
+        for (int i=0;i<SCLivePetLimit;++i) {
+            const auto preference=p.living.habit(cast[i].id);
+            // The favorite follows an item key, not an array slot. A
+            // temporarily absent monitor cannot lend its spot elsewhere.
+            const auto favorite=std::any_of(items.begin(),items.end(),[&](const auto &item){
+                return item.key && item.key==preference.favorite;
+            }) ? preference.favorite : 0;
+            sc_living_habit(world,i,pets[i].key,favorite,preference.mode(hour),hour);
+        }
+    };
     if (in.paused || !in.screens.count || !std::isfinite(in.now)) {
         if (!halted) {
             SCLivingInput silence{};
             silence.paused = 1;
             silence.now = std::isfinite(in.now) ? in.now : 0;
+            habits();
             sc_living_step(world, &silence, actors.data(), props.data());
             sc_reset(follow);
             tracking = false;
@@ -293,7 +306,8 @@ double LivingScene::step(const Prefs &p, const LivingFrame &in, const CatRef &ma
                             : SCPoint{in.screens.safe[home].left + .5 * in.screens.safe[home].width,
                                       in.screens.safe[home].top + .6 * in.screens.safe[home].height};
     next.flags = p.living.flags(in.reduced, tracking && in.touch.button);
-    if (!tracking)
+    if (!tracking || !in.allowPointerPlay || in.reduced || in.dragging ||
+        in.touch.held || in.touch.pressed)
         next.flags &= ~SCLivePointerPlay;
     if (tracking) {
         next.primary = &primary;
@@ -315,6 +329,7 @@ double LivingScene::step(const Prefs &p, const LivingFrame &in, const CatRef &ma
         sc_living_force(world, d.event, d.actor, d.partner, d.prop);
         demonstration.reset();
     }
+    habits();
     double delay = sc_living_step(world, &next, actors.data(), props.data());
     for (int i = 0; i < SCLivePetLimit; ++i) {
         auto &a = actors[i];
@@ -329,7 +344,17 @@ double LivingScene::step(const Prefs &p, const LivingFrame &in, const CatRef &ma
         } else {
             player.output = sc_living_act(player.engine, options, &a, in.now);
             sc_portrait(player.engine, &player.portrait);
-            if (a.event == SCLiveBoxNap || a.event == SCLiveBed) {
+            if (a.event == SCLiveLedgePeek && a.ledge) {
+                const double dip = ramp(.465, .61, a.eventPhase) * (1. - ramp(.827, .982, a.eventPhase));
+                if (dip > 0.) {
+                    // Only the drawing dips behind the rail. Keep support,
+                    // pointer contact and the unshifted ledge in world space.
+                    player.boxEdge = a.anchor.y;
+                    player.output.anchor.y += .30 * a.size * dip;
+                    player.portrait.anchor.y += .30 * a.size * dip;
+                    player.portrait.poolCount = 0;
+                }
+            } else if (a.event == SCLiveBoxNap || a.event == SCLiveBed) {
                 // Raise the drawing into the cushion, then mask the feet
                 // behind the front wall. Leave pointer and physics intact.
                 const bool bed = a.event == SCLiveBed;

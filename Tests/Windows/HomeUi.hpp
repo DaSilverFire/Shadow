@@ -30,6 +30,40 @@ void roomControls(Studio &studio) {
             expect(seen.insert(c.key).second, "no duplicate control identities");
         }
     };
+    // The last hat starts a seventh page. At 175% the half-page stop
+    // rounds down, so check the arrows as well as clicking the tile itself.
+    {
+        static_assert(int(Hat::trail) == 35 && int(Hat::orange) == 36);
+        constexpr Size small{762, 500};
+        Scene s(studio, false, Where::Window, false, 1.75, Page::Cats, small);
+        s.pages.ui.reduced = true;
+        s.frame();
+        s.pages.customize();
+        s.frame();
+        s.sheet(L"Outfit");
+        click(s, key("rack", 3));
+        const int rack = int(Pages::Rack::Hats);
+        const Id list = id("piece", rack), next = id("sheet after", rack);
+        const Id fruit = Ui::choiceKey(list, int(Hat::orange));
+        for (int i = 0; i < 6; ++i)
+            click(s, next);
+        inside(s, small);
+        expect(visible(s, fruit) && !visible(s, next), "Orange on final hat page");
+        click(s, fruit);
+        expect(checked(s, fruit) && s.pages.portable().profile.finish.hat == Hat::orange,
+               "choose Orange on a stock pet");
+        click(s, id("sheet before", rack));
+        expect(visible(s, Ui::choiceKey(list, int(Hat::trail))) && !visible(s, fruit),
+               "previous hat page stays one step away");
+        click(s, next);
+        s.pages.ui.focusKey(list);
+        s.frame();
+        s.key(VK_LEFT);
+        expect(s.pages.portable().profile.finish.hat == Hat::trail, "Trail hat before Orange");
+        s.key(VK_RIGHT);
+        click(s, id("done tailoring"));
+        expect(s.prefs.profile().finish.hat == Hat::orange, "save Orange with Done");
+    }
     for (bool dark : {false, true})
         for (Size size : {Size{762, 500}, Size{862, 541}, Size{1152, 720}, Size{762, 940}}) {
             Scene s(studio, false, Where::Window, dark, size.wide == 862 ? 1.25 : 1., Page::Cats, size);

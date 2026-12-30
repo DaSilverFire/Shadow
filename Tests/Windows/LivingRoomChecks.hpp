@@ -32,6 +32,7 @@ struct Room : Proof {
     House home() {
         House a;
         a.preview = preview;
+        a.livingHour = [] { return 19; };
         if (preview)
             a.live = host;
         a.livingDisplays = [] { return 2; };
@@ -245,8 +246,15 @@ struct Room : Proof {
         check(prefs.living.furniture.size() == 2, "put away");
         click(id("living map"));
         tab("living tabs", 2);
+        check(!prefs.living.pointerPlay, "pointer games start off");
+        for (int act = SCLiveHighFive; act <= SCLiveBoop; ++act)
+            check(control(id("living act", act)).name == LivingArt::action(act), "new act visible");
+        shot(L"09-Playroom");
+        tab("living acts", 1);
         shot(L"09-Acts");
-        const auto configured = prefs.living.encode();
+        auto configured = prefs.living;
+        const auto companion = configured.residents[0];
+        auto trained = configured.habit(companion);
         click(id("living performer", 1));
         click(id("living act", SCLiveCuddle));
         loaded("cuddle");
@@ -256,9 +264,47 @@ struct Room : Proof {
               "selected companion leads the cuddle");
         shot(L"10-Cuddle");
         click(id("living stop demo"));
-        check(configured == prefs.living.encode(), "demo left setup alone");
+        check(trained.practice(SCLiveCuddle, 19) && configured.setHabit(companion,trained) &&
+              configured.encode() == prefs.living.encode(), "only the explicit cuddle lesson changed");
+        click(id("living act", SCLiveTag));
+        loaded("tag");
+        frame(30,.075);
+        const auto &tag = pages.livingScene()->actors;
+        check(tag[1].lead && tag[1].event==SCLiveTag && tag[0].event==SCLiveTag &&
+              tag[0].partner==1 && tag[1].partner==0 && tag[0].eventPhase==tag[1].eventPhase,
+              "two synchronized Tag players");
+        shot(L"10a-Tag");
+        click(id("living stop demo"));
+        check(trained.practice(SCLiveTag,19) && configured.setHabit(companion,trained) &&
+              configured.encode()==prefs.living.encode() && trained.mode(19)==SCLiveSocial &&
+              trained.mode(9)==SCLiveAdaptive,"only the selected evening preference changed");
+        tab("living tabs",0);
+        click(id("living member",1));
+        click(id("living habits"));
+        shot(L"10a-Remembered");
+        click(id("living favorite"));
+        shot(L"10a-Furniture");
+        click(id("living pick spot",1));
+        click(id("living try favorite"));
+        loaded("favorite");
+        frame(16,.07);
+        click(id("living stop demo"));
+        trained.favorite=1;
+        check(prefs.living.habit(companion)==trained, "try favorite never teaches a second category");
+        click(id("living routine"));
+        shot(L"10a-Routines");
+        click(id("living pick routine",SCLiveClassic));
+        check(prefs.living.habit(companion).mode(19)==SCLiveClassic, "manual override");
+        click(id("living routine"));
+        click(id("living pick routine",SCLiveAdaptive));
+        check(prefs.living.habit(companion)==trained, "learned style restored");
+        shot(L"10a-Favorite");
+        click(id("living forget"));
+        trained.periods={};
+        check(prefs.living.habit(companion)==trained,"forget keeps the exact spot");
+        tab("living tabs",2);
         click(id("living performer", 0));
-        tab("living acts", 1);
+        tab("living acts", 2);
         click(id("living act", SCLiveJump));
         loaded("jump");
         frame(20, .06);
@@ -283,7 +329,7 @@ struct Room : Proof {
         check(pages.livingScene()->cat(0) && pages.livingScene()->cat(0)->movement() == SCSpeciesDog,
               "dog on the practice stage");
         click(id("living stop demo"));
-        tab("living acts", 2);
+        tab("living acts", 3);
         click(id("living act", SCLiveBoxNap));
         loaded("nap");
         frame(43, .08);

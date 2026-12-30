@@ -861,6 +861,208 @@ inline void individual(Pose &p, const SCModel &m, int c, double t) {
     }
 }
 
+// Keep the timing of the shared gait and its paw contacts. The small
+// motions between steps belong to each visible animal's own rig.
+inline void pond(Pose &p, const SCModel &m, int clip, double t) {
+    const bool lotus=m.species==SCSpeciesOtter && !std::strcmp(m.name,"Lotus");
+    const bool kiwi=m.species==SCSpeciesFerret && !std::strcmp(m.name,"Kiwi");
+    const bool shelly=m.species==SCSpeciesGuineaPig && !std::strcmp(m.name,"Shelly");
+    if (!lotus && !kiwi && !shelly) return;
+    // A pond animal rests on four feet, with the weight on the haunches.
+    // Carry the same planted toes through the ease into and out of rest.
+    if (clip==SCSit || clip==SCLoading || clip==SCLower || clip==SCRise) {
+        const double settle=clip==SCLower?eased(0.,1.,t):clip==SCRise?1.-eased(0.,1.,t):1.;
+        const double rest=(clip==SCLoading || clip==SCSit)?hold(t,0.,.16,.82,1.):0.;
+        const double breathe=swing(t)*rest;
+        const double turn=(arc(t,.075,.23,.40)-.71*arc(t,.49,.69,.92))*rest;
+        const auto lid0=p.blink[0],lid1=p.blink[1];
+        const auto jaw=p.jaw;
+        p=m.standing;
+        p.shiftHip({0.,.02*settle,-.041*settle});
+        p.shiftChest({0.,.012*settle,.027*settle+.012*breathe});
+        p.head.y+=.026*settle;
+        p.head.z+=.102*settle+.013*breathe;
+        p.face.x-=8.2*settle;
+        p.face.z+=(kiwi?8.:4.)*turn;
+        p.face.y+=turn*10.;
+        p.gaze.x+=.32*turn;
+        p.blink[0]=lid0;p.blink[1]=lid1;
+        p.jaw=jaw;
+        if (lotus) {
+            for (int i=0;i<2;++i) {
+                p.ears[i].x+=6.*swing(2*t-.12*i)*rest;
+                p.ears[i].z+=(i?3.:-3.)*breathe;
+            }
+        }
+        if (shelly) {
+            p.head.y+=.091*rest*arc(t,.42,.57,.80);
+            p.head.z-=.054*rest*arc(t,.42,.57,.80);
+        }
+        return;
+    }
+    const bool gait=clip==SCWalk || clip==SCRun || clip==SCTrot || clip==SCTiptoe || clip==SCCanter;
+    const bool rest=clip==SCIdle || clip==SCListen || clip==SCSit;
+    if (shelly) {
+        // Keep the shell on its supports. Tip the chin out a little as each
+        // foot takes weight, and duck back on hearing something unexpected.
+        if (gait) {
+            const double nod=swing(2*t-.08);
+            p.head.y-=.043*nod;
+            p.head.z+=.022*nod;
+            p.face.x+=3.1*nod;
+        } else if (rest) {
+            const double hide=hold(t,.19,.28,.42,.71);
+            const double peek=arc(t,.45,.74,.94);
+            p.head.y+=.153*hide-.054*peek;
+            p.head.z-=.051*hide-.036*peek;
+            p.face.x+=7.*hide-4.*peek;
+            p.face.y+=5.*peek;
+            closeEyes(p,.83*arc(t,.22,.28,.354));
+        }
+        return;
+    }
+    if (lotus && (rest || gait || clip==SCPurr)) {
+        const double alive=gait?1.:hold(t,.0,.105,.854,1.);
+        for (int i=0;i<2;++i) {
+            const double wave=swing((gait?1.:2.)*t-.12*i)*alive;
+            p.ears[i].x+=7.*wave;
+            p.ears[i].y+=(i?-5.:5.)*wave;
+        }
+        p.head.z+=.017*alive*swing(2*t-.2);
+    }
+    if (kiwi && rest) {
+        const double glance=hold(t,.12,.17,.29,.35)-.79*hold(t,.47,.52,.64,.79);
+        p.face.z+=11.*glance;
+        p.face.y+=5.*glance;
+        p.gaze.x=std::clamp(p.gaze.x+.62*glance,-1.,1.);
+    }
+    if (!rest && !gait) return;
+    // Ripple the fin from the base, or sweep the spotted tip behind the
+    // hips. Rotate each segment independently so the tail never stretches.
+    V3 prev{},tip{};
+    const bool seat=clip==SCSit;
+    // The wider hind feet pass close to the inside of the tail on push-off.
+    // Sweep the base aft and clear their arc before the foot rises. A
+    // full-cycle envelope keeps the reset and repeated footsteps continuous.
+    const double clear=gait ? .5+.5*swing(t-.178) : 0.;
+    const auto rotation=matrix(turnBy(p.turn.x,p.turn.y,p.turn.z));
+    const V3 up{rotation.x.z,rotation.y.z,rotation.z.z};
+    const double base=p.offset.z+p.pivot.z+dot(up,p.hip+p.tailRoot-p.pivot);
+    for (int j=0;j<tailJoints;++j) {
+        const auto q=p.tail[j];
+        const double u=(j+.5)/tailJoints;
+        V3 d=q-prev;
+        prev=q;
+        const double span=length(d);
+        const double wave=swing(t-(lotus?.43:.31)*u);
+        if (seat) {
+            const double yaw=.52+(lotus?2.5:3.2)*eased(.06,.96,u)+.085*wave;
+            const double goal=(lotus?.228:.165)+.063*eased(.77,.99,u);
+            const double z=std::clamp((goal-base-dot(up,tip))*.42,-.72*span,.55*span);
+            const double horizontal=std::sqrt(std::max(0.,span*span-z*z));
+            d={std::sin(yaw)*horizontal,std::cos(yaw)*horizontal,z};
+        } else {
+            const double baseTurn=clear*(1.-eased(.33,.89,u));
+            const double a=(lotus?.28:.16)*wave*u*(gait?1.:hold(t,0,.15,.81,1.))
+                -(lotus?.785:.671)*baseTurn;
+            d={d.x*std::cos(a)+d.y*std::sin(a),d.y*std::cos(a)-d.x*std::sin(a),d.z};
+            if (gait) {
+                const double pitch=(lotus?.043+.45*clear:.275*clear)*(1.-eased(.28,.66,u));
+                const double h=std::hypot(d.x,d.y);
+                if (h>1.e-9) {
+                    const double gain=std::cos(pitch)-std::sin(pitch)*d.z/h;
+                    d={d.x*gain,d.y*gain,h*std::sin(pitch)+d.z*std::cos(pitch)};
+                }
+            }
+        }
+        tip=tip+d;
+        p.tail[j]=tip;
+    }
+}
+
+// Posture accents are evaluated on the visible animal, in the same
+// contact clock as its movement family. Never move a planted foot here.
+enum class Meadow { other, capybara, chinchilla, hedgehog };
+inline Meadow meadowBody(const SCModel &m) {
+    auto either=[&](const char *a,const char *b) {
+        return !std::strcmp(m.name,a) || !std::strcmp(m.name,b);
+    };
+    if (m.species==SCSpeciesGuineaPig && either("Oat","Clove")) return Meadow::capybara;
+    if (m.species==SCSpeciesSquirrel && either("Nimbus","Lilac")) return Meadow::chinchilla;
+    if (m.species==SCSpeciesHamster && either("Burr","Posy")) return Meadow::hedgehog;
+    return Meadow::other;
+}
+inline void meadow(Pose &p,const SCModel &m,int clip,double t) {
+    // On the back and sides, the coat itself supports the animal.
+    // Lift the quilled hood separately so the rump still rests on its feet.
+    const auto animal=meadowBody(m);
+    if (animal==Meadow::chinchilla && clip==SCCopter) p.head.z+=.012*hold(t,.52,.57,.76,.80);
+    if (animal==Meadow::hedgehog) {
+        const double a=std::abs(std::remainder(p.turn.y,360.));
+        if (clip==SCBelly) {
+            const double back=eased(133.,165.,a);
+            const auto r=matrix(turnBy(p.turn.x,p.turn.y,p.turn.z));
+            p.offset.z+=.038*back;
+            p.head=p.head+V3{r.x.z,r.y.z,r.z.z}*(.212*back);
+        } else if (clip==SCRoll || clip==SCCurl || clip==SCUncurl)
+            p.offset.z+=.049*hold(a,34.,62.,101.,128.);
+        else if (clip==SCTeeter)
+            p.offset.z+=.106*hold(t,.605,.661,.737,.797);
+        else if (clip==SCSpin)
+            p.offset.z+=.031*hold(t,.646,.69,.742,.79);
+        else if (clip==SCCoin || clip==SCTimber)
+            p.offset.z+=.037*eased(65.,89.,a);
+    } else if (animal==Meadow::capybara) {
+        if (clip==SCEat) p.head.z+=.027*hold(t,.46,.55,.603,.667);
+        if (clip==SCBelly) p.head.z-=.009*eased(125.,158.,std::abs(std::remainder(p.turn.y,360.)));
+    }
+    const bool rest=clip==SCIdle || clip==SCListen;
+    if (!rest && clip!=SCWalk && clip!=SCRun && clip!=SCTiptoe && clip!=SCTrot && clip!=SCCanter) return;
+    switch (animal) {
+    case Meadow::capybara: {
+        // A long breath, chin lifted, with a slow double blink.
+        const double breath=rest?arc(t,.04,.45,.98):.39*swing(2*t-.18);
+        const double turn=rest?hold(t,.13,.37,.68,.96):.32*swing(t);
+        p.shiftChest({0.,-.013*breath,.023*breath});
+        p.head.z+=.061*breath;
+        p.face.x-=7.4*breath;
+        p.face.y+=9.*turn;
+        if (rest) {
+            closeEyes(p,.94*hold(t,.31,.375,.48,.555)+.74*arc(t,.57,.60,.69));
+            p.ears[0].z+=10.*arc(t,.5,.54,.64);
+        }
+        break;
+    }
+    case Meadow::chinchilla: {
+        // Each ear catches a sound before the head tilts toward it.
+        const double left=rest?arc(t,.06,.24,.40):swing(2*t);
+        const double right=rest?arc(t,.39,.60,.76):swing(2*t-.17);
+        const double glance=rest?arc(t,.14,.32,.57)-arc(t,.48,.73,.96):.22*swing(t);
+        p.ears[0].z+=14.*left;
+        p.ears[1].z-=14.*right;
+        p.ears[0].x+=5.*right; p.ears[1].x+=5.*left;
+        p.head.z+=.035*(left+right);
+        p.face.y+=9.*glance;
+        p.face.z-=12.*glance;
+        p.gaze.x=std::clamp(p.gaze.x+.44*glance,-1.,1.);
+        break;
+    }
+    case Meadow::hedgehog: {
+        // Sniff twice, then tuck the nose slightly under the brow.
+        const double sniff=rest?arc(t,.08,.18,.28)+.81*arc(t,.28,.35,.44):.31*swing(2*t);
+        const double tuck=rest?hold(t,.53,.64,.75,.95):.23*swing(2*t+.18);
+        p.head.y+=.094*tuck-.061*sniff;
+        p.head.z+=.051*sniff-.037*tuck;
+        p.face.x+=5.*tuck-6.*sniff;
+        p.face.y+=rest?5.*sniff:2.7*swing(t);
+        p.shiftChest({0.,.025*tuck,.012*sniff});
+        if (rest) closeEyes(p,.83*arc(t,.56,.67,.77));
+        break;
+    }
+    default:break;
+    }
+}
+
 } // namespace wild_detail
 
 inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
@@ -875,6 +1077,8 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
             tuck(p,false,clip,t,m.earDrop);
             ears(p,false,m.earDrop,clip,t);
         }
+        pond(p,m,clip,t);
+        meadow(p,m,clip,t);
         return;
     }
     if (river::active(m)) {
@@ -883,6 +1087,7 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
             tuck(p,false,clip,t,m.earDrop);
             ears(p,false,m.earDrop,clip,t);
         }
+        pond(p,m,clip,t);
         return;
     }
     if (forest::active(m)) {
@@ -951,6 +1156,25 @@ inline void wildMotion(Pose &p, const SCModel &m, int clip, double phase) {
 }
 
 inline const char *wildTitle(const SCModel &m, int clip) {
+    if (m.species==SCSpeciesOtter && !std::strcmp(m.name,"Lotus")) {
+        if (clip==SCIdle) return "Gill flutter";
+        if (clip==SCWalk) return "Fin swish";
+    } else if (m.species==SCSpeciesFerret && !std::strcmp(m.name,"Kiwi")) {
+        if (clip==SCIdle) return "Watch a fly";
+        if (clip==SCWalk) return "Gecko steps";
+    } else if (m.species==SCSpeciesGuineaPig && !std::strcmp(m.name,"Shelly")) {
+        if (clip==SCIdle) return "Shell peek";
+        if (clip==SCWalk) return "Turtle stroll";
+    }
+    if (clip==SCIdle || clip==SCWalk) {
+        using wild_detail::Meadow;
+        switch (wild_detail::meadowBody(m)) {
+        case Meadow::capybara: return clip==SCIdle?"Sunbathe":"Easy amble";
+        case Meadow::chinchilla: return clip==SCIdle?"Twitch both ears":"Springy steps";
+        case Meadow::hedgehog: return clip==SCIdle?"Sniff and tuck":"Snuffle along";
+        default: break;
+        }
+    }
     if (grove::active(m)) return grove::title(m,clip);
     if (river::active(m)) return river::title(m,clip);
     if (forest::active(m))

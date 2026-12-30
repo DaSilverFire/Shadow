@@ -145,6 +145,57 @@ struct Trial {
 #include "FaceEditing.hpp"
 #include "FaceData.hpp"
 #include "FaceRigs.hpp"
+// A production CLI reads only the signed-in user's optional models. An
+// isolated CreatorDesktop test sees the same models via TestLibrary.cpp,
+// so callers can exercise exact exports without changing that library.
+void citrus(Studio &studio, const fs::path &recipes, const fs::path &out) {
+    LocalRegistry test;
+    for (const auto name : {L"Oat", L"Clove", L"Lotus"}) {
+        scope = narrow(name);
+        const auto source = (recipes / (wstring(name) + L".shadowpet")).wstring();
+        const auto original = exchange::readBytes(source);
+        const auto record = exchange::parse(original);
+        expect(record.at("template") == scope && record.at("finish").at("additions").at("hat") == "Orange",
+               "Orange hat input");
+        const auto dest = out / name;
+        wstring flag = L"--check-pet", path = source, option = L"--out", folder = dest.wstring();
+        wchar_t *args[] = {flag.data(), path.data(), option.data(), folder.data()};
+        expect(exchange::command(4, args) == 0, "isolated product CLI");
+        const auto recipe = (dest / L"Pet.shadowpet").wstring();
+        expect(exchange::readBytes(source) == original && exchange::parse(exchange::readBytes(recipe)) == record &&
+                   exchange::read(recipe, SCSpeciesCat).profile.finish.hat == Hat::orange &&
+                   fs::file_size(dest / L"Preview.png") > 4096,
+               "unchanged input and complete Orange export");
+    }
+    for (const auto name : {L"Kiwi", L"Shelly", L"Lotus", L"Shadow"}) {
+        scope = narrow(name);
+        const bool crown = scope == "Kiwi" || scope == "Shelly";
+        Trial t(studio, out / (wstring(name) + L"-shape"), {1152, 800}, scope == "Shelly");
+        t.prefs.choose(name);
+        t.pages.turn(Page::Cats);
+        t.frame();
+        t.pages.customize();
+        t.frame();
+        t.sheet(L"Shape");
+        t.click(id("open creator", 1));
+        const Id feature = id("work feature", 1);
+        expect(t.find(feature).name == (crown ? L"Crown" : L"Ears"), "body-specific feature label");
+        t.click(feature);
+        t.shot(L"rest");
+        for (int i : {FacePlan::Spread, FacePlan::Tilt}) {
+            const auto key = id("work feature slider", i);
+            (void)t.find(key);
+            t.ui.focusKey(key);
+            t.press(VK_RIGHT);
+            expect(t.finish().creator && t.finish().creator->face[i] == 1, "independent face control");
+        }
+        t.click(id("work apply"));
+        expect(t.finish().creator->face[FacePlan::Spread] == 1 && t.finish().creator->face[FacePlan::Tilt] == 1,
+               "both values retained after Apply");
+    }
+    std::puts("PASS three isolated Orange exports, two Crown and two Ears controls");
+}
+
 void layout(Studio &s, const fs::path &creator, const fs::path &out) {
     int i = 0;
     for (const auto &name : {L"Eclipse", L"Valentine", L"Stardust"}) {
@@ -195,6 +246,7 @@ int wmain(int argc, wchar_t **argv) {
         const auto studio = Studio::open(warp);
         expect(bool(studio), "open Direct3D");
         if (mode == L"--layout") layout(*studio, root, out);
+        else if (mode == L"--citrus") citrus(*studio, root, out);
         else if (mode == L"--ui") interaction(*studio, root, out);
         else if (mode == L"--files") interop(*studio, root, out);
         else if (mode == L"--surfaces") surfaces(*studio, out);

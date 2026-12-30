@@ -1,4 +1,5 @@
 #include "CreatorRoom.hpp"
+#include "NewPets.hpp"
 #include "CreatorControls.hpp"
 
 namespace win {
@@ -8,7 +9,8 @@ double CreatorRoom::faceTools(Ui &u, Box b) {
     double y = b.y;
     label(u, row(b, y, 25), L"Shape the face", 17, 840);
     y += 31;
-    const wchar_t *names[]{L"Eyes", L"Ears", L"Cheeks", L"Muzzle", L"Nose"};
+    const bool crown = source && templeProfile(*source) != SCMouthStandard;
+    const wchar_t *names[]{L"Eyes", crown ? L"Crown" : L"Ears", L"Cheeks", L"Muzzle", L"Nose"};
     for (int i = 0; i < 5; ++i) {
         auto box = i < 3 ? column(row(b, y, 35), i, 3) : column(row(b, y + 41, 35), i - 3, 2);
         if (button(u, id("work feature", i), box, names[i], Icon::None, i == feature)) {
@@ -21,7 +23,8 @@ double CreatorRoom::faceTools(Ui &u, Box b) {
     y += 86;
     const wchar_t *tips[] = {
         L"Drag either eye to adjust spacing and height. Both lids and highlights follow.",
-        L"Drag an ear sideways to spread the pair. Drag up or down to change the tilt.",
+        crown ? L"Drag either side of the crown outward to widen it. Drag up or down to change the tilt."
+              : L"Drag an ear sideways to spread the pair. Drag up or down to change the tilt.",
         L"Drag a cheek out to round both sides, or in to bring them closer.",
         L"Drag sideways to adjust width. Drag up or down to change the length.",
         L"Drag the nose up to make it larger, or down to make it smaller."};

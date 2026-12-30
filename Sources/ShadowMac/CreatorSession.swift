@@ -50,6 +50,11 @@ struct AccessoryLook: Codable, Identifiable {
     @Published var track = -1
     @Published var number = 0
     @Published var activeFeature = "Cheeks"
+    var crownHandles: Bool {
+        guard pet.imported == nil else { return false }
+        let body = CatModel.name(pet.url)
+        return body == "Kiwi" || body == "Shelly"
+    }
     @Published var undoCount = 0
     @Published var redoCount = 0
     @Published var renderFailed = false

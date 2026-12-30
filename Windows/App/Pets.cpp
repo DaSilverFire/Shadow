@@ -89,6 +89,15 @@ constexpr Breed breeds[] = {
     {L"Sola", L"Tiger", .64},
     {L"Lumi", L"Snow leopard", .64},
     {L"Leo", L"Lion", .64},
+    {L"Lotus", L"Axolotl", .50},
+    {L"Kiwi", L"Gecko", .445},
+    {L"Shelly", L"Turtle", .53},
+    {L"Oat", L"Golden capybara", .375},
+    {L"Clove", L"Chestnut capybara", .375},
+    {L"Nimbus", L"Silver chinchilla", .40},
+    {L"Lilac", L"Violet chinchilla", .40},
+    {L"Burr", L"Salt and pepper hedgehog", .545},
+    {L"Posy", L"Apricot hedgehog", .545},
 };
 /// Those who are open somewhere, and those on their way.
 struct Open {
@@ -139,6 +148,22 @@ CatRef make(const CatFile &f) {
 
 std::array<double, 4> mouthRest(const Cat &cat) {
     const auto mesh = sc_model_mesh(cat.model);
+    // Pond pets and capybaras have fitted jaws. Aim toys and dream drops at
+    // the center of the visible lip, using the same head strip as Muzzle.cpp.
+    const double lip = cat.family == SCSpeciesOtter && cat.name == L"Lotus" ? 1.282 :
+                       cat.family == SCSpeciesFerret && cat.name == L"Kiwi" ? 1.238 :
+                       cat.family == SCSpeciesGuineaPig && cat.name == L"Shelly" ? 1.195 :
+                       cat.family == SCSpeciesGuineaPig && (cat.name == L"Oat" || cat.name == L"Clove") ? 1.203 : 0.;
+    if (lip && !cat.imported && cat.dog && mesh.partCount > 3 && mesh.parts[3].count) {
+        const auto &head = mesh.parts[2];
+        double tip = 0;
+        for (uint32_t i = 0; i < head.count; ++i) {
+            const auto &v = mesh.vertices[mesh.indices[head.first+i]];
+            if (std::abs(v.position[0]) < .07 && v.position[2] < 1.33)
+                tip = std::min(tip, double(v.position[1]));
+        }
+        if (tip < -1.12 && tip > -2.1) return {0.,tip,lip,1.};
+    }
     if (cat.dog && mesh.partCount > 3 && mesh.parts[3].count) {
         const auto &nose = mesh.parts[3];
         double tip = 0;

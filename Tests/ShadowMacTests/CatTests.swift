@@ -12,7 +12,7 @@ final class CatTests: XCTestCase {
         return (all ?? []).filter { $0.pathExtension == "cat" }
     }
 
-    /// Each can be opened and drawn, has a face for the menu, and moves just like the others.
+    /// Check the menu portrait and the head position for each body type.
     func testEveryCat() throws {
         XCTAssertTrue(files.contains { CatModel.name($0) == "Shadow" })
         let shadow = try TestCat.model()
@@ -23,11 +23,52 @@ final class CatTests: XCTestCase {
             let face = try XCTUnwrap(CatModel.face(file), file.lastPathComponent)
             XCTAssertGreaterThan(face.size.width, 40)
             XCTAssertEqual(sc_model_mesh(cat.handle).boneCount, sc_model_mesh(shadow.handle).boneCount)
-            for clip in [Clip.idle, .run, .sleep, .spin, .belly, .yawn] {
+            // Model-space landmarks at 108 pt. The low walking poses and
+            // supported supine poses have species-specific head heights.
+            let heights: [Double]?
+            switch cat.name {
+            case "Lotus": heights = [-20.4, -13.2, -15.6, -26.4, -17.6, -50.3]
+            case "Kiwi": heights = [-11.3, -8.8, -15.1, -26.4, -11.0, -50.3]
+            case "Shelly": heights = [-15.7, -14.8, -15.2, -26.3, -20.6, -50.4]
+            case "Oat", "Clove": heights = [-31.7, -28.9, -15.2, -29.1, -13.0, -33.5]
+            case "Nimbus", "Lilac": heights = [-37.5, -32.1, -15.3, -30.2, -14.1, -50.5]
+            case "Burr", "Posy": heights = [-18.1, -17.1, -15.2, -27.5, -26.7, -22.4]
+            default: heights = nil
+            }
+            let poses = [Clip.idle, .run, .sleep, .spin, .belly, .yawn]
+            for (index, clip) in poses.enumerated() {
                 XCTAssertNotNil(studio.still(cat, clip, phase: 0.4, yaw: -0.8, side: 90), "\(cat.name) \(clip)")
                 let a = cat.portrait(clip, phase: 0.4, yaw: 0, size: 108), b = shadow.portrait(clip, phase: 0.4, yaw: 0, size: 108)
                 XCTAssertEqual(a.head.x, b.head.x, accuracy: 6, "\(cat.name) \(clip)")
-                XCTAssertEqual(a.head.y, b.head.y, accuracy: 6, "\(cat.name) \(clip)")
+                if let heights {
+                    XCTAssertEqual(a.boneCount, 48, cat.name)
+                    XCTAssertEqual(a.head.y, heights[index], accuracy: 1, "\(cat.name) \(clip)")
+                    if clip == .idle || clip == .run, ["Lotus", "Kiwi", "Shelly"].contains(cat.name) {
+                        XCTAssertGreaterThan(a.head.y - b.head.y, 10, cat.name)
+                    }
+                    if clip == .belly, ["Burr", "Posy"].contains(cat.name) {
+                        XCTAssertGreaterThan(b.head.y - a.head.y, 6.5, cat.name)
+                    }
+                } else {
+                    XCTAssertEqual(a.head.y, b.head.y, accuracy: 6, "\(cat.name) \(clip)")
+                }
+            }
+        }
+    }
+
+    @MainActor func testOutfitShelfStops() {
+        XCTAssertEqual(PetFinish.Hat.allCases.last, .orange)
+        for count in 1...PetFinish.Hat.allCases.count {
+            let rows = (count + 2) / 3
+            let pages = (rows + 1) / 2
+            for page in 0..<pages {
+                for stride: CGFloat in [74, 95.5, 127.125] {
+                    let top = CGFloat(max(0, min(2 * page, rows - 2))) * stride
+                    for correction: CGFloat in [-1, 0, 1] {
+                        XCTAssertEqual(WardrobeShelf.pageIndex(offset: top + correction,
+                                        rowStride: stride, count: count), page)
+                    }
+                }
             }
         }
     }

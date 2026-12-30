@@ -142,7 +142,7 @@ void inventory(Resource bank) {
     custom.name = L"Custom cat";
     check(isOriginal(Voice::sample(custom, SCVoiceMeow, 2., bank)), "custom cat uses the original meow");
     int voices = 0, meows = 0;
-    check(CatFile::all().size() == 109, "all pets for pitch checks");
+    check(CatFile::all().size() == 118, "all pets for pitch checks");
     for (const auto &file : CatFile::all()) {
         Cat pet;
         pet.family = file.family;
@@ -173,8 +173,8 @@ void inventory(Resource bank) {
                 ++voices;
             }
     }
-    check(meows == 54 && voices == 654, "18 cats at three speeds and all other voice cases");
-    std::printf("PASS %d original 32 kHz meows and %d unchanged bank comparisons including purr across 109 actors\n",
+    check(meows == 54 && voices == 118 * 2 * 3, "18 cats at three speeds and all other voice cases");
+    std::printf("PASS %d original 32 kHz meows and %d unchanged bank comparisons including purr across 118 actors\n",
                 meows, voices - meows);
     std::fflush(stdout);
 }

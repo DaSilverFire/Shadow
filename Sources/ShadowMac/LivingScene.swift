@@ -8,13 +8,14 @@ final class LivingScene {
         let engine: OpaquePointer
         var model: CatModel
         let key: UInt
+        let identity: String
         let profile: PetProfile?
         var revision:UInt64=0
         var input = SCLivingPet()
         var drawing = SCPortrait()
         var output = SCOutput()
         init?(_ id:String,_ model:CatModel,_ profile:PetProfile?) {
-            key=LivingIdentity.number(id); self.model=model;self.profile=profile
+            identity=id;key=LivingIdentity.number(id); self.model=model;self.profile=profile
             guard let instance=sc_create(UInt64(key)) else {return nil}
             engine=instance
             sc_use_model(instance,model.motionHandle)
@@ -37,6 +38,15 @@ final class LivingScene {
     private var lastLayout:[PlacedItem]=[]
     private var lastScreens:[Int]=[]
     private var lastSize=0.0
+    private var hour=0
+    private var clockCheck:Double?
+    // Only the local hour is used. Keep Calendar and clock reads out of the
+    // inner rendering loop, including when several pets are visible.
+    private func updatePeriod(_ now:Double) {
+        if let previous=clockCheck,now>=previous && now-previous<15 {return}
+        hour=Calendar.autoupdatingCurrent.component(.hour,from:Date())
+        clockCheck=now
+    }
     var driven:Bool {wanted && actors[0].visible != 0 && actors[0].driven != 0}
     var riding:Bool {wanted && (actors.contains {$0.visible != 0 && $0.ledge != 0} || objects.contains {$0.visible != 0 && $0.ledge != 0})}
     var quiet:Bool {actors.allSatisfy {$0.event==0 && $0.ledge==0}}
@@ -144,8 +154,12 @@ final class LivingScene {
         input.flags=(layout.windows ? 1:0) | (layout.surprises ? 2:0) | (input.button == 0 ? 0:4)
                    | (layout.pointerGames ? 8:0) | (reduced ? 16:0)
         let base=options.size
+        updatePeriod(now)
         for i in 0..<3 {
             guard let body=cast[i] else {inputs[i]=SCLivingPet();continue}
+            let habit=layout.habits?[body.identity]
+            let favorite=habit?.favorite.map {LivingIdentity.number($0.uuidString)} ?? 0
+            sc_living_habit(world,Int32(i),body.key,favorite,habit?.mode(at:hour) ?? 0,Int32(hour))
             var pet=body.input
             pet.size=base*(i==0 ? 1:0.91)
             let start=screens.first(where:{pointer.x >= $0.left && pointer.x < $0.left+$0.width && pointer.y >= $0.top && pointer.y < $0.top+$0.height}) ?? first
@@ -193,6 +207,11 @@ final class LivingScene {
     /// pointer, ledge contacts and the world all retain their true roots.
     func cushion(_ slot:Int)->CGFloat {
         let actor=actors[slot]
+        if actor.event==SCLiveLedgePeek.rawValue && actor.ledge != 0 {
+            func smooth(_ x:Double)->Double {let a=max(0,min(1,x));return a*a*(3-2*a)}
+            let t=actor.eventPhase
+            return -0.30*actor.size*smooth((t-0.465)/0.145)*smooth((0.982-t)/0.155)
+        }
         let box=actor.event==SCLiveBoxNap.rawValue
         guard box || actor.event==SCLiveBed.rawValue,actor.prop != 0,
               let prop=objects.first(where:{$0.key==actor.prop && $0.actor==slot}) else {return 0}

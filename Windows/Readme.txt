@@ -1,8 +1,8 @@
-SHADOW FOR WINDOWS 0.6.1 (BUILD 130)
+SHADOW FOR WINDOWS 0.7.0 (BUILD 142)
 =====================================
 
 START HIM
-  To find Shadow in Start, run Shadow-0.6.1-Windows-x64-Setup.exe.
+  To find Shadow in Start, run Shadow-0.7.0-Windows-x64-Setup.exe.
   Setup installs for your Windows account. Open at sign-in is optional.
   Change it later in Settings > Apps. Uninstall from Windows Settings
   to remove the app and its shortcuts. Your pet library stays on this PC.
@@ -31,6 +31,16 @@ LIVING DESKTOP
   Options controls ledges, play and the button for petting and pickup.
   Pickup starts off. Hold the chosen button on a pet to lift it.
   Release gently to put it down or move before release to toss it.
+
+  In Acts, open New to try Climb up, Slide down, Ledge peek, Tightrope,
+  High five, Leapfrog, Dance duet, Nose boop, Pounce and Orbit. Choose
+  Together to play Tag. Try moving the practice window during a climb.
+  End the demo before making changes to the room.
+
+  Give a pet a favorite spot in Spots & routines. The Adaptive setting
+  learns preferences for different times of day. In Options, choose
+  Play with the pointer to wiggle sideways for Pounce or draw a circle
+  for Orbit. Release all buttons first. Reduced motion pauses these games.
 
   In Settings > Cursor > Try moves, drag and release to cycle through
   Hang on, Belly slide, Low tug and Two paws. Keep scrolling to roll
@@ -89,7 +99,7 @@ CREATE A PET
   your accessories and set their bounce. These changes save as version 4
   and require Shadow 0.6.0. Saved palettes stay local.
 
-  The separate Shadow-Creator-Kit-0.6.1.zip includes examples. Try
+  The separate Shadow-Creator-Kit-0.7.0.zip includes examples. Try
   Solstice for a six-frame voice or Truffle for a 3D grin. Open a file
   with Ctrl+O. See Creator\README.md for more on drawing and sharing.
 
@@ -152,16 +162,23 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Windows 0.6.0 can update directly to 0.6.1. To update by hand,
+  Windows 0.6.0 and 0.6.1 can update directly to 0.7.0. To update by hand,
   quit Shadow, extract the complete ZIP into a new folder and start the new copy.
   Your pets and settings carry over. Keep the old folder as a backup.
   The updater also understands four-part fixes.
   It still requires a verified newer version and a higher build number.
 
+ORANGE HAT
+  Choose Pets > Customize > Outfit > Hats. Orange is on the last page.
+  Choose Done to save. The separate Creator Kit includes examples for
+  Oat, Clove and Lotus in the Orange hat folder.
+
 PET LIBRARY
   Six cats and six dogs come with Shadow. Choose Pets > Pet library to see
-  all 109 pets. Choose New to see Sola, Lumi and Leo. A family portrait
-  opens the family picker. A down arrow
+  all 118 pets. Choose New for Lotus the axolotl, Kiwi the gecko,
+  Shelly the turtle, Oat and Clove the capybaras, Nimbus and Lilac the
+  chinchillas, and Burr and Posy the hedgehogs. Choose Get to bring one
+  home. A family portrait opens the family picker. A down arrow
   opens that family in the library without starting a download. Use the
   arrow keys to move around the grid, Enter to choose or Esc to go back.
 
@@ -181,7 +198,7 @@ PET LIBRARY
 
   Shadow reads just the selected pets from GitHub or an offline pack. To use
   the pack, select Choose pack, drop the file on Shadow or put the matching
-  Shadow-Pets-0.6.1.shadowpack next to Shadow.exe. The pack contains the 97
+  Shadow-Pets-0.7.0.shadowpack next to Shadow.exe. The pack contains the 106
   additional bodies. Each pet is verified before being added. All 14 ways
   of moving are built in, even when the matching bodies are still available
   to download.

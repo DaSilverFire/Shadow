@@ -3,6 +3,7 @@
 #include "Model.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace {
 using namespace shadow;
@@ -116,6 +117,7 @@ int32_t sc_detail_fit(const SCModel *m,SCStudioDetail d,SCVertex *v,int32_t coun
     if (!m || !v || m->mesh.boneCount!=48 || m->mesh.vertices==v || count!=m->mesh.vertexCount ||
         count<3 || !sc_detail_valid(d,nullptr,0)) return 0;
     if (!(d.earL || d.earR || d.lengthL || d.lengthR || d.tiltL || d.tiltR || d.fur)) return 1;
+    const bool gecko=m->species==SCSpeciesFerret && !std::strcmp(m->name,"Kiwi");
     Ear pair[2];
     for (int i=0;i<count;++i) {
         const auto &q=v[i];
@@ -146,6 +148,9 @@ int32_t sc_detail_fit(const SCModel *m,SCStudioDetail d,SCVertex *v,int32_t coun
                     a.y-=chest*eased(-.17,-.72,p.y)*amount*.064;
                 } else if (b==5) {
                     double cheek=eased(.425,.64,x)*eased(1.01,1.34,p.z)*eased(1.88,1.64,p.z);
+                    // Kiwi's large inlaid eyes wrap around the temples.
+                    // Keep the extra fur behind the fitted socket.
+                    if (gecko) cheek*=eased(-.926,-.664,p.y);
                     a.x+=side*cheek*amount*(.063+.015*std::cos(22*p.z+4*p.y));
                     a.z-=cheek*amount*.031;
                 }

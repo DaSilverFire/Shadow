@@ -1,8 +1,10 @@
 // Four-paw creator. Edit one fitted copy, in the same bind space as the coat.
 // Skin indices, UVs, paint addresses and all the original pivots are immutable.
 #include "Model.hpp"
+#include "SurfaceNose.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace {
 using shadow::V3;
@@ -86,12 +88,16 @@ struct Face {
     SCFaceFit fit;
     Snout snout;
     double reach, cheek, spread, tilt, crown, drop;
-    bool dog;
+    bool dog, gecko, smoothCrown;
+    shadow::SurfaceNose markings;
     Face(const SCModel &m,const SCVertex *v,SCCreatorFace s,int eye)
         : pivot(read(m.mesh.vertices[eye].position)),fit(dimensions(m,s,pivot)),
           snout(m,v),reach(signedAmount(s.muzzleLength)),cheek(signedAmount(s.cheeks)),
           spread(signedAmount(s.earSpread)),tilt(signedAmount(s.earTilt)),
-          crown(std::clamp(m.earCrown-.045,1.99,2.43)),drop(m.earDrop),dog(m.dog) {
+          crown(std::clamp(m.earCrown-.045,1.99,2.43)),drop(m.earDrop),dog(m.dog),
+          gecko(m.species==SCSpeciesFerret && !std::strcmp(m.name,"Kiwi")),
+          smoothCrown(gecko || (m.species==SCSpeciesGuineaPig && !std::strcmp(m.name,"Shelly"))),
+          markings(shadow::SurfaceNose::forModel(m)) {
         if (dog) {
             // Refit the split lip and tongue to the edited head. Short noses
             // and very narrow buttons must stay in the mouth solver's range.
@@ -120,6 +126,14 @@ struct Face {
     }
     V3 ear(V3 p, bool separate) const {
         const double a=std::abs(p.x);
+        if (smoothCrown && !separate) {
+            // The upper skull sits much lower than a raised ear. Blend into
+            // the back of the head and stay behind the lateral eye sockets.
+            const double top=eased(1.452,1.724,p.z)*eased(-1.18,-.91,p.y);
+            const double side=p.x<0 ? -1. : 1.;
+            return {p.x+side*.055*spread*top*eased(0.,.31,a),
+                    p.y-.031*tilt*top,p.z+.042*tilt*top};
+        }
         // A spaniel's cut hangs below its socket, whereas a pointed ear
         // extends above it. Keep a broad transition at the welded root.
         const double longEar=separate ? drop : 0.;
@@ -136,7 +150,7 @@ struct Face {
         const double x=std::abs(p.x), side=p.x<0?-1.:1.;
         const double z=p.z;
         auto q=ear(p,false);
-        if (z>=1.894) return q;
+        if (z>=1.894 && !gecko) return q;
         const double dx=x-pivot.x, dz=z-pivot.z;
         const double reachX=x/std::max(.10,pivot.x-(dog?.139:.149));
         const double inner=reachX<.75 ? reachX : 1.-sq(std::max(0.,1.25-reachX));
@@ -160,6 +174,22 @@ struct Face {
             // relief follows the same centre used by the shader.
             const double centre=pivot.x>.30?1.291:1.263;
             q.y-=.038*(fit.noseScale-1.)*eased(.090,.012,std::abs(z-centre))*eased(.105,0,x)*out;
+        }
+        if (markings) {
+            // Scale the two nostrils around their common center without
+            // moving the underlying bridge into view.
+            const double weight=eased(markings.halfWidth+.12,markings.halfWidth-.04,x)
+                *eased(.14,.045,std::abs(z-markings.height))*out;
+            q.x+=p.x*.65*(fit.noseScale-1.)*weight;
+            q.z+=(z-markings.height)*(fit.noseScale-1.)*weight;
+        }
+        if (gecko) {
+            // The gecko's large lenses wrap around the sides of its skull.
+            // Carry the socket with the lens. Let the cheek, jaw and crown
+            // edit fade out before they can lift the skin through the eye.
+            const double radius=sq(dx)+sq(dz)+sq(p.y-pivot.y);
+            const double keep=eased(.544,.259,std::sqrt(radius))*eased(.228,.408,x);
+            q=q+(lens(p)-q)*keep;
         }
         return q;
     }
@@ -303,7 +333,8 @@ int32_t sc_creator_face_points(const SCModel *model,const SCVertex *fitted,int32
         }
     } ears[2],cheeks[2],muzzle[2],nose;
     const double wide=model->dog?.16:.111;
-    const double tipZ=model->species==SCSpeciesRabbit?1.291:1.263;
+    const auto markings=shadow::SurfaceNose::forModel(*model);
+    const double tipZ=markings ? markings.height : model->species==SCSpeciesRabbit?1.291:1.263;
     const double muzzleZ=model->dog?1.230:tipZ-.035;
     for (int i=0;i<count;++i) {
         const auto &v=fitted[i];
@@ -316,7 +347,11 @@ int32_t sc_creator_face_points(const SCModel *model,const SCVertex *fitted,int32
             ears[side].prefer(v,(1.-2.*model->earDrop)*p.z-.27*p.y+.25*std::abs(p.x));
         }
     }
-    for (int k=2;k<=(model->dog?3:2);++k) {
+    // Earless rigs still deform the crown in Face::ear. Select a point
+    // on each upper temple using the same bind geometry on every edit.
+    // A single missing ear on an otherwise eared rig remains invalid.
+    const bool crown = !ears[0].at && !ears[1].at;
+    for (int k=2;k<=(model->dog && !markings?3:2);++k) {
         const auto part=mesh.parts[k];
         for (uint32_t j=0;j<part.count;++j) {
             const auto index=mesh.indices[part.first+j];
@@ -325,9 +360,11 @@ int32_t sc_creator_face_points(const SCModel *model,const SCVertex *fitted,int32
             if (k==3) { nose.prefer(v,-p.y-3*sq(p.x)); continue; }
             const int i=p.x<0;
             const double a=std::abs(p.x);
+            if (crown && a>.12 && v.bones[0]==model->rig.head)
+                ears[i].prefer(v,p.z-2.*sq(p.y+.765)-4.*sq(a-.36));
             cheeks[i].prefer(v,a-.50*p.y-5*sq(p.z-1.297));
             muzzle[i].prefer(v,-p.y-11*sq(a-wide)-11*sq(p.z-muzzleZ));
-            if (!model->dog) nose.prefer(v,-p.y-32*sq(p.x)-32*sq(p.z-tipZ));
+            if (!model->dog || markings) nose.prefer(v,-p.y-32*sq(p.x)-32*sq(p.z-tipZ));
         }
     }
     const double c=std::cos(pose->yaw),s=std::sin(pose->yaw);

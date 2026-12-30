@@ -23,7 +23,12 @@ enum SCLivingEvent {
     SCLiveNone, SCLivePet, SCLiveLift, SCLiveToss, SCLiveJump, SCLiveFall,
     SCLiveChase, SCLiveWrestle, SCLiveCuddle, SCLiveGroom, SCLiveSteal, SCLiveSleepTogether,
     SCLiveKnock, SCLiveDizzy, SCLiveStartle, SCLiveCompete, SCLiveMimic, SCLiveZoomies,
-    SCLiveBoxNap, SCLiveBed, SCLiveScratch, SCLiveEat, SCLiveTunnel, SCLiveToy, SCLiveEventCount
+    SCLiveBoxNap, SCLiveBed, SCLiveScratch, SCLiveEat, SCLiveTunnel, SCLiveToy, SCLiveTag,
+    SCLiveHighFive, SCLiveLeapfrog, SCLiveLedgePeek, SCLiveBalance, SCLivePounce, SCLiveOrbit,
+    SCLiveClimb, SCLiveSlide, SCLiveDuet, SCLiveBoop, SCLiveEventCount
+};
+enum SCLivingRoutine {
+    SCLiveAdaptive, SCLivePlayful, SCLiveCozy, SCLiveSocial, SCLiveClassic
 };
 enum SCLivingFlags {
     SCLivePerches=1, SCLiveAutoEvents=2, SCLiveInteract=4, SCLivePointerPlay=8, SCLiveReduced=16
@@ -78,6 +83,12 @@ typedef struct SCLivingWorld SCLivingWorld;
 SCLivingWorld *sc_living_new(uint64_t seed);
 void sc_living_free(SCLivingWorld *);
 void sc_living_reset(SCLivingWorld *);
+// Preferences come from the host and are keyed to a particular pet in a slot.
+// A zero pet key clears the slot. A zero favorite means no preferred object.
+// Adaptive uses local hour 0...23. Without a host hint use the classic odds.
+// Explicit requests and disabled spontaneous actions always take priority.
+void sc_living_habit(SCLivingWorld *, int32_t slot, uintptr_t petKey, uintptr_t favorite,
+                     int32_t routine, int32_t hour);
 // Queue a single demonstration. Select -1 for an automatic partner, 0 for
 // an automatic prop. Missing prerequisites leave the scene unchanged.
 void sc_living_force(SCLivingWorld *, int32_t event, int32_t actor, int32_t partner, uintptr_t prop);

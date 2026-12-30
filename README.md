@@ -9,43 +9,49 @@
 
 <p align="center">
   <strong>Click and Shadow taps a paw. Scroll and he rolls. Invite a friend and they play together.</strong><br>
-  Free for macOS and Windows · 109 pets
+  Free for macOS and Windows · 118 pets
 </p>
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-0.6.1-macOS-universal.dmg"><img src="Art/Preview/Showcase/Mac.png" width="222" alt="Download Shadow for Mac"></a>
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-0.6.1-Windows-x64-Setup.exe"><img src="Art/Preview/Showcase/Windows.png" width="222" alt="Download Shadow Setup for Windows"></a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-0.7.0-macOS-universal.dmg"><img src="Art/Preview/Showcase/Mac.png" width="222" alt="Download Shadow for Mac"></a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-0.7.0-Windows-x64-Setup.exe"><img src="Art/Preview/Showcase/Windows.png" width="222" alt="Download Shadow Setup for Windows"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-0.6.1-Windows-x64.zip">Portable ZIP</a> &nbsp;·&nbsp;
-  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.6.1">0.6.1 release notes</a> &nbsp;·&nbsp;
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-0.7.0-Windows-x64.zip">Portable ZIP</a> &nbsp;·&nbsp;
+  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.7.0">0.7.0 release notes</a> &nbsp;·&nbsp;
   <a href="Docs/Tour.md">Full tour</a>
 </p>
 
 <details>
 <summary><strong>Install or update Shadow</strong></summary>
 
-- **Mac** · Open the [universal DMG](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-0.6.1-macOS-universal.dmg), drag the signed and notarized app to **Applications**, then open Shadow there. Supports Apple silicon and Intel on macOS 14 or later.
-- **Windows** · Run [Setup](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-0.6.1-Windows-x64-Setup.exe) and search for Shadow in Start. For a portable copy, extract the entire [ZIP](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-0.6.1-Windows-x64.zip) and open `Shadow.exe`. Both downloads are unsigned. Supports x64 Windows 10 and 11.
-- **Already installed?** Open **Settings → Updates**. You choose when to install. Both apps verify signed update information. [File checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/SHA256SUMS.txt)
+- **Mac** · Open the [universal DMG](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-0.7.0-macOS-universal.dmg), drag the signed and notarized app to **Applications**, then open Shadow there. Supports Apple silicon and Intel on macOS 14 or later.
+- **Windows** · Run [Setup](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-0.7.0-Windows-x64-Setup.exe) and search for Shadow in Start. For a portable copy, extract the entire [ZIP](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-0.7.0-Windows-x64.zip) and open `Shadow.exe`. Both downloads are unsigned. Supports x64 Windows 10 and 11.
+- **Already installed?** Open **Settings → Updates**. You choose when to install. Both apps verify signed update information. [File checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/SHA256SUMS.txt)
 
 </details>
 
-**New in 0.6.1** · [See the redesigned cursor set](Art/Preview/Cursors061.png), including the paw that closes when you grab something. [Choose a player or browser](Docs/Tour.md#follow-the-beat) and watch your pet keep time.
+## Meet the new pets
+
+[![Oat and Clove, the golden and chestnut capybaras, with Oat wearing an orange](Art/Preview/Capybaras070.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Playroom.mp4)
+
+Open **Pets → Pet library → New** to meet two capybaras, two chinchillas, two hedgehogs, an axolotl, a gecko and a turtle. Give any pet an orange under **Customize → Outfit → Hats**.
+
+[Watch ten new tricks](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Playroom.mp4) · [Choose favorite spots and routines](Art/Creator/LivingDesktop.md#habitats)
 
 ## Meet the roommates
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Living-Desktop.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="Art/Preview/Showcase/Room060Still.webp"><img src="Art/Preview/Showcase/Room060.webp" width="48%" alt="Biscuit and Shadow nuzzle on the rug. Watch Living Desktop."></picture></a>&nbsp;
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Wallpaper.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="Art/Preview/Showcase/Fold060Still.webp"><img src="Art/Preview/Showcase/Fold060.webp" width="48%" alt="Shadow lifts the wallpaper and slips underneath. Watch the full animation."></picture></a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Living-Desktop.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="Art/Preview/Showcase/Room060Still.webp"><img src="Art/Preview/Showcase/Room060.webp" width="48%" alt="Biscuit and Shadow nuzzle on the rug. Watch Living Desktop."></picture></a>&nbsp;
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Wallpaper.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="Art/Preview/Showcase/Fold060Still.webp"><img src="Art/Preview/Showcase/Fold060.webp" width="48%" alt="Shadow lifts the wallpaper and slips underneath. Watch the full animation."></picture></a>
 </p>
 
 Open **Studio → Living Desktop** to invite up to two friends, give each a personality and put a bed on a window ledge. Drag the window and watch who comes along.
 
 - **[Play together](Art/Creator/LivingDesktop.md)** · Try a cuddle, steal a toy or invite a friend’s pet for a visit.
-- **[Drag](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Drag.mp4) and [roll](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Scroll.mp4)** · Open **Settings → Cursor → Try moves**. Drag four times, then scroll for a few seconds and stop to see the dizzy landing.
-- **[Hide under the wallpaper](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Wallpaper.mp4)** · Choose **Settings → Apps → Free Roam → Hide** for a peek behind the screen.
+- **[Drag](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Drag.mp4) and [roll](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Scroll.mp4)** · Open **Settings → Cursor → Try moves**. Drag four times, then scroll for a few seconds and stop to see the dizzy landing.
+- **[Hide under the wallpaper](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Wallpaper.mp4)** · Choose **Settings → Apps → Free Roam → Hide** for a peek behind the screen.
 
 ## Pick a pet or make your own
 
@@ -56,11 +62,11 @@ Open **Studio → Living Desktop** to invite up to two friends, give each a pers
   </picture>
 </p>
 
-Six cats and six dogs come home with you. Find the other 97 in **Pets → Pet library**, or grab the [offline pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Pets-0.6.1.shadowpack).
+Six cats and six dogs come home with you. Find the other 106 in **Pets → Pet library**, or grab the [offline pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Pets-0.7.0.shadowpack).
 
 Open the [Creator guide](Art/Creator/README.md) to try [Nova’s star pupils](Art/Creator/Details), [paint a crescent moon](Art/Creator/Workshop) or [draw a wink](Art/Creator/Faces). You can also import a GLB or OBJ, teach your pet a move and share the result as a `.shadowpet` file.
 
-**[Download the Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Creator-Kit-0.6.1.zip)** · [Browse 54 outfits](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Wardrobe-0.6.1.zip) · [Try eight mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.1/Shadow-Mixes-0.6.1.zip)
+**[Download the Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Creator-Kit-0.7.0.zip)** · [Browse 54 outfits](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Wardrobe-0.7.0.zip) · [Try eight mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Mixes-0.7.0.zip)
 
 ## At your desk
 

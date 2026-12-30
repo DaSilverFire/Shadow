@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -51,12 +52,17 @@ class Surface {
     const SCVertex *v;
     static int column(double x) { return std::clamp(int((x+.64)*25.),0,cols-1); }
     static int row(double z) { return std::clamp(int((z-.92)*25.),0,rows-1); }
-    V3 at(uint32_t i) const { return get(v[mesh.indices[i]].position); }
+    double cs,sn;
+    V3 at(uint32_t i) const {
+        const auto p=get(v[mesh.indices[i]].position);
+        return sn ? V3{p.x*cs+p.y*sn,p.y*cs-p.x*sn,p.z} : p;
+    }
 public:
     RGB iris=0xe8ad44;
     double brightness=0.;
     bool ok=true;
-    Surface(const SCMesh &mesh,const SCVertex *vertices):mesh(mesh),v(vertices) {
+    Surface(const SCMesh &mesh,const SCVertex *vertices,double angle=0.)
+        :mesh(mesh),v(vertices),cs(std::cos(angle)),sn(std::sin(angle)) {
         const auto run=mesh.parts[2];
         if (!run.count || run.count%3) { ok=false;return; }
         const auto kind=mesh.paints[run.paint].kind;
@@ -69,13 +75,14 @@ public:
             const int bottom=row(std::min({a.z,b.z,c.z})),top=row(std::max({a.z,b.z,c.z}));
             for (int y=bottom;y<=top;++y)
                 for (int x=left;x<=right;++x) cell[y*cols+x].push_back(i);
-            if ((kind==SCPaintDyed || kind==SCPaintByAngle) && a.y< -1.05 && a.z<1.41 && std::abs(a.x)<.2) {
+            if (!sn && (kind==SCPaintDyed || kind==SCPaintByAngle) && a.y< -1.05 && a.z<1.41 && std::abs(a.x)<.2) {
                 const auto uv=v[mesh.indices[i]].uv;
                 if (!std::isfinite(uv[0]+uv[1])) { ok=false;return; }
                 brightness+=tone(int(std::clamp(uv[0],0.f,65535.f))*256+int(std::clamp(uv[1],0.f,255.f)));
                 ++hits;
             }
         }
+        if (sn) return; // Eye-only grids need no additional pigment samples.
         if (hits>0) brightness/=hits;
         // Sample the outer amber/blue ring of the original eye map.
         for (int i=3;i<mesh.partCount;++i) {
@@ -91,6 +98,10 @@ public:
             break;
         }
     }
+    // A lateral socket needs a ray along its own normal. Keep the axis
+    // through the fitted iris and return the sample in model coordinates.
+    double lateral(double x,double y) const { return x*cs+y*sn; }
+    V3 unturn(double x,double y,double z) const { return {x*cs-y*sn,x*sn+y*cs,z}; }
     double front(double x,double z,bool optional=false) {
         double y=10;
         for (const auto i:cell[row(z)*cols+column(x)]) {
@@ -114,6 +125,28 @@ struct Build {
     SCFaceFit fit;
     bool dog,rabbit;
     SCStudioDetail detail;
+    std::unique_ptr<Surface> socket[2]{};
+    double irisU[2]{};
+    bool lateral=false;
+
+    void sockets(const SCModel &model,const SCVertex *vertices) {
+        // Match the socket directions in Art/Pipeline/Animals/pond.py.
+        const double angle=model.species==SCSpeciesFerret && !std::strcmp(model.name,"Kiwi") ? .761 :
+            model.species==SCSpeciesGuineaPig && !std::strcmp(model.name,"Shelly") ? .684 : 0.;
+        lateral=angle!=0.;
+        if (!lateral || !(style.eyes>0 || detail.lash || detail.brow)) return;
+        for (int i:{0,1}) {
+            const double sign=i?-1.:1., x=sign*fit.eyeX;
+            socket[i]=std::make_unique<Surface>(model.mesh,vertices,sign*angle);
+            irisU[i]=socket[i]->lateral(x,skin.front(x,fit.eyeZ));
+        }
+    }
+    V3 eyeSurface(int i,double x,double z,bool optional=false) {
+        if (!socket[i]) return {x,skin.front(x,z,optional),z};
+        const double u=irisU[i]+(x-(i?-fit.eyeX:fit.eyeX));
+        const double depth=socket[i]->front(u,z,optional);
+        return depth<-.71 ? socket[i]->unturn(u,depth,z) : V3{x,10.,z};
+    }
 
     uint32_t point(V3 p,int bone,RGB color) {
         const uint32_t index=uint32_t(mesh.vertices.size());
@@ -186,7 +219,9 @@ struct Build {
         auto dome=[&](double u,double w) {
             const double x=cx+u*rx, z=cz+w*rz;
             const double v=w-arch(u)*scale/rz;
-            return V3{x,skin.front(x,z)-.009-.025*(1.-u*u-v*v),z};
+            auto p=eyeSurface(i,x,z);
+            p.y=p.y-.009-.025*(1.-u*u-v*v);
+            return p;
         };
         constexpr int rings=12;
         shell(40,rings,[&](int j,double a,double b) {
@@ -194,8 +229,8 @@ struct Build {
             auto contour=[&](double x) {return square ? std::copysign(std::pow(std::abs(x),.674),x) : x;};
             const double u=contour(a)*radius[j];
             const double v=contour(b)*radius[j]*(almond?1-.205*u*u:1.)+arch(u)*scale/rz;
-            V3 p=dome(u,v);
-            if (j<3) p.y=skin.front(p.x,p.z)+.013+.020*(1-radius[j]);
+            V3 p=j<3 ? eyeSurface(i,cx+u*rx,cz+v*rz) : dome(u,v);
+            if (j<3) p.y=p.y+.013+.020*(1-radius[j]);
             if (j==3) p.y+=.010;
             RGB color=edge;
             if (j>=6) color=round?mix(tint,edge,.06+.28*v):mix(ivory,0x9686a5,.10+.26*v);
@@ -250,7 +285,9 @@ struct Build {
         ribbon(26,5,[&](double t,double v) {
             const double x=cx+.77*rx*t;
             const double z=cz+scale*(.020-.034*t*t+(.011-.004*t*t)*(1.-2*v));
-            point({x,skin.front(x,z)-.006-.006*std::sin(pi*v),z},lens+3,line);
+            auto p=eyeSurface(i,x,z);
+            p.y=p.y-.006-.006*std::sin(pi*v);
+            point(p,lens+3,line);
         });
     }
 
@@ -399,11 +436,13 @@ SCFaceKit *sc_detail_face(const SCModel *m,SCFaceParts s,SCStudioDetail d,const 
     if (!surface.ok) return nullptr;
     const auto fit=sc_creator_face_fit(m,s.sculpt);
     Build build{*kit,surface,s,fit,m->dog,m->species==SCSpeciesRabbit,d};
+    build.sockets(*m,v);
     if (s.eyes>0) for (int i=0;i<2;++i) build.eye(i);
     if (s.nose>0) build.nose(mesh,v);
     if (s.mouth>0) build.mouth();
     if (milled) build.groom(mesh,v);
     if (!surface.ok || kit->vertices.empty()) return nullptr;
+    for (const auto &socket:build.socket) if (socket && !socket->ok) return nullptr;
     build.normals();
     out->vertices=kit->vertices.data();out->indices=kit->indices.data();
     out->vertexCount=int32_t(kit->vertices.size());out->indexCount=int32_t(kit->indices.size());

@@ -158,7 +158,7 @@ void gameRhythm() {
         movement.insert(pet->movement());
         ++rigs;
     }
-    expect(rigs == 109 && movement.size() == 14, "all animals and movement guides");
+    expect(rigs == 118 && movement.size() == 14, "all animals and movement guides");
     std::printf("PASS %d synthetic rhythms, 181 manual tempos, %d animals across 14 rigs, protected routes, explicit identities, "
                 "opt-in and removal. No live input or audio.\n", songs, rigs);
 }

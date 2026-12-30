@@ -3,6 +3,7 @@
 // all use the ordinary skinned vertex format and the pet's own lighting.
 #include "Model.hpp"
 #include <memory>
+#include <cstring>
 #include <vector>
 
 using shadow::V3;
@@ -40,6 +41,28 @@ SCVertex point(V3 p, V3 n, V3 rgb, int a, int b, double share) {
             {uint8_t(a), uint8_t(b), 0, 0}, {uint8_t(255 - weight), weight, 0, 0}};
 }
 
+// These are properties of the visible sculpt. The family still supplies
+// the movement, including user-selected voices and custom gestures.
+int32_t profileFor(const SCModel &model) {
+    if (model.species==SCSpeciesOtter && !std::strcmp(model.name,"Lotus")) return SCMouthAxolotl;
+    if (model.species==SCSpeciesFerret && !std::strcmp(model.name,"Kiwi")) return SCMouthGecko;
+    if (model.species==SCSpeciesGuineaPig && !std::strcmp(model.name,"Shelly")) return SCMouthTurtle;
+    if (model.species==SCSpeciesGuineaPig &&
+        (!std::strcmp(model.name,"Oat") || !std::strcmp(model.name,"Clove"))) return SCMouthCapybara;
+    return SCMouthStandard;
+}
+double lipHeight(const SCSnout &fit, double x) {
+    const double a=std::min(1.,x);
+    switch (fit.profile) {
+    case SCMouthAxolotl: return 1.282+.086*a*a;
+    case SCMouthGecko: return 1.238+.053*a*a;
+    case SCMouthTurtle: return 1.195+.065*ease(0.,.54,a)-.012*ease(.59,1.,a);
+    // A shallow smile over the round chin, ending just below the freckles.
+    case SCMouthCapybara: return 1.203+.077*a*a*(1.32-.32*a*a);
+    default:return 1.184;
+    }
+}
+
 struct Cut {
     SCSnout fit;
     const SCVertex *base;
@@ -51,6 +74,7 @@ struct Cut {
     // The corners turn up as the lip travels back along the sides of the snout.
     double distance(V3 p) const {
         const double x = std::abs(p.x) / fit.width;
+        if (fit.profile!=SCMouthStandard) return p.z-lipHeight(fit,x);
         const double rear = (p.y - fit.tipY) / fit.reach;
         const double z = 1.176 + .019 * (1 - ease(0, .38, x)) - .011 * ease(.52, .99, x)
                          + .008 * ease(.29, .81, rear);
@@ -62,13 +86,14 @@ struct Cut {
         return round * (1 - ease(.92, 1., x)) * (1 - ease(.53, .92, (p.y - fit.tipY) / fit.reach));
     }
     double centre(V3 p) const {
+        if (fit.profile!=SCMouthStandard) return .18;
         return 1 - ease(0, .38, std::abs(p.x) / fit.width);
     }
     double cheekLift(V3 p) const {
         const double x = std::abs(p.x) / fit.width;
         return ease(.34, .93, x) * (1 - ease(1.05, 1.48, x)) *
             (1 - ease(.51, .99, (p.y - fit.tipY) / fit.reach)) *
-            (1 - ease(.018, .16, std::abs(p.z - 1.174)));
+            (1 - ease(.018, .16, std::abs(p.z - (fit.profile?lipHeight(fit,x):1.174))));
     }
     // The chin moves as a unit. Only the outer corners draw in when the
     // puppy changes from panting to a held note.
@@ -183,7 +208,8 @@ void makeTongue(SCMuzzle &mesh, SCSnout fit) {
     // A flattened, rounded tube. The centre groove is shallow and tails off
     // before the domed tip. Each cross section bends with two adjacent joints.
     constexpr int rows = 32, sides = 24;
-    const double radius = .099 * std::clamp(double(fit.width) / .24, .90, 1.17);
+    const double radius = fit.profile==SCMouthGecko ? .041 : fit.profile ? .073 :
+                          .099 * std::clamp(double(fit.width) / .24, .90, 1.17);
     for (int i = 0; i <= rows; ++i) {
         const double t = double(i) / rows;
         const double bone = tongue + (last - tongue) * t;
@@ -230,9 +256,17 @@ SCMuzzle *sc_muzzle_make(const SCModel *model, const SCVertex *fitted, int32_t c
     }
     for (uint32_t j = 0; j < nosePart.count; ++j)
         nose = std::max(nose, std::abs(double(fitted[mesh.indices[nosePart.first+j]].position[0])));
-    if (!(tip < -1.35 && tip > -1.9 && nose > .06 && nose < .18))
+    const int32_t shape=profileFor(*model);
+    if (shape==SCMouthStandard && !(tip < -1.35 && tip > -1.9 && nose > .06 && nose < .18))
         return nullptr;
-    const SCSnout fit{float(tip), float(.375 - .57 * (tip + 1.445)), float(.23 + 1.68 * (nose - .105))};
+    // On these faces the nostrils are pigmentation,
+    // so their separation cannot be used to estimate jaw width.
+    if (!(tip < -1.12 && tip > -2.1)) return nullptr;
+    const SCSnout fit=shape==SCMouthAxolotl ? SCSnout{float(tip),.51f,.46f,shape} :
+        shape==SCMouthGecko ? SCSnout{float(tip),.47f,.38f,shape} :
+        shape==SCMouthTurtle ? SCSnout{float(tip),.385f,.27f,shape} :
+        shape==SCMouthCapybara ? SCSnout{float(tip),.446f,.279f,shape} :
+        SCSnout{float(tip),float(.375 - .57 * (tip + 1.445)),float(.23 + 1.68 * (nose - .105)),shape};
     auto m = std::make_unique<SCMuzzle>();
     m->sourceCount = count;
     m->paint.reserve(headPart.count / 5 + 3000);
@@ -290,7 +324,9 @@ void sc_muzzle_pose(SCSnout fit, SCPortrait *p) {
     const double pant = ease(.30, .62, face.jaw) * (1 - voice);
     const double call = ease(.49, .88, face.jaw) * voice;
     const double drop = ease(.47, .86, face.jaw) * (1 - voice);
-    const double angle = std::asin(.168 * open / fit.reach);
+    const double jawRange=fit.profile==SCMouthTurtle ? .115 : fit.profile==SCMouthAxolotl ? .100 :
+                          fit.profile==SCMouthGecko ? .129 : fit.profile==SCMouthCapybara ? .134 : .168;
+    const double angle = std::asin(jawRange * open / fit.reach);
     const auto joint = [&](int bone, V3 at, double co, double si) {
         for (int i = 0; i < 3; ++i) {
             const auto *h = p->skin[head] + i * 4;
@@ -301,7 +337,7 @@ void sc_muzzle_pose(SCSnout fit, SCPortrait *p) {
             row[3] = float(h[0]*at.x + h[1]*at.y + h[2]*at.z + h[3]);
         }
     };
-    const double pivot = fit.tipY + fit.reach, high = 1.147;
+    const double pivot = fit.tipY + fit.reach, high = fit.profile?lipHeight(fit,0)-.037:1.147;
     const auto hinge = [&](int bone, double radians) {
         const double c = std::cos(radians), s = std::sin(radians);
         joint(bone, {0, pivot * (1 - c) + high * s, high * (1 - c) - pivot * s}, c, s);
@@ -309,7 +345,20 @@ void sc_muzzle_pose(SCSnout fit, SCPortrait *p) {
     hinge(mandible, angle);
     hinge(corner, angle * (1 - .87 * voice));
     const double lifted = (.18 * face.joy + .82 * ease(.17, .76, face.jaw)) * (1 - .62 * voice);
-    joint(cheek, {0, .011 * lifted, .047 * lifted}, 1, 0);
+    joint(cheek, {0, .011 * lifted, (fit.profile?.016:.047) * lifted}, 1, 0);
+    // Keep the tongue behind the sculpted lip. Only the gecko
+    // has a quick, narrow tongue extension during the explicit lick.
+    if (fit.profile) {
+        const double flick=fit.profile==SCMouthGecko ? lick : 0.;
+        const double z=lipHeight(fit,0.);
+        for (int i=tongue;i<=last;++i) {
+            const double t=double(i-tongue)/(last-tongue);
+            joint(i,{0.,fit.tipY+.256-(.145+.055*open+.19*flick)*t,
+                     z-.027-(.021+.032*t)*open+.092*t*t*flick},1.,0.);
+        }
+        p->boneCount=SCBoneLimit;
+        return;
+    }
 
     // The back stays inside. A pant spills over the chin, a call pulls
     // back behind the teeth line and a lick scoops forward and up.

@@ -1,4 +1,5 @@
 #include "ProfileRoot.hpp"
+#include "NewPets.hpp"
 #include "Prefs.hpp"
 #include "PetSupply.hpp"
 #include <objbase.h>
@@ -559,7 +560,7 @@ wstring Prefs::newId() {
 wstring Prefs::newName() const {
     const auto all = made();
     const auto taken = [&](const wstring &name) { return std::any_of(all.begin(), all.end(), [&](const wstring &id) { return called(id) == name; }); };
-    const wstring stem = wstring(L"My ") + speciesInfo(family()).noun;
+    const wstring stem = wstring(L"My ") + appearanceNoun(base(cat), speciesInfo(family()).noun);
     wstring name = stem;
     for (int n = 2; taken(name); n++)
         name = stem + L" " + std::to_wstring(n);
@@ -588,7 +589,7 @@ wstring Prefs::label(const wstring &id) const {
     if (const auto *d = profile(id).finish.design(profile(id).base))
         return name + L" · " + d->title;
     if (profile(id).isMade())
-        return name + L" · Custom " + speciesInfo(file(id) ? file(id)->family : SCSpeciesCat).noun;
+        return name + L" · Custom " + appearanceNoun(base(id), speciesInfo(file(id) ? file(id)->family : SCSpeciesCat).noun);
     const auto *f = CatFile::named(id);
     if (f && f->name == id && *f->breed)
         return name + L" · " + f->breed;

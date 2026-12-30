@@ -29,13 +29,14 @@
         auto face=[&](double x,double h,double depth) {
             x=cx+sign*x*s;
             double z=cz+h*s;
-            double y=skin.front(x,z,true);
-            for (int n=0;n<15 && y>=-.71;++n) {
+            auto p=eyeSurface(i,x,z,true);
+            for (int n=0;n<15 && p.y>=-.71;++n) {
                 z-=.012;
-                y=skin.front(x,z,true);
+                p=eyeSurface(i,x,z,true);
             }
-            if (y>=-.71) y=-.93;
-            return V3{x,y-depth,z};
+            if (p.y>=-.71) p.y=-.93;
+            p.y-=depth;
+            return p;
         };
         if (detail.brow) {
             bool heavy=detail.brow==2;
@@ -92,6 +93,25 @@
                 low[j]=std::min(low[j],p.z);
             }
         }
+        // With no ear bones, anchor tufts at the same two crown points
+        // as sc_creator_face_points. Rank the bind mesh, use fitted positions.
+        const bool crown=lateral && detail.earTufts && !total[0] && !total[1];
+        if (crown) {
+            const auto &head=body.parts[2];
+            double best[2]{-1.e10,-1.e10};
+            for (uint32_t k=0;k<head.count;++k) {
+                const auto index=body.indices[head.first+k];
+                const auto p=get(body.vertices[index].position);
+                const auto a=std::abs(p.x);
+                if (a<=.12 || vertices[index].bones[0]!=skull) continue;
+                const int side=p.x<0;
+                const double score=p.z-2.*((p.y+.765)*(p.y+.765))-4.*((a-.36)*(a-.36));
+                if (score>best[side]) {
+                    best[side]=score;
+                    tip[side]=get(vertices[index].position);
+                }
+            }
+        }
         const RGB fur=detail.furColor>=0 ? detail.furColor:n>0 ?
             ((int(pigments[0]/n)<<16)|(int(pigments[1]/n)<<8)|int(pigments[2]/n)):0x51313d;
         const RGB hair=detail.hairColor>=0 ? detail.hairColor:mix(fur,tone(fur)<.22?0x897194:coffee,.38);
@@ -99,16 +119,19 @@
         const double z=std::clamp(top,1.87,2.17);
         for (int j:{0,1}) {
             double s=j?-1:1;
-            if (detail.earTufts && total[j]) {
+            if (detail.earTufts && (total[j] || (crown && tip[j].z>0))) {
                 double amount=detail.earTufts*.01;
-                auto center=root[j]*(1./total[j]);
-                auto contact=tip[j]*.92+center*.08;
-                if (low[j]<1.51) contact=V3{center.x+.06*s,center.y-.064,center.z+.108};
+                auto contact=tip[j];
+                if (total[j]) {
+                    auto center=root[j]*(1./total[j]);
+                    contact=tip[j]*.92+center*.08;
+                    if (low[j]<1.51) contact=V3{center.x+.06*s,center.y-.064,center.z+.108};
+                }
                 for (int k=0;k<3;++k) {
                     double up=amount*(.209-.048*k),side=amount*(.033+.064*k);
                     lock(contact+V3{0,.027,-.075},contact+V3{.015*s,-.012,.009},
                          contact+V3{side*s*.77,-.061,up*.4},contact+V3{side*s,-.029+.024*k,up},
-                         .022+.029*amount,.025+.019*amount,k==2?mix(fur,ivory,.054):fur,j?12:7,.93);
+                         .022+.029*amount,.025+.019*amount,k==2?mix(fur,ivory,.054):fur,total[j]?(j?12:7):skull,.93);
                 }
             }
             if (detail.cheekTufts) {

@@ -29,7 +29,7 @@ struct LivingRoom:View {
     @State private var item:UUID?
     @State private var cue:LivingCue?
     @State private var ledge=true
-    private var enabled:Bool {book.activeDesktop && prefs.enabled}
+    private var enabled:Bool {book.activeDesktop && prefs.enabled && (LivingBuild.preview || prefs.pointerTheme == nil)}
     var body:some View {
         GeometryReader { g in
             VStack(spacing:compact ? 7:13) {
@@ -72,7 +72,7 @@ struct LivingRoom:View {
     private var hint:String {
         switch book.tab {
         case .decor:return "Drag an item in the room. Drop it on the window to ride along."
-        case .tricks:return "Try a trick here. Close the little window to watch a pet hop down."
+        case .tricks:return book.layout.pointerGames ? "Wiggle your pointer sideways or draw a circle inside the room." : "Try a trick here. Close the little window to watch a pet hop down."
         case .cursor:return "Move and click here to try your effects."
         case .company:return "Tap a pet or drag and release to give it a gentle toss."
         }
@@ -99,7 +99,7 @@ struct LivingRoom:View {
         VStack(spacing:compact ? 7:12) {
             PetSegments(title:"Living Desktop tools",items:LivingTab.allCases,selection:$book.tab,label:\.title,height:30)
             LivingControls(prefs:prefs,book:book,tab:book.tab,compact:compact,selected:$item) { move,actor,key in
-                if move==SCLiveJump || move==SCLiveKnock {ledge=true}
+                if move==SCLiveJump || move==SCLiveKnock || move==SCLiveLedgePeek || move==SCLiveBalance || move==SCLiveClimb || move==SCLiveSlide {ledge=true}
                 cue=LivingCue(move:move,actor:actor,item:key)
             }
         }
@@ -113,6 +113,9 @@ struct LivingRoom:View {
                 book.warning="Shadow is already running. Keep playing here, or quit your regular copy first. This preview leaves the Mac pointer in place and stops sharing the desktop when you quit."
                 return
             }
+            // The desktop follower is suspended by a cursor-only theme.
+            // Keep its saved choice for the next switch back to cursors.
+            if !LivingBuild.preview, prefs.pointerTheme != nil {prefs.pointerTheme = nil}
             if !prefs.enabled {prefs.enabled=true}
             book.layout.enabled=true
             if LivingBuild.preview {book.desktopSession=true}

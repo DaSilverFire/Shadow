@@ -1,4 +1,5 @@
 #include "World.hpp"
+#include "Taskbar.hpp"
 #include "ScreenSurvey.hpp"
 #include "Pointer.hpp"
 #include <audiopolicy.h>
@@ -27,6 +28,7 @@ vector<Display> Display::all() {
             GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &x, &y);
             Display d;
             d.limits = box(i.rcMonitor), d.open = box(i.rcWork), d.scale = std::clamp(x / 96., .5, 5.);
+            d.autoHide = autoHideEdges(m, i.rcMonitor);
             auto &all = *reinterpret_cast<vector<Display> *>(to);
             // The main one first.
             all.insert(i.dwFlags & MONITORINFOF_PRIMARY ? all.begin() : all.end(), d);

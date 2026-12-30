@@ -8,6 +8,10 @@ RC = x86_64-w64-mingw32-windres
 PYTHON ?= python3
 OUT ?= ../.build/windows
 PETS ?= ../Assets/Cats
+# Keep the two 0.7.0 packs distinct. Preview includes the three new pets.
+# Use PLAYROOM=1 when building its matching isolated test clients.
+PLAYROOM ?= $(if $(filter preview $(OUT)/RoomPreview.exe,$(MAKECMDGOALS)),1,0)
+petMode = $(if $(filter 1,$(PLAYROOM)),playroom,desktop)
 FLAGS = -std=c++20 -O2 -Wall -Wextra -Wno-unknown-pragmas -Wno-missing-field-initializers -Wno-cast-function-type \
 	-I ../Sources/ShadowCore/include -I ../Sources/ShadowCore -I App -MMD -MP
 LIBS = -ld3d11 -ldxgi -ld2d1 -ldwrite -lole32 -loleaut32 -luuid -lwindowscodecs -lgdi32 -luser32 -lshell32 -lshlwapi \
@@ -49,6 +53,9 @@ $(OUT)/o/Next.res: ../Tests/Windows/UpdateFixture.rc Version.h | $(OUT)/o
 $(OUT)/Media.exe: $(core) $(filter-out $(OUT)/o/NowPlaying.o,$(testParts)) $(OUT)/o/test-Media.o
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Arrows.exe: $(OUT)/o/Base.o $(OUT)/o/CursorArrows.o $(OUT)/o/CursorInk.o $(OUT)/o/ArrowSensor.o $(OUT)/o/TipShapes.o $(OUT)/o/Pointer.o $(OUT)/o/test-Arrows.o
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+tools: $(OUT)/Taskbar.exe
+$(OUT)/Taskbar.exe: $(core) $(addprefix $(OUT)/o/,Base.o Drawing.o EdgePlay.o World.o Taskbar.o ScreenSurvey.o NowPlaying.o ArrowSensor.o CursorInk.o CursorArrows.o TipShapes.o Pointer.o test-Taskbar.o)
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Wander.exe: $(core) $(testParts) $(OUT)/o/test-Wander.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
@@ -121,10 +128,13 @@ $(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest $(wildcard ../Art/Living/*.png) V
 	$(RC) -I $(OUT)/pets -I $(OUT)/dreams -O coff $< -o $@
 $(OUT)/dreams/Dreams.rc: ../Sources/ShadowMac/DreamTiles.swift $(wildcard Art/Dream-*.png) ../script/windows_dreams.py | $(OUT)/o
 	$(PYTHON) -B ../script/windows_dreams.py $(OUT)/dreams
-# A shared catalog, every portrait, 12 complete pets and the other 12 movement rigs.
+# A shared catalog, every portrait, 12 or 21 complete pets and the other 12 movement rigs.
 # The versioned .shadowpack goes beside the build products, never inside the app.
-$(OUT)/pets/Cats.rc: $(wildcard $(PETS)/*) ../script/pack.py ../Art/Pipeline/Library/bundle.py Version.h PetResources.py
-	$(PYTHON) -B PetResources.py $(PETS) $(OUT)/pets
+$(OUT)/o/collection-$(petMode): | $(OUT)/o
+	rm -f $(OUT)/o/collection-desktop $(OUT)/o/collection-playroom
+	touch $@
+$(OUT)/pets/Cats.rc: $(wildcard $(PETS)/*) ../script/pack.py ../Art/Pipeline/Library/bundle.py Version.h PetResources.py $(OUT)/o/collection-$(petMode)
+	$(PYTHON) -B PetResources.py $(PETS) $(OUT)/pets $(if $(filter 1,$(PLAYROOM)),--playroom)
 $(OUT)/o/Signs.res: Signs.rc Art/Signs.png | $(OUT)/o
 	$(RC) -O coff $< -o $@
 $(OUT)/o:

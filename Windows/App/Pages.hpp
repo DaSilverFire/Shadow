@@ -31,6 +31,7 @@ struct House {
     bool preview = false;
     std::shared_ptr<LivingHost> live;
     std::function<int()> livingDisplays = [] { return 1; };
+    std::function<int()> livingHour = [] { return LivingHabit::localHour(); };
     std::function<int()> musicBpm = [] { return 0; };
     std::function<void(int, int)> inviteGuest = [](int, int) {};
     std::shared_ptr<StudioLife> life = std::make_shared<StudioLife>();

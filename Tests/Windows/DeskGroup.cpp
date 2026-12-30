@@ -5,6 +5,71 @@
 using namespace win;
 using namespace win::living_tests;
 namespace {
+void gestures(Studio &studio, Proof &proof, const CatRef &cat) {
+    // A moving normal follower drives the real adapter, without invoking
+    // Windows input APIs or presenting the desktop surface.
+    const SCDisplay bounds{0.,0.,1280.,760.};
+    const vector<Display> monitors{{bounds,bounds,1.}};
+    const ScreenMap survey;
+    const SCPoint middle{590.,385.};
+    int frames=0, positive=0;
+    for (int rate : {24,60,144}) for (int event : {SCLivePounce,SCLiveOrbit}) {
+        for (int mode=0; mode<7; ++mode) {
+            Prefs p;
+            p.size=108;
+            p.living.enabled=true;
+            p.living.furniture.clear();
+            p.living.windows=p.living.spontaneous=false;
+            p.living.pointerPlay=mode!=1;
+            p.living.button=0;
+            const bool blocked=mode==6;
+            const std::set<int> omitted=blocked ? std::set<int>{0}:std::set<int>{};
+            DesktopLiving app(studio,721);
+            DesktopLiving::Sample sample{middle,10.,nullptr,mode==3?1u:mode==4?8u:0u,
+                                          mode==2,false,false,mode==5};
+            auto follower=std::unique_ptr<SCCompanion,decltype(&sc_destroy)>(sc_create(62),sc_destroy);
+            sc_use_model(follower.get(),cat->motion());
+            sc_cursor_mode(follower.get(),0);
+            bool observed=false;
+            for (int j=-rate;j<=rate;++j) {
+                ++frames;
+                const double angle=6.283185307179586*std::max(0,j)/double(rate);
+                sample.pointer={middle.x+86.*std::sin(event==SCLivePounce?2.85*angle:angle),
+                                middle.y+(event==SCLiveOrbit?86.*std::cos(angle):0.)};
+                SCInput in{};
+                in.pointer=sample.pointer;
+                in.screen=bounds;
+                in.now=sample.time+=1./rate;
+                in.scale=1.;
+                in.held=sample.buttons;
+                const auto pose=sc_step(follower.get(),sc_defaults(),in);
+                SCPortrait face{};
+                sc_portrait(follower.get(), &face);
+                // The primary controller fades in from zero. Living Desktop
+                // requires a drawable lead, so complete the startup ramp first.
+                if (j<0 && pose.opacity<.99) continue;
+                proof.check(pose.opacity>.75,"moving follower is visible");
+                const bool on=app.step(p,cat,monitors,omitted,survey,{pose,face},sample);
+                if (on==blocked)
+                    std::fprintf(stderr, "route rate=%d event=%d mode=%d sample=%d clip=%d opaque=%.2f "
+                                         "anchor=%.1f,%.1f pointer=%.1f,%.1f active=%d screen=%d count=%d\n",
+                                 rate,event,mode,j,pose.clip,pose.opacity,pose.anchor.x,pose.anchor.y,
+                                 in.pointer.x,in.pointer.y,int(app.active()),int(on),app.actors().count());
+                proof.check(on!=blocked,"desktop gesture visibility");
+                const int applied=app.actors().actors[0].event;
+                if (applied==SCLivePounce || applied==SCLiveOrbit) {
+                    proof.check(!mode && applied==event,"desktop gesture only when opted in and idle");
+                    observed=true;
+                }
+            }
+            proof.check(observed==!mode,"missing desktop gesture at "+std::to_string(rate)+
+                        " Hz, event "+std::to_string(event)+" mode "+std::to_string(mode));
+            if (observed) ++positive;
+        }
+    }
+    std::printf("PASS desktop gestures at 24, 60 and 144 Hz, %d cases fired, %d frames, "
+                "opt-out, reduced, drag, extra button, busy and blocked\n",positive,frames);
+}
 void run(Studio &studio, const std::filesystem::path &out) {
     Proof c;
     Stage::offstage = true;
@@ -34,6 +99,7 @@ void run(Studio &studio, const std::filesystem::path &out) {
     test.warm(60);
     const auto cat = test.scene.cat(0);
     c.check(cat && test.scene.count() == 3, "fixtures");
+    gestures(studio, c, cat);
     DesktopLiving company(studio, 1488);
     Stage primary(studio);
     const SCDisplay home = test.in.screens.safe[0], spare{-1280, 0, 1280, 850};

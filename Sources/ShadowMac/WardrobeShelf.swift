@@ -89,7 +89,7 @@ struct WardrobeShelf: View {
                             .padding(3)
                             .background(GeometryReader { g in
                                 let y = area.frame(in: .global).minY - g.frame(in: .global).minY
-                                let stop = Int((y / (2 * (row + 6))).rounded())
+                                let stop = Self.pageIndex(offset: y, rowStride: row + 6, count: names.count)
                                 Color.clear.preference(key: RackPage.self, value: stop)
                             })
                         }
@@ -143,9 +143,20 @@ struct WardrobeShelf: View {
 
     private var pages: Int { (names.count + 5) / 6 }
 
-    /// Trackpad scrolling and click navigation reach the same shelves.
-    /// Round to a pair of rows, with the last partly visible row still
-    /// belonging to the preceding page.
+    /// The last page may be a single row. At the bottom a two-row viewport
+    /// then stops halfway through a normal page interval. Use the midpoint
+    /// between the actual scroll stops so subpixel rounding cannot skip it.
+    static func pageIndex(offset: CGFloat, rowStride: CGFloat, count: Int) -> Int {
+        guard count > 6, rowStride > 0 else { return 0 }
+        let rows = (count + 2) / 3
+        let last = (rows - 1) / 2
+        let position = offset / rowStride
+        if !rows.isMultiple(of: 2), position >= CGFloat(rows - 2) - 0.5 {
+            return last
+        }
+        return min(last, max(0, Int((position / 2).rounded())))
+    }
+
     private func navigator(_ scroll: ScrollViewProxy) -> some View {
         func show(_ index: Int) {
             guard (0..<pages).contains(index) else { return }

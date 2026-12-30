@@ -182,7 +182,7 @@ int main() {
         for (auto &v : grips)
             v.report("Rehearsal");
         std::printf("Projected %d profiles, %d frames, %d full mesh fallbacks\n", pets, poses, precise);
-        if (body.bad || stars.bad || tile.bad || pets != 109)
+        if (body.bad || stars.bad || tile.bad || pets != 118)
             return 1;
         std::puts("PASS margin includes outline and rounding for every pose");
         return 0;

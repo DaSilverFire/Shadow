@@ -164,6 +164,74 @@ void reject(const SCModel &m,SCFaceParts s,const SCVertex *v,int count) {
     ++rejects;
 }
 
+// Eye centres stay on the original iris even on heads with a steep temple.
+// Test the live editor's mixed sockets and locks independently: other parts
+// must not hide an empty ear-tuft kit.
+void lateral(const SCModel &m,const std::vector<SCVertex> &base) {
+    if (std::strcmp(m.name,"Kiwi") && std::strcmp(m.name,"Shelly")) return;
+    const auto n=m.mesh.vertexCount;
+    for (int d:{0,-100,100}) {
+        SCCreatorFace sculpt{d,d,d,d,d,d,d,d,d};
+        const auto fit=sc_creator_face_fit(&m,sculpt);
+        auto v=base;
+        check(sc_creator_face(&m,sculpt,v.data(),n),"lateral sculpt");
+        SCStudioDetail detail{};
+        detail.fur=d>0 ? 100:0;
+        check(sc_detail_fit(&m,detail,v.data(),n),"temple fur");
+        SCPortrait p{};
+        sc_model_portrait(&m,SCIdle,.07,.72,135,&p);
+        sc_creator_face_pose(&m,sculpt,&p);
+        SCFacePoints points{};
+        check(sc_creator_face_points(&m,v.data(),n,&p,&points),"missing lateral handles");
+        for (int shape=0;shape<=6;++shape) {
+            test=4000+shape*300+d;
+            SCFaceParts style{0,0,0,-1,-1,-1,-1,sculpt};
+            auto cut=detail;
+            if (!shape) cut.earTufts=80;
+            else if (shape==6) { cut.brow=3; cut.lash=2; }
+            else { style.eyes=1; cut.eyeL=shape; cut.eyeR=6-shape; cut.pupil=shape%5; }
+            SCMemeMesh mesh{};
+            std::unique_ptr<SCFaceKit,decltype(&sc_face_free)> kit(
+                sc_detail_face(&m,style,cut,v.data(),n,&mesh),sc_face_free);
+            check(kit && mesh.vertexCount>0 && mesh.indexCount>0,"empty lateral kit");
+            ++builds;
+            if (style.eyes) {
+                topology(mesh,style);
+                expression(m,style,mesh);
+                bool seen[2]{};
+                for (int k=0;k<mesh.vertexCount;++k) {
+                    const auto &q=mesh.vertices[k];
+                    const auto bone=q.bones[0];
+                    if (bone!=8 && bone!=13) continue;
+                    const int i=bone==13;
+                    const auto position=at(q.position);
+                    if (std::abs(std::abs(position.x)-fit.eyeX)>.0001 ||
+                        std::abs(position.z-fit.eyeZ)>.0001) continue;
+                    const auto pt=screen(p,skinned(p,q));
+                    seen[i]|=std::hypot(pt.x-points.eyes[i].x,pt.y-points.eyes[i].y)<p.span*.085;
+                }
+                check(seen[0] && seen[1],"cap centre left the iris handle");
+            } else {
+                auto stock=p;
+                sc_face_pose(&m,style,&stock);
+                check(!std::memcmp(p.skin,stock.skin,sizeof p.skin),"locks changed natural blink");
+                sc_detail_pose(&m,cut,&stock);
+                bool seen[2]{};
+                for (int k=0;k<mesh.vertexCount;++k) {
+                    const auto &q=mesh.vertices[k];
+                    if (!shape) check(q.bones[0]==5,"tuft attached to absent ear");
+                    const auto pt=screen(stock,skinned(stock,q));
+                    check(std::isfinite(pt.x+pt.y),"lock projection");
+                    const int i=q.position[0]<0;
+                    const auto target=shape ? points.eyes[i] : points.ears[i];
+                    seen[i]|=std::hypot(pt.x-target.x,pt.y-target.y)<p.span*(shape?.24:.10);
+                }
+                check(seen[0] && seen[1],"locks missed one side");
+            }
+        }
+    }
+}
+
 void verify(const char *file) {
     name=file;
     auto m=SCModel::open(file);
@@ -172,6 +240,7 @@ void verify(const char *file) {
     const SCVertex *base=m->mesh.vertices;
     std::vector<SCVertex> original(base,base+n);
     SCFaceParts plain{0,0,0,-1,-1,-1,-1,{}};
+    lateral(*m,original);
     reject(*m,plain,base,n);
     reject(*m,{-1,-1,-1,-1,-1,-1,-1,{}},base,n);
     reject(*m,{1,0,4,-1,-1,-1,-1,{}},base,n);

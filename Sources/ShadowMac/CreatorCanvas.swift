@@ -91,7 +91,7 @@ struct CreatorCanvas: NSViewRepresentable {
             let ear=i==1 ? m.ears.0:m.ears.1
             let cheek=i==1 ? m.cheeks.0:m.cheeks.1
             let lip=i==1 ? m.muzzle.0:m.muzzle.1
-            for (p,label) in [(eye,"Eyes"),(ear,"Ears"),(cheek,"Cheeks"),(lip,"Muzzle")] {
+            for (p,label) in [(eye,"Eyes"),(ear,session.crownHandles ? "Crown":"Ears"),(cheek,"Cheeks"),(lip,"Muzzle")] {
                 result.append((session.onScreen(p),label,i))
             }
         }
@@ -140,7 +140,7 @@ struct CreatorCanvas: NSViewRepresentable {
                 case "Eyes":
                     a.face.eyeSpacing=clamp(oldFace.eyeSpacing+ax)
                     a.face.eyeHeight=clamp(oldFace.eyeHeight+ay)
-                case "Ears":
+                case "Ears","Crown":
                     a.face.earSpread=clamp(oldFace.earSpread+ax)
                     a.face.earTilt=clamp(oldFace.earTilt-ay)
                 case "Cheeks":a.face.cheeks=clamp(oldFace.cheeks+ax)

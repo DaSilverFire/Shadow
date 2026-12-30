@@ -1,6 +1,6 @@
 # Workshop details
 
-Open a sample in Shadow 0.6.1 using **File → Import Pet**. Each design uses a starter body. In **Workshop**, go to **Face** and switch between **Custom face** and **Fur & ears**. Both sides follow the pet's perspective. Click **Try moves** for a walk, a turn or a nap. **Apply** returns you to the draft. Choose **Create** to keep your own copy.
+Open a sample in Shadow 0.7.0 using **File → Import Pet**. Each design uses a starter body. In **Workshop**, go to **Face** and switch between **Custom face** and **Fur & ears**. Both sides follow the pet's perspective. Click **Try moves** for a walk, a turn or a nap. **Apply** returns you to the draft. Choose **Create** to keep your own copy.
 
 | Sample | Features to try |
 | --- | --- |

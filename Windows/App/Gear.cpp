@@ -569,6 +569,42 @@ struct Gear : Trim {
         case Hat::santa: case Hat::elf: case Hat::deer: case Hat::frost: case Hat::pine: case Hat::cookie:
             christmasHat(type, m);
             break;
+        case Hat::orange:
+            // A little mandarin sitting directly on the crown. Flatten the
+            // underside against the fur and form a shallow navel at the stem.
+            loft(5, 44, 28, Ink::hat, [&](float x, float y, float z) -> Point {
+                const auto radius = 0.331f + 0.012f * z;
+                const auto dimple = 0.054f * pow(max(0, z), 16);
+                const auto round = 0.302f * z + 0.026f * pow(max(0, -z), 12);
+                return m.point(Point(radius * x, radius * y, 0.288f + round - dimple));
+            });
+            // Five sepals fan out of the dimple, the stem leans to the side.
+            for (int i = 0; i < 5; i++) {
+                const auto a = float(i) * 2 * round_ / 5;
+                oval(m, Ink::leaf, Point(0.044f * cos(a), 0.044f * sin(a), 0.548f), Point(0.058f, 0.027f, 0.014f), {.yaw = a, .steps = 12});
+            }
+            rod(m, Ink::cocoa, Point(0, 0, 0.515f), Point(0.031f, 0.012f, 0.645f), 0.024f);
+            bead(m, Ink::cocoa, Point(0.031f, 0.012f, 0.645f), 0.024f, 12);
+            // A pointed folded leaf with a curved center rib.
+            loft(5, 22, 16, Ink::leaf, [&](float x, float y, float z) -> Point {
+                const auto wide = y * (1 - 0.68f * x * x);
+                const auto bend = 0.615f + 0.033f * x + 0.066f * (1 - x * x);
+                const auto ridge = bend + 0.068f * wide + 0.019f * z - 0.022f * y * y;
+                return m.point(Point(0.193f + 0.193f * x, 0.067f * wide - 0.021f * z, ridge));
+            });
+            for (int i = 0; i < 7; i++) {
+                const auto a = float(i) / 7;
+                const auto b = float(i + 1) / 7;
+                const auto x = 2 * a - 1;
+                const auto y = 2 * b - 1;
+                const auto h = 0.634f + 0.033f * x + 0.066f * (1 - x * x);
+                const auto j = 0.634f + 0.033f * y + 0.066f * (1 - y * y);
+                rod(m, Ink::wheat, Point(0.386f * a, -0.021f, h), Point(0.386f * b, -0.021f, j), 0.005f);
+            }
+            // Soft reflected marks near the stem side of the peel.
+            oval(m, Ink::wheat, Point(-0.136f, -0.249f, 0.447f), Point(0.042f, 0.011f, 0.018f), {.tilt = 0.37f, .yaw = -0.43f, .steps = 14});
+            bead(m, Ink::wheat, Point(-0.187f, -0.238f, 0.417f), 0.012f, 10);
+            break;
         case Hat::teacup: case Hat::post: case Hat::vinyl: case Hat::tulip: case Hat::planet: case Hat::trail: {
             const auto brim = type == Hat::post || type == Hat::planet || type == Hat::trail;
             const auto base = Mount{5, m.at + Point(0, -0.076f, -0.015f), m.scale * (brim ? 0.893f : 0.962f), m.tilt, m.pitch};

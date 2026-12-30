@@ -139,6 +139,7 @@ class App {
     LRESULT event(UINT m, WPARAM a, LPARAM b) {
         if (m == taskbarMade) { // Explorer was started again, and has forgotten everybody
             inTray = false;
+            if (desktop) desktop->displaysChanged();
             moveIn();
             return 0;
         }

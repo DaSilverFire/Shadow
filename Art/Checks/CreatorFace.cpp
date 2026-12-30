@@ -1,6 +1,7 @@
 // Link with ShadowCore and run with Assets/Cats/*.cat, or pass a short list
 // of body files while adjusting a single family. No UI or renderer required.
 #include "Model.hpp"
+#include "StudioDetail.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -54,6 +55,115 @@ double surface(const SCMesh &m,const Vertices &vertices,V3 p) {
     return first;
 }
 
+// The side-facing lenses sit obliquely against the skull. Test the actual
+// inlay, including its embedded rim, in a horizontal socket frame. Small
+// buckets by height keep the full vertex sweep linear in practice.
+struct Skull {
+    const SCMesh &mesh;
+    const Vertices &vertices;
+    std::array<std::vector<uint32_t>,192> bands;
+    static int band(double z) { return std::clamp(int((z-1.)*192),0,191); }
+    Skull(const SCMesh &m,const Vertices &v):mesh(m),vertices(v) {
+        const auto &head=m.parts[2];
+        for (uint32_t i=0;i<head.count;i+=3) {
+            auto tri=m.indices+head.first+i;
+            const int a=band(v[tri[0]].position[2]),b=band(v[tri[1]].position[2]),c=band(v[tri[2]].position[2]);
+            for (int k=std::min({a,b,c});k<=std::max({a,b,c});++k) bands[k].push_back(head.first+i);
+        }
+    }
+    // Return the signed gap to the nearest local sheet facing the ray.
+    // A whisker crossing in front of a socket is not the socket itself.
+    double gap(V3 p,V3 outward) const {
+        double best=10;
+        for (auto i:bands[band(p.z)]) {
+            const auto tri=mesh.indices+i;
+            const auto a=read(vertices[tri[0]].position);
+            const auto e=read(vertices[tri[1]].position)-a;
+            const auto f=read(vertices[tri[2]].position)-a;
+            const auto n=cross(e,f);
+            const double area=dot(n,outward);
+            if (area<1.e-11) continue;
+            const auto q=p-a;
+            const double u=dot(cross(q,f),outward)/area, v=dot(cross(e,q),outward)/area;
+            if (u< -1.e-6 || v< -1.e-6 || u+v>1.000001) continue;
+            const double d=dot(q,n)/area;
+            if (std::abs(d)<std::abs(best)) best=d;
+        }
+        return best;
+    }
+    template<class F> void each(int part,F visit) const {
+        const auto &p=mesh.parts[part];
+        std::vector<bool> seen(vertices.size());
+        for (uint32_t i=0;i<p.count;++i) {
+            const auto j=mesh.indices[p.first+i];
+            if (!seen[j]) visit(vertices[j]);
+            seen[j]=true;
+        }
+    }
+};
+
+int profile(const char *id) {
+    if (!std::strcmp(id,"Kiwi")) return SCMouthGecko;
+    if (!std::strcmp(id,"Shelly")) return SCMouthTurtle;
+    if (!std::strcmp(id,"Lotus")) return SCMouthAxolotl;
+    if (!std::strcmp(id,"Oat") || !std::strcmp(id,"Clove")) return SCMouthCapybara;
+    if (!std::strcmp(id,"Nimbus") || !std::strcmp(id,"Lilac") ||
+        !std::strcmp(id,"Burr") || !std::strcmp(id,"Posy")) return SCMouthStandard;
+    return -1;
+}
+void attachment(const SCMesh &mesh,const Vertices &v,const SCFaceFit &fit,int shape) {
+    const Skull skull(mesh,v);
+    for (int side:{0,1}) {
+        // In these nine assets the iris fans are parts 6 and 8. Each is
+        // followed immediately by a thin rim that cuts into the skin.
+        const int part=side ? 8 : 6;
+        require(part+1<mesh.partCount && mesh.parts[part].count && mesh.parts[part+1].count,
+                "missing iris or rim");
+        const auto &center=v[mesh.indices[mesh.parts[part].first]];
+        const auto socket=read(center.position);
+        require(std::abs(socket.x-(side?-fit.eyeX:fit.eyeX))<.0001 && std::abs(socket.z-fit.eyeZ)<.0001,
+                "eye center does not match fitted socket");
+        auto n=read(center.normal);
+        n.z=0;
+        require(length(n)>.5 && n.y<0,"invalid socket direction");
+        n=n*(1./length(n));
+        int pupil=0;
+        skull.each(part,[&](const SCVertex &pt){
+            const double d=skull.gap(read(pt.position),n);
+            require(std::abs(d)<.105,"iris has no nearby socket");
+            if (std::hypot(pt.uv[0]-.5,pt.uv[1]-.5)<.25) {
+                ++pupil;
+                require(d>.008,"inner iris hidden");
+            }
+        });
+        require(pupil>0,"missing pupil");
+        double inside=10,outside=-10;
+        skull.each(part+1,[&](const SCVertex &pt){
+            const double d=skull.gap(read(pt.position),n);
+            if (shape==SCMouthGecko) require(std::abs(d)<.105,"gecko rim detached");
+            if (d==10) return; // A tangent can miss. Do not count a miss as exposed.
+            inside=std::min(inside,d);
+            outside=std::max(outside,d);
+        });
+        require(inside<-.003 && outside>.003,"rim misses socket");
+    }
+
+    // The pond animals and capybaras use painted nostrils and an internal
+    // bridge. The chinchilla and hedgehog instead have an exposed button.
+    // Compare every nose point at its own x,z, not at the height of the tip.
+    double root=10,front=-10;
+    skull.each(3,[&](const SCVertex &pt){
+        const double d=skull.gap(read(pt.position),{0,-1,0});
+        root=std::min(root,d);
+        front=std::max(front,d);
+    });
+    if (shape==SCMouthStandard) {
+        require(root<-.004 && front>.01 && front<1.,"button detached or buried");
+        minNose=std::min(minNose,front);
+        minJoin=std::min(minJoin,-root);
+    } else require(front<-.01 && root>-.6,"internal nose bridge exposed or missing");
+}
+
 void checkSkin(const SCModel &m,const Vertices &before,const Vertices &after) {
     for (size_t i=0;i<before.size();++i) {
         const auto &a=before[i],&b=after[i];
@@ -82,6 +192,42 @@ void checkSkin(const SCModel &m,const Vertices &before,const Vertices &after) {
     }
 }
 
+// Kiwi and Shelly have no external ears. Their upper temple handles must
+// remain independently useful, including when the only edit is crown tilt.
+void checkCrown(const SCModel &m,const Vertices &base) {
+    SCPortrait pose{};
+    sc_model_portrait(&m,SCIdle,.03,0,239,&pose);
+    auto handles=[&](int spread,int tilt) {
+        auto v=base;
+        SCCreatorFace s{};
+        s.earSpread=spread;
+        s.earTilt=tilt;
+        require(sc_creator_face(&m,s,v.data(),int(v.size())),"crown fit failed");
+        checkSkin(m,base,v);
+        SCFacePoints h{};
+        require(sc_creator_face_points(&m,v.data(),int(v.size()),&pose,&h),"missing crown handle");
+        return h;
+    };
+    const auto idle=handles(0,0),wide=handles(100,0),narrow=handles(-100,0);
+    const auto up=handles(0,100),down=handles(0,-100);
+    for (int i=0;i<2;++i) {
+        const auto center=idle.ears[i];
+        const double sign=i ? -1.:1.;
+        const double dx=sign*(wide.ears[i].x-narrow.ears[i].x),dy=down.ears[i].y-up.ears[i].y;
+        require(finite(center) && sign*center.x>0,"crown handles crossed");
+        require(dx>6. && dy>3.,"crown controls too small to use");
+        require(sign*(wide.ears[i].x-center.x)>1. && sign*(center.x-narrow.ears[i].x)>1.,
+                "crown spread must move both handles outward");
+        require(center.y-up.ears[i].y>1. && down.ears[i].y-center.y>1.,
+                "crown tilt must move both handles vertically");
+        for (const auto &h:{wide,narrow,up,down}) {
+            require(std::hypot(h.eyes[i].x-idle.eyes[i].x,h.eyes[i].y-idle.eyes[i].y)<.001,
+                    "crown adjustment displaced the iris");
+        }
+        std::printf("%s crown %d, 239 px tile: spread %.3f, tilt %.3f px.\n",m.name,i,dx,dy);
+    }
+}
+
 void exercise(const SCModel &m,SCCreatorFace style,const Vertices &before) {
     auto fitted=before;
     const int n=m.mesh.vertexCount;
@@ -107,20 +253,35 @@ void exercise(const SCModel &m,SCCreatorFace style,const Vertices &before) {
 
     SCMuzzleMesh jaw{};
     if (m.dog) {
-        const auto &nose=mesh.parts[3];
-        V3 tip{0,10,0};
-        double rear=-10;
-        for (uint32_t i=0;i<nose.count;++i) {
-            const auto p=read(fitted[mesh.indices[nose.first+i]].position);
-            if (p.y<tip.y) tip=p;
-            rear=std::max(rear,p.y);
+        const int shape=profile(m.name);
+        if (shape>=0) {
+            attachment(mesh,fitted,fit,shape);
+            if (shape==SCMouthGecko) {
+                // Detail fur is the last skin edit. It must not grow back
+                // through the iris after a successful socket adjustment.
+                SCStudioDetail detail{};
+                detail.fur=100;
+                auto brushed=fitted;
+                require(sc_detail_fit(&m,detail,brushed.data(),n),"fur fit failed");
+                attachment(mesh,brushed,fit,shape);
+            }
+        } else {
+            const auto &nose=mesh.parts[3];
+            V3 tip{0,10,0};
+            double rear=-10;
+            for (uint32_t i=0;i<nose.count;++i) {
+                const auto p=read(fitted[mesh.indices[nose.first+i]].position);
+                if (p.y<tip.y) tip=p;
+                rear=std::max(rear,p.y);
+            }
+            const double y=surface(mesh,fitted,{0,0,tip.z});
+            minNose=std::min(minNose,y-tip.y);
+            minJoin=std::min(minJoin,rear-y);
+            require(y>tip.y+.01 && rear>y+.004,"button detached or buried");
         }
-        const double y=surface(mesh,fitted,{0,0,tip.z});
-        minNose=std::min(minNose,y-tip.y);
-        minJoin=std::min(minJoin,rear-y);
-        require(y>tip.y+.01 && rear>y+.004,"button detached or buried");
         SCMuzzle *owner=sc_muzzle_make(&m,fitted.data(),n,&jaw);
         require(owner && jaw.headCount>0 && jaw.mouthCount>0,"cannot fit hinged mouth");
+        if (shape>=0) require(jaw.fit.profile==shape,"wrong mouth profile");
         for (int i=0;i<jaw.headCount+jaw.mouthCount;++i)
             require(jaw.indices[i]<uint32_t(jaw.vertexCount),"invalid hinge index");
         sc_muzzle_free(owner);
@@ -198,6 +359,9 @@ void check(const char *file) {
     Vertices groomed=base;
     require(sc_shape_body(&m,{85,22,31,15,-11,50,0},groomed.data(),n),"body fit");
     require(sc_groom(&m,{3,0,0,-1,100},groomed.data(),n),"fur fit");
+    const int shape=profile(m.name);
+    if (shape==SCMouthGecko || shape==SCMouthTurtle) checkCrown(m,base);
+    if (shape>=0) exercise(m,{},base);
     for (int bits:{0,511,44,135,332,199,276,11}) {
         setting=bits;
         const auto val=[bits](int i){return bits&(1<<i)?100:-100;};

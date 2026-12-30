@@ -10,6 +10,7 @@ namespace win {
 struct Display {
     SCDisplay limits{}, open{}; // all of it, and what the taskbar leaves
     double scale = 1;           // 1 for 96 dots to the inch
+    unsigned autoHide = 0;      // one bit per ABE_* edge on this monitor
     static vector<Display> all();
     /// The one a point is on, or nearest to.
     static int at(const vector<Display> &, SCPoint);

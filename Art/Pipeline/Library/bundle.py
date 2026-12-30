@@ -4,6 +4,9 @@
 From the project root, run
     python3 -B Art/Pipeline/Library/bundle.py make Assets/Cats OUT 0.5.2
     python3 -B Art/Pipeline/Library/bundle.py check Assets/Cats OUT 0.5.2
+Append --habitats to both commands to include Lotus, Kiwi and Shelly in
+the first 0.7.0 preview or use --playroom for the expanded preview.
+Release builds keep the usual twelve starters.
 OUT is a fresh directory. Put OUT/Cats in Resources. The single .shadowpack
 file is a release asset that can also be opened locally. Byte ranges are
 absolute within the pack. Only the index in the signed app is trusted.
@@ -131,7 +134,7 @@ def actor(cat):
 
 
 def prepare(job):
-    src, working, name = job
+    src, working, name, starters = job
     data = (src / (name + ".cat")).read_bytes()
     assert re.fullmatch("[A-Za-z][A-Za-z0-9]{0,30}", name)
     assert data[:8] == b"SHDWCAT1" and data[16:48].rstrip(b"\0") == name.encode()
@@ -141,7 +144,7 @@ def prepare(job):
     small = pack.pack(data, pack.DEFLATE)
     assert pack.unpack(small) == data
     (working / (name + ".cat")).write_bytes(small)
-    if name in ACTORS and name not in STARTERS:
+    if name in ACTORS and name not in starters:
         assert family(data) == ACTORS.index(name)
         (working / (name + ".actor")).write_bytes(actor(data))
     return dict(
@@ -151,7 +154,7 @@ def prepare(job):
         sha256=sha(small),
         rawHash=sha(data),
         rawSize=len(data),
-        included=name in STARTERS,
+        included=name in starters,
     )
 
 
@@ -159,8 +162,8 @@ def filename(version):
     return "Shadow-Pets-" + version + ".shadowpack"
 
 
-def make(src, out, version):
-    assert not out.exists() and set(ACTORS).union(STARTERS) <= set(f.stem for f in src.glob("*.cat"))
+def make(src, out, version, starters=STARTERS):
+    assert not out.exists() and set(ACTORS).union(starters) <= set(f.stem for f in src.glob("*.cat"))
     cats = out / "Cats"
     cats.mkdir(parents=True)
     names = sorted(f.stem for f in src.glob("*.cat"))
@@ -169,7 +172,7 @@ def make(src, out, version):
     with tempfile.TemporaryDirectory(dir=out) as staging:
         folder = Path(staging)
         entries = []
-        jobs = [(src, folder, n) for n in names]
+        jobs = [(src, folder, n, starters) for n in names]
         with concurrent.futures.ProcessPoolExecutor(max_workers=min(max(1,int(os.getenv("SHADOW_JOBS", "5"))), 5, os.cpu_count() or 1)) as pool:
             with (out / filename(version)).open("xb") as stream:
                 stream.write(MAGIC)
@@ -190,12 +193,12 @@ def make(src, out, version):
     (cats / "PetCatalog.json").write_text(json.dumps(table, indent=2, sort_keys=True) + "\n")
 
 
-def check(src, out, version):
+def check(src, out, version, starters=STARTERS):
     cats = out / "Cats"
     info = json.loads((cats / "PetCatalog.json").read_text())
     assert info["filename"] == filename(version) and info["version"] == version and info["format"] == 1
-    assert {p.stem for p in cats.glob("*.cat")} == set(STARTERS)
-    assert {p.stem for p in cats.glob("*.actor")} == set(ACTORS) - set(STARTERS)
+    assert {p.stem for p in cats.glob("*.cat")} == set(starters)
+    assert {p.stem for p in cats.glob("*.actor")} == set(ACTORS) - set(starters)
     assert sorted(p.name for p in cats.glob("*.png")) == sorted(p.name for p in src.glob("*.png"))
     assert all(f.read_bytes() == (src / f.name).read_bytes() for f in cats.glob("*.png"))
     assert [r["name"] for r in info["pets"]] == sorted(f.stem for f in src.glob("*.cat"))
@@ -203,7 +206,7 @@ def check(src, out, version):
         assert f.read(len(MAGIC)) == MAGIC
         for item in info["pets"]:
             name = item["name"]
-            assert item["included"] == (name in STARTERS)
+            assert item["included"] == (name in starters)
             original = (src / (name + ".cat")).read_bytes()
             if item["included"]:
                 payload = (cats / (name + ".cat")).read_bytes()
@@ -214,7 +217,7 @@ def check(src, out, version):
             assert len(payload) == item["length"] and sha(payload) == item["sha256"]
             assert sha(original) == item["rawHash"] and len(original) == item["rawSize"]
             assert family(original) == item["species"] and pack.unpack(payload) == original
-            if name in ACTORS and name not in STARTERS:
+            if name in ACTORS and name not in starters:
                 assert pack.unpack((cats / (name + ".actor")).read_bytes()) == pack.unpack(
                     actor(original)
                 )
@@ -223,7 +226,7 @@ def check(src, out, version):
         "Passed",
         len(info["pets"]),
         "pets,",
-        len(STARTERS),
+        len(starters),
         "included,",
         len(ACTORS),
         "offline movements",
@@ -232,6 +235,12 @@ def check(src, out, version):
 
 
 if __name__ == "__main__":
+    starters = STARTERS
+    if len(sys.argv) == 6 and sys.argv[-1] in ("--habitats", "--playroom") and sys.argv[4] == "0.7.0":
+        preview = sys.argv.pop()
+        starters += ("Lotus", "Kiwi", "Shelly")
+        if preview == "--playroom":
+            starters += ("Oat", "Clove", "Nimbus", "Lilac", "Burr", "Posy")
     if (
         len(sys.argv) != 5
         or sys.argv[1] not in ("make", "check")
@@ -239,4 +248,4 @@ if __name__ == "__main__":
     ):
         raise SystemExit(__doc__)
     command, src, out, version = sys.argv[1:]
-    (make if command == "make" else check)(Path(src), Path(out), version)
+    (make if command == "make" else check)(Path(src), Path(out), version, starters)

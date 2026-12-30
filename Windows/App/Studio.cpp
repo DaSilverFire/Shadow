@@ -1,4 +1,5 @@
 #include "Studio.hpp"
+#include "NewPets.hpp"
 #include "StudioBounds.hpp"
 #include "LoadingLiquid.hpp"
 #include "PaperBounds.hpp"
@@ -408,7 +409,7 @@ float4 painted(Posed i, bool dressed) {
         fur = kitten(fur, i.rest, n.z);
     else if (partHint == 2 && (featureFlags.y & 4u)==0u)
         fur = muzzle(fur, i.rest, i.dye, n.z, dressed);
-    if (featureFlags.z!=0u && (partHint==1 || partHint==2 || partHint==5 || partHint==6)) {
+    if (featureFlags.z!=0u && (partHint==1 || partHint==2 || partHint==5 || partHint==6 || partHint==7)) {
         SCInkMotion motion;
         motion.openL=eyeMotion.x; motion.openR=eyeMotion.y;
         motion.lookX=eyeMotion.z; motion.lookY=eyeMotion.w;
@@ -417,7 +418,7 @@ float4 painted(Posed i, bool dressed) {
         SCFaceFit fit;
         fit.eyeX=socket.x; fit.eyeZ=socket.y; fit.eyeScale=socket.z;
         fit.noseScale=noseScale; fit.muzzleScale=muzzleScale;
-        float4 drawn=layeredFace(i.rest,n.z,motion,fit,featureFlags.x,featureFlags.z,featureFlags.w,
+        float4 drawn=layeredFace(i.rest,n.z,motion,fit,uint(socket.w),featureFlags.x,featureFlags.z,featureFlags.w,
                                  eyeDrawing,noseDrawing,mouthDrawing,smooth_);
         fur=drawn.rgb+fur*(1.-drawn.a);
     }
@@ -564,7 +565,7 @@ struct Paint {
     float colour[4];
     uint32_t kind, picture, room[2];
     uint32_t extra[2]; // clothes and markings with their colours, or those of glasses and what is on his back
-    uint32_t partHint = 0; // heads (1–2, 6), irises (3–4), fitted canine nose (5)
+    uint32_t partHint = 0; // heads (1–2, 6), irises (3–4), fitted canine (5) or pond (7) muzzle
     float muzzleTone = 0;
     float muzzleScale = 1, noseScale = 1;
     uint32_t hasDetail = 0, padding = 0;
@@ -1557,7 +1558,8 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         }
         if (i == 2 && c->headCount) {
             c->headPaint = paint;
-            c->headPaint.partHint = 5;
+            // Pond pets use the fitted jaw and custom ink, without a canine cleft.
+            c->headPaint.partHint = c->fit.profile ? 7 : 5;
         } else {
             c->parts.push_back({part.first, part.count, paint});
         }
@@ -1674,7 +1676,12 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
     View v{};
     v.turn[0] = float(cy), v.turn[1] = float(sy), v.turn[2] = float(ce), v.turn[3] = float(se);
     v.place[0] = float(x - box.left), v.place[1] = float(y - box.top), v.place[2] = float(unit);
-    v.place[3] = outline ? float(tile * 4.2 / 384) : 0;
+    // Tile coordinates already include the Windows display scale. A full
+    // outline swallows the thin whiskers on these two stock heads.
+    const bool whiskers = !cat.imported && (cat.name == L"Nimbus" || cat.name == L"Lilac");
+    const double edge = tile * 4.2 / 384;
+    const double line = whiskers ? std::min(edge, std::max(.85, tile * 1.12 / 384)) : edge;
+    v.place[3] = outline ? float(line) : 0;
     v.area[0] = float(easel.size.wide), v.area[1] = float(easel.size.high);
     std::copy_n(c->line, 4, v.line);
     std::copy_n(c->shape, 4, v.shape);
@@ -1683,6 +1690,8 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
     v.socket[0] = c->sockets.eyeX;
     v.socket[1] = c->sockets.eyeZ;
     v.socket[2] = c->sockets.eyeScale;
+    static_assert(SCMouthGecko == 2 && SCMouthTurtle == 3);
+    v.socket[3] = float(templeProfile(cat));
     const auto *held = body && artTool != SCArtNone && p.impactAlpha <= 0 && !p.reaction && p.desk <= 0
                            ? c->implement(d3d.get(), cat, artTool)
                            : nullptr;
@@ -1950,10 +1959,39 @@ std::shared_ptr<Studio::Canvas> Studio::bust(const Cat &cat, double brow, int si
         }
         const bool tall = cat.finish.tall();
         const auto extra = StudioBounds::forPet(cat);
-        const double zoom = (cat.finish.silhouette() ? 1.21 : tall ? 1.34 : 1.62) /
-                            (1. + .31 * extra.crown + .14 * extra.sides);
+        double zoom = cat.finish.silhouette() ? 1.21 : tall ? 1.34 : 1.62;
+        double center = tall ? .64 : brow, eyeLineX = .5;
+        // The 144-pixel gallery tile is anchored by the head. Keep the
+        // tail and frills in frame even when the visible template is
+        // renamed or the user chooses a different movement guide.
+        if (cat.name == L"Lotus") {
+            zoom = .89;
+            eyeLineX = .325;
+            center = tall ? .56 : .50;
+        } else if (cat.name == L"Kiwi") {
+            zoom = .88;
+            eyeLineX = .30;
+            center = tall ? .54 : .445;
+        } else if (cat.name == L"Shelly") {
+            zoom = std::min(zoom, 1.20);
+            eyeLineX = .34;
+            center = tall ? .59 : .53;
+        } else if (cat.name == L"Oat" || cat.name == L"Clove") {
+            zoom = std::min(zoom, tall ? 1.21 : 1.37);
+            eyeLineX = .39;
+            center = tall ? .455 : .375;
+        } else if (cat.name == L"Nimbus" || cat.name == L"Lilac") {
+            zoom = std::min(zoom, 1.02);
+            eyeLineX = .455;
+            center = .40;
+        } else if (cat.name == L"Burr" || cat.name == L"Posy") {
+            zoom = std::min(zoom, 1.36);
+            eyeLineX = .37;
+            center = tall ? .59 : .545;
+        }
+        zoom /= 1. + .31 * extra.crown + .14 * extra.sides;
         sc_model_portrait(cat.motion(), SCSit, .02, -.42, width * zoom, &p);
-        return render(surface, count, cat, p, dest, width * .5 - p.head.x, width * (tall ? .64 : brow) - p.head.y);
+        return render(surface, count, cat, p, dest, width * eyeLineX - p.head.x, width * center - p.head.y);
     };
     // On some drivers hardware MSAA changes colours between fixed-pose draws.
     // Give saved faces and cached wardrobe thumbnails a stable 3 x 3 sample grid.

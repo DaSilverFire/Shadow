@@ -51,12 +51,74 @@ constexpr Trait traits[]={
 };
 constexpr int furnitureEvent[]={0,SCLiveBed,SCLiveScratch,SCLiveEat,SCLiveTunnel,SCLiveToy,SCLiveBoxNap};
 bool pairEvent(int e) {
-    return (e>=SCLiveChase && e<=SCLiveSleepTogether) || e==SCLiveCompete;
+    return (e>=SCLiveChase && e<=SCLiveSleepTogether) || e==SCLiveCompete || e==SCLiveTag ||
+           e==SCLiveHighFive || e==SCLiveLeapfrog || e==SCLiveBoop || e==SCLiveDuet;
 }
+bool alongSide(int e) { return e==SCLiveClimb || e==SCLiveSlide; }
+bool gentleAction(int e) {
+    return e==SCLiveCuddle || e==SCLiveGroom || e==SCLiveSleepTogether || e==SCLiveBoop ||
+           e==SCLiveBed || e==SCLiveBoxNap || e==SCLiveEat || e==SCLiveScratch || e==SCLiveToy;
+}
+bool onRail(int e) { return e==SCLiveBalance || e==SCLiveLedgePeek; }
+bool followsPointer(int e) { return e==SCLivePounce || e==SCLiveOrbit || e==SCLiveMimic || e==SCLiveCompete; }
 bool nap(int e) { return e==SCLiveSleepTogether || e==SCLiveBoxNap || e==SCLiveBed; }
 bool airborne(int e) { return e==SCLiveToss || e==SCLiveFall || e==SCLiveJump; }
-bool involvesItem(int e) { return e==SCLiveKnock || e>=SCLiveBoxNap; }
+bool involvesItem(int e) { return e==SCLiveKnock || (e>=SCLiveBoxNap && e<=SCLiveToy); }
 
+// Gestures belong to the live scene only. Keep just a short sequence of
+// distance-spaced points, discarding it across pauses, drags and displays.
+struct PointerPath {
+    struct Sample { Point p; double time; };
+    std::array<Sample,72> samples{};
+    unsigned count=0;
+    double ready=0;
+    int display=-1;
+
+    int feed(Point point, int index, double now, double size) {
+        const double unit=limit(size,42.,130.);
+        if (now<ready) return 0;
+        if (display!=index || (count && (now-samples[count-1].time>.32 ||
+            now<samples[count-1].time || length(point-samples[count-1].p)>1.9*unit))) count=0;
+        display=index;
+        if (count && length(point-samples[count-1].p)<unit*.075) return 0;
+        unsigned drop=count==samples.size() ? 1:0;
+        while (drop<count && now-samples[drop].time>1.52) ++drop;
+        if (drop) {
+            std::move(samples.begin()+drop,samples.begin()+count,samples.begin());
+            count-=drop;
+        }
+        samples[count++]={point,now};
+        if (count<7) return 0;
+        // Read backward from the newest sample. A leading move into the
+        // play space must not swallow the circle or become an extra swing.
+        double left=point.x,rightEdge=point.x,top=point.y,base=point.y;
+        double swept=0.,distance=0.,extreme=point.x;
+        int direction=0,legs=0;
+        for (int i=int(count)-2;i>=0;--i) {
+            const Point p=samples[i].p,previous=samples[i+1].p;
+            const double age=now-samples[i].time;
+            left=std::min(left,p.x);rightEdge=std::max(rightEdge,p.x);
+            top=std::min(top,p.y);base=std::max(base,p.y);
+            const double w=rightEdge-left,h=base-top;
+            distance+=length(previous-p);
+            Point a=previous-point,b=p-point;
+            swept+=a.x*b.y-a.y*b.x;
+            if (direction*(p.x-extreme)>0) extreme=p.x;
+            if (std::abs(p.x-extreme)>.56*unit) {
+                direction=p.x>extreme ? 1:-1;
+                extreme=p.x;
+                ++legs;
+            }
+            if (age<.20) continue;
+            if (age<=1.05 && legs>=4 && h<std::min(w*.44,.51*unit) && w<3.8*unit)
+                return SCLivePounce;
+            if (count-i>=11 && std::min(w,h)>.76*unit && std::min(w,h)>.57*std::max(w,h)
+                && length(p-point)<.25*std::min(w,h) && std::abs(swept)>1.21*w*h &&
+                std::abs(swept)*tau>.68*distance*distance) return SCLiveOrbit;
+        }
+        return 0;
+    }
+};
 struct Request { int event=0, actor=-1, partner=-1; Key prop=0; };
 struct Support {
     Key key=0;
@@ -77,12 +139,12 @@ struct Body {
     bool walking=false, returning=false, present=false;
     // Both members share one performance clock, advanced by the initiator.
     int event=0, partner=-1;
-    bool lead=false, staging=false, demo=false;
-    Key prop=0;
+    bool lead=false, staging=false, demo=false, gestureDriven=false;
+    Key prop=0,wall=0;
     double elapsed=0, duration=0, approach=0, side=1, lift=0, opacity=1;
     Point center{}, from{};
     Support landing;
-    double height=0, flight=0, heading=0;
+    double height=0, flight=0, heading=0, wallDepth=0;
     const Trait &trait() const { return traits[personality]; }
     double t() const { return duration>0 ? limit(elapsed/duration,0.,1.) : 0.; }
     Point feet() const { return {p.x,p.y-lift}; }
@@ -215,9 +277,14 @@ struct Arena {
 struct SCLivingWorld {
     uint64_t seed, rng;
     explicit SCLivingWorld(uint64_t value) : seed(value), rng(value) {}
+    struct Habit {
+        Key pet=0, favorite=0;
+        int routine=SCLiveClassic, hour=-1;
+    } habit[actors]{};
     Body pet[actors]{};
     Object prop[items]{};
     Request request{};
+    PointerPath gestures{};
     double last=0, quiet=0, next=3.6, grabAge=0;
     bool running=false, known=false, tracking=false;
     Point pointer{}, offset{}, motion{};
@@ -247,7 +314,8 @@ struct SCLivingWorld {
         a.event=0;
         a.partner=-1;
         a.prop=0;
-        a.lead=a.staging=a.demo=a.walking=false;
+        a.wall=0;
+        a.lead=a.staging=a.demo=a.walking=a.gestureDriven=false;
         a.returning=!i && tracking && home;
         if (a.returning) a.support={};
         a.wait=random(1.6,4.7)*a.trait().pause;
@@ -418,6 +486,7 @@ struct SCLivingWorld {
             bool enabled=q.key && q.size>=8 && q.size<=2000 && q.species>=0 && q.species<SCSpeciesCount;
             for (int k=0;k<i;++k) if (pet[k].key==q.key) enabled=false;
             if (!enabled || a.key!=q.key || a.species!=q.species) {
+                if (i==0) gestures={};
                 if (a.key) lose(i);
                 a={};
                 if (!enabled) continue;
@@ -452,9 +521,11 @@ struct SCLivingWorld {
                     a.p=area.inset(a.p+Point{dir*1.14*a.size,0},n,a.size);
                 }
             }
+            if (a.gestureDriven && (!(in.flags&SCLivePointerPlay) || (in.flags&SCLiveReduced) ||
+                (in.held&buttons) || (in.pressed&buttons))) stop(i);
             if (a.event && !a.demo && !airborne(a.event) && a.event!=SCLivePet && a.event!=SCLiveLift &&
-                (!(in.flags&SCLiveAutoEvents) ||
-                 ((a.event==SCLiveMimic || a.event==SCLiveCompete) && !(in.flags&SCLivePointerPlay)))) stop(i);
+                (!(in.flags&SCLiveAutoEvents) || ((in.flags&SCLiveReduced) && !gentleAction(a.event)) ||
+                 (followsPointer(a.event) && !(in.flags&SCLivePointerPlay)))) stop(i);
             if (a.support.key && !airborne(a.event)) {
                 auto w=area.find(a.support.key);
                 Point pinned=w ? a.support.at(*w) : a.p;
@@ -512,7 +583,7 @@ struct SCLivingWorld {
         if (length(goal-a.p)<(a.staging?.015:.028)*a.size) { a.velocity={}; return true; }
         return false;
     }
-    bool chooseJump(int i,const Arena &area) {
+    bool chooseJump(int i,const Arena &area, int event=SCLiveJump, bool forced=false) {
         auto &a=pet[i];
         int n=area.screen(a.p,a.size);
         Point best{};
@@ -520,7 +591,7 @@ struct SCLivingWorld {
         const Window *win=nullptr;
         for (int j=0;j<area.windowsCount;++j) {
             const auto &w=area.windows[j];
-            if (!w.key || w.key==a.support.key || !w.perch || !real(w.box) || w.box.width<.87*a.size) continue;
+            if (!w.key || (w.key==a.support.key && !onRail(event)) || !w.perch || !real(w.box) || w.box.width<.87*a.size) continue;
             for (double t:{.5,.28,.72,.12,.88}) {
                 Point p{w.box.left+t*w.box.width,w.box.top};
                 if (area.screen(p,a.size)!=n || !area.clear(&w,p,a.size)) continue;
@@ -532,14 +603,191 @@ struct SCLivingWorld {
                     if (o.shown && length(o.p-p)<.45*(a.size+o.size)) occupied=true;
                 if (occupied) continue;
                 double cost=length(a.p-p)/a.size;
-                if (cost<score && cost>.21) { score=cost; best=p; win=&w; }
+                if (event==SCLiveBalance) {
+                    // Start toward an end so even short windows have room for a walk.
+                    if (std::abs(t-.5)<.18) continue;
+                    double sign=t<.5?1.:-1.;
+                    cost+=1.5*std::abs(.17-std::min(t,1.-t));
+                    bool clear=true;
+                    for (int k=1;k<=6;++k) {
+                        Point probe{p.x+sign*std::min(2.*a.size,.42*w.box.width)*k/6.,p.y};
+                        if (!area.clear(&w,probe,a.size)) {clear=false;break;}
+                    }
+                    if (!clear) continue;
+                }
+                if (cost<score && (onRail(event) || cost>.21)) { score=cost; best=p; win=&w; }
             }
         }
         if (!win) return false;
-        jump(i,best,win);
+        if (event==SCLiveJump) jump(i,best,win);
+        else {
+            stop(i);
+            a.event=event;
+            a.lead=true;
+            a.demo=forced;
+            a.staging=true;
+            a.returning=false;
+            a.duration=event==SCLiveLedgePeek ? 3.5 : 4.2;
+            a.side=best.x<win->box.left+.5*win->box.width ? 1.:-1.;
+            a.support={};
+            a.from=a.p;
+            prepareLeap(a,best,win);
+        }
         return true;
     }
 
+    struct Wall {
+        Point base,top;
+        double height;
+    };
+    // Use only the surveyed, frontmost outer edge. Both sides are tested
+    // independently, including when a window straddles two screens.
+    bool measureWall(const Arena &area,const Window *w,int screen,double scale,
+                     double sign,Wall &path) const {
+        if (screen<0 || !w || !w->key || !w->perch || !real(w->box) || w->box.width<.88*scale) return false;
+        const Rect box=w->box, bounds=area.displays[screen];
+        const double x=sign>0 ? box.left : right(box);
+        const double length=std::min({3.20*scale,box.height,bottom(bounds)-.23*scale-box.top});
+        if (length<.72*scale) return false;
+        Point top{x+.43*scale*sign,box.top};
+        Point base{x-.42*scale*sign,box.top+length};
+        if (area.screen(top)!=screen || area.screen(base)!=screen ||
+            !area.clear(w,top,scale) || !area.safe(base,scale) ||
+            (sign>0 ? x-bounds.left:right(bounds)-x)<1.12*scale) return false;
+        const double left=x-(sign>0 ? 1.04 : .06)*scale;
+        const double edge=x+(sign<0 ? 1.04 : .06)*scale;
+        for (int j=0;j<area.windowsCount && area.windows+j!=w;++j) {
+            auto r=area.windows[j].box;
+            if (real(r) && r.left<edge && right(r)>left && r.top<base.y+.06*scale &&
+                bottom(r)>box.top-.70*scale) return false;
+        }
+        path={base,top,length};
+        return true;
+    }
+    bool startWall(int i,int event,bool forced,const Arena &area) {
+        auto &a=pet[i];
+        const int n=area.screen(a.p,a.size);
+        const Window *chosen=nullptr;
+        double best=1.e12,side=0.;
+        Wall track{};
+        for (int j=0;j<area.windowsCount;++j) {
+            const auto &win=area.windows[j];
+            for (double sign:{1.,-1.}) {
+                Wall path;
+                if (!measureWall(area,&win,n,a.size,sign,path)) continue;
+                bool occupied=false;
+                for (const auto &other:pet) {
+                    if (&other==&a || !other.present) continue;
+                    const Point there=other.landing.key ? other.target : other.feet();
+                    if (other.wall==win.key || length(path.top-there)<.35*(a.size+other.size))
+                        occupied=true;
+                }
+                for (const auto &prop:prop)
+                    if (prop.shown && length(path.top-prop.p)<.36*(a.size+prop.size)) occupied=true;
+                if (occupied) continue;
+                const double score=length((event==SCLiveSlide?path.top:path.base)-a.p);
+                if (score<best) {best=score;side=sign;track=path;chosen=&win;}
+            }
+        }
+        if (!chosen) return false;
+        stop(i);
+        a.event=event;
+        a.wall=chosen->key;
+        a.side=side;
+        a.demo=forced;
+        a.duration=event==SCLiveClimb?3.4:3.25;
+        a.lead=a.staging=true;
+        a.returning=false;
+        a.support={};
+        a.from=a.p;
+        a.center=track.top;
+        a.wallDepth=track.height;
+        if (event==SCLiveSlide) prepareLeap(a,track.top,chosen);
+        return true;
+    }
+    void wallAct(int i,const Arena &area,double dt) {
+        auto &a=pet[i];
+        const Window *w=area.find(a.wall);
+        const int n=area.screen(a.p,a.size);
+        const double s=a.size;
+        Wall path;
+        const bool up=a.event==SCLiveClimb;
+        if (!measureWall(area,w,n,s,a.side,path) || length(path.top-a.center)>s*2.7) {
+            if (up && a.staging) stop(i);
+            else {
+                const Key wall=a.wall;
+                flight(i,SCLiveFall);
+                a.landing.key=wall;
+            }
+            return;
+        }
+        // A moving window carries a pet. Resizing its lower edge should
+        // neither stretch a climb nor teleport a pet onto the shortened side.
+        if (a.staging) a.wallDepth=path.height;
+        else if (path.height<a.wallDepth) {
+            const double reach=a.p.y-a.center.y;
+            if (reach>path.height+.08*s) {
+                const Key wall=a.wall;
+                flight(i,SCLiveFall);
+                a.landing.key=wall;
+                return;
+            }
+            a.wallDepth=std::max(path.height,a.wallDepth-2.1*dt*s);
+        }
+        path.height=a.wallDepth;
+        path.base.y=path.top.y+a.wallDepth;
+        a.center=path.top;
+        if (a.staging) {
+            a.approach+=dt;
+            if (up) {
+                if (a.approach>(a.demo?18.:9.)) {stop(i);return;}
+                if (!seek(a,area,path.base,3.5*a.trait().speed,dt)) return;
+                a.p=path.base;
+            } else {
+                // Keep the exact near-corner offset when a window resizes.
+                a.landing.place(w,path.top);
+                if (!leap(i,area,a.approach,dt)) return;
+                a.p=path.top;
+                a.landing={};
+                a.lift=0.;
+            }
+            a.staging=false;
+            a.velocity={};
+        }
+        a.elapsed+=dt;
+        const double t=a.t();
+        Point q=path.base;
+        if (up) {
+            // Rising in four distinct pulls makes the alternating paw holds
+            // read from across the screen. Only the last vault crosses the rim.
+            double pulls=0.;
+            for (int k=0;k<4;++k) pulls+=.25*ease(.16+.15*k,.31+.15*k,t);
+            const double vault=ease(.76,.925,t);
+            q.y-=pulls*(path.height-.45*s);
+            q=q+(path.top-q)*vault;
+            a.lift=std::min(.29*s*4*vault*(1.-vault),std::max(0.,q.y-area.displays[n].top-1.17*s));
+        } else {
+            const double tip=ease(.11,.25,t);
+            const double slide=.21*ease(.25,.40,t)+.36*ease(.40,.61,t)+.43*ease(.61,.78,t);
+            q.x=mix(path.top.x,path.base.x,tip);
+            q.y=path.top.y+tip*.45*s+slide*(path.height-.45*s);
+            a.lift=std::min(.14*s*4*tip*(1.-tip),std::max(0.,q.y-area.displays[n].top-1.17*s));
+        }
+        a.velocity=dt>0?(q-a.p)*(1./dt):Point{};
+        a.p=q;
+        a.move=SCLivePerch;
+        a.face(a.side*(1.34-.96*ease(up?.89:.712,up?1.:.837,t)),dt);
+        if (t>=1.) {
+            if (up) {
+                a.support.place(w,path.top);
+                clear(i,false);
+                a.wait=random(1.8,3.8);
+            } else {
+                clear(i);
+                a.move=SCLiveRest;
+            }
+        }
+    }
     bool available(int i,const Input &in,bool forced) const {
         const auto &a=pet[i];
         if (!a.present || i==grabbed || airborne(a.event)) return false;
@@ -555,8 +803,9 @@ struct SCLivingWorld {
         if (n<0) return false;
         if (e==SCLiveDizzy && a.species!=SCSpeciesDog) return false;
         if (e==SCLiveKnock && a.species!=SCSpeciesCat) return false;
-        if ((e==SCLiveCompete || e==SCLiveMimic) && area.screen(in.pointer)!=n) return false;
-        if (e==SCLiveJump) return chooseJump(i,area);
+        if (followsPointer(e) && area.screen(in.pointer)!=n) return false;
+        if (alongSide(e)) return startWall(i,e,forced,area);
+        if (e==SCLiveJump || onRail(e)) return chooseJump(i,area,e,forced);
         if (e==SCLiveFall || e==SCLiveToss) {
             flight(i,e,e==SCLiveToss ? Point{2.2*a.size,-3.3*a.size} : Point{});
             return true;
@@ -579,6 +828,10 @@ struct SCLivingWorld {
             center=e==SCLiveCompete ? in.pointer : (a.p+b.p)*.5;
             if (!area.fits(n,std::max(a.size,b.size)*1.64)) return false;
             center=area.inset(center,n,std::max(a.size,b.size)*1.64);
+        }
+        if (e==SCLivePounce || e==SCLiveOrbit) {
+            sign=a.p.x<in.pointer.x?1.:-1.;
+            center=area.inset(in.pointer,n,a.size);
         }
         Object *toy=nullptr;
         if (involvesItem(e)) {
@@ -614,7 +867,7 @@ struct SCLivingWorld {
         }
         static constexpr double times[SCLiveEventCount]={
             0,1.45,1.8,1.95,.85,1.48,5.1,2.8,4.3,3.65,3.25,11.5,
-            1.74,3.84,1.02,2.7,4.15,6.85,10.5,9.75,3.15,2.85,2.6,2.5
+            1.74,3.84,1.02,2.7,4.15,6.85,10.5,9.75,3.15,2.85,2.6,2.5,5.4,3.,4.6,3.5,4.2,2.65,4.2,3.4,3.25,4.8,2.8
         };
         const double span=times[e]*(forced ? 1. : random(.95,1.11));
         auto start=[&](int slot,int other,bool lead) {
@@ -668,6 +921,32 @@ struct SCLivingWorld {
         }
         int n=area.screen(a.p,a.size);
         if (n<0) { lose(i); return; }
+        // A free roommate watches the trick instead of wandering through
+        // a climbing pet or between two noses. Never steer the pointer pet.
+        if (!a.support.key && !(in.flags&SCLiveReduced)) {
+            for (const auto &act:pet) {
+                if (!act.present || !act.lead || area.screen(act.p)!=n ||
+                    !(alongSide(act.event) || act.event==SCLiveBoop || act.event==SCLiveDuet)) continue;
+                const auto box=area.displays[n];
+                const bool wall=alongSide(act.event);
+                const double edge=act.center.x-(wall?.85*act.side*act.size:0.);
+                const double clearance=(wall?1.03:1.74)*std::max(a.size,act.size);
+                const double left=box.left+.71*a.size, rightEdge=right(box)-.71*a.size;
+                double sign=a.p.x<edge?-1.:1.;
+                if ((sign<0 && edge-clearance<left) || (sign>0 && edge+clearance>rightEdge))
+                    sign=edge-left>rightEdge-edge?-1.:1.;
+                Point goal=area.inset({edge+sign*clearance,bottom(box)-.235*a.size},n,a.size);
+                if (std::abs(a.p.x-edge)<clearance-.025*a.size &&
+                    std::abs(goal.x-edge)>std::abs(a.p.x-edge)+.02*a.size) {
+                    if (!seek(a,area,goal,2.05,dt)) return;
+                }
+                a.walking=false;
+                a.velocity={};
+                a.wait=std::max(a.wait,.36);
+                a.face(limit((act.p.x-a.p.x)/a.size,-1.1,1.1),dt);
+                return;
+            }
+        }
         if (a.walking) {
             Point via{};
             if (!area.route(a.p,a.target,a.size,via) ||
@@ -744,6 +1023,14 @@ struct SCLivingWorld {
         }
     }
 
+    static double tagRoom(const Body &a,const Body &b) {
+        // Low, forward-reaching bodies need more clearance when facing one
+        // another. Keep the extra room during approach and both touches.
+        auto reach=[](const Body &p) {
+            return p.species==SCSpeciesOtter || p.species==SCSpeciesFerret ? .155 : 0.;
+        };
+        return reach(a)+reach(b);
+    }
     bool approach(int i,const Arena &area,double dt) {
         auto &a=pet[i];
         auto *toy=item(a.prop);
@@ -754,13 +1041,27 @@ struct SCLivingWorld {
         }
         auto *mate=a.partner<0 ? nullptr : &pet[a.partner];
         double size=mate ? .5*(a.size+mate->size) : a.size;
-        double space=a.event==SCLiveGroom?.79 : a.event==SCLiveWrestle?.86 :
+        double space=a.event==SCLiveBoop?1.34 : a.event==SCLiveDuet?1.2 :
+                     a.event==SCLiveHighFive?1.13 :
+                     a.event==SCLiveLeapfrog?1.49 :
+                     a.event==SCLiveGroom?.79 : a.event==SCLiveWrestle?.86 :
                      a.event==SCLiveSteal?.94 : a.event==SCLiveCompete?1.05 :
-                     a.event==SCLiveChase?1.36:.57;
+                     a.event==SCLiveChase?1.36:a.event==SCLiveTag && mate?1.10+tagRoom(a,*mate):.57;
         Point center=toy ? toy->p : a.center;
         if (a.landing.key) {
             a.approach+=dt;
             if (!leap(i,area,a.approach,dt)) return false;
+            if (onRail(a.event)) {
+                a.p=a.target;a.from=a.p;
+                a.support=a.landing;
+                a.center={a.support.fraction,0};
+                a.staging=false;
+                a.lift=0;
+                a.move=SCLivePerch;
+                a.velocity={};
+                a.landing={};
+                return true;
+            }
             a.landing={};
         }
         auto move=[&](Body &b) {
@@ -799,11 +1100,55 @@ struct SCLivingWorld {
         }
         return true;
     }
+    // Two sprints with a pause at each end. The runner starts first, the
+    // pursuer closes the gap and taps a shoulder, then their roles reverse.
+    // Derive the stride from ground travel, including in a narrow room.
+    void tag(Body &a,Body &b,const Arena &area,double t,double dt) {
+        const int screen=area.screen(a.center,std::max(a.size,b.size));
+        if (screen<0 || area.screen(a.p)!=screen || area.screen(b.p)!=screen) return;
+        const auto rect=area.displays[screen];
+        const double s=.5*(a.size+b.size), sign=a.side;
+        const double gap=.55+.5*tagRoom(a,b);
+        const double margin=(.81+gap)*std::max(a.size,b.size);
+        const double radius=std::min(1.52*s,std::max(0.,rect.width*.5-margin));
+        const double pad=std::min(rect.width*.5,radius+margin);
+        const double mid=limit(a.center.x,rect.left+pad,right(rect)-pad);
+        const double gather=ease(.0,.16,t);
+        const double base=mix(a.center.x,mid,gather);
+        auto run=[&](Body &p,bool first) {
+            const double away=first ? ease(.146,.361,t) : ease(.094,.322,t);
+            const double back=first ? ease(.453,.719,t) : ease(.502,.764,t);
+            const double home=ease(.843,.985,t);
+            const double offset=radius*(away-2*back+home);
+            const double touch=(ease(.30,.37,t)-ease(.414,.466,t))+
+                               (ease(.70,.774,t)-ease(.823,.876,t));
+            const double distance=(gap-.095*touch)*s;
+            const double x=base+sign*offset-p.side*distance;
+            const Point goal=area.inset({x,a.center.y},screen,p.size);
+            const Point step=clipped(goal-p.p,dt*p.size*5.5);
+            p.p=p.p+step;
+            p.velocity=dt>0 ? step*(1./dt):Point{};
+            const double speed=length(p.velocity)/p.size;
+            if (speed>.085) {
+                p.move=speed>1.52 ? SCLiveRun:SCLiveWalk;
+                p.stride=wrap(p.stride+length(step)/(p.size*(p.move==SCLiveRun?1.077:.43)));
+            }
+            const double turn=first ? ease(.398,.462,t)-ease(.665,.737,t)
+                                    : ease(.038,.105,t)-ease(.262,.351,t)
+                                      +ease(.803,.86,t)-ease(.924,.994,t);
+            p.face(p.side*(1.32-2.75*turn),dt);
+            const double u=limit((t-(first?.764:.365))/.078,0.,1.);
+            p.lift=std::min(p.size*.117*4*u*(1-u),std::max(0.,p.p.y-rect.top-1.17*p.size));
+        };
+        run(a,true);
+        run(b,false);
+    }
     void act(int i,const Input &in,const Arena &area,double dt) {
         auto &a=pet[i];
         if (airborne(a.event)) {inAir(i,area,dt);return;}
         if (!a.lead || i==grabbed) return;
-        if (a.event==SCLiveCompete || a.event==SCLiveMimic) {
+        if (alongSide(a.event)) {wallAct(i,area,dt);return;}
+        if (followsPointer(a.event)) {
             int n=area.screen(a.p,a.size);
             if (n<0 || area.screen(in.pointer)!=n) {stop(i);return;}
             if (a.event==SCLiveCompete) {
@@ -833,8 +1178,78 @@ struct SCLivingWorld {
             b.p=b.p+move;
             b.velocity=dt>0 ? move*(1./dt) : Point{};
         };
+        auto hop=[&](Body &b,double fraction,double height) {
+            int n=area.screen(b.p,b.size);
+            if (n<0) return;
+            const double rise=4*fraction*(1.-fraction)*height;
+            b.lift=std::min(rise,std::max(0.,b.p.y-area.displays[n].top-1.165*b.size));
+        };
+        auto stride=[&](Body &b,bool run) {
+            double d=length(b.velocity)*dt;
+            if (d>.024*b.size*dt) {
+                b.move=run?SCLiveRun:SCLiveWalk;
+                b.stride=wrap(b.stride+d/((run?1.077:.43)*b.size));
+            }
+        };
         if (mate) {
-            if (a.event==SCLiveChase) {
+            if (a.event==SCLiveDuet) {
+                // A shared count keeps even a very small pet in lockstep.
+                // The sign on the sway changes every other beat.
+                double bounce=0,sway=0;
+                for (int k=0;k<4;++k) {
+                    double beat=.22+.20*k;
+                    double u=limit((t-beat+.072)/.144,0.,1.);
+                    bounce+=4*u*(1.-u);
+                    sway+=(k%2 ? -1.:1.)*(ease(beat-.09,beat,t)-ease(beat,beat+.09,t));
+                }
+                for (auto *b:{&a,mate}) {
+                    put(*b,b->from+Point{-.104*b->side*b->size*sway,0.});
+                    hop(*b,.5,.198*bounce*b->size);
+                    b->face(.24*b->side,dt);
+                }
+            } else if (a.event==SCLiveBoop) {
+                double touch=ease(.18,.448,t)-ease(.472,.665,t);
+                const double mean=.5*(a.size+mate->size);
+                const double recoil=ease(.50,.69,t)-ease(.69,.90,t);
+                for (auto *b:{&a,mate}) {
+                    const Point goal=a.center+Point{-b->side*mean*(.67-.17*touch+.053*recoil),
+                                                    .34*(b->size-mean)*touch};
+                    put(*b,b->from+(goal-b->from)*ease(0.,.18,t));
+                }
+            } else if (a.event==SCLiveHighFive) {
+                const double hit=ease(.28,.42,t)-ease(.44,.54,t)+ease(.56,.67,t)-ease(.69,.84,t);
+                // The last approach step can stop up to .018 of a size short.
+                // Ease both animals to a shared contact plane, independent of
+                // their final step and of different companion scales.
+                const double mean=.5*(a.size+mate->size);
+                const double gather=ease(.01,.24,t);
+                for (auto *b:{&a,mate}) {
+                    const Point contact=a.center+Point{-b->side*(.565*mean-.065*b->size*hit),
+                                                       .27*(b->size-mean)*hit};
+                    put(*b,b->from+(contact-b->from)*gather);
+                }
+            } else if (a.event==SCLiveLeapfrog) {
+                // Each partner jumps once. The lower animal ducks and runs
+                // underneath, and turns to face the next approach.
+                const int n=area.screen(a.center,s);
+                if (n<0 || area.screen(a.p)!=n || area.screen(mate->p)!=n) {stop(i);return;}
+                const auto &r=area.displays[n];
+                const double larger=std::max(s,mate->size);
+                const double floor=limit(a.center.y,r.top+2.13*larger,bottom(r)-.23*larger);
+                const double back=ease(.16,.4,t)-ease(.60,.84,t);
+                const double turn=ease(.405,.512,t)-ease(.844,.964,t);
+                for (auto *b:{&a,mate}) {
+                    Point other=b->lead?mate->from:a.from;
+                    Point q=b->from+(other-b->from)*back;
+                    q.y=mix(q.y,floor,ease(0,.17,t));
+                    put(*b,q);
+                    const double u=limit((t-(b->lead?.16:.60))/.24,0.,1.);
+                    hop(*b,u,larger*.92);
+                    b->face(b->side*1.33*(1.-2.*turn),dt);
+                }
+            } else if (a.event==SCLiveTag) {
+                tag(a,*mate,area,t,dt);
+            } else if (a.event==SCLiveChase) {
                 auto aim=[&](double u) {
                     return a.center+Point{std::sin(u)*s*1.81,std::sin(2*u)*s*.60};
                 };
@@ -865,7 +1280,7 @@ struct SCLivingWorld {
                 put(a,a.center+Point{-a.side*gap,swing});
                 put(*mate,a.center+Point{a.side*gap,-swing});
             }
-            if (a.event!=SCLiveChase)
+            if (a.event!=SCLiveChase && a.event!=SCLiveTag && a.event!=SCLiveLeapfrog && a.event!=SCLiveDuet)
                 for (auto *b:{&a,mate}) b->face(b->side*(a.event==SCLiveCuddle || nap(a.event)?.29:1.34),dt);
         } else if (toy) {
             if (a.event==SCLiveKnock) {
@@ -887,6 +1302,58 @@ struct SCLivingWorld {
                 put(a,q);
             }
             a.face(a.side*(nap(a.event)?.28:1.34),dt);
+        } else if (onRail(a.event)) {
+            const Window *rail=area.find(a.support.key);
+            if (!rail) {flight(i,SCLiveFall);return;}
+            const double walk=ease(.115,.53,t)*.53+ease(.603,.84,t)*.47;
+            double range=std::min(2.*s,.42*rail->box.width);
+            double fraction=a.center.x+(a.event==SCLiveBalance?a.side*range*walk/rail->box.width:0.);
+            Point next{rail->box.left+fraction*rail->box.width,rail->box.top};
+            if (!area.clear(rail,next,s)) {flight(i,SCLiveFall);return;}
+            a.velocity=dt>0?(next-a.p)*(1./dt):Point{};
+            a.support.place(rail,next);
+            a.p=next;
+            a.move=SCLivePerch;
+            if (a.event==SCLiveBalance) {
+                stride(a,false);
+                a.face(a.side*(1.19-.87*ease(.75,.95,t)),dt);
+            } else a.face(a.side*(.25+.27*std::sin(tau*t)),dt);
+        } else if (a.event==SCLivePounce) {
+            // Track the pointer while crouching. Commit to one landing point
+            // on takeoff so a last-second mouse movement cannot drag the pet.
+            const int n=area.screen(a.p,s);
+            if (t<.34) {
+                a.center=area.inset(in.pointer,n,s);
+                if (std::abs(a.center.x-a.p.x)>.15*s) a.side=a.center.x>a.p.x?1.:-1.;
+                put(a,a.from+Point{-.42*a.side*s*ease(.03,.30,t),0});
+                a.target=a.p+clipped(a.center-a.p,2.05*s);
+            } else {
+                if (t-dt/a.duration<.34) a.from=a.p;
+                const double u=limit((t-.34)/.26,0.,1.);
+                put(a,a.from+(a.target-a.from)*ease(0.,1.,u));
+                hop(a,u,.39*s);
+            }
+            a.face(a.side*(1.20-.96*ease(.64,.95,t)),dt);
+        } else if (a.event==SCLiveOrbit) {
+            const int n=area.screen(a.p,s);
+            const Rect r=area.displays[n];
+            const double rx=std::min(.91*s,(r.width-1.39*s)*.45);
+            const double ry=std::min(.41*s,(r.height-1.41*s)*.45);
+            const Point goal{limit(in.pointer.x,r.left+.69*s+rx,right(r)-.69*s-rx),
+                             limit(in.pointer.y,r.top+1.17*s+ry,bottom(r)-.23*s-ry)};
+            a.center=a.center+clipped(goal-a.center,dt*s*1.85);
+            double u=limit((t-.088)/.795,0.,1.);
+            // Short acceleration and braking arcs leave most of each lap at
+            // a constant speed and keep the paws in time with displacement.
+            constexpr double ramp=.12;
+            double laps=(u<ramp ? u*u/(2*ramp) : u>1-ramp ? 1-ramp-(1-u)*(1-u)/(2*ramp) : u-ramp*.5)/(1-ramp);
+            double phase=2*tau*laps;
+            Point target=a.center+Point{-a.side*rx*std::cos(phase),ry*std::sin(phase)};
+            put(a,target);
+            stride(a,length(a.velocity)>1.76*s);
+            if (t<.89) a.face(std::atan2(a.side*rx*std::sin(phase),ry*std::cos(phase)),dt);
+            else a.face(a.side*.74,dt);
+            hop(a,limit((t-(t<.45?.22:.60))/.1,0.,1.),s*.14);
         } else if (a.event==SCLiveDizzy) {
             double w=tau*3*ease(.03,.68,t);
             a.yaw=angle(a.heading+w);
@@ -917,6 +1384,11 @@ struct SCLivingWorld {
             a.lift=.30*s*std::sin(pi*t);
         }
         if (t>=1.) {
+            if (onRail(a.event)) {
+                clear(i,false);
+                a.wait=random(1.2,2.3);
+                return;
+            }
             if (auto w=area.find(a.support.key); w && a.prop) {
                 if (area.clear(w,a.p,a.size)) a.support.place(w,a.p);
                 else a.support={};
@@ -1033,6 +1505,29 @@ struct SCLivingWorld {
         for (int j=0;j<surveyCount;++j) survey[j]=in.windows[j].key;
     }
 
+    bool gesture(const Input &in,const Arena &area,double dt) {
+        const int screen=area.screen(in.pointer);
+        if (!running || screen<0 || grabbed>=0 || !(in.flags&SCLivePointerPlay) ||
+            (in.flags&SCLiveReduced) || (in.held&buttons) || (in.pressed&buttons) || dt>.18 ||
+            !pet[0].present || area.screen(pet[0].p)!=screen) {
+            gestures.count=0;
+            return false;
+        }
+        auto &a=pet[0];
+        if (a.event || a.returning || a.support.key || (tracking && (in.primary->opacity<.75 ||
+           (in.primary->clip!=SCWalk && in.primary->clip!=SCRun && in.primary->clip!=SCIdle &&
+            in.primary->clip!=SCTrot && in.primary->clip!=SCCanter && in.primary->clip!=SCSit &&
+            in.primary->clip!=SCWake && in.primary->clip!=SCPurr && in.primary->clip!=SCTiptoe)))) {
+            gestures.count=0;
+            return false;
+        }
+        const int e=gestures.feed(in.pointer,screen,in.now,a.size);
+        if (!e || !perform({e,0},area,in,true)) return false;
+        gestures.count=0;
+        a.gestureDriven=true;
+        gestures.ready=in.now+6.;
+        return true;
+    }
     void surprise(const Input &in,const Arena &area,double dt) {
         if (!(in.flags&(SCLivePerches|SCLiveAutoEvents)) || (next-=dt)>0) return;
         bool gentle=in.flags&SCLiveReduced;
@@ -1048,11 +1543,47 @@ struct SCLivingWorld {
                 return true;
             };
             if (!gentle && (in.flags&SCLivePerches) && area.windowsCount &&
-                (!(in.flags&SCLiveAutoEvents) || random(0,1)<.28) && attempt(SCLiveJump)) return;
+                (!(in.flags&SCLiveAutoEvents) || random(0,1)<.28)) {
+                if (in.flags&SCLiveAutoEvents) {
+                    constexpr int ledge[]={SCLiveBalance,SCLiveLedgePeek,SCLiveClimb,SCLiveSlide,SCLiveJump};
+                    if (attempt(ledge[pick(5)])) return;
+                }
+                if (attempt(SCLiveJump)) return;
+            }
             if (!(in.flags&SCLiveAutoEvents)) continue;
+            const auto &h=habit[i];
+            if (h.pet==a.key) {
+                // Always use the actual piece, wherever its owner moved it.
+                // perform() also rejects occupied, falling and off-screen props.
+                if (auto *o=item(h.favorite); o && (!gentle || o->source.kind!=SCLiveTunnelItem)
+                    && random(0,1)<.46 && attempt(furnitureEvent[o->source.kind],h.favorite)) return;
+                int mode=h.routine;
+                if (mode==SCLiveAdaptive && h.hour>=0 && h.hour<=23) {
+                    if (h.hour>=5 && h.hour<11 && random(0,1)<.29 && attempt(SCLiveEat)) return;
+                    mode=h.hour<5 || h.hour>=22 ? SCLiveCozy : h.hour>=17 ? SCLiveSocial : SCLivePlayful;
+                }
+                if (mode!=SCLiveClassic && random(0,1)<.66) {
+                    if (mode==SCLiveCozy) {
+                        if (random(0,1)<a.trait().friendly && attempt(SCLiveSleepTogether)) return;
+                        const bool box=pick(2);
+                        if (attempt(box?SCLiveBoxNap:SCLiveBed) || attempt(box?SCLiveBed:SCLiveBoxNap)
+                            || attempt(SCLiveCuddle) || attempt(SCLiveEat)) return;
+                    } else if (mode==SCLiveSocial) {
+                        constexpr int shared[]={SCLiveCuddle,SCLiveGroom,SCLiveSleepTogether,SCLiveBoop,
+                                                SCLiveTag,SCLiveChase,SCLiveWrestle,SCLiveSteal,SCLiveHighFive,SCLiveLeapfrog,SCLiveDuet};
+                        if (attempt(shared[pick(gentle?4:11)])) return;
+                    } else if (mode==SCLivePlayful && !gentle) {
+                        if (random(0,1)<.42+.38*a.trait().friendly && attempt(SCLiveTag)) return;
+                        const bool tunnel=pick(2);
+                        if (attempt(tunnel?SCLiveTunnel:SCLiveToy) || attempt(tunnel?SCLiveToy:SCLiveTunnel)
+                            || attempt(SCLiveChase) || attempt(SCLiveZoomies)) return;
+                    }
+                }
+            }
             if (random(0,1)<a.trait().friendly) {
-                constexpr int social[]={SCLiveCuddle,SCLiveGroom,SCLiveSleepTogether,SCLiveChase,SCLiveWrestle,SCLiveSteal};
-                if (attempt(social[pick(gentle ? 3 : 6)])) return;
+                constexpr int social[]={SCLiveCuddle,SCLiveGroom,SCLiveSleepTogether,SCLiveBoop,
+                                        SCLiveChase,SCLiveWrestle,SCLiveSteal,SCLiveHighFive,SCLiveLeapfrog,SCLiveDuet};
+                if (attempt(social[pick(gentle ? 4 : 10)])) return;
             }
             if (!gentle && random(0,1)<.19) {
                 if (a.species==SCSpeciesCat && attempt(SCLiveKnock)) return;
@@ -1131,9 +1662,10 @@ struct SCLivingWorld {
         controls(in,area,dt);
         watch(in,area);
         if (request.event) {
+            gestures.count=0;
             perform(request,area,in,true);
             request={};
-        } else surprise(in,area,dt);
+        } else if (!gesture(in,area,dt)) surprise(in,area,dt);
         pointer=in.pointer;
         running=true;
         int steps=std::max(1,int(std::ceil(dt*90.)));
@@ -1170,7 +1702,7 @@ struct SCLivingWorld {
             f.phase=driven ? limit(a.clipTime,0,1) : in.primary->phase;
             f.opacity=driven ? a.fade*limit(a.opacity,0,1) : in.primary->opacity;
             f.move=a.move;
-            f.ledge=a.support.key;
+            f.ledge=a.wall && !a.staging ? a.wall : a.support.key;
             bool leaping=a.staging && a.landing.key;
             f.event=leaping ? SCLiveJump : (a.staging ? 0 : a.event);
             f.eventPhase=leaping ? limit(a.approach/(a.flight+.23),0.,1.) : (a.staging ? 0. : a.t());
@@ -1212,6 +1744,13 @@ extern "C" {
 SCLivingWorld *sc_living_new(uint64_t seed) { return new(std::nothrow) SCLivingWorld(seed); }
 void sc_living_free(SCLivingWorld *w) { delete w; }
 void sc_living_reset(SCLivingWorld *w) { if (w) *w=SCLivingWorld(w->seed); }
+void sc_living_habit(SCLivingWorld *w,int32_t slot,uintptr_t petKey,uintptr_t favorite,
+                     int32_t routine,int32_t hour) {
+    if (!w || slot<0 || slot>=actors) return;
+    if (routine<SCLiveAdaptive || routine>SCLiveClassic) routine=SCLiveClassic;
+    if (hour<0 || hour>23) hour=-1;
+    w->habit[slot]={petKey,favorite,routine,hour};
+}
 void sc_living_force(SCLivingWorld *w,int32_t event,int32_t actor,int32_t partner,uintptr_t prop) {
     if (w) w->request={event,actor,partner,prop};
 }

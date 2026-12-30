@@ -6,7 +6,7 @@
 namespace win {
 enum class Hat : uint32_t {
     none, beanie, cap, crown, top, sprout, beret, wizard, mushroom, daisy, frog, chef, cowboy, party, propeller, pirate, berry, sailor, duck, hearts,
-    halo, saucer, night, ribbon, santa, deer, elf, frost, cookie, pine, teacup, post, vinyl, tulip, planet, trail
+    halo, saucer, night, ribbon, santa, deer, elf, frost, cookie, pine, teacup, post, vinyl, tulip, planet, trail, orange
 };
 enum class Clothes : uint32_t {
     none, knit, varsity, overalls, sailor, rain, tux, bee, stars, argyle, explorer, check, claus, nordic, elf, snow, icing, tinsel, cafe, courier,
@@ -35,7 +35,8 @@ constexpr Piece hats[] = {
     {L"Party", 0x25baca}, {L"Propeller", 0xffb025}, {L"Pirate", 0x363252}, {L"Strawberry", 0xf64363}, {L"Sailor cap", 0xf4f3e2},
     {L"Duckling", 0xffd03f}, {L"Hearts", 0xff406a}, {L"Halo", 0xffd33e}, {L"UFO", 0x709bdb}, {L"Nightcap", 0x796bd5}, {L"Ribbon", 0xf5417c},
     {L"Santa hat", 0xe12939}, {L"Antlers", 0x995832}, {L"Elf hat", 0x169565}, {L"Snow hat", 0x333353}, {L"Cookie", 0xcf7639}, {L"Fir tree", 0x139258},
-    {L"Teacup", 0x4cbaba}, {L"Post cap", 0x3860a9}, {L"Vinyl", 0xef4778}, {L"Tulip", 0xf45565}, {L"Planet", 0x8961db}, {L"Trail hat", 0xb97446}
+    {L"Teacup", 0x4cbaba}, {L"Post cap", 0x3860a9}, {L"Vinyl", 0xef4778}, {L"Tulip", 0xf45565}, {L"Planet", 0x8961db}, {L"Trail hat", 0xb97446},
+    {L"Orange", 0xff901e}
 };
 constexpr Piece clothes[] = {
     {L"None", 0}, {L"Sweater", 0xd44451}, {L"Varsity", 0x328568}, {L"Overalls", 0x346bb5}, {L"Sailor", 0x284e94}, {L"Raincoat", 0xffbd29},

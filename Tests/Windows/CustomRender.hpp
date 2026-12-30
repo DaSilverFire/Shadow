@@ -226,7 +226,7 @@ void wildRenders(Studio &studio, const fs::path &creator, const fs::path &out) {
         ++count;
     }
     images.flush();
-    expect(originals == 3 && count == 109 && families.size() == 14, "all template species");
+    expect(originals == 3 && count == 118 && families.size() == 14, "all template species");
     std::printf("Minimum groomed or new cat clearance at 224 px: %d px\n", images.clearance);
     expect(images.clearance >= 0, "groomed or new pet clipped in idle or paw view");
     std::printf("PASS %d Direct3D frames, %d groomed templates, three wild cats, three recipes, 14 rigs\n",
@@ -270,7 +270,7 @@ void renders(Studio &studio, const fs::path &creator, const fs::path &out, bool 
     images.flush();
     std::printf("Minimum clearance at 224 px: %d px\n", images.clearance);
     expect(images.clearance >= 0, "full silhouette inside idle and paw editor tiles");
-    expect(images.subjects == 145, "109 templates, 32 designs, 4 recipes");
+    expect(images.subjects == 154, "118 templates, 32 designs, 4 recipes");
     std::printf("PASS %d Direct3D frames of %d fits and material controls\n", images.frames,
                 images.subjects);
 }

@@ -6,7 +6,7 @@ namespace win::signin {
 namespace {
 const shadowSetup::UserLinks &mine() {
 #ifdef SHADOW_ROOM_PREVIEW
-    static const auto links = shadowSetup::UserLinks::current(L"Shadow Drag Preview", L"Shadow Drag Preview.exe");
+    static const auto links = shadowSetup::UserLinks::current(L"Shadow Playroom Preview", L"Shadow Playroom Preview.exe");
 #else
     static const auto links = shadowSetup::UserLinks::current(L"Shadow", L"Shadow.exe");
 #endif

@@ -9,6 +9,7 @@
 #include "Stage.hpp"
 #include "Voice.hpp"
 #include "World.hpp"
+#include "Taskbar.hpp"
 #include "ScreenSurvey.hpp"
 #include "Writing.hpp"
 #include "ArtWatch.hpp"
@@ -219,6 +220,8 @@ class Desktop {
     Battery battery;
     Menus menus;
     Manners manners;
+    PointerRegion region;
+    bool foregroundFull = false;
     Prefs prefs;
     CatRef cat;
     bool coming = false; // another one, who is still being opened

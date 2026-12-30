@@ -3,6 +3,7 @@
 // before Done. The counterpart of PetStudio.swift, WardrobeShelf.swift, StudioPreview.swift and
 // PetColors.swift. And at the end where the dot gets its colours, as in DotEditor.swift.
 #include "Pages.hpp"
+#include "NewPets.hpp"
 #include "PetFraming.hpp"
 #include "PoseEditor.hpp"
 #include "PetFiles.hpp"
@@ -755,7 +756,7 @@ void Pages::farewell() {
     const Box in = ui.card(L"Remove " + name + L" from Pets?", all, wide, 64 + high + 20 + 40 + 18, open, false);
     ui.paragraph(says, {in.x, in.y, in.w, high}, small_, ui.look.ink(.84));
     const Press pale = Press::pale(40), strong = Press::strong(40);
-    const wstring remove = wstring(L"Remove ") + speciesInfo(d.dressed->family).noun;
+    const wstring remove = wstring(L"Remove ") + appearanceNoun(d.dressed->name, speciesInfo(d.dressed->family).noun);
     const double w = ui.widthOf(strong, remove), c = ui.widthOf(pale, L"Cancel"), y = in.bottom() - 40;
     const Box stay{in.right() - w - 8 - c, y, c, 40};
     ui.describe(id("stay"), stay, L"Cancel");
@@ -2360,7 +2361,10 @@ void Pages::shelf(const Box &b) {
         if (!std::exchange(s.seen, true))
             open(chosen / 6);
         const double down = ui.scroll(list, view, length);
-        const int sheet = std::clamp(int(std::lround(down / each)), 0, sheets - 1);
+        // A last page with a single row stops half a page from the previous
+        // one. Ui::scroll snaps to device pixels, which can round that tie down.
+        const bool atEnd = length - view.h - down <= .5 / k + 1e-6;
+        const int sheet = atEnd ? sheets - 1 : std::clamp(int(std::lround(down / each)), 0, sheets - 1);
         // A few with every picture, those one can see first.
         if (d.dressed->name == d.base) {
             const auto *file = CatFile::named(d.base);
@@ -2392,6 +2396,11 @@ void Pages::shelf(const Box &b) {
         const int next = ui.choice(id("piece", int(d.rack)), boxes, chosen, [&](int i, const Box &c, bool on, double lit, bool focused) {
             if (c.bottom() < view.y || c.y > view.bottom())
                 return;
+            const Box visible = c.shared(view);
+            if (visible.h > .5) {
+                const Id group = id("piece", int(d.rack));
+                ui.describe(Ui::choiceKey(group, i), visible, pieces[i].name, Ui::Role::Option, on, group);
+            }
             tile(c, s.pictures[size_t(i)], pixels, pieces[i].name, on, lit, focused, i == 0);
         }, {}, 3);
         ui.unclip();
@@ -2427,7 +2436,10 @@ void Pages::shelf(const Box &b) {
                 const bool can = to >= 0 && to < sheets, was = ui.enabled;
                 const double solid = ui.fade;
                 ui.enabled = was && can, ui.fade = can ? solid : solid * .4;
-                if (ui.press(id(name, int(d.rack)), Box::around({x, y + beside / 2}, beside, beside), disc, L"", icon, what))
+                const Id key = id(name, int(d.rack));
+                const Box button = Box::around({x, y + beside / 2}, beside, beside);
+                ui.describe(key, button, what);
+                if (ui.press(key, button, disc, L"", icon, what))
                     open(to), ui.again();
                 ui.enabled = was, ui.fade = solid;
             };

@@ -4,6 +4,7 @@
 #include "Encode.hpp"
 #include "RenderComparison.hpp"
 #include "Updates.hpp"
+#include <map>
 #include <set>
 #include <stdexcept>
 
@@ -122,8 +123,18 @@ static void tallTextCursors() {
 }
 static void designs() {
     Prefs prefs;
-    constexpr size_t expected[] = {18, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4};
+    constexpr size_t expected[] = {18, 21, 11, 11, 6, 6, 7, 7, 6, 4, 6, 7, 4, 4};
     static_assert(std::size(expected) == std::size(families));
+    // The new bodies share motion guides but keep their own species names.
+    const std::map<wstring, wstring> names{
+        {L"Lotus", L"axolotl"}, {L"Kiwi", L"gecko"}, {L"Shelly", L"turtle"},
+        {L"Oat", L"capybara"}, {L"Clove", L"capybara"}, {L"Nimbus", L"chinchilla"},
+        {L"Lilac", L"chinchilla"}, {L"Burr", L"hedgehog"}, {L"Posy", L"hedgehog"}};
+    for (const auto &[name, noun] : names) {
+        Prefs sample;
+        sample.choose(name);
+        check(sample.cat == name && sample.newName() == L"My " + noun, "new body name");
+    }
     for (auto family : families) {
         const auto kind = prefs.everyone(family);
         check(kind.size() == expected[family], "correct number of pets in each family");
@@ -134,7 +145,9 @@ static void designs() {
         prefs.chooseKind(family);
         check(prefs.cat == speciesInfo(family).favorite, "first choice for each family");
         prefs.choose(kind[0]);
-        check(prefs.newName() == wstring(L"My ") + speciesInfo(family).noun, "default name");
+        const auto special = names.find(kind[0]);
+        const wstring noun = special == names.end() ? speciesInfo(family).noun : special->second;
+        check(prefs.newName() == L"My " + noun, "default name");
         const wstring id = Prefs::newId();
         Profile created;
         created.base = kind[0];
@@ -147,7 +160,7 @@ static void designs() {
         prefs.keep(id, created);
         prefs.choose(id);
         check(prefs.family() == family && prefs.everyone(family).back() == id, "custom design belongs to its species");
-        check(prefs.label(id).find(wstring(L"Custom ") + speciesInfo(family).noun) != wstring::npos, "correct species label");
+        check(prefs.label(id).find(L"Custom " + noun) != wstring::npos, "correct species label");
         check(prefs.newName() == created.nickname + L" 2", "unique default name");
         check(!created.finish.plain(), "features require a custom thumbnail");
         prefs.chooseKind(family == SCSpeciesCat ? SCSpeciesDog : SCSpeciesCat);
@@ -236,7 +249,7 @@ static void creatorDesigns() {
         check(stable, "the styled rest mesh keeps the original joints and weights");
     }
     check(kittens + puppies > 0 && !PetDesign::find(L"unavailable"), "known and missing creator keys");
-    if (CatFile::all().size() == 109)
+    if (CatFile::all().size() == 118)
         check(kittens == 16 && puppies == 16 && keys.size() == 32, "sixteen looks for each creator");
     for (int i = 0; i < 6; ++i) {
         const auto f = freshSets[i].outfit();
@@ -1490,7 +1503,7 @@ static void comparisonLimits() {
 // A profile view catches the prints on the fabric. From behind, the bag is no longer
 // obscured by the head. Check that each of the 24 pieces takes its own dye on the GPU.
 static void renderOutfits(Studio &studio, const wstring &out) {
-    check(CatFile::all().size() == 109, "complete catalog for outfit renders");
+    check(CatFile::all().size() == 118, "complete catalog for outfit renders");
     constexpr int side = 320;
     constexpr double angles[] = {-.3, 1.45, -2.75};
     constexpr const wchar_t *models[] = {L"Shadow", L"Biscuit", L"Ember", L"Clover", L"Jun", L"Bandit"};

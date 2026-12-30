@@ -181,7 +181,7 @@ inline void catalog(Camera &c) {
                         c.clearance);
         }
     }
-    c.check(count == 109 && families.size() == 14, "109 stock pets and 14 families");
+    c.check(count == 118 && families.size() == 14, "118 stock pets and 14 families");
 }
 
 inline void reuse(Camera &c) {
@@ -561,7 +561,7 @@ inline void livingRenderChecks(Studio &studio, const wstring &folder = L"") {
     living_render::accessories(camera);
     living_render::photos(camera);
     living_render::catalog(camera);
-    std::printf("PASS Living rendering: %d checks, %d direct draws, 109 bodies, 14 families, "
+    std::printf("PASS Living rendering: %d checks, %d direct draws, 118 bodies, 14 families, "
                 "8 photo rotations, minimum margin %d px\n",
                 camera.checks, camera.draws, camera.clearance);
 }

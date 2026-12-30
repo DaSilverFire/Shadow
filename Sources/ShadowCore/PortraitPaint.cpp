@@ -2,6 +2,7 @@
 // template. Picking uses posed vertices, painting uses their fitted rest
 // positions. Nothing here mutates a model, an animation or the coat's UVs.
 #include "Model.hpp"
+#include "SurfaceNose.hpp"
 #include <cstring>
 #include <limits>
 
@@ -209,6 +210,7 @@ struct SCPaintSurface {
     SCPortrait cached{};
     int bones;
     bool canine,bunny;
+    shadow::SurfaceNose markings;
     Socket eye;
     uint32_t firstHead=0;
     std::vector<std::array<float,3>> neutral;
@@ -227,6 +229,8 @@ struct SCPaintSurface {
     bool feature(int part,V3 v) const {
         if (part!=2) return false;
         const double x=std::abs(v.x);
+        if (markings && v.y < -1.25 && x<markings.halfWidth &&
+            std::abs(v.z-markings.height)<.066) return true;
         if (canine)
             return v.y< -1.112 && x<.205 && v.z>=1.035 && v.z<=1.275;
         // The procedural kitten/rabbit nose and cleft are shaded directly
@@ -238,6 +242,7 @@ struct SCPaintSurface {
         const auto &mesh=model.mesh;
         bones=mesh.boneCount;
         canine=model.dog; bunny=model.species==SCSpeciesRabbit;
+        markings=shadow::SurfaceNose::forModel(model);
         const int n=mesh.vertexCount;
         vertices.assign(input,input+n);
         for (const auto &v:vertices) {

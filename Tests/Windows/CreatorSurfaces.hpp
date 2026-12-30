@@ -186,6 +186,6 @@ void surfaces(Studio &studio, const fs::path &out) {
     std::printf("RENDER %d pets %zu families %d poses, %d picks, max error %.7f px, minimum %d changed pixels, %d edge cases\n",
                 count, families.size(), pictures, hits, worst, least, edges);
     std::printf("PAD %d real drawing tool poses, seven angles and two implements\n", tools);
-    expect(count == 109 && families.size() == 14 && hits >= count && pictures == 872 && tools == 1526, "catalog coverage");
+    expect(count == 118 && families.size() == 14 && hits >= count && pictures == 944 && tools == 1652, "catalog coverage");
     expect(!edges, "no opaque pixels cut by the preview tile");
 }

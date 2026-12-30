@@ -63,11 +63,37 @@ void grip() {
         }
     }
 }
+// For an unscaled handle the requested center must survive exactly.
+// At a different DPI Windows can resample an even bitmap to an odd width
+// and round its center up, e.g. 84 at 168 DPI becomes 27 with hotspot 14.
+// Permit only that half-pixel quantization on a resized readback.
+bool centeredTool(int requested, bool sameDpi, LONG width, LONG height, DWORD x, DWORD y) {
+    if (width <= 0 || width != height || x != y || x >= DWORD(width))
+        return false;
+    if (width == requested)
+        return x == DWORD(requested / 2);
+    return !sameDpi && std::abs(2LL * x - width) <= 1;
+}
 void toolHotspots() {
+    using SystemDpi = UINT(WINAPI *)();
+    const auto current = reinterpret_cast<SystemDpi>(
+        reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForSystem")));
+    const UINT system = current ? current() : 96u;
+    test(centeredTool(48, true, 48, 48, 24, 24) && centeredTool(84, false, 27, 27, 14, 14) &&
+             centeredTool(120, false, 19, 19, 10, 10) && centeredTool(84, false, 27, 27, 13, 13),
+         "exact and nearest-half scaled hardware centers");
+    test(!centeredTool(84, true, 27, 27, 14, 14) && !centeredTool(84, false, 27, 27, 14, 13) &&
+             !centeredTool(84, false, 27, 27, 15, 15) && !centeredTool(84, false, 28, 28, 15, 15) &&
+             !centeredTool(84, false, 84, 84, 43, 43) && !centeredTool(48, true, 48, 48, 23, 23) &&
+             !centeredTool(84, false, 27, 28, 14, 14),
+         "reject actual offset, changed same-DPI size and nonsquare readbacks");
     for (const UINT dpi : {96, 120, 144, 168, 192, 240, 288, 384}) {
         for (auto role : {Arrow::Dot, Arrow::Link, Arrow::Grab, Arrow::Grabbing, Arrow::Working,
                           Arrow::Precision, Arrow::Cell, Arrow::ZoomIn, Arrow::ZoomOut, Arrow::Help,
                           Arrow::Copy, Arrow::Alias, Arrow::Menu, Arrow::Unavailable, Arrow::Remove}) {
+            const int requested = std::min(256, (Pointer::cursorSide(dpi) * 48 + 16) / 32);
+            const auto raster = toolPixels(requested, requested / 48., role, {});
+            test(raster.size() == size_t(requested) * requested * 4, "complete tool raster");
             const auto cursor = Pointer::tool(dpi, role, {});
             ICONINFO info{};
             const bool inspected = cursor && GetIconInfo(cursor, &info);
@@ -80,8 +106,11 @@ void toolHotspots() {
                 DeleteObject(info.hbmColor);
             if (cursor)
                 DestroyCursor(cursor);
-            test(read && !info.fIcon && bitmap.bmWidth == bitmap.bmHeight &&
-                     info.xHotspot == DWORD(bitmap.bmWidth / 2) && info.yHotspot == info.xHotspot,
+            if (role == Arrow::Dot)
+                std::printf("DPI %u on %u, requested %d, observed %ld x %ld, hotspot %lu,%lu\n",
+                            dpi, system, requested, bitmap.bmWidth, bitmap.bmHeight, info.xHotspot, info.yHotspot);
+            test(read && !info.fIcon && centeredTool(requested, dpi == system, bitmap.bmWidth,
+                                                    bitmap.bmHeight, info.xHotspot, info.yHotspot),
                  "actual cursor bitmap is centred at the hardware hotspot");
         }
         const int side = int(44 * dpi / 96);

@@ -262,7 +262,7 @@ void Pages::names() {
             openSounds();
     } else if (house.preview && !panel && all.w >= 850 && !(page == Page::Cats && browsing)) {
         const Box badge{group.right() + 11, 12, 145, 31};
-        ui.words(L"Drag preview", badge, {13, 750}, ui.look.soft(), Side::Middle);
+        ui.words(L"Playroom preview", badge, {13, 750}, ui.look.soft(), Side::Middle);
     }
     const int was = int(page);
     const int next = ui.choice(
@@ -332,7 +332,7 @@ const wchar_t *Pages::petStatus() const {
     if (!prefs.enabled)
         return L"Preview paused";
     if (where == Where::Panel)
-        return L"In Living Preview";
+        return L"In Playroom preview";
     constexpr const wchar_t *views[] = {L"In the sunroom", L"In the orchard", L"By the sea",
                                         L"In the mountains", L"By the pond"};
     return views[std::clamp(prefs.playScene, 0, int(std::size(views)) - 1)];
@@ -402,6 +402,10 @@ void Pages::cats() {
         {L"Honey", {1., 1.09}},    {L"Berry", {1., 1.09}},     {L"Bjorn", {1., 1.09}},
         {L"Nibbles", {1., 1.09}},  {L"Sesame", {1., 1.09}},    {L"Boba", {1., 1.09}},
         {L"Crumble", {1., 1.09}},  {L"Fudge", {1., 1.09}},     {L"Wisp", {1., 1.09}},
+        {L"Oat", {.94, 1.08}}, {L"Clove", {.94, 1.08}},
+        {L"Nimbus", {.80, 1.10}}, {L"Lilac", {.80, 1.10}},
+        {L"Burr", {.92, 1.08}}, {L"Posy", {.92, 1.08}},
+        {L"Lotus", {.87, 1.09}}, {L"Kiwi", {.89, 1.09}}, {L"Shelly", {1., 1.09}},
         {L"Biscuit", {.91, .84}}};
     const auto &base = prefs.base(prefs.cat);
     const auto it = roomFor.find(base);
@@ -432,7 +436,11 @@ void Pages::cats() {
                                   : std::max(head + 3., (all.h * .788 - a - b - gap - 44) / 2);
     const auto *file = prefs.file();
     const auto *style = prefs.profile().finish.design(prefs.profile().base);
-    const wstring name = prefs.called(), kind = prefs.profile().fit ? L"Moves like " + speciesInfo(prefs.movement()).withArticle() : style ? style->title : prefs.profile().isMade() ? wstring(L"Custom ") + speciesInfo(family).noun : file ? file->breed : L"";
+    const wstring name = prefs.called();
+    const wstring kind = prefs.profile().fit ? L"Moves like " + speciesInfo(prefs.movement()).withArticle()
+                          : style ? style->title
+                          : prefs.profile().isMade() ? wstring(L"Custom ") + appearanceNoun(base, speciesInfo(family).noun)
+                          : file ? file->breed : L"";
     const wstring status = stage && stage->isPetted() && prefs.enabled
                                ? wstring(speciesInfo(prefs.movement()).affection)
                                : (kind.empty() ? L"" : kind + L"  ·  ") + petStatus();

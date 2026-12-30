@@ -284,7 +284,7 @@ struct Model : Proof {
             prefs.living.furniture.clear();
             const int actor = event == SCLiveDizzy ? 1 : 0;
             unsigned prop = 0;
-            if (event == SCLiveKnock || event >= SCLiveBoxNap) {
+            if (event == SCLiveKnock || (event >= SCLiveBoxNap && event <= SCLiveToy)) {
                 const int which = event == SCLiveKnock    ? SCLiveFoodItem
                                   : event == SCLiveBoxNap ? SCLiveBoxItem
                                                           : event - SCLiveBed + 1;
@@ -295,13 +295,37 @@ struct Model : Proof {
             }
             fresh();
             scene.request(event, actor, -1, prop);
-            bool played = false, drop = false, box = false;
+            bool played = false, drop = false, box = false, jumped = false;
             int ticks = 0;
             for (; ticks < 1080; ++ticks) {
                 step();
                 const auto &a = scene.actors[actor];
+                if (a.event == SCLiveJump)
+                    jumped = true;
                 if (a.event == event) {
                     played = true;
+                    if (event == SCLiveLedgePeek || event == SCLiveBalance)
+                        check(jumped && a.ledge != 0, "jump reached its window first");
+                    if (event == SCLiveLedgePeek) {
+                        const double phase = a.eventPhase;
+                        const double dip = ramp(.465,.61,phase) * (1. - ramp(.827,.982,phase));
+                        const auto clip = scene.lowerEdge(actor);
+                        check((dip > 0.) == bool(clip) && (!clip || *clip == a.anchor.y),
+                              "peek only behind its own ledge");
+                        const double projected = a.anchor.y + .30 * a.size * dip;
+                        check(std::abs(scene.pose(actor).anchor.y - projected)<.01 &&
+                              std::abs(scene.drawing(actor).anchor.y - projected)<.01,
+                              "peek pose and portrait agree");
+                    }
+                    if (event == SCLiveClimb || event == SCLiveSlide)
+                        check(a.ledge && (event == SCLiveClimb || jumped), "valid climbing or sliding edge");
+                    if (event == SCLiveHighFive || event == SCLiveLeapfrog ||
+                        event == SCLiveBoop || event == SCLiveDuet) {
+                        check(a.partner > 0 && a.partner < SCLivePetLimit, "paired event has partner");
+                        const auto &mate = scene.actors[a.partner];
+                        check(a.lead && mate.partner == actor && mate.event == event &&
+                              std::abs(a.eventPhase - mate.eventPhase) < .0001, "paired movement in sync");
+                    }
                     if (event == SCLiveBoxNap && a.eventPhase > .24 && a.eventPhase < .70) {
                         const auto edge = scene.lowerEdge(actor);
                         check(edge && *edge < scene.props[0].anchor.y + .055 * scene.props[0].size &&
@@ -324,7 +348,120 @@ struct Model : Proof {
             if (event == SCLiveBoxNap)
                 check(box, "box contact");
         }
-        std::puts("PASS all 23 forced events with projected actors");
+        std::puts("PASS all 34 forced events with projected actors");
+    }
+    void walls() {
+        const auto original = in.windows;
+        prefs.living.furniture.clear();
+        for (const int event : {SCLiveClimb, SCLiveSlide}) {
+            for (const bool left : {false,true}) {
+                // Flush one side to the work-area boundary so the engine
+                // must choose the opposite edge rather than the nearer one.
+                in.windows = {{427, {left ? 420. : 0., 250., 610., 195.}, 1}};
+                fresh();
+                scene.request(event,0);
+                for (int n=0; n<500; ++n) {
+                    step();
+                    if (scene.actors[0].event==event && scene.actors[0].eventPhase>.38) break;
+                }
+                const auto &a=scene.actors[0];
+                check(a.event==event && a.ledge==427 && (a.side>0)==left, "open side selected");
+                const auto start=a.anchor;
+                in.windows.front().box.left+=left ? -14. : 14.;
+                step();
+                check(a.event==event && a.ledge==427 &&
+                      std::abs(a.anchor.x - start.x - (left ? -14. : 14.))<.02,
+                      "carry the climbing pet with its own window");
+                in.windows.clear();
+                step();
+                check(!a.ledge && a.event==SCLiveFall, "close releases the edge");
+                warm(72);
+                check(!a.ledge && !scene.lowerEdge(0), "removed window leaves no clip");
+            }
+        }
+        in.windows = original;
+        std::puts("PASS climb and slide on both sides, moving and closing windows");
+    }
+    void encounters() {
+        const auto original = prefs.living;
+        prefs.living.furniture.clear();
+        prefs.living.pointerPlay = false;
+        prefs.living.spontaneous = true;
+        prefs.living.windows = true;
+        in.hour = 19;
+        const auto saved = prefs.living.encode();
+        fresh();
+        std::set<int> seen;
+        int shared = 0;
+        for (int i=0; i<36000; ++i) {
+            step(1./24.);
+            const auto &cast = scene.actors;
+            for (int j=0; j<3; ++j) {
+                const auto &a = cast[j];
+                if (!a.visible || !a.lead || a.eventPhase < .40 || a.eventPhase > .60) continue;
+                if (a.event == SCLiveClimb || a.event == SCLiveSlide) {
+                    check(a.ledge != 0, "spontaneous window contact");
+                    seen.insert(a.event);
+                }
+                if (a.event == SCLiveDuet || a.event == SCLiveBoop || a.event == SCLiveHighFive ||
+                    a.event == SCLiveLeapfrog || a.event == SCLiveTag) {
+                    check(a.partner>=0 && a.partner<3 && a.partner!=j, "automatic partner");
+                    const auto &mate = cast[a.partner];
+                    check(mate.visible && mate.event==a.event && mate.partner==j &&
+                          std::abs(a.eventPhase-mate.eventPhase)<.0001, "automatic pair in sync");
+                    ++shared;
+                    seen.insert(a.event);
+                }
+            }
+            if (seen.size()==7) break;
+        }
+        for (const auto event : seen)
+            std::printf("Automatic %s\n", narrow(LivingArt::action(event)).c_str());
+        check(seen.size()==7 && shared>0,"two window and five friend activities occur spontaneously");
+        check(saved==prefs.living.encode(), "automatic play does not teach a preference");
+        prefs.living.spontaneous=false;
+        prefs.living.windows=false;
+        fresh();
+        for (int i=0; i<600; ++i) {
+            step(1./24.);
+            for (const auto &a:scene.actors)
+                check(!a.event, "no activity with windows and spontaneous play off");
+        }
+        in.hour.reset();
+        prefs.living=original;
+        std::puts("PASS two automatic window activities, five paired games and quiet controls");
+    }
+    void gestures() {
+        const auto old = prefs.living;
+        prefs.living.windows = false;
+        for (int e : {SCLivePounce, SCLiveOrbit}) {
+            for (int mode=0;mode<6;++mode) {
+                prefs.living.pointerPlay = mode != 1;
+                in.reduced = mode == 2;
+                in.allowPointerPlay = mode != 3;
+                in.dragging = mode == 4;
+                fresh();
+                if (mode == 5) in.touch = {1,0,1};
+                bool seen = false;
+                for (int i=0;i<=64;++i) {
+                    const double t=6.283185307179586*i/60.;
+                    in.pointer = {439.+in.size*.94*std::sin(e==SCLivePounce ? 2.9*t : t),
+                                  460.+(e==SCLiveOrbit ? in.size*.94*std::cos(t) : 0.)};
+                    step();
+                    const int actual=scene.actors[0].event;
+                    if (actual==SCLivePounce || actual==SCLiveOrbit) {
+                        check(mode==0 && actual==e,"opt-in gesture gate");
+                        seen=true;
+                    }
+                }
+                check(seen==(mode==0), "gesture result "+std::to_string(e)+" mode "+std::to_string(mode));
+                in.touch = {};
+                in.allowPointerPlay=true;
+                in.dragging = in.reduced = false;
+            }
+        }
+        prefs.living=old;
+        std::puts("PASS unforced wiggle and circle, opt-out, reduced, protected, drag and held");
     }
     void edges() {
         prefs.living.furniture.clear();
@@ -407,10 +544,14 @@ struct Model : Proof {
     }
 };
 inline void simulate() {
+    Model ambient;
+    ambient.encounters();
     Model m;
     m.shelves();
     m.events();
+    m.walls();
+    m.gestures();
     m.edges();
-    std::printf("PASS %d simulation frames, %d adapter checks\n", m.frames, m.checks);
+    std::printf("PASS %d simulation frames, %d adapter checks\n", m.frames + ambient.frames, m.checks + ambient.checks);
 }
 } // namespace win::living_tests

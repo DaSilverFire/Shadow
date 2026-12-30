@@ -6,9 +6,9 @@ import UniformTypeIdentifiers
 
 /// Keep the development profile separate even when launched from a mounted image.
 enum LivingBuild {
-    static let previewID = "local.shadowcat.setup109.preview060"
+    static let previewID = "local.shadowcat.playroom135.preview070"
     static func conflicts(_ id: String?) -> Bool {
-        id=="local.shadowcat.companion" || id=="local.shadowcat.living95.preview060"
+        id=="local.shadowcat.companion" || id=="local.shadowcat.habitats133.preview070" || id=="local.shadowcat.setup109.preview060" || id=="local.shadowcat.living95.preview060"
             || id=="local.shadowcat.soundlibrary107.preview060"
             || id=="local.shadowcat.lift105.preview060" || id=="local.shadowcat.imprint103.preview060" || id=="local.shadowcat.undercover101.preview060"
             || id=="local.shadowcat.wallpaper97.preview060" || id=="local.shadowcat.paper99.preview060"
@@ -117,10 +117,18 @@ struct LivingLayout: Codable, Equatable {
     var pickup=CarryButton.off
     var occupants:[LivingSeat]=[]
     var nature:[String:PetNature]=[:]
+    /// Optional so every 0.6 room still opens. A separate entry per design
+    /// keeps a guest and a pet with the same name from sharing a routine.
+    var habits:[String:LivingHabit]?
     var objects:[PlacedItem]=[]
     var cursor=CursorFinish()
     var valid:Bool {
-        occupants.count<=2 && Set(occupants.map(\.identity)).count==occupants.count &&
+        if let habits {
+            guard habits.count<=2048, habits.allSatisfy({ id, habit in
+                !id.isEmpty && id.utf8.count<=512 && habit.valid
+            }) else {return false}
+        }
+        return occupants.count<=2 && Set(occupants.map(\.identity)).count==occupants.count &&
         occupants.allSatisfy { [0,5,15,30,60].contains($0.duration) && $0.name.utf8.count<=512 } &&
         objects.count<=12 && Set(objects.map(\.id)).count==objects.count &&
         objects.allSatisfy(\.valid) && (0.25...1).contains(cursor.intensity) && cursor.tint<=0xffffff
@@ -226,6 +234,7 @@ final class LivingBook: ObservableObject {
         if seat.guest {
             guests[id]=nil
             layout.nature.removeValue(forKey:seat.identity)
+            layout.setHabit(LivingHabit(),for:seat.identity)
             let file=url(id)
             if FileManager.default.fileExists(atPath:file.path) {
                 do {try FileManager.default.removeItem(at:file)}

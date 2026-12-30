@@ -181,6 +181,12 @@ def lionhead(a,y,z):
 
 
 def bridge_head(x,y,z,shape,ear=None,tufts=0,rabbit=None,poodle=False,pug=False,silhouette=""):
+    from playroom import STYLES, profile as playroom_profile
+    if silhouette in STYLES:
+        return playroom_profile(x,y,z,silhouette)
+    if silhouette in ("axolotl","gecko","turtle"):
+        from pond import profile
+        return profile(x,y,z,silhouette)
     f=shell(x,y,z,shape)
     a=np.abs(x)
     if silhouette in ("ferret","squirrel","hamster","cavy"):

@@ -98,11 +98,14 @@ void libraryUI(Studio &studio, const wstring &folder) {
     const int start = checks;
     auto &supply = PetSupply::shared();
     expect(!supply.adjacent().empty() && !supply.ready(L"Honey"), "private offline pack");
-    const std::set<wstring> arrivals{L"Leo", L"Lumi", L"Sola"};
+    const std::set<wstring> arrivals{L"Kiwi", L"Lotus", L"Shelly", L"Burr", L"Posy",
+                                     L"Nimbus", L"Lilac", L"Clove", L"Oat"};
+    const bool preview = supply.ready(L"Lotus");
+    const size_t available = preview ? 97 : 106;
     uint64_t arrivalBytes = 0;
     for (const auto &name : arrivals) {
         const auto *entry = supply.find(name);
-        expect(entry && !entry->included, "every newcomer is available in the optional pack");
+        expect(entry && entry->included == preview, "all nine new pets share the intended delivery mode");
         arrivalBytes += entry->length;
     }
     const auto family = [](int i) { return id("family tile", i); };
@@ -167,7 +170,10 @@ void libraryUI(Studio &studio, const wstring &folder) {
                     expect(c.enabled && c.checked == (i == selected) && c.role == Ui::Role::Option &&
                                c.name.starts_with(title),
                            "named and selected family in original order");
-                    expect(c.name.ends_with(L"available to download") == (i > 1 && i < SCSpeciesCount),
+                    const bool habitat = i == SCSpeciesOtter || i == SCSpeciesFerret || i == SCSpeciesGuineaPig ||
+                                         i == SCSpeciesSquirrel || i == SCSpeciesHamster;
+                    const bool missing = i > 1 && i < SCSpeciesCount && !(habitat && preview);
+                    expect(c.name.ends_with(L"available to download") == missing,
                            "uninstalled families announce download availability");
                     expect(b.x > 0 && b.y > 0 && b.right() < bounds.wide && b.bottom() < bounds.high &&
                                std::abs(b.x - first.x - i % cols * dx) < .01 &&
@@ -224,34 +230,60 @@ void libraryUI(Studio &studio, const wstring &folder) {
                    "All pets opens library in the same surface");
             click(tab(5));
             expect(control(s, tab(5)).checked && control(s, tab(5)).name == L"New" &&
-                       control(s, item(L"Leo")).enabled && !queue.busy(),
+                       control(s, item(L"Burr")).enabled && !queue.busy(),
                    "New opens the gallery of arrivals without starting a transfer");
             save(s, prefix + L"New");
-            click(id("add shown"));
-            expect(control(s, id("confirm library")).name ==
-                       L"Get " + number(std::ceil(arrivalBytes / 100000.) / 10.) + L" MB",
-                   "Get all in New offers only the three big cats");
-            click(id("cancel library"));
+            for (const auto &[query, id_] : std::map<wstring, wstring>{
+                     {L"axolotl", L"Lotus"}, {L"gecko", L"Kiwi"}, {L"turtle", L"Shelly"},
+                     {L"golden capybara", L"Oat"}, {L"chestnut capybara", L"Clove"},
+                     {L"silver chinchilla", L"Nimbus"}, {L"violet chinchilla", L"Lilac"},
+                     {L"salt and pepper hedgehog", L"Burr"}, {L"apricot hedgehog", L"Posy"}}) {
+                click(id("find pet"));
+                s.type(query);
+                expect(control(s, item(id_)).enabled && !queue.busy(), "visible species search");
+                for (const auto &other : arrivals)
+                    if (other != id_)
+                        expect(std::none_of(ui.controls.begin(), ui.controls.end(),
+                                            [&](const auto &c) { return c.key == item(other); }),
+                               "breed search displays only that Habitat animal");
+                click(id("clear search"));
+            }
+            if (!preview) {
+                click(id("add shown"));
+                expect(control(s, id("confirm library")).name ==
+                           L"Get " + number(std::ceil(arrivalBytes / 100000.) / 10.) + L" MB",
+                       "New offers exactly the nine new animals");
+                click(id("cancel library"));
+            }
             click(id("select pets"));
             expect(control(s, tab(2)).checked && control(s, tab(2)).name == L"New",
                    "Select preserves the New filter");
-            click(id("select shown"));
-            expect(queue.selected() == arrivals, "exact newcomer identities in the cat family");
+            if (preview)
+                expect(!control(s, id("select shown")).enabled && queue.selected().empty(),
+                       "preview starters never enter a download");
+            else {
+                click(id("select shown"));
+                expect(queue.selected() == arrivals, "exact new identities across five movement families");
+            }
             click(tab(1));
             click(mark(L"Jun"));
             click(tab(2));
-            click(id("select shown"));
+            if (!preview)
+                click(id("select shown"));
             expect(queue.selected() == std::set<wstring>{L"Jun"},
                    "clearing New keeps choices made in Favorites");
+            if (preview)
+                click(tab(0));
             click(id("library family"));
-            click(family(SCSpeciesCat));
+            click(family(preview ? SCSpeciesCat : SCSpeciesOtter));
             click(id("find pet"));
-            s.type(L"snow leopard");
+            s.type(preview ? L"snow leopard" : L"axolotl");
             click(id("select shown"));
-            expect(queue.selected() == std::set<wstring>{L"Jun", L"Lumi"},
-                   "New combines with family and breed search, excluding the other big cats");
+            const wstring second = preview ? L"Lumi" : L"Lotus";
+            expect(queue.selected() == std::set<wstring>{L"Jun", second},
+                   "combined family and visible species search");
             click(tab(3));
-            expect(control(s, mark(L"Jun")).checked && control(s, mark(L"Lumi")).checked,
+            expect(control(s, mark(L"Jun")).checked && control(s, mark(second)).checked,
                    "Selected shows picks outside New and the active search");
             click(id("select pets"));
             expect(!queue.busy() && queue.selected().empty() && control(s, tab(5)).checked &&
@@ -336,7 +368,7 @@ void libraryUI(Studio &studio, const wstring &folder) {
             expect(queue.selected().empty(), "explicit clear all");
             s.pages.ui.focusKey(id("library tabs"));
             s.key('A', false, true);
-            expect(queue.selected().size() == 97 && !queue.selected().contains(L"Shadow") &&
+            expect(queue.selected().size() == available && !queue.selected().contains(L"Shadow") &&
                        !queue.selected().contains(L"Frankie"),
                    "select all skips starters");
             s.key(VK_TAB);
@@ -362,27 +394,31 @@ void libraryUI(Studio &studio, const wstring &folder) {
     s.frame();
     invoke(s, id("pet library"));
     invoke(s, id("select pets"));
-    queue.mark({L"Shadow", L"NotAPet", L"Jun", L"Honey", L"Jun", L"Timber", L"Leo"}, true);
+    queue.mark({L"Shadow", L"NotAPet", L"Jun", L"Honey", L"Jun", L"Timber", preview ? L"Leo" : L"Lotus"}, true);
     s.frame();
     expect(queue.selected().size() == 4, "skip installed, invalid and duplicate picks");
     invoke(s, id("get selected"));
     wait(s);
     expect(s.prefs.cat == L"Shadow" && queue.issue.empty() && queue.selected().empty() &&
                !queue.selecting() && queue.notice == L"4 pets added" && supply.ready(L"Jun") &&
-               supply.ready(L"Honey") && supply.ready(L"Timber") && supply.ready(L"Leo") &&
+               supply.ready(L"Honey") && supply.ready(L"Timber") && supply.ready(preview ? L"Leo" : L"Lotus") &&
                !supply.ready(L"Berry"),
            "only four selected pets installed with no active change");
     save(s, L"Panel-Complete");
     invoke(s, tab(5));
-    expect(control(s, item(L"Leo")).name == L"Use Leo",
+    expect(control(s, item(preview ? L"Burr" : L"Lotus")).name == (preview ? L"Use Burr" : L"Use Lotus"),
            "New still shows the installed newcomer first");
     invoke(s, id("select pets"));
-    invoke(s, id("select shown"));
-    expect(queue.selected().size() == 2 && !queue.selected().contains(L"Leo"),
-           "New selects only the two remaining newcomers");
+    if (!preview) {
+        invoke(s, id("select shown"));
+        auto remaining = arrivals;
+        remaining.erase(L"Lotus");
+        expect(queue.selected() == remaining, "New selects only the eight remaining newcomers");
+    } else
+        expect(!control(s, id("select shown")).enabled, "all new bodies already installed");
     invoke(s, tab(0));
     invoke(s, id("select shown"));
-    expect(queue.selected().size() == 93, "skip four newly installed pets");
+    expect(queue.selected().size() == available - 4, "skip four newly installed pets");
     const auto requested = queue.selected();
     invoke(s, id("get selected"));
     expect(queue.busy() && control(s, id("cancel pets")).enabled && queue.count() == requested.size(),

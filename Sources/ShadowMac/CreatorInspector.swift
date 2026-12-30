@@ -200,7 +200,7 @@ struct CreatorInspector: View {
             feature("Eyes","eye.fill"){ $0.eyeSize=0;$0.eyeSpacing=0;$0.eyeHeight=0 }
             sculpt("Size",\.eyeSize);sculpt("Spacing",\.eyeSpacing);sculpt("Height",\.eyeHeight)
             rule
-            feature("Ears","ear"){ $0.earSpread=0;$0.earTilt=0 }
+            feature(doc.crownHandles ? "Crown" : "Ears",doc.crownHandles ? "circle.dashed" : "ear"){ $0.earSpread=0;$0.earTilt=0 }
             sculpt("Spread",\.earSpread);sculpt("Tilt",\.earTilt)
             rule
             feature("Cheeks","face.smiling"){$0.cheeks=0}

@@ -18,6 +18,8 @@ sys.path[:0] = [str(ROOT), str(ROOT.parent / "Looks")]
 import bake
 import canine
 from coats import BASES, BOOK
+import pond
+import playroom
 from ink import SHAPES, mouth
 from sculpt import VERTEX, CENTRE, sculpt
 from surface import bridge_head, shell, surface_y
@@ -98,7 +100,12 @@ def place_inlays(design):
         x,_,z=xyz.T.copy()
         if design.base=="Frankie":z=(z+.019)/.927
         if design.species=="rabbit": xyz[:,0]=.963*(x-np.sign(x)*.262)+np.sign(x)*.323
-        xyz[:,1]+=surface_y(xyz[:,0],z,new)-surface_y(x,z,old)
+        if design.silhouette in playroom.STYLES:
+            playroom.eyes(xyz,np.zeros(3),new,old,design)
+        elif design.silhouette in pond.STYLES:
+            pond.eyes(xyz,np.zeros(3),new,old,design)
+        else:
+            xyz[:,1]+=surface_y(xyz[:,0],z,new)-surface_y(x,z,old)
         back=np.column_stack((xyz+CENTRE,np.ones(len(points))))@np.linalg.inv(root).T
         data.vertices.foreach_set("co",back[:,:3].ravel().astype("f4"))
         data.update()

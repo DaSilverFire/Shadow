@@ -12,7 +12,9 @@ import numpy as np
 
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from coats import BOOK,BASES,WILDCATS,body,head,tail,rgb,blend,smooth
+import pond
+import playroom
+from coats import BOOK,BASES,WILDCATS,POND,PLAYROOM,body,head,tail,rgb,blend,smooth
 from pocket import SHIFT, FAMILIES
 from surface import bridge_head,closed,normals,surface_y,shell,sweep
 
@@ -119,9 +121,17 @@ def sculpt(source,key,dest):
     # Sculpt the head and both ears in one continuous surface.
     def new(x,y,z):return bridge_head(x,y,z,**d.params())
     def was(x,y,z):return shell(x,y,z,BASES[d.base])
-    q,tri=closed(new,(-1.077,-1.101,-.718),(1.077,.808,1.558),step=.023)
+    studio=playroom if key in PLAYROOM else pond if key in POND else None
+    if studio:
+        q,tri=studio.crown(new,d)
+    else:
+        q,tri=closed(new,(-1.077,-1.101,-.718),(1.077,.808,1.558),step=.023)
     a=np.abs(q[:,0])
-    if d.ears=="lop":
+    if key in PLAYROOM:
+        lift=playroom.ear_weight(q,d)
+    elif key in POND:
+        lift=pond.frond_weight(q,d)
+    elif d.ears=="lop":
         lift=smooth(.493,.779,a)*smooth(-.462,-.218,q[:,1])
     elif d.species=="rabbit":
         lift=smooth(.376,.825,q[:,2])*smooth(.041,.167,a)
@@ -156,15 +166,25 @@ def sculpt(source,key,dest):
     v['co']=pts
     v['n']=normals(pts,indices)
     paint(v,dye)
+    if studio:
+        v,indices=studio.details(v,indices,d,mesh)
     groups.append((v,indices))
     pts,indices,joint,t=sweep(rest,*d.tail)
+    fin=pond.tail_shape(pts,t,rest,d) if key in POND else None
     j=np.floor(joint).astype(int)
-    v=mesh(pts,indices,31+j,np.minimum(42,32+j),joint-j,tail(t,key))
+    color=tail(t,key)
+    if fin is not None:
+        color=fin
+    v=mesh(pts,indices,31+j,np.minimum(42,32+j),joint-j,color)
+    if key in PLAYROOM:
+        v,indices=playroom.plume(v,indices,d,mesh)
     groups.extend([(v,indices),(crown,tri)])
     # Slip each lens along its normal onto the shell. Rabbits look a little farther out.
     for i in range(3,pc):
         v,indices=region(i)
-        if d.species not in ("cat","rabbit") and i==3:
+        if studio and i==3:
+            studio.nose(v,indices,d,paint)
+        elif d.species not in ("cat","rabbit") and i==3:
             v['co'][:,0]*=d.nose
             v['co'][:,1]-=d.head[3]-BASES[d.base][3]+(SHIFT if d.species=="ferret" else 0)
             v['n']=normals(v['co'].astype(float),indices)
@@ -178,7 +198,11 @@ def sculpt(source,key,dest):
             if d.species=="rabbit" and v['bone'][0,0]!=6:
                 shifted=.963*(x-np.sign(x)*.262)+np.sign(x)*.323
                 v['co'][:,0]=shifted
-            v['co'][:,1]+=surface_y(shifted,z,new)-surface_y(x,z,was)
+            if studio and v["bone"][0,0]!=6:
+                studio.eyes(v["co"],CENTRE,new,was,d)
+                v["n"]=normals(v["co"].astype(float),indices)
+            else:
+                v['co'][:,1]+=surface_y(shifted,z,new)-surface_y(x,z,was)
         groups.append((v,indices))
     canine = d.species not in ("cat","rabbit")
     if not canine:
@@ -187,7 +211,7 @@ def sculpt(source,key,dest):
         light=(source/"Mochi.cat").read_bytes()
         index=128+struct.unpack_from("<I",light,124)[0]
         textures[0]=np.frombuffer(light,"u1",side*side*4,index).reshape(side,side,4)
-    textures[1]=iris_pixels(side,iris,canine)
+    textures[1]=pond.iris_pixels(side,d) if key in POND else iris_pixels(side,iris,canine)
     for i in range(mc):
         kind=struct.unpack_from('<I',paints,i*32)[0]
         if kind in (4,5):
@@ -243,6 +267,11 @@ def sculpt(source,key,dest):
         n,first=struct.unpack_from('<2I',rows,slot*80+56)
         pitch=tracks[first:first+n,12]
         pitch[:]+=12.50*smooth(-18.,-39.,pitch)
+
+    if key in POND:
+        pond.carriage(tracks,d,rows)
+    elif key in PLAYROOM:
+        playroom.carriage(tracks,d,rows)
 
     positions,faces=[],[]
     nv=ni=0

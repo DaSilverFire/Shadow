@@ -1,10 +1,10 @@
 #!/bin/bash
-# Native, offline verification for the small 0.5.2 Mac distribution.
+# Native, offline verification for the small 0.7.0 Mac distribution.
 # Pass a folder produced by bundle.py and an unused review directory.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-if [[ $# -lt 2 || $# -gt 3 || ! -d "${1:-}/Cats" || -e "${2:-}" || ( $# == 3 && "${3:-}" != --showcase && "${3:-}" != --wild ) ]]; then
-    echo "Usage: Art/Checks/check-studio.sh COLLECTION FRESH_OUTPUT [--showcase|--wild]" >&2
+if [[ $# -lt 2 || $# -gt 3 || ! -d "${1:-}/Cats" || -e "${2:-}" || ( $# == 3 && "${3:-}" != --showcase && "${3:-}" != --library && "${3:-}" != --wild ) ]]; then
+    echo "Usage: Art/Checks/check-studio.sh COLLECTION FRESH_OUTPUT [--library|--showcase|--wild]" >&2
     exit 2
 fi
 root=$(cd "$1" && pwd)
@@ -91,9 +91,10 @@ if [[ "${3:-}" == --showcase ]]; then
     exit 0
 fi
 
-python3 -B Art/Creator/MakeMotion.py "$area/Fixtures" --test
 run_fixture Library043 "$root/Cats" "$pack" "$area"
 run_fixture FamilyBatch "$root/Cats" "$pack" "$area"
+if [[ "${3:-}" == --library ]]; then exit 0; fi
+python3 -B Art/Creator/MakeMotion.py "$area/Fixtures" --test
 run_fixture FamilyInterface "$pack" "$results/Interface"
 run_fixture Editor043 "$area/Fixtures" "$results"
 run_fixture Cursors043 "$results/Cursors.png"

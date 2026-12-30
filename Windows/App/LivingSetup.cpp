@@ -8,7 +8,8 @@
 namespace win {
 namespace {
 constexpr auto valueName = L"LivingDesktop.v1";
-constexpr size_t limit = 65536;
+constexpr size_t limit = 512 * 1024;
+constexpr size_t maxHabits = 2048;
 constexpr int awaySeconds = 15 * 60;
 int64_t wallTime() {
     using namespace std::chrono;
@@ -70,6 +71,42 @@ bool LivingSetup::personality(const wstring &id, int value) {
         temperaments[id] = value;
     else
         return false;
+    return true;
+}
+LivingHabit LivingSetup::habit(const wstring &id) const {
+    if (id.empty()) return {};
+    for (const auto &v:visitors)
+        if (v.id==id && (v.pet || !v.token.empty())) return v.habit;
+    const auto it=habits.find(id);
+    return it==habits.end() ? LivingHabit{} : it->second;
+}
+const LivingPiece *LivingSetup::piece(unsigned key) const {
+    if (key)
+        for (const auto &p:furniture)
+            if (p.key==key) return &p;
+    return nullptr;
+}
+bool LivingSetup::setHabit(const wstring &id, LivingHabit value) {
+    if (!validId(id) || !value.valid()) return false;
+    if (!piece(value.favorite)) value.favorite=0;
+    for (auto &v:visitors)
+        if (v.id==id && (v.pet || !v.token.empty())) {
+            v.habit=value;
+            return true;
+        }
+    if (id.starts_with(L"guest-")) return false;
+    if (value==LivingHabit{}) habits.erase(id);
+    else if (habits.size()<maxHabits || habits.contains(id)) habits[id]=value;
+    else return false;
+    return true;
+}
+bool LivingSetup::removeSpot(unsigned key) {
+    if (!key || !std::erase_if(furniture,[&](const auto &p){return p.key==key;})) return false;
+    for (auto &[id,value]:habits)
+        if (value.favorite==key) value.favorite=0;
+    std::erase_if(habits,[](const auto &row){return row.second==LivingHabit{};});
+    for (auto &v:visitors)
+        if (v.habit.favorite==key) v.habit.favorite=0;
     return true;
 }
 bool LivingSetup::invite(const Prefs &p, int index, const wstring &id, int minutes, double t) {
@@ -186,6 +223,7 @@ bool LivingSetup::dismiss(int index, const wstring &directory) {
     return removed;
 }
 void LivingSetup::remove(const wstring &id) {
+    habits.erase(id);
     temperaments.erase(id);
     for (auto &v : visitors)
         if (v.id == id)
@@ -253,6 +291,20 @@ vector<uint8_t> LivingSetup::encode() const {
     for (const auto &v : furniture)
         doc["items"].push_back(
             Json::array({v.key, v.kind, v.display, v.u, v.v, v.size, v.tint, v.perch}));
+    const auto remember=[&](const wstring &id, LivingHabit value) {
+        if (!piece(value.favorite)) value.favorite=0;
+        if (value==LivingHabit{}) return;
+        Json periods=Json::array();
+        for (const auto &lesson:value.periods)
+            periods.push_back(Json::array({lesson.learned,lesson.pending}));
+        doc["habits"][narrow(id)]={{"favorite",value.favorite},{"routine",value.routine},
+                                    {"periods",std::move(periods)}};
+    };
+    for (const auto &[id,value]:habits) remember(id,value);
+    // One-time imported visitors leave no durable identity. Returning ones
+    // use their private invitation token, even on the first save.
+    for (const auto &v:visitors)
+        if (v.repeats() && !v.token.empty()) remember(L"guest-"+v.token,v.habit);
     const auto bytes = doc.dump();
     return {bytes.begin(), bytes.end()};
 }
@@ -341,6 +393,24 @@ std::optional<LivingSetup> LivingSetup::decode(const vector<uint8_t> &bytes) {
                 return {};
             p.serial = std::max(p.serial, item.key);
             p.furniture.push_back(item);
+        }
+        if (doc.contains("habits")) {
+            const auto &all=doc.at("habits");
+            if (!all.is_object() || all.size()>maxHabits+extra) return {};
+            for (const auto &[id,row]:all.items()) {
+                if (id.size()>96 || id.find('\0')!=std::string::npos || !row.is_object()) return {};
+                const auto &periods=row.at("periods");
+                if (!periods.is_array() || periods.size()!=4) return {};
+                LivingHabit value;
+                value.favorite=unsigned(integer(row.at("favorite"),0,0x7fffffff));
+                value.routine=integer(row.at("routine"),SCLiveAdaptive,SCLiveClassic);
+                for (size_t i=0;i<value.periods.size();++i) {
+                    const auto &pair=periods[i];
+                    if (!pair.is_array() || pair.size()!=2) return {};
+                    value.periods[i]={integer(pair[0],0,SCLiveSocial),integer(pair[1],0,SCLiveSocial)};
+                }
+                if (!p.setHabit(wide(id.c_str()),value)) return {};
+            }
         }
         return p;
     } catch (const std::exception &) {

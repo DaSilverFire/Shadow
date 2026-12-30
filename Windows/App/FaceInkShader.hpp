@@ -17,7 +17,7 @@ Texture2D<float4> mouthDrawing : register(t5);
 // eyes, nose and mouth. Set the corresponding automatic bit only when
 // the current frame falls back to the base drawing.
 float4 layeredFace(float3 rest, float facing, SCInkMotion motion, SCFaceFit fit,
-                   uint family, uint mask, uint automatic, Texture2D<float4> eyes,
+                   uint profile, uint family, uint mask, uint automatic, Texture2D<float4> eyes,
                    Texture2D<float4> nose, Texture2D<float4> mouth, SamplerState s) {
     bool dog=family==1u, bunny=family==2u;
     float front=smoothstep(.738,.971,-rest.y)*smoothstep(.015,.215,facing);
@@ -34,7 +34,11 @@ float4 layeredFace(float3 rest, float facing, SCInkMotion motion, SCFaceFit fit,
             center+=float2(.017*motion.lookX,.017*motion.lookY-.009*close)*open;
             size*=1.+.035*motion.pupil*open;
         }
-        float x=(rest.x-center.x)/size.x;
+        // Project sideways-facing eyes on their local tangent plane.
+        float axial=rest.x-center.x;
+        if (profile==2u) axial=.724147*axial+side*.689646*(rest.y+1.2251765);
+        else if (profile==3u) axial=.775051*axial+side*.631898*(rest.y+1.2128585);
+        float x=axial/size.x;
         float arc=close*(.013-.258*x*x)+.004*close*motion.joy;
         float height=size.y*(.122+.878*open);
         float2 uv=float2(.5+x,.5+(center.y+arc-rest.z)/height);

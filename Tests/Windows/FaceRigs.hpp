@@ -40,6 +40,7 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
     expect(bool(target), "face canvas");
     std::set<int> families;
     int total = 0, included = 0, draws = 0, exact = 0, automatic = 0;
+    int rawOutliers = 0, unsteady = 0, mismatches = 0, controls = 0;
     int repeats = 0, comparisons = 0, peakRepeat = 0, peakMedian = 0;
     for (const auto &file : CatFile::all()) {
         if (warp && file.name != L"Briar" && file.name != L"Shadow" && file.name != L"Biscuit" &&
@@ -81,35 +82,73 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
             std::printf("DIFF %s %s: alpha %d peak %d total %d over-one %d distinct %d\n",
                         scope.c_str(), message, d.alpha, d.peak, d.total, d.aboveOne, d.distinct);
         };
-        // A fixed pose can have sparse MSAA colour spikes on hardware, even before
-        // making edits. Bound each repeat at 234², then apply the original 128²
-        // comparison to the medians. Every alpha channel and all WARP bytes stay exact.
+        // Check each frame against the median of its seven-frame block, not
+        // an arbitrary first draw that can itself be a hardware MSAA outlier.
+        // Preserve the original first-vs-later measurement as a diagnostic.
+        // WARP must be exact. All hardware subjects get three independent
+        // seven-draw medians, with the same aggregation on both sides.
+        int step = 0;
         const auto sample = [&](const CatRef &pet, FrameSelection pinned = {}) {
-            CoatDraws group;
             constexpr int area = side * side, thumb = 128 * 128;
-            for (size_t i = 0; i < group.size(); ++i) {
-                group[i] = view(pet, SCIdle, 0., .085, pinned);
-                if (!i) continue;
-                const ThumbnailDifference diff(group[0], group[i], side);
-                peakRepeat = std::max(peakRepeat, diff.peak);
-                ++repeats;
-                if (diff.alpha || diff.peak > 20 || diff.total > 128 || diff.aboveOne > 10 ||
-                    (warp && diff.total))
-                    report("repeat", diff);
-                expect(!diff.alpha && diff.peak <= 64 && diff.total <= 128 * area / thumb &&
-                       diff.distinct <= 2 * area / thumb && (!warp || !diff.total), "identical-input draw");
+            const auto within = [&](const ThumbnailDifference &diff) {
+                return !diff.alpha && diff.peak <= 64 && diff.total <= 128 * area / thumb &&
+                       diff.distinct <= 2 * area / thumb && diff.aboveOne <= 10 * area / thumb &&
+                       (!warp || !diff.total);
+            };
+            ++step;
+            const auto before = stockFaceInputs(pet, side);
+            const auto material = pet->finish;
+            std::array<Bytes, 3> batches;
+            for (auto &batch : batches) {
+                CoatDraws group;
+                for (auto &photo : group) photo = view(pet, SCIdle, 0., .085, pinned);
+                expect(stockFaceInputs(pet, side) == before && pet->finish == material,
+                       "exact CPU inputs across repeated batches");
+                for (size_t i = 1; i < group.size(); ++i) {
+                    const ThumbnailDifference raw(group[0], group[i], side);
+                    if (!within(raw)) {
+                        ++rawOutliers;
+                        std::printf("First-reference sample %d index %zu ",step,i);
+                        report("identical-input pair", raw);
+                    }
+                    expect(!raw.alpha && (!warp || !raw.total), "exact coverage and software bytes");
+                }
+                batch = steadyCoat(group, side, 10 * area / thumb);
+                expect(!batch.empty(), "stable face coverage and colour");
+                for (const auto &photo : group) {
+                    const ThumbnailDifference diff(batch, photo, side);
+                    peakRepeat = std::max(peakRepeat, diff.peak);
+                    ++repeats;
+                    if (!within(diff)) {
+                        ++unsteady;
+                        std::printf("Block sample %d ",step);
+                        report("draw vs median", diff);
+                    }
+                }
+                if (warp) return std::move(batch);
             }
-            auto median = steadyCoat(group, side, 10 * area / thumb);
-            expect(!median.empty(), "stable face coverage and colour");
-            return median;
+            auto result = batches[0];
+            for (size_t i = 0; i < result.size(); ++i) {
+                const auto b = batches[1][i], c = batches[2][i];
+                result[i] = std::clamp(result[i], std::min(b, c), std::max(b, c));
+            }
+            for (const auto &batch : batches) {
+                const ThumbnailDifference diff(batch, result, side);
+                if (!within(diff)) {
+                    ++unsteady;
+                    report("independent batch vs consensus", diff);
+                }
+            }
+            return result;
         };
         const auto same = [&](const Bytes &a, const Bytes &b, const char *message) {
             const ThumbnailDifference diff(a, b, side);
             peakMedian = std::max(peakMedian, diff.peak);
             ++comparisons;
-            if (file.name == L"Comet" || !diff.matches(warp))
+            if (file.name == L"Comet" || file.name == L"Sola" || !diff.matches(warp))
                 report(message, diff);
-            expect(diff.matches(warp), message);
+            if (!diff.matches(warp)) ++mismatches;
+            expect(!diff.alpha && (!warp || !diff.total), message);
         };
         Bytes grid(columns * side * side * 4, 0);
         const auto show = [&](int n, const Bytes &photo) {
@@ -142,7 +181,8 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
         }
         const auto pen = build();
         const auto drawn = sample(pen);
-        const bool control = file.name == L"Comet";
+        const bool control = !warp || file.name == L"Comet";
+        if (control) ++controls;
         const auto inkInputs = control ? stockFaceInputs(pen, side) : Bytes{};
         if (control)
             same(drawn, sample(pen), "same drawn face before editing");
@@ -213,8 +253,11 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
         exchange::saveBytes((out / (file.name + L".png")).wstring(), png.data(), png.size(), false);
         ++total;
     }
-    expect(total == 109 && (warp ? included == 7 : included == total && families.size() == 14) &&
+    expect(total == 118 && (warp ? included == 7 : included == total && families.size() == 14) &&
            exact == included && automatic == included, "full face coverage");
+    std::printf("STABILITY draws %d raw first-reference outliers %d, controls %d, block failures %d, comparison failures %d\n",
+                draws, rawOutliers, controls, unsteady, mismatches);
+    expect(!unsteady && !mismatches && (warp || controls == included), "independent stability controls");
     std::printf("PASS %d pets, %zu movement families, %d Direct3D draws, %d authored idle overrides, %d automatic call differences\n",
                 included, families.size(), draws, exact, automatic);
     std::printf("PASS %d repeats (peak %d), %d median comparisons (peak %d), exact alpha and inputs, WARP required %d\n",

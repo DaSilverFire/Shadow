@@ -113,11 +113,11 @@ struct PetCollection: View {
             if let family, item.family != family { return false }
             if selecting {
                 guard shelf.available(item) else { return false }
-                if chooseTab == .fresh && CatModel.hearth[item.name] == nil { return false }
+                if chooseTab == .fresh && CatModel.habitats[item.name] == nil { return false }
                 if chooseTab == .loved && !prefs.favoritePets.contains(item.name) { return false }
             } else { switch tab {
             case .all: break
-            case .fresh: if CatModel.hearth[item.name] == nil { return false }
+            case .fresh: if CatModel.habitats[item.name] == nil { return false }
             case .mine: return false
             case .here: if !shelf.installed.contains(item.name) { return false }
             case .loved: if !prefs.favoritePets.contains(item.name) { return false }
@@ -134,7 +134,10 @@ struct PetCollection: View {
             if (a.name == prefs.base) != (b.name == prefs.base) { return a.name == prefs.base }
             let left = shelf.installed.contains(a.name)
             let right = shelf.installed.contains(b.name)
-            return left == right ? a.name < b.name : left
+            if left != right { return left }
+            let newPet = CatModel.habitats[a.name] != nil
+            if newPet != (CatModel.habitats[b.name] != nil) { return newPet }
+            return a.name < b.name
         }
     }
     private func bytes(_ items: [Entry], installed: Bool = false) -> String {
@@ -184,7 +187,7 @@ struct PetCollection: View {
             } else if canDownload && (shelf.installed.count < entries.count || !shelf.updates.isEmpty) && shelf.current == nil {
                 Button {
                     searching = false
-                    chooseTab = tab == .fresh ? .fresh : (tab == .loved && !available.isEmpty ? .loved : .available)
+                    chooseTab = tab == .fresh && available.contains(where: { CatModel.habitats[$0.name] != nil }) ? .fresh : (tab == .loved && !available.isEmpty ? .loved : .available)
                     shelf.beginSelection()
                 } label: {
                     HStack(spacing: 5) {

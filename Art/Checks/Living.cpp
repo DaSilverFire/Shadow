@@ -128,7 +128,7 @@ void performances(double s,int rate) {
         f.in.itemCount=7;
         f.play(.40);
         int i=e==SCLiveDizzy ? 1 : 0;
-        bool pair=(e>=SCLiveChase && e<=SCLiveSleepTogether) || e==SCLiveCompete;
+        bool pair=(e>=SCLiveChase && e<=SCLiveSleepTogether) || e==SCLiveCompete || e==SCLiveTag || e==SCLiveHighFive || e==SCLiveLeapfrog || e==SCLiveBoop || e==SCLiveDuet;
         f.force(e,i,pair ? 1 : -1);
         bool seen=false,done=false,down=false,dream=false,wake=false,drop=false;
         bool fly=false,owned=false,entered=false;
@@ -161,7 +161,11 @@ void performances(double s,int rate) {
         REQUIRE(seen && done);
         if (e==SCLiveBed || e==SCLiveBoxNap || e==SCLiveSleepTogether) REQUIRE(down && dream && wake);
         if (e==SCLiveKnock) REQUIRE(drop && owned);
-        if (e>=SCLiveBoxNap) REQUIRE(owned);
+        if (e>=SCLiveBoxNap && e<=SCLiveToy) REQUIRE(owned);
+        if (e==SCLiveOrbit || e==SCLiveLeapfrog || e==SCLivePounce) REQUIRE(fly);
+        if (e==SCLiveBalance || e==SCLiveLedgePeek || e==SCLiveClimb) REQUIRE(f.a[i].ledge==700);
+        if (e==SCLiveSlide) REQUIRE(f.a[i].ledge==0);
+        if (e==SCLiveDuet) REQUIRE(fly);
         if (e==SCLiveTunnel) REQUIRE(entered);
         if (e==SCLiveLift || e==SCLiveJump || e==SCLiveToss || e==SCLiveStartle) REQUIRE(fly);
         if (e==SCLiveJump) REQUIRE(f.a[0].ledge==700 && f.a[0].move==SCLivePerch);
@@ -534,6 +538,100 @@ void reconfigure() {
     }
 }
 
+void routines() {
+    // A fixed seed makes the preference comparison meaningful. All beds are
+    // interchangeable except their IDs. Put the second one first on alternate
+    // runs and move it, so a stored index or location cannot pass this check.
+    auto firstChoice=[](int seed,int routine,int hour,uintptr_t favorite,
+                        bool validPet,int count,bool reduced) {
+        Scene f(70,30,seed);
+        f.in.primary=nullptr;
+        f.in.petCount=count;
+        f.in.itemCount=2;
+        f.items[0].kind=f.items[1].kind=SCLiveBedItem;
+        if (seed&1) std::swap(f.items[0],f.items[1]);
+        f.items[0].anchor={-180.,190.};
+        f.items[1].anchor={180.,190.};
+        f.in.flags=SCLiveAutoEvents|(reduced?SCLiveReduced:0);
+        for (int i=0;i<count;++i) {
+            sc_living_habit(f.world,i,validPet?f.pets[i].key:99999,favorite,routine,hour);
+        }
+        for (int frame=0;frame<420;++frame) {
+            f.tick();
+            for (auto &actor:f.a) if (actor.event!=SCLiveNone) {
+                if (reduced) REQUIRE(actor.event!=SCLiveTag && actor.event!=SCLiveChase &&
+                                     actor.event!=SCLiveZoomies && actor.event!=SCLiveWrestle);
+                return std::make_pair(actor.event,actor.prop);
+            }
+        }
+        return std::make_pair(0,uintptr_t(0));
+    };
+    auto pairEventTest=[](int e) {
+        return (e>=SCLiveChase && e<=SCLiveSleepTogether) || e==SCLiveTag || e==SCLiveHighFive || e==SCLiveLeapfrog || e==SCLiveBoop || e==SCLiveDuet;
+    };
+    int favorite=0,regular=0,night=0,day=0,social=0,solo=0;
+    constexpr int trials=192;
+    for (int i=0;i<trials;++i) {
+        const auto plain=firstChoice(i,SCLiveClassic,9,0,true,1,false);
+        regular+=plain.second==22;
+        REQUIRE(plain==firstChoice(i,SCLivePlayful,12,22,false,1,false));
+        REQUIRE(plain==firstChoice(i,222,-1,88888,true,1,false));
+        favorite+=firstChoice(i,SCLiveClassic,9,22,true,1,false).second==22;
+        night+=firstChoice(i,SCLiveAdaptive,23,0,true,2,false).first==SCLiveBed;
+        day+=firstChoice(i,SCLiveAdaptive,13,0,true,2,false).first==SCLiveTag;
+        social+=pairEventTest(firstChoice(i,SCLiveSocial,22,0,true,2,false).first);
+        solo+=firstChoice(i,SCLivePlayful,16,0,true,1,false).first==SCLiveZoomies;
+        firstChoice(i,SCLivePlayful,14,0,true,2,true);
+        firstChoice(i,SCLiveSocial,19,0,true,2,true);
+    }
+    REQUIRE(favorite>regular+trials/8 && night>trials/4 && day>trials/4);
+    REQUIRE(social>trials/2 && solo>trials/3);
+    std::printf("Habits · %d solo choices, second bed %d -> %d, night beds %d, day tags %d, social %d, solo sprints %d\n",
+                trials,regular,favorite,night,day,social,solo);
+    Scene f;
+    f.in.primary=nullptr;
+    f.in.itemCount=2;
+    f.items[0].kind=f.items[1].kind=SCLiveBedItem;
+    f.in.petCount=2;
+    for (int slot=0;slot<2;++slot)
+        sc_living_habit(f.world,slot,f.pets[slot].key,22,SCLivePlayful,15);
+    sc_living_habit(nullptr,0,10,22,SCLiveAdaptive,0);
+    sc_living_habit(f.world,-1,10,22,SCLiveAdaptive,0);
+    sc_living_habit(f.world,SCLivePetLimit,10,22,SCLiveAdaptive,0);
+    f.play(12);
+    for (auto &actor:f.a) REQUIRE(!actor.event);
+    f.force(SCLiveBed,0,-1,22);
+    f.tick();
+    f.force(SCLiveBed,1,-1,22);
+    f.tick();
+    REQUIRE(f.a[0].prop==22 && f.a[1].prop!=22);
+    f.force(SCLiveBed,1,-1,21);
+    f.tick();
+    REQUIRE(f.a[0].prop==22 && f.a[1].prop==21);
+    f.in.itemCount=1;
+    f.tick();
+    REQUIRE(!f.a[0].prop && f.a[1].prop==21);
+    f.force(SCLiveTag,0,1);
+    bool bounce[2]{};
+    double peak=0,low=0,first=0;
+    bool measured=false;
+    for (int k=0;k<600;++k) {
+        f.tick();
+        auto &a=f.a[0], &b=f.a[1];
+        if (a.event!=SCLiveTag) continue;
+        REQUIRE(b.event==a.event && b.partner==0 && a.partner==1);
+        REQUIRE(a.lead && !b.lead && near(a.eventPhase,b.eventPhase));
+        const double middle=(a.anchor.x+b.anchor.x)*.5;
+        if (!measured) {first=middle; measured=true;}
+        peak=std::max(peak,(middle-first)*a.side);
+        low=std::min(low,(middle-first)*a.side);
+        REQUIRE((b.anchor.x-a.anchor.x)*a.side>f.s*.72);
+        if (a.eventPhase<.5) bounce[0]|=b.lift>f.s*.06 && !a.lift;
+        else bounce[1]|=a.lift>f.s*.06 && !b.lift;
+    }
+    REQUIRE(peak>f.s && low<-f.s && bounce[0] && bounce[1]);
+}
+
 void stress() {
     constexpr int n=120000;
     Scene f,g;
@@ -586,9 +684,69 @@ void stress() {
     std::printf("Living stress · %d automatic events · %.3f us/step at 3 actors, 12 items, 8 displays, 64 windows\n",unique,us);
 }
 }
+// Feed only a pointer stream. An explicit demo must not be needed.
+static void handsFree(double scale,int rate) {
+    for (int mode:{0,1,2,3,4,5,6,7,8,9,10}) {
+        Scene f(scale,rate);
+        f.in.flags=mode==2?0:SCLivePointerPlay;
+        if (mode==3) f.in.flags|=SCLiveReduced;
+        f.in.petCount=1;
+        f.in.itemCount=0;
+        f.normal.clip=SCWalk;
+        if (mode==4) f.in.held=1;
+        if (mode==5) f.normal.clip=SCSleep;
+        const double unit=std::clamp(scale,42.,130.);
+        bool seen=false;
+        int found=0;
+        for (int i=0;i<=rate;++i) {
+            const double phase=double(i)/rate,angle=phase*6.28318530718;
+            const double r=.66*unit;
+            f.in.pointer={r*std::cos(angle),r*std::sin(angle)*(mode==10 ? -1.:1.)};
+            if (mode==0) f.in.pointer={r*std::cos(2.5*angle),r*.045*std::sin(angle)};
+            if (mode==6) f.in.pointer={r*(2*phase-1),0.};
+            if (mode==7) f.in.pointer={r*std::cos(angle)*.14,r*std::sin(angle)*.12};
+            if (mode==8 && i==rate/2) f.in.paused=1;
+            else f.in.paused=0;
+            if (mode==9 && i==rate/2) f.in.pressed=1;
+            f.tick();
+            if (f.a[0].event) { seen=true;found=f.a[0].event; }
+        }
+        if (mode==0 || mode==1 || mode==10) {
+            REQUIRE(seen && found==(mode==0?SCLivePounce:SCLiveOrbit));
+            if (mode==0) f.in.flags=0;
+            if (mode==1) f.in.held=1;
+            if (mode==10) f.in.flags|=SCLiveReduced;
+            f.tick();REQUIRE(!f.a[0].event);
+        } else REQUIRE(!seen);
+    }
+    for (int e:{SCLiveLedgePeek,SCLiveBalance}) {
+        Scene f(scale,rate);
+        f.in.petCount=1;
+        f.in.flags=SCLivePerches;
+        f.tick();
+        f.force(e);
+        bool performed=false;
+        for (int k=0;k<rate*4;++k) {
+            f.tick();
+            auto &a=f.a[0];
+            if (a.event!=e) continue;
+            REQUIRE(a.ledge==700);
+            REQUIRE(near(a.anchor.y,f.windows[0].box.top));
+            f.windows[0].box.top+=.16*scale/rate;
+            f.windows[0].box.left+=.22*scale/rate;
+            if (a.eventPhase>.41) {performed=true;break;}
+        }
+        REQUIRE(performed);
+        f.in.windowCount=0;
+        f.tick();
+        REQUIRE(f.a[0].event==SCLiveFall && !f.a[0].ledge);
+    }
+}
+
 int main() {
     for (double s:{20.,44.,94.,132.,264.}) {
         for (int hz:{30,60,120,144}) performances(s,hz);
+        for (int hz:{24,60,144}) handsFree(s,hz);
         ledges(s);
         crossings(s);
         behavior(s);
@@ -599,6 +757,7 @@ int main() {
     openings();
     preferences();
     reconfigure();
+    routines();
     stress();
     std::printf("Living PASS · %zu checks and %zu scene frames\n",checks,frames);
 }

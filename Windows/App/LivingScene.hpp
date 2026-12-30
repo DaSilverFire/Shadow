@@ -14,7 +14,11 @@ struct LivingFrame {
     double now = 0, size = 78;
     bool paused = false, reduced = false, pointerActive = true;
     bool dragging = false;
+    // Synthetic cursor positions and blocked input must never become gestures.
+    bool allowPointerPlay = true;
     int defaultDisplay = 0;
+    // The room can supply a deterministic hour. Real sessions use local time.
+    std::optional<int> hour;
     int screen(int index) const;
     void add(SCDisplay bounds, int index, double dpi, bool blocked = false);
 };

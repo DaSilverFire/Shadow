@@ -1,4 +1,5 @@
 #include "LivingHost.hpp"
+#include "Taskbar.hpp"
 #include "DragRecovery.hpp"
 #include "LivingLayers.hpp"
 #include "ScreenSurvey.hpp"
@@ -72,12 +73,13 @@ bool installedRunning() {
     if (FindWindowW(L"ShadowApp", nullptr) || FindWindowW(L"ShadowLivingPreview094", nullptr) ||
         FindWindowW(L"ShadowWallpaperPreview096", nullptr) || FindWindowW(L"ShadowTrailPreview098", nullptr) ||
         FindWindowW(L"ShadowUndercoverPreview100", nullptr) || FindWindowW(L"ShadowImprintPreview102", nullptr) ||
-        FindWindowW(L"ShadowLiftPreview104", nullptr) || FindWindowW(L"ShadowSoundLibraryPreview106", nullptr))
+        FindWindowW(L"ShadowLiftPreview104", nullptr) || FindWindowW(L"ShadowSoundLibraryPreview106", nullptr) ||
+        FindWindowW(L"ShadowDragPreview116", nullptr) || FindWindowW(L"ShadowHabitatsPreview132", nullptr))
         return true;
     for (const auto name : {L"Local\\ShadowCatCompanion", L"Local\\ShadowLivingPreview094",
                             L"Local\\ShadowWallpaperPreview096", L"Local\\ShadowTrailPreview098",
                             L"Local\\ShadowUndercoverPreview100", L"Local\\ShadowImprintPreview102",
-                            L"Local\\ShadowLiftPreview104", L"Local\\ShadowSoundLibraryPreview106"}) {
+                            L"Local\\ShadowLiftPreview104", L"Local\\ShadowSoundLibraryPreview106", L"Local\\ShadowDragPreview116", L"Local\\ShadowHabitatsPreview132"}) {
         if (const auto handle = OpenMutexW(SYNCHRONIZE, FALSE, name)) {
             CloseHandle(handle);
             return true;
@@ -101,7 +103,7 @@ bool sameDisplay(const Display &a, const Display &b) {
     const auto same = [](const SCDisplay &x, const SCDisplay &y) {
         return x.left == y.left && x.top == y.top && x.width == y.width && x.height == y.height;
     };
-    return same(a.limits, b.limits) && same(a.open, b.open) && a.scale == b.scale;
+    return same(a.limits, b.limits) && same(a.open, b.open) && a.scale == b.scale && a.autoHide == b.autoHide;
 }
 bool ours(POINT p) {
     const HWND hovered = WindowFromPoint(p);
@@ -116,8 +118,8 @@ bool menu() {
            (info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE));
 }
 unsigned held(int n) {
-    // Poll only the explicitly chosen button's current state, never its
-    // asynchronous press history. No hooks, capture or injected input.
+    // Only the current state, never asynchronous press history. A pickup
+    // uses its chosen button. Pointer games pause while any button is down.
     static constexpr int codes[]{0, VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
     if (n < 1 || n > 5)
         return 0;
@@ -156,6 +158,7 @@ class DesktopReadings {
     vector<Display> monitors;
     std::set<int> blocked;
     bool click = false, movingWindow = false, moved = false, reset = false, saving = false;
+    bool onTaskbar = false;
     explicit DesktopReadings(HANDLE wake) : survey(wake) {}
     void cancel() {
         drag = {};
@@ -220,8 +223,12 @@ class DesktopReadings {
         for (const auto &row : surveyData.full)
             if (!ScreenMap::browser(row.exe) && !surveyData.paused.contains(row.screen))
                 blocked.insert(row.screen);
-        const auto shape = shapeOf(focus);
-        const bool owned = shape != Shape::Ordinary;
+        const int pointDisplay = Display::at(monitors,{double(pointer.x),double(pointer.y)});
+        PointerRegion region;
+        if (pointDisplay>=0)
+            region=PointerRegion::at(monitors[pointDisplay],pointer,full || game);
+        onTaskbar = region.taskbar;
+        const bool owned = !region.shell && shapeOf(focus) != Shape::Ordinary;
         if ((game || owned ||
              (full && !ScreenMap::browser(focus.exe) && !surveyData.confirmedPause(focus))) &&
             focused >= 0)
@@ -235,7 +242,8 @@ class DesktopReadings {
         check.noScreen = frame.screens.count == 0;
         if (check.noScreen)
             return check;
-        frame.pointer = {double(pointer.x), double(pointer.y)};
+        frame.pointer = pointDisplay>=0 ? region.target(monitors[pointDisplay],pointer)
+                                        : SCPoint{double(pointer.x),double(pointer.y)};
         const int local = frame.screens.displayAt(frame.pointer);
         frame.pointerActive = local >= 0 && !game && !owned;
         moved = !hadPoint || frame.pointer.x != lastPoint.x || frame.pointer.y != lastPoint.y;
@@ -251,7 +259,7 @@ class DesktopReadings {
         frame.defaultDisplay = frame.screens.indices[0];
         frame.size = p.size;
         frame.now = t;
-        const bool allow = frame.pointerActive && !pointerConfined();
+        const bool allow = frame.pointerActive && !onTaskbar && !pointerConfined();
         frame.touch = press.update(allow ? held(p.living.button) : 0, p.living.button, allow);
         const unsigned primary = allow ? held(1) : 0;
         SCInput normal{};
@@ -260,6 +268,8 @@ class DesktopReadings {
         normal.scale = local >= 0 ? frame.scale[local] : 1;
         drag.apply(normal, primary, allow && !frame.reduced && !frame.touch.held);
         frame.dragging = normal.hold == SCHoldDrag;
+        frame.allowPointerPlay = p.living.pointerPlay && allow && !frame.reduced &&
+                                 !(primary || held(2) || held(3) || held(4) || held(5));
         const bool clicks = allow && !frame.reduced && p.dot.decor.click != TipClick::Off;
         click = clickEdge.update(clicks ? primary : 0, 1, clicks).pressed != 0;
         movingWindow = false;
@@ -376,7 +386,7 @@ struct LivingHost::Worker {
                     continue;
                 }
                 const bool ok = layers.show(scene, frame, input.monitors, input.blocked,
-                                            frame.pointerActive ? &cfg->dot : nullptr, input.click);
+                                            frame.pointerActive && !input.onTaskbar ? &cfg->dot : nullptr, input.click);
                 failures = ok ? 0 : failures + 1;
                 if (failures >= 4) {
                     status = LiveHold::Graphics;

@@ -191,6 +191,9 @@ struct LivingControls: View {
                 .accessibilityIdentifier("living.surprises")
             option("Play with the pointer", icon: "cursorarrow.motionlines", value: $book.layout.pointerGames)
                 .accessibilityIdentifier("living.pointerGames")
+            if book.layout.pointerGames {
+                note("Wiggle sideways for a pounce or draw a circle for an orbit. Use the pointer without pressing a button. Reduce Motion pauses these gestures.")
+            }
         }
         HStack(spacing: 8) {
             Image(systemName: "hand.raised").frame(width: 18).foregroundStyle(look.soft)
@@ -225,7 +228,9 @@ struct LivingControls: View {
             .accessibilityIdentifier("living.nature")
         }
         note(nature.note)
+        habits(member)
         if let seat = member.seat {
+            rule
             HStack(spacing: 6) {
                 title(seat.guest ? "Guest visit" : "Stay for")
                 Spacer()
@@ -253,6 +258,125 @@ struct LivingControls: View {
                 note("This pet is already at your pointer. Choose another pointer pet to bring this seat back.")
             } else if book.active.contains(seat.id) && !member.available {
                 note("This pet couldn’t load. Check its template in Pet library.")
+            }
+        }
+    }
+
+    // MARK: Routines
+
+    private func changeHabit(_ member: RoomMember, _ change: (inout LivingHabit) -> Void) {
+        // Another window can change roommates while a menu is open.
+        guard room.contains(where: { $0.id == member.id && $0.seat?.id == member.seat?.id }) else { return }
+        var habit = book.layout.habit(for: member.id)
+        let previous = habit
+        change(&habit)
+        if previous != habit { book.layout.setHabit(habit, for: member.id) }
+    }
+
+    @ViewBuilder private func habits(_ member: RoomMember) -> some View {
+        let habit = book.layout.habit(for: member.id)
+        let favorite = book.layout.objects.first { $0.id == habit.favorite }
+        HStack(spacing: 6) {
+            Text("Favorite spot")
+            Spacer(minLength: 2)
+            if book.layout.objects.isEmpty {
+                Button { book.tab = .decor } label: { Label("Add furniture", systemImage: "plus") }
+                    .press(Press(height: 26, side: 9, size: 12))
+                    .accessibilityIdentifier("living.addSpot")
+            } else {
+                if let favorite { itemIcon(favorite.kind, size: 26).accessibilityHidden(true) }
+                Picker("Favorite spot", selection: Binding<UUID?>(get: { favorite?.id }, set: { choice in
+                    changeHabit(member) { $0.favorite = choice }
+                })) {
+                    Text("No favorite").tag(nil as UUID?)
+                    ForEach(book.layout.objects) { item in
+                        Text(itemName(item)).tag(Optional(item.id))
+                    }
+                }
+                .labelsHidden().pickerStyle(.menu).frame(width: 122)
+                .accessibilityLabel("Favorite spot for " + member.name)
+                .accessibilityIdentifier("living.favorite")
+                Button("Try") {
+                    guard let piece = book.layout.objects.first(where: { $0.id == favorite?.id }),
+                          let present = room.first(where: { $0.id == member.id && $0.available }) else { return }
+                    selected = piece.id
+                    perform(piece.kind.move, present.slot, piece.key)
+                }
+                .press(Press(kind: .pale, height: 26, side: 10, size: 12))
+                .disabled(favorite == nil || !member.available)
+                .accessibilityLabel("Try favorite spot with " + member.name)
+                .accessibilityIdentifier("living.tryFavorite")
+            }
+        }
+        HStack(spacing: 6) {
+            Text("Routine")
+            Spacer()
+            Picker("Routine", selection: Binding(get: { habit.routine }, set: { next in
+                changeHabit(member) { $0.routine = next }
+            })) {
+                ForEach(LivingRoutine.allCases) { Text($0.title).tag($0) }
+            }
+            .labelsHidden().pickerStyle(.menu).frame(width: 145)
+            .accessibilityLabel("Routine for " + member.name)
+            .accessibilityIdentifier("living.routine")
+        }
+        switch habit.routine {
+        case .adaptive:
+            TimelineView(.periodic(from: .now, by: 60)) { time in
+                if let period = LivingPeriod(hour: Calendar.current.component(.hour, from: time.date)) {
+                    schedule(habit, now: period)
+                }
+            }
+        case .playful: note("More time for toys, exploring and quick games.")
+        case .cozy: note("A quiet day with more naps and snack breaks.")
+        case .social: note("More time playing and resting with a roommate.")
+        case .classic: note("Keep the original mix of surprises all day.")
+        }
+        if habit.hasPractice {
+            Button("Forget learned routines") {
+                changeHabit(member) { $0.forget() }
+            }
+            .press(Press(kind: .bare, height: 24, side: 4, size: 12))
+            .help("Clear all four times of day for " + member.name + ". Keep the favorite spot and routine choice.")
+            .accessibilityIdentifier("living.forgetRoutine")
+        }
+        if !book.layout.surprises {
+            note("Turn on Spontaneous tricks below to let your pet follow this routine.")
+        }
+    }
+
+    private func schedule(_ habit: LivingHabit, now: LivingPeriod) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 3) {
+                ForEach(LivingPeriod.allCases) { period in
+                    let current = period == now
+                    let learned = habit.learned(period)
+                    let style = (learned ?? period.usual).title
+                    VStack(spacing: 2) {
+                        Image(systemName: period.icon).font(.system(size: 12)).frame(height: 15)
+                        Text(period.title).font(.round(11, .medium))
+                        Text(style).font(.round(12, .bold))
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity).padding(.vertical, 5)
+                    .overlay(alignment: .topTrailing) {
+                        if learned != nil {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 10)).padding(5)
+                        }
+                    }
+                    .foregroundStyle(current ? look.onStrong : look.ink)
+                    .background(current ? look.strong : look.pale, in: RoundedRectangle(cornerRadius: 11))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(period.title + (current ? ", now" : ""))
+                    .accessibilityValue(style + (learned == nil ? ", automatic" : ", learned"))
+                }
+            }
+            if let pending = habit.pending(now) {
+                note("Try one more " + pending.title.lowercased() + " trick to remember it at this time of day.")
+            } else if habit.hasLearned {
+                note("A checkmark means your pet learned that routine. Try two tricks of another style to change it.")
+            } else {
+                note("Practice two tricks of the same style to teach a routine for this time of day.")
             }
         }
     }
@@ -465,7 +589,7 @@ struct LivingControls: View {
                 .press(Press(kind: .strong, height: 28, side: 9, size: 12))
                 .accessibilityLabel("Try " + itemName(item))
             Button {
-                book.layout.objects.removeAll { $0.id == item.id }
+                book.layout.removeSpot(item.id)
                 selected = book.layout.objects.last?.id
             } label: { Image(systemName: "trash") }
             .press(.disc(28, size: 12))
@@ -527,6 +651,9 @@ struct LivingControls: View {
             self.label = label
             self.icon = icon
         }
+        var needsRail: Bool {
+            event == SCLiveJump || event == SCLiveKnock || event == SCLiveLedgePeek || event == SCLiveBalance || event == SCLiveClimb || event == SCLiveSlide
+        }
         var family: PetSpecies? {
             if event == SCLiveDizzy { return .dog }
             if event == SCLiveKnock { return .cat }
@@ -537,7 +664,24 @@ struct LivingControls: View {
         }
     }
 
+    private static let newFriends = [
+        Trick(SCLiveBoop, "Nose boop", "heart.fill"),
+        Trick(SCLiveDuet, "Dance duet", "music.note.list"),
+        Trick(SCLiveHighFive, "High five", "hands.clap.fill"),
+        Trick(SCLiveLeapfrog, "Leapfrog", "arrowshape.turn.up.right.fill")
+    ]
+    private static let walls = [
+        Trick(SCLiveClimb, "Climb up", "arrow.up.right.square"),
+        Trick(SCLiveSlide, "Slide down", "arrow.down.left.square")
+    ]
+    private static let newTricks = [
+        Trick(SCLiveLedgePeek, "Ledge peek", "eyes"),
+        Trick(SCLiveBalance, "Tightrope", "figure.walk"),
+        Trick(SCLivePounce, "Pounce", "scope"),
+        Trick(SCLiveOrbit, "Orbit", "arrow.triangle.2.circlepath")
+    ]
     private static let together = [
+        Trick(SCLiveTag, "Tag", "arrow.left.arrow.right"),
         Trick(SCLiveChase, "Chase", "figure.run"),
         Trick(SCLiveWrestle, "Wrestle", "pawprint.fill"),
         Trick(SCLiveCuddle, "Cuddle", "heart.fill"),
@@ -578,6 +722,29 @@ struct LivingControls: View {
             }.labelsHidden().pickerStyle(.menu).frame(maxWidth: 150)
                 .accessibilityIdentifier("living.performer")
         }
+        let habit = book.layout.habit(for: actor.id)
+        if habit.routine == .adaptive {
+            TimelineView(.periodic(from: .now, by: 60)) { time in
+                if let period = LivingPeriod(hour: Calendar.current.component(.hour, from: time.date)) {
+                    if let pending = habit.pending(period) {
+                        note(period.title + " · One more " + pending.title.lowercased() + " trick to learn it.")
+                    } else if let learned = habit.learned(period) {
+                        note(period.title + " · " + actor.name + " learned a " + learned.title.lowercased() + " routine.")
+                    } else {
+                        note(present.count > 1 ? "Try two games together to teach a social routine."
+                             : "Try two naps or snacks to teach a cozy routine.")
+                    }
+                }
+            }
+        }
+        title("New in Playroom")
+        if !book.layout.windows {
+            option("Allow jumps and ledge tricks", icon: "macwindow", value: $book.layout.windows)
+        }
+        grid(Self.walls, actor, present)
+        if present.count > 1 { grid(Self.newFriends, actor, present) }
+        grid(Self.newTricks, actor, present)
+        note("Drag the little window during a climb. Steer Pounce and Orbit by moving the pointer in the room.")
         HStack {
             title("Together")
             Spacer()
@@ -589,11 +756,8 @@ struct LivingControls: View {
         if present.count > 1 {
             grid(Self.together, actor, present)
         } else {
-            note(canInvite ? "Invite another pet for chasing, wrestling, cuddling, grooming, stealing toys, a shared nap or a paw race."
+            note(canInvite ? "Invite a second pet for Nose boop, Dance duet, High five and Leapfrog."
                  : "Invite a roommate back in Company to play together.")
-        }
-        if !book.layout.windows {
-            option("Allow jumps and ledge tricks", icon: "macwindow", value: $book.layout.windows)
         }
         title("Solo")
         grid(Self.solo, actor, present)
@@ -612,7 +776,7 @@ struct LivingControls: View {
                     ? actor : present.first { $0.family == move.family }
                 let target = prop(for: move)
                 let add = target == nil && (move.item != nil || move.event == SCLiveKnock)
-                let needsLedge = move.event == SCLiveJump || move.event == SCLiveKnock
+                let needsLedge = move.needsRail
                 let playable = matching != nil && !(add && full) && (!needsLedge || book.layout.windows)
                 Button {
                     guard let performer = matching else { return }
@@ -620,6 +784,8 @@ struct LivingControls: View {
                     if add && placed == nil { return }
                     if let placed { selected = placed.id }
                     perform(move.event, performer.slot, placed?.key ?? 0)
+                    let hour = Calendar.current.component(.hour, from: Date())
+                    changeHabit(performer) { $0.practice(move.event, at: hour) }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: move.icon).font(.system(size: 12)).frame(width: 16)
@@ -650,8 +816,11 @@ struct LivingControls: View {
         guard let member else { return "Invite a " + (move.family?.rawValue ?? "pet") + " for " + move.label }
         if add && full { return "Remove an item in Decor to make room for this trick." }
         var text = move.label + " with " + member.name
+        if book.layout.habit(for: member.id).routine == .adaptive, let style = LivingRoutine.style(of: move.event) {
+            text += " · " + style.title
+        }
         if add { text += " · Add " + (move.item ?? .toys).full.lowercased() }
-        if !book.layout.windows && (move.event == SCLiveKnock || move.event == SCLiveJump) {
+        if !book.layout.windows && move.needsRail {
             text += " · Enable window perches"
         }
         return text

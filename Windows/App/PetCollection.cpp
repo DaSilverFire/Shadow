@@ -269,7 +269,7 @@ void Pages::collection() {
             }
             return;
         }
-        if ((libraryFamily >= 0 && f->family != libraryFamily) || (fresh && !newIn051(pet)))
+        if ((libraryFamily >= 0 && f->family != libraryFamily) || (fresh && !newIn070(pet)))
             return;
         if (selecting ? !offered || (selectionTab == 1 && !prefs.favoritePets.contains(pet))
                       : (libraryTab == 1 && !ready) ||
@@ -542,7 +542,7 @@ void Pages::collection() {
                     ? std::count_if(profile.animations->begin(), profile.animations->end(),
                                     [](const auto &a) { return a.clip >= 0; })
                     : 0;
-            detail = ready ? wstring(speciesInfo(profile.movement.value_or(file->family)).noun)
+            detail = ready ? wstring(appearanceNoun(name, speciesInfo(profile.movement.value_or(file->family)).noun))
                            : L"Needs " + name;
             if (edits && ready)
                 detail += L" · " + std::to_wstring(edits) + L" edited";

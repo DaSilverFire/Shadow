@@ -3963,7 +3963,10 @@ void SCCompanion::livingMarks(SCPortrait &out) const {
     const auto &f=living.previous;
     const double tile=sc_tile_for_size(size), t=f.eventPhase;
     const SCPoint head=out.head=seen(bones[model->rig.head].at,body.yaw,out.span);
-    const double shadow=1.-ramp(.003,.295,f.lift/f.size);
+    double shadow=1.-ramp(.003,.295,f.lift/f.size);
+    if (f.event==SCLiveClimb) shadow*=1.-living_pose::hold(t,.10,.18,.89,.97);
+    if (f.event==SCLiveSlide) shadow*=1.-living_pose::hold(t,.10,.22,.71,.81);
+    if (f.event==SCLiveLedgePeek) shadow*=1.-living_pose::hold(t,.40,.49,.88,.98);
     for (int i=0;i<out.poolCount;++i)
         out.pools[i][4]*=float(shadow);
     // One readable accent at the payoff, clear of the eyes and paws.
@@ -3979,6 +3982,23 @@ void SCCompanion::livingMarks(SCPortrait &out) const {
         accent(SCMarkHeart,.44,.831,-f.side);
         break;
     case SCLiveStartle:accent(SCMarkBolt,.149,.481,f.side);break;
+    case SCLiveClimb:accent(SCMarkStar,.865,.983,-f.side);break;
+    case SCLiveSlide:accent(SCMarkBolt,.45,.61,-f.side);break;
+    case SCLiveBoop:if (f.lead) accent(SCMarkHeart,.462,.77,f.side);break;
+    case SCLiveDuet:
+        accent(SCMarkStar,.21,.34,-f.side);
+        accent(SCMarkStar,.61,.74,-f.side);
+        break;
+    case SCLiveHighFive:
+        accent(SCMarkStar,.43,.57,-f.side);
+        accent(SCMarkHeart,.68,.86,-f.side);
+        break;
+    case SCLiveLeapfrog:accent(SCMarkStar,f.lead?.35:.79,f.lead?.47:.91,-f.side);break;
+    case SCLiveLedgePeek:accent(SCMarkQuestion,.25,.48,-f.side);break;
+    case SCLiveBalance:accent(SCMarkBolt,.535,.66,-f.side);break;
+    case SCLivePounce:accent(SCMarkStar,.59,.76,-f.side);break;
+    case SCLiveOrbit:accent(SCMarkStar,.80,.98,-f.side);break;
+    case SCLiveTag:accent(SCMarkStar,f.lead?.77:.37,f.lead?.875:.475,-f.side);break;
     case SCLiveSteal:if (!f.lead) accent(SCMarkQuestion,.57,.92,f.side);break;
     case SCLiveDizzy:
         accent(SCMarkStar,.684,.901,f.side);

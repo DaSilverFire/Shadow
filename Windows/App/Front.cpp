@@ -230,8 +230,8 @@ bool Front::wake() {
     pages->ui.reduced = movesLess();
     if (program.live && !openedLiving) {
         openedLiving = true;
-        pages->openMoves();
-        page = Page::Settings;
+        pages->openTool(Pages::Tool::Living);
+        page = Page::Studio;
     }
     return true;
 }

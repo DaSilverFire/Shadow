@@ -4,8 +4,8 @@
     python3 -B Art/Checks/living_preview.py SCRATCH [FRESH_OUTPUT]
     python3 -B Art/Checks/living_preview.py SCRATCH --check-inputs
 
-Use SCRATCH/Collection from Library/bundle.py make and check for 0.5.2.
-The model catalog is unchanged in this preview. The complete release-mode
+Use SCRATCH/Collection from Library/bundle.py make and check for 0.7.0
+with --playroom to include all nine new pets. The complete release-mode
 Shadow executable, compiled for this Mac, uses its separate preview ID.
 """
 
@@ -22,10 +22,10 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-TITLE = "Shadow 0.6 Preview"
-ID = "local.shadowcat.setup109.preview060"
-PACK = "Shadow-Pets-0.5.2.shadowpack"
-CATALOG_HASH = "729acb1f95e9a8705a0bb0faadb16927f22dfdc25153407307e062a7a6ffd284"
+TITLE = "Shadow Playroom Preview"
+ID = "local.shadowcat.playroom135.preview070"
+PACK = "Shadow-Pets-0.7.0.shadowpack"
+CATALOG_HASH = "592da74f11bc04e5102111f1809051e3bd700bf7f089e8ea7b016f61cab32b62"
 PACK_HASH = "665db163a7db6fa858ef55ff60b9f23bb1ac6c8a600e2486a1b76327c34ef47e"
 RIGS_HASH = "39dbdcf5f4b59fc510fa348ccffc791a68e11ec8b912e6b37c36bd5c3bca24ed"
 RECIPES = {"CustomStudio": 4, "WildStudio": 3, "Workshop": 3, "Faces": 3, "Details": 4}
@@ -55,10 +55,14 @@ def sha(path):
 
 def collection(cats, pack):
     index = cats / "PetCatalog.json"
-    require(sha(index) == CATALOG_HASH, "Use the verified 109-pet catalog for this preview.")
+    require(sha(index) == CATALOG_HASH, "Use the verified 118-pet catalog for this preview.")
     catalog = json.loads(index.read_text(encoding="utf-8"))
     require(pack.name == catalog["filename"] and pack.stat().st_size == catalog["size"]
             and sha(pack) == PACK_HASH, "The offline pet pack changed.")
+    included = {entry["name"] for entry in catalog["pets"] if entry["included"]}
+    require(len(catalog["pets"]) == 118 and len(included) == 21 and
+            {"Lotus", "Kiwi", "Shelly", "Oat", "Clove", "Nimbus", "Lilac", "Burr", "Posy"} <= included,
+            "Missing a Playroom starter pet.")
     files = [index, cats / "Looks.png"]
     for entry in catalog["pets"]:
         name = entry["name"]
@@ -128,7 +132,7 @@ def assemble(product, folder, cat_files, pack, samples):
     info = plistlib.loads((ROOT / "script/Info.plist").read_bytes())
     require(not any(key.startswith("SU") for key in info), "Preview must not contain updater settings.")
     info.update(CFBundleIdentifier=ID, CFBundleExecutable=TITLE, CFBundleDisplayName=TITLE,
-                CFBundleName=TITLE, CFBundleVersion="117", CFBundleShortVersionString="0.6.0")
+                CFBundleName=TITLE, CFBundleVersion="139", CFBundleShortVersionString="0.7.0")
     plist = contents / "Info.plist"
     plist.write_bytes(plistlib.dumps(info))
     run("/usr/bin/plutil", "-lint", plist)
@@ -171,8 +175,8 @@ def main():
     parser.add_argument("--check-inputs", action="store_true", help="Check collection and examples without building")
     options = parser.parse_args()
     work = options.scratch.resolve(strict=True)
-    build = work / "SetupBuild117"
-    output = (options.output or work / "SetupPreview117").absolute()
+    build = work / "PlayroomBuild139"
+    output = (options.output or work / "PlayroomPreview139").absolute()
     assets = work / "Collection"
     pack = assets / PACK
     files = collection(assets / "Cats", pack)
@@ -185,7 +189,7 @@ def main():
     require(build != output.resolve() and build not in output.resolve().parents, "Keep the app outside SwiftPM scratch.")
     product = swift_product(build)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".Setup117.") as temp:
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".Playroom139.") as temp:
         folder = Path(temp) / "Preview"
         assemble(product, folder, files, pack, samples)
         require(not output.exists() and not output.is_symlink(), "Output is already occupied.")

@@ -1,6 +1,7 @@
 // Isolated checks of the production pet reader, library, cursor and editor.
 // No desktop, tray, input injection, system audio or network request.
 #include "Pages.hpp"
+#include "NewPets.hpp"
 #include "Pointer.hpp"
 #include "Encode.hpp"
 #include "StudioPresets.hpp"
@@ -103,7 +104,7 @@ void upgrades(const fs::path &prior, const fs::path &out) {
         if (e.included)
             continue;
         const auto path = prior / (e.name + L".cat");
-        if (e.name == L"Sola" || e.name == L"Lumi" || e.name == L"Leo") {
+        if (newIn051(e.name) || newIn070(e.name)) {
             check(!fs::exists(path) && !s.ready(e.name) && !s.updateAvailable(e.name), "new pet starts absent");
             ++incoming;
             continue;
@@ -117,7 +118,7 @@ void upgrades(const fs::path &prior, const fs::path &out) {
         check(s.ready(e.name) && s.updateAvailable(e.name) == changed, "only changed bodies offer Update");
         same += !changed;
     }
-    check(same == 76 && incoming == 3 && std::size(previousBodies) == 18, "upgrade counts");
+    check(same == 76 && incoming == (s.ready(L"Lotus") ? 3 : 12) && std::size(previousBodies) == 18, "upgrade counts");
     Prefs p;
     const auto id = Prefs::newId();
     Profile custom;
@@ -206,14 +207,14 @@ void upgrades(const fs::path &prior, const fs::path &out) {
               !s.updateAvailable(L"Wisp") && !s.updateAvailable(L"Toffee"),
           "mixed batch retries without activating any pet");
     check(Prefs::load().cat == id && Prefs::load().profile() == custom, "active design survives mixed update");
-    std::printf("PASS %d upgrade checks, 18 verified refreshes, 76 unchanged, 3 absent, cancellation, "
-                "damaged data, hot reload, active design and look retained\n", checked);
+    std::printf("PASS %d upgrade checks, 18 verified refreshes, 76 unchanged, %d absent, cancellation, "
+                "damaged data, hot reload, active design and look retained\n", checked, incoming);
 }
 void catalog(const fs::path &out) {
     auto &s = PetSupply::shared();
     const auto pack = s.adjacent();
     const auto &files = CatFile::all();
-    check(s.entries().size() == 109 && files.size() == s.entries().size(), "catalog length");
+    check(s.entries().size() == 118 && files.size() == s.entries().size(), "catalog length");
     check(files.front().name == L"Shadow" &&
               std::is_sorted(files.begin() + 1, files.end(),
                              [](const auto &a, const auto &b) { return a.name < b.name; }),
@@ -224,13 +225,28 @@ void catalog(const fs::path &out) {
     check(index && pages && looks && pages.size == files.size() * sizeof(files.front().eye),
           "embedded catalog, page colors and look atlas");
     check(!pack.empty() && fs::file_size(pack) == s.size(), "adjacent pack");
-    int included = 0, extra = 0, actors = 0;
+    const bool preview = s.find(L"Lotus") && s.find(L"Lotus")->included;
+    int included = 0, extra = 0, actors = 0, arrivals = 0;
     uint64_t next = 8, bytes = 0, bundled = index.size + pages.size + looks.size;
     for (const auto &e : s.entries()) {
         const auto *f = CatFile::named(e.name);
         check(f && f->name == e.name && f->family == e.family && f->face && f->available() == e.included,
               "stable catalog");
         check(e.name == L"Shadow" || *f->breed, "searchable breed for every named body");
+        if (newIn070(e.name)) {
+            ++arrivals;
+            check(e.included == preview &&
+                      ((e.name == L"Lotus" && e.family == SCSpeciesOtter && wstring(f->breed) == L"Axolotl") ||
+                       (e.name == L"Kiwi" && e.family == SCSpeciesFerret && wstring(f->breed) == L"Gecko") ||
+                       (e.name == L"Shelly" && e.family == SCSpeciesGuineaPig && wstring(f->breed) == L"Turtle") ||
+                       (e.name == L"Oat" && e.family == SCSpeciesGuineaPig && wstring(f->breed) == L"Golden capybara") ||
+                       (e.name == L"Clove" && e.family == SCSpeciesGuineaPig && wstring(f->breed) == L"Chestnut capybara") ||
+                       (e.name == L"Nimbus" && e.family == SCSpeciesSquirrel && wstring(f->breed) == L"Silver chinchilla") ||
+                       (e.name == L"Lilac" && e.family == SCSpeciesSquirrel && wstring(f->breed) == L"Violet chinchilla") ||
+                       (e.name == L"Burr" && e.family == SCSpeciesHamster && wstring(f->breed) == L"Salt and pepper hedgehog") ||
+                       (e.name == L"Posy" && e.family == SCSpeciesHamster && wstring(f->breed) == L"Apricot hedgehog")),
+                  "habitat breed, guide and starter membership");
+        }
         bundled += e.face.size + e.model.size + e.motion.size;
         if (e.motion) {
             check(!e.included && e.name == speciesInfo(e.family).favorite, "offline movement identity");
@@ -240,8 +256,8 @@ void catalog(const fs::path &out) {
         if (e.included) {
             ++included;
             bytes += e.length;
-            check(e.family == SCSpeciesCat || e.family == SCSpeciesDog,
-                  "only cats and dogs ship in the base");
+            check(e.family == SCSpeciesCat || e.family == SCSpeciesDog || (preview && newIn070(e.name)),
+                  "only cats, dogs and preview arrivals ship in the base");
             data.assign(reinterpret_cast<const char *>(e.model.data), e.model.size);
         } else {
             check(e.offset == next && !e.model, "contiguous signed offsets");
@@ -261,7 +277,8 @@ void catalog(const fs::path &out) {
         sc_model_page_in(data.data(), data.size(), page.data());
         check(f->eye == page, "pack page color");
     }
-    check(included == 12 && extra == 97 && actors == 12 && next == s.size() && bundled < 100000000,
+    check(arrivals == 9 && included == (preview ? 21 : 12) && extra == (preview ? 97 : 106) &&
+              actors == 12 && next == s.size() && bundled < 100000000,
           "small starter and complete pack");
     check(CatFile::kind(SCSpeciesCat).size() == 6 && CatFile::kind(SCSpeciesDog).size() == 6,
           "six per family");
@@ -331,7 +348,7 @@ void motions() {
             ++pairs;
         }
     }
-    check(pairs == 168, "all starter pairs");
+    check(pairs == (PetSupply::shared().find(L"Lotus")->included ? 294 : 168), "all starter pairs");
     std::printf("PASS %d starter body x offline movement pairs, %d clips per pair\n", pairs,
                 SCClipCount);
 }

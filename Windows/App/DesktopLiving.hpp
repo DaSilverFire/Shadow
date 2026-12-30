@@ -14,6 +14,7 @@ class DesktopLiving {
         HWND foreground;
         unsigned buttons;
         bool reduced, onBattery, real;
+        bool suppressPlay = false;
     };
     bool step(const Prefs &, const CatRef &, const vector<Display> &, const std::set<int> &,
               const ScreenMap &, const LivingScene::Follower &, Sample);

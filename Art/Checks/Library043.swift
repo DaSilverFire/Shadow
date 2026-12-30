@@ -13,22 +13,53 @@ import ShadowCore
             preconditionFailure("Should have failed")
         } catch {}
     }
+    // A fresh process cannot see the parent's loaded model cache. Use the
+    // verified optional-file reader again, without the pack or live defaults.
+    static func reopen(assets: URL, installed: URL) {
+        let cold = PetSupply(bundled: assets, root: installed)
+        guard let catalog = cold.catalog else { preconditionFailure("missing catalog on reopen") }
+        let expected = catalog.version == "0.7.0" ? 118 : 109
+        precondition(catalog.pets.count == expected && cold.files().count == expected)
+        precondition(cold.updates().isEmpty)
+        for entry in catalog.pets {
+            guard let file = cold.file(entry.name), let model = cold.open(file, links: nil)
+            else { preconditionFailure("unreadable after reopen: " + entry.name) }
+            defer { sc_model_close(model) }
+            let mesh = sc_model_mesh(model)
+            precondition(String(cString: mesh.name) == entry.name && mesh.boneCount == 48)
+            precondition(PetSpecies(sc_model_species(model)) == entry.family)
+            precondition(cold.face(entry.name) != nil)
+        }
+        print("Fresh process reopened all \(expected) bodies and portraits without a pack.")
+    }
+
     static func main() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let args = CommandLine.arguments
+        setbuf(stdout, nil)
+        if args.count == 4 && args[1] == "--reopen" {
+            reopen(assets: URL(fileURLWithPath: args[2], isDirectory: true),
+                   installed: URL(fileURLWithPath: args[3], isDirectory: true))
+            return
+        }
         let assets = URL(fileURLWithPath: args[1])
         let pack = URL(fileURLWithPath: args[2])
         let temp = URL(fileURLWithPath: args[3], isDirectory: true).appendingPathComponent(
             UUID().uuidString)
         let data = temp.appendingPathComponent("Installed", isDirectory: true)
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        // Foundation can standardize /private/tmp to /tmp only once the
+        // directory exists. Give the install and reopen paths one spelling.
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
         let supply = PetSupply(bundled: assets, root: data)
         guard let catalog = supply.catalog else { preconditionFailure("missing signed index") }
-        precondition(catalog.pets.count == 109 && supply.files().count == 12)
+        let expected = catalog.version == "0.7.0" ? 118 : 109
+        precondition(catalog.pets.count == expected && supply.files().count == 12)
+        precondition(catalog.filename == pack.lastPathComponent)
+        precondition(catalog.pets.filter(\.included).count == 12)
         precondition(supply.files().filter { CatModel.family(named: CatModel.name($0)) == .cat }.count == 6)
         precondition(supply.files().filter { CatModel.family(named: CatModel.name($0)) == .dog }.count == 6)
-        precondition(supply.entries.filter { !$0.included }.count == 97)
+        precondition(supply.entries.filter { !$0.included }.count == expected - 12)
         try supply.matchesPack(pack)
         let bad = temp.appendingPathComponent("bad.shadowpack")
         try Data("NO".utf8).write(to: bad)
@@ -130,11 +161,19 @@ import ShadowCore
             precondition(model.name == item.name && model.family == item.family)
             precondition(sc_model_mesh(model.handle).boneCount == 48)
         }
+        let child = Process()
+        child.executableURL = Bundle.main.executableURL!
+        child.arguments = ["--reopen", assets.path, data.path]
+        try child.run()
+        child.waitUntilExit()
+        precondition(child.terminationReason == .exit && child.terminationStatus == 0)
         let again = PetSupply(bundled: assets, root: data)
-        precondition(again.files().count == 109)
+        precondition(again.files().count == expected)
         for item in catalog.pets where !item.included { try again.remove(item) }
         precondition(again.files().count == 12)
-        print("Installed, opened and removed 97 extras. All 109 models passed after a cold reopen.")
+        let cleared = PetSupply(bundled: assets, root: data)
+        precondition(Set(cleared.files().map(CatModel.name)) == Set(catalog.pets.filter(\.included).map(\.name)))
+        print("Installed, opened and removed \(expected - 12) extras. Only 12 starter models remain.")
         if args.contains("--live-range") {
             // A small range from an existing public Shadow release exercises
             // the real HTTPS redirect without requiring an unreleased pack.

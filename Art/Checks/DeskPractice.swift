@@ -21,7 +21,7 @@ import ShadowCore
         }
         var number: Int32 { Int32(event.rawValue) }
         var pair: Bool {
-            (SCLiveChase.rawValue...SCLiveSleepTogether.rawValue).contains(event.rawValue) || event == SCLiveCompete
+            (SCLiveChase.rawValue...SCLiveSleepTogether.rawValue).contains(event.rawValue) || event == SCLiveCompete || event == SCLiveTag || event == SCLiveHighFive || event == SCLiveLeapfrog || event == SCLiveDuet || event == SCLiveBoop
         }
     }
 
@@ -34,7 +34,12 @@ import ShadowCore
         Action(SCLiveStartle, "Startle", 0.38), Action(SCLiveCompete, "Race"), Action(SCLiveMimic, "Mimic"),
         Action(SCLiveZoomies, "Zoomies"), Action(SCLiveBoxNap, "Box nap"), Action(SCLiveBed, "Bed"),
         Action(SCLiveScratch, "Scratch"), Action(SCLiveEat, "Food"), Action(SCLiveTunnel, "Tunnel", 0.17),
-        Action(SCLiveToy, "Toy")
+        Action(SCLiveToy, "Toy"), Action(SCLiveTag, "Tag", 0.397),
+        Action(SCLiveHighFive, "High five", 0.425), Action(SCLiveLeapfrog, "Leapfrog", 0.28),
+        Action(SCLiveLedgePeek, "Ledge peek", 0.36), Action(SCLiveBalance, "Tightrope", 0.56),
+        Action(SCLivePounce, "Pounce", 0.47), Action(SCLiveOrbit, "Orbit", 0.67),
+        Action(SCLiveClimb, "Climb up", 0.46), Action(SCLiveSlide, "Slide down", 0.56),
+        Action(SCLiveDuet, "Dance duet", 0.42), Action(SCLiveBoop, "Nose boop", 0.455)
     ]
     static var errors = [String]()
     static var samples = 0
@@ -241,11 +246,11 @@ import ShadowCore
             if [SCLiveBed, SCLiveSleepTogether, SCLiveBoxNap].contains(move.event) {
                 require(sleep && wake, label + " did not sleep and wake")
             }
-            if [SCLiveJump, SCLiveLift, SCLiveToss, SCLiveStartle].contains(move.event) {
+            if [SCLiveJump, SCLiveLift, SCLiveToss, SCLiveStartle, SCLiveLeapfrog, SCLivePounce, SCLiveOrbit, SCLiveClimb, SCLiveSlide, SCLiveDuet].contains(move.event) {
                 require(maxLift > 1, label + " stayed grounded")
             }
             if move.event == SCLiveTunnel { require(leastOpacity < 0.05, label + " never entered tunnel") }
-            if [SCLiveMimic, SCLiveChase, SCLiveZoomies].contains(move.event) {
+            if [SCLiveMimic, SCLiveChase, SCLiveTag, SCLiveZoomies, SCLiveBalance, SCLiveLeapfrog, SCLivePounce, SCLiveOrbit, SCLiveClimb, SCLiveSlide, SCLiveDuet].contains(move.event) {
                 require(travel > 5, label + " stationary")
             }
         }
@@ -322,6 +327,33 @@ import ShadowCore
                 layer.sublayers?.contains { ($0 as? CATextLayer)?.string as? String == "Drag window" } ?? false
             }
         }
+        func gestures() {
+            for circle in [false, true] {
+                _ = start(Action(SCLivePet,"Pet"))
+                book.layout.pointerGames = true
+                let r = min(size.height * 0.235, size.width * 0.31)
+                let center = CGPoint(x:size.width * 0.37,y:size.height * 0.45)
+                let wanted = circle ? SCLiveOrbit : SCLivePounce
+                let label = circle ? "Circle" : "Wiggle"
+                var seen = false
+                var clips = Set<Int32>()
+                for i in 0...34 {
+                    let angle = (Double(i) / 30.0) * 2 * Double.pi
+                    let point = CGPoint(x: center.x + r * cos(angle * (circle ? 1:2.5)),
+                                        y: center.y + (circle ? r * sin(angle) : 0))
+                    send(.mouseMoved, point)
+                    tick()
+                    let actor = stage.group.actors[0]
+                    clips.insert(actor.clip)
+                    if actor.event == wanted.rawValue {seen = true; break}
+                }
+                print(suffix,label,seen,"clips",clips.sorted())
+                require(seen,suffix+" "+label+" did not activate from pointer motion")
+                book.layout.pointerGames = false
+                tick(2)
+                require(stage.group.actors[0].event != wanted.rawValue,suffix+" "+label+" ignored opt-out")
+            }
+        }
         func windowTest() throws {
             _ = start(Action(SCLiveJump, "Jump"))
             guard let rail = rail() else { require(false, "No practice window \(suffix)"); return }
@@ -363,10 +395,14 @@ import ShadowCore
         for size in [CGSize(width: 420, height: 372), CGSize(width: 364, height: 331), CGSize(width: 356, height: 166)] {
             let room = Fixture(prefs, album, size, root)
             defer { room.close() }
-            for move in moves where !CommandLine.arguments.contains("--replay") {
+            for move in moves where !CommandLine.arguments.contains("--replay") && !CommandLine.arguments.contains("--gestures") {
                 let shots = size.width == 420 || (size.width == 356 &&
-                    [SCLiveCuddle, SCLiveWrestle, SCLiveScratch, SCLiveKnock, SCLiveBoxNap].contains(move.event))
+                    [SCLiveTag, SCLiveCuddle, SCLiveWrestle, SCLiveScratch, SCLiveKnock, SCLiveBoxNap, SCLiveHighFive, SCLiveLeapfrog, SCLiveLedgePeek, SCLiveBalance, SCLivePounce, SCLiveOrbit, SCLiveClimb, SCLiveSlide, SCLiveDuet, SCLiveBoop].contains(move.event))
                 try room.run(move, pictures: shots)
+            }
+            if CommandLine.arguments.contains("--gestures") {
+                room.gestures()
+                continue
             }
             try room.replay()
             room.interrupt()
@@ -377,8 +413,8 @@ import ShadowCore
         setbuf(stdout, nil)
         NSApplication.shared.setActivationPolicy(.prohibited)
         let args = CommandLine.arguments
-        guard args.count == 2 || (args.count == 3 && args[2] == "--replay") else {
-            print("Supply a fresh output directory, optionally followed by --replay.")
+        guard args.count == 2 || (args.count == 3 && ["--replay", "--gestures"].contains(args[2])) else {
+            print("Supply a fresh output directory, optionally followed by --replay or --gestures.")
             exit(2)
         }
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)

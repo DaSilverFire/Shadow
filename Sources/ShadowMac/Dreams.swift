@@ -67,6 +67,27 @@ struct DreamLip {
         let mesh = sc_model_mesh(model.handle)
         guard mesh.boneCount > 6, let vertices = mesh.vertices else { return nil }
         if model.isDog, mesh.partCount > 3, mesh.parts[3].count > 0 {
+            // These pets have nostril markings on a broad muzzle or beak.
+            // Align bubbles and toys to the same center cut as the jaw.
+            let plane: Float? = switch model.name {
+            case "Lotus" where model.family == .otter: 1.282
+            case "Kiwi" where model.family == .ferret: 1.238
+            case "Shelly" where model.family == .guineaPig: 1.195
+            case "Oat" where model.family == .guineaPig, "Clove" where model.family == .guineaPig: 1.203
+            default: nil
+            }
+            if let plane, model.imported == nil {
+                let head = mesh.parts[2]
+                var edge: Float = 0
+                for i in 0..<Int(head.count) {
+                    let v = vertices[Int(mesh.indices[Int(head.first) + i])].position
+                    if abs(v.0) < 0.07 && v.2 < 1.33 { edge = min(edge, v.1) }
+                }
+                if edge > -2.1 && edge < -1.12 {
+                    rest = SIMD4(0, edge, plane, 1)
+                    return
+                }
+            }
             let nose = mesh.parts[3]
             var tip = Float.greatestFiniteMagnitude
             for i in 0..<Int(nose.count) {

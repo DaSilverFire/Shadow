@@ -115,6 +115,17 @@ final class LivingLayers {
                 pets[i-1].show(body.model,body.drawing,at:spot,opacity:body.output.opacity,
                                outline:!body.model.hasPaleLine)
             }
+            if actor.event==SCLiveLedgePeek.rawValue && actor.ledge != 0 {
+                // Keep the window edge stationary while the exposed head
+                // and paws follow the actor's wave. Blend out below the feet.
+                let reveal=max(0,min(1,-scene.cushion(i)/(h*0.055)))
+                if reveal>0 {
+                    let line=p.y-0.17*h*(1-reveal)
+                    if i==0 {levels.0=line}
+                    if i==1 {levels.1=line}
+                    if i==2 {levels.2=line}
+                }
+            }
             let phase=actor.eventPhase,alpha=sin(.pi*phase)*actor.opacity
             guard alpha>0.01 else {continue}
             let ev=SCLivingEvent(rawValue:UInt32(actor.event))

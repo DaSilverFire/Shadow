@@ -63,7 +63,7 @@ import Foundation
 let dependencies = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .deletingLastPathComponent().appendingPathComponent("dependencies").path
 let mac = package.targets.first { $0.name == "ShadowMac" }!
-mac.swiftSettings = [.define("SHADOW_BUNDLE_UPDATES"), .unsafeFlags(["-F", dependencies])]
+mac.swiftSettings = [.define("SHADOW_BUNDLE_UPDATES"), .unsafeFlags(["-F", dependencies, "-Osize"])]
 mac.linkerSettings = [.linkedFramework("Sparkle"), .unsafeFlags(["-F", dependencies,
     "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
 MANIFEST

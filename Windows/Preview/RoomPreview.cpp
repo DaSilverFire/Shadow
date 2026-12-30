@@ -17,7 +17,7 @@
 namespace win {
 namespace {
 constexpr UINT trayMessage = WM_APP + 72, reopen = WM_APP + 73;
-constexpr wchar_t controller[] = L"ShadowDragPreview116";
+constexpr wchar_t controller[] = L"ShadowPlayroomPreview134";
 
 // The little lit house is distinct from the installed pet in either taskbar theme.
 HICON houseIcon() {
@@ -92,7 +92,7 @@ struct Preview {
         tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         tray.uCallbackMessage = trayMessage;
         tray.hIcon = icon;
-        const auto tip = L"Shadow Drag Preview · Open compact view" + front->timerLabel();
+        const auto tip = L"Shadow Playroom Preview · Open compact view" + front->timerLabel();
         lstrcpynW(tray.szTip, tip.c_str(), 128);
         Shell_NotifyIconW(update ? NIM_MODIFY : NIM_ADD, &tray);
     }
@@ -296,6 +296,118 @@ int checkRoom() {
     return 0;
 }
 
+// This path deliberately uses the nine new embedded bodies, not a working
+// directory, a downloaded pack, an installed pet profile or the desktop.
+int checkPlayroom() {
+    try {
+        auto studio = Studio::open();
+        if (!studio || CatFile::all().size() != 118) return 1;
+        const wchar_t *names[]{L"Lotus", L"Kiwi", L"Shelly", L"Oat", L"Nimbus", L"Burr",
+                               L"Clove", L"Lilac", L"Posy"};
+        const wchar_t *breeds[]{L"Axolotl", L"Gecko", L"Turtle", L"Golden capybara",
+                                L"Silver chinchilla", L"Salt and pepper hedgehog",
+                                L"Chestnut capybara", L"Violet chinchilla", L"Apricot hedgehog"};
+        constexpr SCSpecies guides[]{SCSpeciesOtter, SCSpeciesFerret, SCSpeciesGuineaPig,
+            SCSpeciesGuineaPig, SCSpeciesSquirrel, SCSpeciesHamster,
+            SCSpeciesGuineaPig, SCSpeciesSquirrel, SCSpeciesHamster};
+        static_assert(std::size(names)==std::size(breeds) && std::size(breeds)==std::size(guides));
+        std::array<CatRef, std::size(guides)> bodies;
+        for (size_t i=0; i<bodies.size(); ++i) {
+            const auto *f = CatFile::named(names[i]);
+            if (!f || f->name != names[i] || !f->inside || !f->face || wstring(f->breed) != breeds[i])
+                return 1;
+            bodies[i] = f->open();
+            if (!bodies[i] || bodies[i]->movement() != guides[i]) return 1;
+        }
+        int frames = 0;
+        for (bool compact : {false,true}) {
+            const auto trio = names + (compact ? 6 : 3);
+            Prefs p;
+            p.choose(trio[0]);
+            p.living.residents = {trio[1],trio[2]};
+            p.living.spontaneous = false;
+            House h;
+            h.preview = true;
+            h.livingHour = [] { return 19; };
+            Pages page(*studio,p,h);
+            page.openTool(Pages::Tool::Living);
+            auto canvas = studio->canvas(compact ? Size{380,636} : Size{762,500});
+            if (!canvas) return 1;
+            double t = 2;
+            const auto frame = [&] {
+                ++frames;
+                page.draw(*canvas,1.,t += .05,compact ? Where::Panel : Where::Window,compact);
+                return page.isFine() && page.inLiving() && !p.sound && !keys::bindings().armed() &&
+                       !Voice::previewing() && !p.living.enabled;
+            };
+            const auto use = [&](Id key) { return page.ui.assist(key,true) && frame() && frame(); };
+            if (!frame() || !frame() || !page.livingScene()) return 1;
+            const auto started = GetTickCount64();
+            while (page.livingScene()->waiting()) {
+                if (GetTickCount64() - started >= 5000) return 1;
+                Sleep(8);
+                if (!frame() || !page.livingScene()) return 1;
+            }
+            if (page.livingScene()->count()!=3) return 1;
+            for (int i=0;i<3;++i)
+                if (page.livingScene()->identity(i)!=trio[i]) return 1;
+            if (!use(id("living member",0)) || !use(id("living habits")) || !use(id("living favorite")) ||
+                !use(id("living pick spot",1)) || !use(id("living try favorite"))) return 1;
+            for(int i=0; i<24; ++i)
+                if (!frame()) return 1;
+            if (p.living.habit(trio[0]).favorite != 1 || p.living.habit(trio[0]).practiced() ||
+                !use(id("living stop demo")) || !use(id("living routine")) ||
+                !use(id("living pick routine",SCLiveClassic)) ||
+                p.living.habit(trio[0]).routine != SCLiveClassic || !use(id("living routine")) ||
+                !use(id("living pick routine",SCLiveAdaptive)) ||
+                !use(Ui::choiceKey(id("living tabs"),2))) return 1;
+            if (!use(Ui::choiceKey(id("living acts"),1)) || !use(id("living act",SCLiveTag))) return 1;
+            int together = 0;
+            for(int i=0;i<90;++i) {
+                if(!frame()) return 1;
+                const auto &cast = page.livingScene()->actors;
+                if(cast[0].event==SCLiveTag && cast[1].event==SCLiveTag && cast[0].eventPhase>0 &&
+                   cast[0].visible && cast[1].visible) ++together;
+            }
+            if (together < 12 || !use(id("living stop demo")) ||
+                !use(id("living act",SCLiveCuddle))) return 1;
+            auto again = LivingSetup::decode(p.living.encode());
+            if (!again) return 1;
+            const auto habit = again->habit(trio[0]);
+            if (habit.favorite!=1 || habit.mode(19)!=SCLiveSocial || habit.mode(10)!=SCLiveAdaptive ||
+                again->habit(trio[1]).practiced() || again->habit(trio[2]).practiced()) return 1;
+            if (!use(id("living stop demo")) || !use(Ui::choiceKey(id("living acts"),0))) return 1;
+            for (int act=SCLiveHighFive; act<=SCLiveBoop; ++act) {
+                if (!use(id("living act",act))) return 1;
+                bool approached=false;
+                int seen=0;
+                for (int tick=0; tick<125 && seen<6; ++tick) {
+                    if (!frame()) return 1;
+                    const auto &cast=page.livingScene()->actors;
+                    const auto &actor=cast[0];
+                    approached |= actor.event==SCLiveJump;
+                    if (!actor.visible || actor.event!=act || actor.eventPhase<=0) continue;
+                    if ((act==SCLiveLedgePeek || act==SCLiveBalance) &&
+                        !(approached && actor.ledge)) return 1;
+                    if (act==SCLiveSlide && !approached) return 1;
+                    if ((act==SCLiveHighFive || act==SCLiveLeapfrog || act==SCLiveBoop || act==SCLiveDuet) &&
+                        !(actor.lead && actor.partner==1 && cast[1].event==act && cast[1].visible)) return 1;
+                    ++seen;
+                }
+                if (seen!=6 || p.living.pointerPlay || !use(id("living stop demo"))) return 1;
+            }
+            if (p.living.habit(trio[0]).mode(19)!=SCLiveSocial ||
+                p.living.habit(trio[1]).practiced() || p.living.habit(trio[2]).practiced()) return 1;
+        }
+        const auto message = std::string("PASS Playroom " SHADOW_LABEL ", ") +
+            std::to_string(frames) + " private frames, nine arrivals, two trios, ten new acts, favorite, Tag, "
+            "evening learning and reload in window and panel\r\n";
+        DWORD written{};
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),message.data(),DWORD(message.size()),&written,nullptr);
+        return 0;
+    } catch (...) { return 1; }
+}
+
 // Use the real page and buttons, an offscreen surface and a private timeline.
 // No desktop session, input registration, controller, playback or profile writes.
 int checkMoves() {
@@ -485,7 +597,7 @@ int checkDrawing() {
             return 1;
         ++count;
     }
-    if (count != 12)
+    if (count != 21)
         return 1;
     Prefs prefs;
     House house;
@@ -519,7 +631,7 @@ int checkDrawing() {
                 return 1;
         }
     const std::string line = "PASS Shadow Preview " SHADOW_LABEL
-                             ", two 3D tools on 12 starters, sketch, turn, undo, exit, both themes and sizes\r\n";
+                             ", two 3D tools on 21 starters, sketch, turn, undo, exit, both themes and sizes\r\n";
     DWORD written = 0;
     WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
     return 0;
@@ -636,7 +748,7 @@ int checkWorkshop() {
                 !use(id("work edit")) || !use(id("work apply")) ||
                 pages.portable().profile != original) return 1;
         }
-        const std::string line = "PASS Shadow Drag Preview " SHADOW_LABEL
+        const std::string line = "PASS Shadow Playroom Preview " SHADOW_LABEL
             ", Eclipse and Valentine, editable paint layers, undo, face, accessories, blink, unchanged drafts and two themes\r\n";
         DWORD written = 0;
         WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
@@ -687,7 +799,7 @@ int checkFaces() {
                 pages.portable().profile != original) return 1;
             ++sample;
         }
-        const std::string line = "PASS Shadow Drag Preview " SHADOW_LABEL
+        const std::string line = "PASS Shadow Playroom Preview " SHADOW_LABEL
             ", three v3 pets, 9 feature swaps and undos, blink and voice, unchanged designs\r\n";
         DWORD written = 0;
         WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
@@ -754,7 +866,7 @@ int checkLiving() {
             scene.step(settings, next);
             if (scene.identity(2) != L"Mochi" || settings.cat != L"Shadow" || !settings.made().empty()) return 1;
         }
-        const std::string line = "PASS Shadow Drag Preview " SHADOW_LABEL
+        const std::string line = "PASS Shadow Playroom Preview " SHADOW_LABEL
             ", 3 pets, 4 temporary v4 visitors, 12 cached furniture layers, " + std::to_string(pictures) +
             " private frames and unchanged roster after expiry\r\n";
         DWORD written = 0;
@@ -822,7 +934,7 @@ int checkPaper() {
             if (!studio->read(*canvas, size, pixels.data(), size.wide * 4)) return 1;
         }
         studio.reset();
-        const std::string line = "PASS Shadow Drag Preview " SHADOW_LABEL ", " +
+        const std::string line = "PASS Shadow Playroom Preview " SHADOW_LABEL ", " +
             std::to_string(frames) + " private Settings frames, Shadow and Biscuit, both layouts, "
             "two cached meshes, 384x320 height uploads, lift, travel, peek, return, replay and reduced motion\r\n";
         DWORD written{};
@@ -838,6 +950,9 @@ int launch(int argc, wchar_t **argv) {
         return argc == 2 ? keys::send(keys::parse(argv[1]), controller) : 2;
     const bool quiet = argc == 2 && !std::wcscmp(argv[1], L"--quiet");
     if (!quiet && argc > 1) {
+        if (argc == 2 && (!std::wcscmp(argv[1], L"--check-playroom") ||
+                          !std::wcscmp(argv[1], L"--check-habitats")))
+            return checkPlayroom();
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-moves"))
             return checkMoves();
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-library"))
@@ -865,7 +980,7 @@ int launch(int argc, wchar_t **argv) {
             return exchange::command(argc - 1, argv + 1);
         return 2;
     }
-    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowDragPreview116");
+    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowPlayroomPreview134");
     if (!mutex)
         return 1;
     int result = 0;

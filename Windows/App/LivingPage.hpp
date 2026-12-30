@@ -17,10 +17,14 @@ class LivingPage {
 
   private:
     enum Tab { Friends, Place, Shows, Options, Ink };
-    enum Card { Main, Invite, Character, Visit };
+    enum Card { Main, Invite, Character, Visit, Habits, ChooseSpot, ChooseRoutine };
     void room(Ui &, const CatRef &, Box);
     void roster(Ui &, Box, const Portrait &);
     void personality(Ui &, Box);
+    void habits(Ui &, Box);
+    void spots(Ui &, Box, const wstring &member);
+    void routines(Ui &, Box, const wstring &member);
+    void practice(Ui &, int event);
     void visit(Ui &, Box);
     void invite(Ui &, Box, const Portrait &);
     void furniture(Ui &, Box);
@@ -51,12 +55,13 @@ class LivingPage {
     double time = 0, checkAt = 0, feedbackUntil = 0, previous = 0;
     bool compact = false, shelf = true, editing = false;
     uintptr_t mockHandle = 1;
-    wstring query, feedback;
-    Spot mouse{.45, .72}, mock{.12, .43}, offset{};
+    wstring query, feedback, habitMember;
+    Spot mouse{.45, .72}, mock{.22, .43}, offset{};
     enum Drag { None, Window, Furniture } drag = None;
     Box area{};
     std::optional<Prefs> trial;
     int example = 0, performer = 0, lead = 0, partner = -1;
+    int hour = 0;
     bool acted = false;
     double started = 0, beganPlaying = -1;
     unsigned propKey = 0;

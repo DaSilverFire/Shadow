@@ -8,6 +8,8 @@ import riverside
 import grove
 import hearth
 import wildcats
+import pond
+import playroom
 import pocket
 
 BASES={
@@ -143,6 +145,10 @@ WILDCATS = wildcats.designs(Design)
 BOOK.update(WILDCATS)
 SMALL = pocket.designs(BOOK)
 BOOK.update(SMALL)
+POND = pond.designs(Design)
+BOOK.update(POND)
+PLAYROOM = playroom.designs(Design)
+BOOK.update(PLAYROOM)
 
 def dapple(points,amount,seed,limit):
     rng=np.random.default_rng(seed)
@@ -162,6 +168,10 @@ def dapple(points,amount,seed,limit):
 
 def body(points,name):
     design=BOOK[name]
+    if name in POND:
+        return pond.body(points,design)
+    if name in PLAYROOM:
+        return playroom.body(points,design)
     width,ruff,haunch,_=design.trunk
     x,y,z=points.T.copy()
     protect=smooth(.281,.896,z)
@@ -234,6 +244,10 @@ def body(points,name):
 
 def head(local,name):
     design=BOOK[name]
+    if name in POND:
+        return pond.face(local,design)
+    if name in PLAYROOM:
+        return playroom.face(local,design)
     if name in SMALL:
         if name in riverside.names:
             shade=riverside.face(local,name,design)
@@ -345,6 +359,10 @@ def head(local,name):
 
 def tail(t,name):
     design=BOOK[name]
+    if name in POND:
+        return pond.tail(t,design)
+    if name in PLAYROOM:
+        return playroom.tail(t,design)
     if design.species=="squirrel":
         return pocket.plume(t,grove.tail(t,name,design),design)
     if name in riverside.names:

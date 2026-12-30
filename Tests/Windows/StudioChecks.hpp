@@ -156,7 +156,7 @@ void lifeChecks() {
 }
 
 void actorChecks() {
-    expect(sc_trick_count() == 8 && CatFile::all().size() == 109, "complete Studio cast");
+    expect(sc_trick_count() == 8 && CatFile::all().size() == 118, "complete Studio cast");
     int actors = 0, poses = 0, plays = 0;
     for (const auto &file : CatFile::all()) {
         const auto pet = file.open();

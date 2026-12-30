@@ -24,6 +24,29 @@ Your pointer pet has room for two companions. **Natural** balances rest and play
 
 To invite a guest, open **Company** on Mac or **Pets** on Windows and choose a local `.shadowpet` file. If its starting pet is missing, install it in **Pets → Pet library** first. A guest can stay for a timed visit. With repeat visits on, the guest returns after 15 minutes away. Shadow keeps a local copy for return visits. Ending the visit leaves the original file alone.
 
+## Playroom · 0.7.0
+
+Find nine new pets under **Pets → Pet library → New**. Choose **Get** to download one, or open the 0.7.0 offline pack. Oat and Clove are capybaras, Nimbus and Lilac are chinchillas, and Burr and Posy are hedgehogs. Their movement families are guinea pig, squirrel and hamster respectively. Watch a capybara close its eyes in the sun, a chinchilla listen with each ear or a hedgehog tuck its nose.
+
+Open **Studio → Living Desktop → Tricks** on Mac or **Studio → Living Desktop → Acts → New** on Windows.
+
+- Try **Climb up** and **Slide down** on a window with space above it and along either side. Drag the window as the pet hangs on, or close it so the pet can drop. The pet lets go if the window shrinks past its paws.
+- Leave **Spontaneous tricks** on to see roommates do a four-beat **Dance duet** or share a **Nose boop**. A Social routine encourages time together. Reduce Motion keeps the gentle boop and pauses automatic climbing, sliding and dancing.
+- Choose **High five** or **Leapfrog** with two pets present. The second high five reaches a little higher. Each pet gets a turn jumping in Leapfrog.
+- Enable window perches and try **Ledge peek** or **Tightrope**. Move the little window to carry the pet, then close it to watch the pet land.
+- To trigger **Pounce** and **Orbit** with a gesture, turn on **Play with the pointer** under **Company** on Mac or **Options** on Windows. Finish any demo, then move inside the practice room. Wiggle sideways twice or draw a circle without holding a button. Let the pet settle before the next game. Reduce Motion pauses gesture detection. The buttons work for a demonstration with gestures off.
+
+## Habitats
+
+You can also adopt Lotus the axolotl, Kiwi the gecko and Shelly the turtle. Shadow uses the otter, ferret and guinea pig movement families for their shared actions. Watch Lotus fan her gills, Kiwi follow a fly and Shelly peek out.
+
+In **Studio → Living Desktop**, select a pet in **Company** on Mac or **Pets → Spots & routines** on Windows.
+
+- **Favorite spot** follows a particular piece of furniture, even if you have two beds. Move that bed and the pet can still find it. Try it immediately with **Try**. A favorite never displaces a pet already using the spot.
+- **Adaptive** gives each pet its own morning, afternoon, evening and night preferences. For example, select **Tricks** on Mac or **Acts** on Windows. With two pets in the room, choose **Tag** to watch them run and switch roles. Choose **Cuddle** with the same performer. Both are social tricks, so the pet remembers a social routine for this part of the day.
+- **Playful**, **Cozy** and **Social** favor games, rest or company throughout the day. **Classic** uses the earlier mix of spontaneous activities. Return to **Adaptive** to resume learning.
+- Turn on **Spontaneous tricks** to see the routine affect your pet’s choices. Room practice teaches the routine. Automatic actions and the desktop never add lessons. The app saves choices locally, without an activity log. Clearing the routine leaves the favorite in place.
+
 ## Take the room onto your desktop
 
 On Mac, choose **Try on desktop** or **Try on Mac** in the compact panel. On Windows, choose **Start desktop**. To go back to one pet, select **Stop** on Mac or **Stop desktop** on Windows. Your room stays saved.

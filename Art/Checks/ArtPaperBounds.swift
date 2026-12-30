@@ -107,7 +107,7 @@ import ShadowCore
             }
         }
         print(count,"bodies and looks, two tools, two face widths, seven turns, four paper sizes",range)
-        precondition(files.count == 109 && count == files.count + PetLook.catalog.count)
+        precondition(files.count == 118 && count == files.count + PetLook.catalog.count)
         precondition(range.poses == (count+files.count)*7*48*4)
         precondition(min(range.left,range.right,range.top,range.bottom) > 0.02, "Tool too close to paper edge")
     }

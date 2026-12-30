@@ -182,7 +182,7 @@ static void creatorGrids(Studio &studio, bool starter, const wstring &folder) {
         std::printf("PASS %s, %d combined looks\n", narrow(name).c_str(), count);
         std::fflush(stdout);
     }
-    expect(bodies == 109 && coats == 32 && pieces == 130 && sets == 54, "complete creator inventory");
+    expect(bodies == 118 && coats == 32 && pieces == 130 && sets == 54, "complete creator inventory");
     std::printf("PASS %d checks on %d bodies, %d coats, %d pieces and %d complete sets\n",
                 checks - start, bodies, coats, pieces, sets);
 }

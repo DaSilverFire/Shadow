@@ -394,6 +394,41 @@ extension PetTrim {
                 }
             }
         case .santa, .elf, .deer, .frost, .pine, .cookie: christmasHat(type, m)
+        case .orange:
+            // A little mandarin sitting directly on the crown. Flatten the
+            // underside against the fur and form a shallow navel at the stem.
+            loft(5,steps:44,rings:28,ink:Ink.hat.rawValue) { x,y,z in
+                let radius = 0.331 + 0.012*z
+                let dimple = 0.054*pow(max(0,z),16)
+                let round = 0.302*z + 0.026*pow(max(0,-z),12)
+                return m.point(Point(radius*x,radius*y,0.288+round-dimple))
+            }
+            // Five sepals fan out of the dimple, the stem leans to the side.
+            for i in 0..<5 {
+                let a = Float(i)*2*Float.pi/5
+                oval(m,.leaf,Point(0.044*cos(a),0.044*sin(a),0.548),
+                     Point(0.058,0.027,0.014),yaw:a,steps:12)
+            }
+            rod(m,.cocoa,Point(0,0,0.515),Point(0.031,0.012,0.645),0.024)
+            bead(m,.cocoa,Point(0.031,0.012,0.645),0.024,steps:12)
+            // A pointed folded leaf with a curved center rib.
+            loft(5,steps:22,rings:16,ink:Ink.leaf.rawValue) { x,y,z in
+                let wide = y*(1-0.68*x*x)
+                let bend = 0.615+0.033*x+0.066*(1-x*x)
+                let ridge = bend+0.068*wide+0.019*z-0.022*y*y
+                return m.point(Point(0.193+0.193*x,0.067*wide-0.021*z,ridge))
+            }
+            for i in 0..<7 {
+                let a = Float(i)/7
+                let b = Float(i+1)/7
+                let x = 2*a-1, y = 2*b-1
+                let h = 0.634+0.033*x+0.066*(1-x*x)
+                let j = 0.634+0.033*y+0.066*(1-y*y)
+                rod(m,.wheat,Point(0.386*a,-0.021,h),Point(0.386*b,-0.021,j),0.005)
+            }
+            // Soft reflected marks near the stem side of the peel.
+            oval(m,.wheat,Point(-0.136,-0.249,0.447),Point(0.042,0.011,0.018),tilt:0.37,yaw:-0.43,steps:14)
+            bead(m,.wheat,Point(-0.187,-0.238,0.417),0.012,steps:10)
         case .teacup, .post, .vinyl, .tulip, .planet, .trail:
             let brim = type == .post || type == .planet || type == .trail
             let base = Mount(bone: 5, at: m.at+Point(0,-0.076,-0.015), scale: m.scale*(brim ? 0.893 : 0.962),

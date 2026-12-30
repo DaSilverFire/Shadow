@@ -2,6 +2,7 @@
 // Six animals, one contact clock. Make the shoulders and hips carry the
 // character of each gait. Keep planted toes, grip targets and pivots intact.
 #include "ForestMotion.hpp"
+#include <cstring>
 
 namespace shadow::grove {
 using detail::eased;
@@ -381,7 +382,8 @@ inline void happy(Pose &p, const SCModel &m, double t) {
 }
 // Stance stays on the rig's contact clock. When a broad back rolls
 // onto its side, that back becomes the support for the whole body.
-inline void settle(Pose &p, SCSpecies s, int c, double t) {
+inline void settle(Pose &p, const SCModel &m, int c, double t) {
+    const auto s = m.species;
     const bool bear = s == SCSpeciesBear;
     const bool little = s == SCSpeciesGuineaPig || s == SCSpeciesHamster;
     const double angle = std::abs(std::remainder(p.turn.y, 360.));
@@ -447,7 +449,10 @@ inline void settle(Pose &p, SCSpecies s, int c, double t) {
     if (wolf && c == SCBelly)
         p.head = p.head + up * (.024 * beat(angle, 31., 56., 81., 124.));
     const double root = p.offset.z + p.pivot.z + dot(up, p.hip + p.tailRoot - p.pivot);
-    const double height = wolf ? .293 : s == SCSpeciesSkunk ? .443 : .383;
+    // The chinchilla brush has a deeper layer of flexible tufts.
+    const bool chinchilla = s == SCSpeciesSquirrel &&
+        (!std::strcmp(m.name, "Nimbus") || !std::strcmp(m.name, "Lilac"));
+    const double height = wolf ? .293 : s == SCSpeciesSkunk ? .443 : chinchilla ? .425 : .383;
     const double tuck = c == SCBelly ? 1. - .066 * beat(t, .018, .083, .91, .98) : 1.;
     for (auto &joint : p.tail) {
         joint = joint * tuck;
@@ -521,7 +526,7 @@ inline void play(Pose &p, const SCModel &m, int c, double t) {
         leg.bend = mix(leg.bend, knee, .91 * raised);
     }
     plume(p, s, c, t);
-    settle(p, s, c, t);
+    settle(p, m, c, t);
 }
 inline const char *title(const SCModel &m, int clip) {
     // Idle, walk, run, affection, call and sleep share the same slot IDs.

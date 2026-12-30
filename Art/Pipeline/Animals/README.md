@@ -18,6 +18,22 @@ Each file opens as an independent scene in Blender 5.2.2 LTS. Use the Action Edi
 
 The rigs keep all 48 bone names, the original bind matrices and the paw contacts. Dogs, foxes, red pandas and raccoons have a hinged lower jaw. **Jaw** Y scale opens the mouth. Its **Articulation** property mixes pant, call and lick. Rabbits have nine fitted **Sniff and nibble** shapes and a short tail. The Mac renderer adds fine face shading. For editable props and cloth, open a standalone costume scene.
 
+## Pond companions
+
+Lotus the axolotl, Kiwi the gecko and Shelly the turtle use the otter, ferret and guinea pig movement families. Each has a new body, fitted face, low stance and individually weighted digits. The axolotl has three flexible gill fans on each side of the head and a raised fin. The gecko has broad toe tips and a banded tail. Shelly carries a fitted shell with a sculpted rim and recessed seams between its plates.
+
+Use a Mac with Xcode and Metal plus Python 3 with NumPy. Run from the project root and choose a new output folder. The original Koda and Sunny models supply the rig and tail motion.
+
+```sh
+out="$(mktemp -d)/pond"
+bash Art/Pipeline/Animals/pond.sh "$out"
+python3 -B Art/Checks/Pond070.py "$out/Cats"
+```
+
+Set `PYTHON` to your NumPy interpreter if needed. Review all three eight-view sheets under `Proof` and the 144-pixel portraits under `Cats`. Only the three approved model and portrait pairs belong in `Assets/Cats`. The optional catalog and offline pack must be regenerated together. For the private 0.7.0 preview, append `--habitats` to both collection commands. That includes all three new bodies alongside the twelve starters. Regular distribution keeps the original twelve.
+
+For editable Blender scenes, supply the original Koda.blend as the rig donor and include both Koda.cat and Sunny.cat beside the three new bodies in the sculpt input folder. Generate tracks with the current engine and `--families Lotus Kiwi Shelly`. Use the scene exporter, make the packed files portable and reopen them with script execution disabled. A change to the movement code requires a new bake.
+
 ## The 0.5.1 big cats
 
 The [three new designs](wildcats.py) use cat movement with the original paw contacts, 48 bind bones and 59 standard slots. Each Blender file contains 86 editable actions.
@@ -143,3 +159,12 @@ Art/Pipeline/Looks/export.sh gallery staging/films
 | Phone Thief, Leaf Mode | Frost, Dune | A moving phone and flash, five falling leaves |
 | Pancake Bun, Carrot Tax | Cloud, Button | A pancake with butter, a snack and three crumbs |
 | Hat Trick, Moon Bunny | Clover, Maple | Four stars from a hat, a bowl of bouncing mochi |
+
+## Playroom coats
+
+[playroom.py](playroom.py) builds the capybaras, chinchillas and hedgehogs. Run the following from the repository root with a new output directory and the same Python environment as the pond models.
+
+    mkdir -p staging/Cats staging/Proof
+    python3 -B Art/Pipeline/Animals/sculpt.py Assets/Cats staging/Cats Oat Clove Nimbus Lilac Burr Posy
+
+Use [Review.swift](Review.swift) as in [pond.sh](pond.sh) with those six names to produce the 144 px picker portraits and eight-view sheets. Place each portrait beside its model and run **python3 -B Art/Checks/Playroom070.py staging/Cats** to check the closed surfaces and quill attachments. Review the turnarounds and contact poses before adding models to the library. The **Playroom** preview uses **--playroom** on both commands in [bundle.py](../Library/bundle.py).

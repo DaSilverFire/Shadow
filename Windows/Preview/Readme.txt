@@ -1,20 +1,81 @@
-SHADOW DRAG · 0.6.0 · WINDOWS X64 · PREVIEW 116
+SHADOW PLAYROOM · 0.7.0 · WINDOWS X64 · PREVIEW 138
 
 Use Setup to install for this Windows account, then search Start for
-Shadow Drag Preview. Open at sign-in is optional. It starts
+Shadow Playroom Preview. Open at sign-in is optional. It starts
 quietly in the tray. To change it later, go to Settings > Apps.
 Remove the preview in Windows Settings > Apps > Installed apps.
 Your saved pets, settings and private sounds stay on this computer.
 
 For a portable copy, extract the whole ZIP into a separate folder and
-open Shadow Drag Preview.exe. Setup and portable copies of 116
-share their own preview profile. They leave regular Shadow alone.
-Keep Shadow-Pets-0.6.1.shadowpack next to the app for all 97 optional
-pets. This is the same verified library used in Shadow 0.5.2.
+open Shadow Playroom Preview.exe. Quit 134 or 136 before opening
+138. All three versions share the Playroom profile. Setup can upgrade
+an earlier preview in place. Regular Shadow is separate.
+Keep Shadow-Pets-0.7.0.shadowpack next to the app for all 97 optional
+pets. All nine new neighbors come with the app.
+
+NEW IN BUILD 138
+
+  Oat and Clove have new faces and refreshed picker portraits. Try
+  either capybara with the Orange hat.
+
+ALSO IN THIS PREVIEW
+
+  All nine neighbors have revised models and picker portraits. Lotus,
+  Kiwi and Shelly have their own smiles and jaw motion. Watch Kiwi
+  for a tongue flick when licking.
+
+  Try the little orange with a stem and leaf. Choose Pets > Customize
+  > Outfit > Hats, then choose Orange on the last page. Select the
+  original swatch to restore its peel color. Choose Done to save.
+
+  Paint is tied to the triangles of the body it was drawn on. If a
+  model's surface changes, the Paint page keeps old strokes hidden.
+  Export the original before clearing a draft. Keep a portable copy of
+  the build used to paint it if you want to see the earlier markings.
+
+PLAYROOM
+
+  The preview opens in Living Desktop. Choose Pets (Ctrl+1), then
+  open Pet library and select New. Meet Oat and Clove the capybaras,
+  Nimbus and Lilac the chinchillas, and Burr and Posy the hedgehogs.
+  Lotus the axolotl, Kiwi the gecko and Shelly the turtle are here too.
+  Pick a pet and return to Studio (Ctrl+4) > Living Desktop.
+
+  Open Acts > New and pick a performer. Choose Climb up or Slide down
+  to try the sides of the practice window. Move the window by its
+  title bar as your pet climbs. With Ledge peek, watch for eyes looking
+  over the edge. Tightrope takes a stroll along the top.
+
+  Dance duet, Nose boop, High five and Leapfrog bring in a friend.
+  Choose End demo to return to your own pets. Add a companion in Pets
+  and keep Spontaneous play on in Options for unprompted visits.
+  Leave Walk on window ledges on for climbing and sliding.
+
+  Pounce and Orbit follow a target in the room. Move the pointer into
+  the scene to aim. End demo restores your other pets and furniture.
+
+  To use gestures, turn on Play with the pointer in Options.
+  Wiggle sideways to pounce. Draw a circle to start an orbit. Keep the
+  buttons up. Reduced motion pauses these gestures. The setting starts
+  off and stays independent of petting and pickup.
+
+  In the room, choose Pets > a pet > Spots & routines. Pick a favorite
+  spot and choose Try. The pet remembers the item when it moves.
+  If the spot is already taken, your pet can find another activity.
+
+  Under Acts > Together, press Tag. End the demo and try Cuddle with
+  the same performer. Adaptive learns a Social routine for this time
+  of day. Try a pair of Cozy or Playful activities to teach a new
+  preference. Morning, afternoon, evening and night are independent.
+  Forget clears the four lessons and keeps your favorite spot.
+  Manual choices pause learning. Return to Adaptive to resume.
+
+  Desktop sessions are optional. The Windows taskbar and Show desktop
+  strip no longer start an edge visit when you rest the pointer there.
 
 TRY MOVES
 
-  The preview opens here. Return through Settings (Ctrl+3) > Cursor
+  For a drag or scroll demo, choose Settings (Ctrl+3) > Cursor
   > Try moves. Press and drag inside the room, then release and drag
   again to cycle through Hang on, Belly slide, Low tug and Two paws.
   Keep scrolling inside the room to build speed. Stop to see your pet
@@ -110,7 +171,7 @@ LIVING DESKTOP
           Press Try to see your pet use that piece. You can keep up to
           twelve items in your preview profile.
 
-  Acts    Pick a performer, then Together, Surprises or Furniture.
+  Acts    Pick a performer, then New, Together, Surprises or At home.
           Try Jump and drag the window with the pet on top. The room
           can lend a companion or prop. End demo returns to
           your own pets and layout. Try Cuddle, Tail spin and Box nap.
@@ -127,7 +188,7 @@ LIVING DESKTOP
 
 TRYING IT OUTSIDE THE PRACTICE ROOM
 
-  Only for desktop mode, quit regular Shadow and preview 94 first.
+  Only for desktop mode, quit regular Shadow and other previews first.
   Choose Try on desktop, then Start desktop. The choice lasts for this
   launch. The preview yields if the installed copy starts. Shadow keeps
   your Windows pointer intact, avoids protected windows and can leave
@@ -208,7 +269,7 @@ WORKSHOP
 
 ALSO IN THIS PREVIEW
 
-  In Pets, open Pet library > New to meet Sola the tiger, Lumi the
+  In Pets, open Pet library > All to meet Sola the tiger, Lumi the
   snow leopard and Leo the lion. Use Get to load each one offline.
 
   Open Customize > Shape. Choose Features to adjust fluff, head,
@@ -298,7 +359,7 @@ START IN STUDIO
 
 MORE TO TRY
 
-  Pets        Ctrl+1. Open Pet library > New for the three big cats.
+  Pets        Ctrl+1. Open Pet library > All for the three big cats.
               Choose Select to pick several pets across searches and
               families. Get selected uses the included pack. Your active
               pet stays put. Use Choose pack if you moved the file.
@@ -324,10 +385,11 @@ Right-click it for the full window, tricks and timer controls. Close a
 draft, the library or a photo before switching to compact view.
 With desktop mode off, closing the window quits this copy.
 
-The preview has 12 starter pets and 97 optional pets in the offline pack.
+This preview keeps the original Playroom 134 profile name.
+The preview has 21 starter pets and 97 optional pets in the offline pack.
 It stores added pets and imported models in its own folder. Its locations
-are HKCU\Software\ShadowCat\DragPreview116 and
-%LOCALAPPDATA%\Shadow Drag Preview 0.6.0 (116).
+are HKCU\Software\ShadowCat\PlayroomPreview134 and
+%LOCALAPPDATA%\Shadow Playroom Preview 0.7.0 (134).
 
 This local preview is unsigned. It has no background updater, system
 cursor replacement, global input hooks or online pet downloads. The

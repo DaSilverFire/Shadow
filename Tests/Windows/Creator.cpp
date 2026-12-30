@@ -875,7 +875,7 @@ int wmain(int argc, wchar_t **argv) {
         gameChooser(*studio);
         collectionChecks(*studio);
         riversideUI(*studio);
-        expect(CatFile::all().size() == 109 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
+        expect(CatFile::all().size() == 118 && CatFile::named(L"Looks") && CatFile::named(L"Looks")->name != L"Looks", "32 styles do not add premade pets");
         const auto atlas = Resource::find(L"LOOKS", L"FACE");
         int width = 0, height = 0;
         expect(atlas && !decode(atlas, width, height).empty() && width == 576 && height == 1152, "all 32 thumbnails embedded");

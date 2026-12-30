@@ -1,6 +1,6 @@
 # Make an editable Windows pet
 
-Create an original, family-friendly desktop animal. Keep the source intact and work on a local copy. Use the [Windows guide](README.md) and [Workshop format](Workshop/README.md) with the matching 0.6.0 preview.
+Create an original, family-friendly desktop animal. Keep the source intact and work on a local copy. Use the [Windows guide](README.md) and [Workshop format](Workshop/README.md) with the matching 0.7.0 preview.
 
 ## Choose a starting point
 
@@ -22,8 +22,8 @@ Create an original, family-friendly desktop animal. Keep the source intact and w
 5. Export to a fresh file. Check it in a fresh output folder from PowerShell in the extracted preview directory.
 
 ```powershell
-& ".\Shadow Drag Preview.exe" --pet-guide | Out-Host
-& ".\Shadow Drag Preview.exe" --check-pet ".\MyPet.shadowpet" --out ".\Review" | Out-Host
+& ".\Shadow Playroom Preview.exe" --pet-guide | Out-Host
+& ".\Shadow Playroom Preview.exe" --check-pet ".\MyPet.shadowpet" --out ".\Review" | Out-Host
 ```
 
 Check the exit code and the JSON report. Compare every editable field in the re-export, inspect all eight views in Preview.png and any corresponding Motion.png, and reopen the file in the matching preview. Correct broken geometry, detached features or marks that land on the wrong surface before sharing a design.

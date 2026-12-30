@@ -30,7 +30,18 @@ const wchar_t *LivingArt::action(int event) {
                                    L"Scratch",
                                    L"Snack",
                                    L"Hide in tunnel",
-                                   L"Play with toys"};
+                                   L"Play with toys",
+                                   L"Tag",
+                                   L"High five",
+                                   L"Leapfrog",
+                                   L"Ledge peek",
+                                   L"Tightrope",
+                                   L"Pounce",
+                                   L"Orbit",
+                                   L"Climb up",
+                                   L"Slide down",
+                                   L"Dance duet",
+                                   L"Nose boop"};
     static_assert(std::size(events) == SCLiveEventCount);
     return events[event > 0 && event < SCLiveEventCount ? event : 0];
 }

@@ -16,7 +16,7 @@ struct PetFinish: Equatable, Codable {
         case cowboy = "Cowboy", party = "Party", propeller = "Propeller", pirate = "Pirate", berry = "Strawberry", sailor = "Sailor cap"
         case duck = "Duckling", hearts = "Hearts", halo = "Halo", saucer = "UFO", night = "Nightcap", ribbon = "Ribbon"
         case santa = "Santa hat", deer = "Antlers", elf = "Elf hat", frost = "Snow hat", cookie = "Cookie", pine = "Fir tree"
-        case teacup = "Teacup", post = "Post cap", vinyl = "Vinyl", tulip = "Tulip", planet = "Planet", trail = "Trail hat"
+        case teacup = "Teacup", post = "Post cap", vinyl = "Vinyl", tulip = "Tulip", planet = "Planet", trail = "Trail hat", orange = "Orange"
         var color: UInt32 {
             switch self {
             case .beanie: return 0xd84255
@@ -54,6 +54,7 @@ struct PetFinish: Equatable, Codable {
             case .tulip: return 0xf45565
             case .planet: return 0x8961db
             case .trail: return 0xb97446
+            case .orange: return 0xff901e
             case .none: return 0
             }
         }
@@ -906,8 +907,8 @@ final class CatRenderer {
                         paint.colour = SIMD4(PetFinish.rgb(pads),1)
                     }
                 }
-                if n == 2, muzzle != nil {
-                    paint.feature = 5
+                if n == 2, let muzzle {
+                    paint.feature = muzzle.fit.profile == 0 ? 5 : 7
                     headPaint = paint
                 } else {
                     parts.append((Int(part.first), Int(part.count), paint))
@@ -1167,9 +1168,13 @@ final class CatRenderer {
         let c = cos(p.yaw), s = sin(p.yaw)
         let ce = cos(p.elevation), se = sin(p.elevation)
         let tile = p.span * 4.76 * pixels
+        // A full-width halo merges the six fine whiskers into a single
+        // solid shape. Leave separation between strands in large previews.
+        let wisps = model.imported == nil && (model.name == "Lilac" || model.name == "Nimbus")
+        let line = wisps ? min(tile * 4.2 / 384, max(0.85 * pixels, tile * 1.12 / 384)) : tile * 4.2 / 384
         var view = View(
             turn: SIMD4(Float(c), Float(s), Float(ce), Float(se)),
-            place: SIMD4(Float(root.x), Float(root.y), Float(unit), Float(outline ? tile * 4.2 / 384 : 0)),
+            place: SIMD4(Float(root.x), Float(root.y), Float(unit), Float(outline ? line : 0)),
             area: SIMD4(Float(easel.wide), Float(easel.high), -(coat.costume?.fit.tipY ?? 0), nose),
             line: coat.outline, shape: coat.shape, lidL: coat.lidL, lidR: coat.lidR)
         if whole && model.imported == nil {
@@ -1217,6 +1222,15 @@ final class CatRenderer {
         for i in 2...4 { body.setFragmentTexture(coat.pictures.first,index:i) }
         if whole,let player=coat.playback {
             inkMotion=sc_face_ink_motion(model.handle,&originalPose)
+            // A painted eye follows the tangent of a lateral socket. The
+            // lower bits still carry the general expression family.
+            if model.imported == nil {
+                switch CatModel.name(model.url) {
+                case "Kiwi": overrideFlags.x |= UInt32(SCMouthGecko.rawValue) << 16
+                case "Shelly": overrideFlags.x |= UInt32(SCMouthTurtle.rawValue) << 16
+                default: break
+                }
+            }
             overrideFlags.z=player.art.ink
             overrideFlags.w=player.bind(body,device,&originalPose,frame)
         }
@@ -1993,8 +2007,9 @@ final class CatRenderer {
         // eyes, nose and mouth. Set the corresponding automatic bit only when
         // the current frame falls back to the base drawing.
         float4 layeredFace(float3 rest, float facing, SCInkMotion motion, SCFaceFit fit,
-                           uint family, uint mask, uint automatic, texture2d<float> eyes,
+                           uint encoded, uint mask, uint automatic, texture2d<float> eyes,
                            texture2d<float> nose, texture2d<float> mouth, sampler s) {
+            uint family=encoded&65535u, profile=encoded>>16;
             bool dog=family==1u, bunny=family==2u;
             float front=smoothstep(.738,.971,-rest.y)*smoothstep(.015,.215,facing);
             if (mask==0u || front<=0.) return float4(0.);
@@ -2010,7 +2025,10 @@ final class CatRenderer {
                     center+=float2(.017*motion.lookX,.017*motion.lookY-.009*close)*open;
                     size*=1.+.035*motion.pupil*open;
                 }
-                float x=(rest.x-center.x)/size.x;
+                float axial=rest.x-center.x;
+                if (profile==2u) axial=.724147*axial+side*.689646*(rest.y+1.2251765);
+                else if (profile==3u) axial=.775051*axial+side*.631898*(rest.y+1.2128585);
+                float x=axial/size.x;
                 float arc=close*(.013-.258*x*x)+.004*close*motion.joy;
                 float height=size.y*(.122+.878*open);
                 float2 uv=float2(.5+x,.5+(center.y+arc-rest.z)/height);
@@ -2133,7 +2151,7 @@ final class CatRenderer {
                     fur=kitten(fur,in.rest,n.z,paint,feeling,featureFlags.y);
                 else if (paint.feature==2 && (featureFlags.y&4u)==0u)
                     fur=dogFallback(fur,in.rest,in.dye,n.z,paint,feeling);
-                if (featureFlags.z && (paint.feature==1 || paint.feature==2 || paint.feature==5 || paint.feature==6)) {
+                if (featureFlags.z && (paint.feature==1 || paint.feature==2 || paint.feature==5 || paint.feature==6 || paint.feature==7)) {
                     float4 ink=layeredFace(in.rest,n.z,inkMotion,faceFit,featureFlags.x,featureFlags.z,
                                           featureFlags.w,paintedEyes,paintedNose,paintedMouth,s);
                     fur=ink.rgb+fur*(1.-ink.a);

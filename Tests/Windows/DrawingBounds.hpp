@@ -110,7 +110,7 @@ struct DrawingBounds {
                 verify(base, f, d.title);
             }
         }
-        check(subjects == 141, "all bodies and alternate shapes");
+        check(subjects == 150, "all bodies and alternate shapes");
         std::printf("PASS %d bodies and alternate shapes, %d grips, %d poses\n", subjects, grips, poses);
         for (const auto &outfit : costumes) {
             const auto files = CatFile::kind(outfit.family);
@@ -124,7 +124,7 @@ struct DrawingBounds {
             "Closest %s | %.3f logical px after outline and rounding, desktop gap %.5f of tile\n",
             closest.c_str(), tight, desktop);
         check(tight > 2 && desktop > .02, "complete grip within pad and desktop");
-        check(subjects == 195 && grips == 390 && poses == 131040 && views == 1572480,
+        check(subjects == 204 && grips == 408 && poses == 137088 && views == 1645056,
               "full camera sweep");
         std::printf(
             "PASS %d subjects, %d poses, %d camera cases, 7 angles, 48 phases, 3 face widths, 4 pads\n",
