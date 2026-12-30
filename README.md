@@ -9,41 +9,70 @@
 
 <p align="center">
   <strong>A little black cat follows your cursor across Mac and Windows apps.</strong><br>
-  Click and Shadow taps a paw. Scroll and he rolls. Take a break and he dreams.<br>
+  Click and Shadow taps a paw. Drag and he hangs on. Invite a friend and they play together.<br>
   <strong>Free to download · 109 pets · No account required</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-0.5.2-macOS-universal.dmg"><img src="Art/Preview/Showcase/Mac.png" alt="Download Shadow for Mac" width="222"></a>
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-0.5.2-Windows-x64.zip"><img src="Art/Preview/Showcase/Windows.png" alt="Download Shadow for Windows" width="222"></a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-0.6.0-macOS-universal.dmg"><img src="Art/Preview/Showcase/Mac.png" alt="Download Shadow for Mac" width="222"></a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-0.6.0-Windows-x64-Setup.exe"><img src="Art/Preview/Showcase/Windows.png" alt="Download Shadow Setup for Windows" width="222"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Faces.mp4"><strong>Watch the faces move</strong></a> ·
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Tour.mp4">Original tour</a> ·
-  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.5.2"><strong>What’s new in 0.5.2</strong></a> ·
-  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Creator-Kit-0.5.2.zip">Creator kit</a>
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-0.6.0-Windows-x64.zip">Portable Windows ZIP</a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.6.0"><strong>What’s new in 0.6.0</strong></a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Living-Desktop.mp4">Watch Living Desktop</a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip">Creator Kit</a>
 </p>
 
 <details>
 <summary><strong>Install or update Shadow</strong></summary>
 
-**Updating on Mac?** Open **Settings → Updates**. If the app lives in a synced folder, quit Shadow and drag the new app to your Applications folder.
+**Already have Shadow?** Open **Settings → Updates**. If you update manually, quit the running copy first. Keep the old copy until you’ve checked your pets and settings.
 
-**Updating on Windows?** Choose **Settings → Updates**. To update manually, quit Shadow, extract the ZIP into a new folder and open the new `Shadow.exe`. Keep the old folder until you see your pet and settings.
+- **[Mac · Universal DMG](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-0.6.0-macOS-universal.dmg)** · For macOS 14 or later on Apple silicon or Intel. Open the disk image, drag the signed and notarized **Shadow** app to **Applications**, eject the disk image and open Shadow from Applications.
+- **[Windows · Setup](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-0.6.0-Windows-x64-Setup.exe)** · For x64 Windows 10 and 11. Run Setup to install Shadow for your account and add it to the Start menu. Starting at sign-in is optional and off by default. Windows Setup and the portable app are unsigned.
+- **[Windows · Portable ZIP](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-0.6.0-Windows-x64.zip)** · Extract the entire ZIP to a fresh folder. Open `Shadow.exe` and keep the other files beside it.
 
-- **[Mac 0.5.2 · build 93](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-0.5.2-macOS-universal.dmg)** runs on macOS 14 or later, on Apple silicon and Intel. Open the disk image, drag Shadow to Applications, eject the disk and open the app. The Mac app is signed and notarized.
-- **[Windows 0.5.2 · build 92](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-0.5.2-Windows-x64.zip)** runs on 64-bit Windows 10 and 11. Extract the entire ZIP and open `Shadow.exe`. Keep the other files beside it. The Windows executable is unsigned. Leave your system security protections in place.
+Use the menu-bar or tray pet to open **Pets**, **Play**, **Studio** or **Settings**. Right-click for quick controls, Pause and Quit. To start Shadow automatically, open **Settings → Apps** and choose **Open at login** on Mac or **Open at sign-in** after running Windows Setup.
 
-Click the menu-bar or tray pet for **Pets**, **Play**, **Studio** and **Settings**. Right-click for quick controls, Pause and Quit. Quitting restores your system pointer.
+Both built-in updaters verify signed update information. If an older app offers an intermediate update, install it and check again, or use the links above. If a saved design needs a missing body, open **Pets** and choose **Restore pet** on Mac or **Restore** on Windows.
 
-If an older version offers [Play 3.8.4](https://github.com/DaSilverFire/Shadow/releases/tag/v3.8.4) first, install it and check again. You can also use the direct downloads above. Both built-in updaters verify signed update information.
-
-The updater keeps your designs. If a body you used before is missing, open **Pets** and choose **Restore pet** on Mac or **Restore** on Windows. Export a copy before editing a new design in an older app.
-
-[Download checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/SHA256SUMS.txt) · [Windows guide](Windows/Readme.txt)
+[Download checksums](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/SHA256SUMS.txt) · [Windows guide](Windows/Readme.txt)
 
 </details>
+
+## Living Desktop · 0.6.0
+
+[![Shadow and Biscuit in the Living Desktop practice room](Art/Preview/Friends060.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Living-Desktop.mp4)
+
+[Meet the roommates](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Living-Desktop.mp4) · [Watch the four grips](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Drag.mp4) · [Compare short and long scrolls](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Scroll.mp4) · [Follow Shadow under the wallpaper](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Wallpaper.mp4)
+
+Give your pointer pet some company. Open **Studio → Living Desktop** and try a playdate in the practice room. You can have three pets together, each with a personality of its own.
+
+1. **Choose a friend.** Open **Company** on Mac or **Pets** on Windows. Try pairing an energetic Biscuit with an affectionate Shadow. You can also invite a guest from a local `.shadowpet` file for a timed visit.
+2. **Give them a toy.** In **Tricks** on Mac or **Acts** on Windows, try **Steal a toy**. Then choose **Cuddle** and watch them find each other.
+3. **Set up a nap.** Add a cardboard box in **Decor**, drag it into place and choose **Try**. You can fit up to 12 pieces in the room, including a bed, tunnel and scratching post.
+
+Choose **Try on desktop** on Mac or **Start desktop** on Windows to bring the room onto your desktop. Pickup starts off. If you enable it, the app underneath still receives the button press. [Living Desktop guide](Art/Creator/LivingDesktop.md)
+
+### Try four ways to drag
+
+Open **Settings → Cursor → Try moves**. Drag, release and repeat. Shadow cycles through **Hang on**, **Belly slide**, **Low tug** and the original **Two paws**. Hold still mid-drag to see how he keeps his grip. A quick scroll makes him roll. Scroll for about three seconds and stop to see him wobble back onto his feet. Choose **Fast roll** to watch a demonstration.
+
+### Cursor, shortcuts and sound
+
+- **Play with the cursor.** In **Living Desktop → Cursor**, pair a paw-print trail with hearts on each click. Adjust the color and strength there. For a game of hide-and-seek, try **Settings → Apps → Free Roam → Hide** and watch the wallpaper lift.
+- **Hide your pets.** Press **F8** to bring back the system pointer. Press it again to resume. Change the shortcuts under **Settings → Apps → Pet shortcuts**.
+- **Choose a sound.** Under **Settings → Reactions**, open **Library** on Mac or **Sound library** on Windows. Choose **All pets** or **Just this pet**, then adjust one sound or replace it with a local clip. Sounds start muted.
+
+### Give each ear a different shape
+
+[![Workshop details for eyes, ears, fur and accessories](Art/Preview/Details060.png)](Art/Creator/Details/README.md)
+
+Open [Nova](Art/Creator/Details/Nova.shadowpet) from the [Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip) with **File → Import Pet** on Mac or **Ctrl+O** on Windows. Try changing the star pupils, shaping the ears separately or moving the stars on the cap. Turn [Bramley](Art/Creator/Details/Bramley.shadowpet) around to see the painted satchel. Save favorite colors in named palettes and adjust how much a handmade accessory bounces.
+
+[Try all four designs](Art/Creator/Details) · [Workshop details guide](Art/Creator/Details/README.md)
 
 ## Meet Shadow
 
@@ -56,11 +85,11 @@ The updater keeps your designs. If a body you used before is missing, open **Pet
 
 Your clicks still reach the app underneath. Try **Pets → Customize** to paint a marking, give Shadow a wink or build a tiny hat. Prefer a dog, a fox or a rabbit? Open **Pets → Pet library** to meet the rest of the collection.
 
-[Try the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Creator-Kit-0.5.2.zip) · [Choose a pet](#meet-your-new-neighbors) · [Teach a move](#make-a-pet-and-teach-it-a-move)
+[Try the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip) · [Choose a pet](#meet-your-new-neighbors) · [Teach a move](#make-a-pet-and-teach-it-a-move)
 
-## Workshop · 0.5.2
+## Workshop
 
-Give Shadow a crescent moon, a white sock or a wink you drew yourself. In **Pets**, choose **Customize** or **+** to start. You can also [download the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Creator-Kit-0.5.2.zip) and open **Solstice** to try a six-frame meow.
+Give Shadow a crescent moon, a white sock or a wink you drew yourself. In **Pets**, choose **Customize** or **+** to start. You can also [download the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip) and open **Solstice** to try a six-frame meow.
 
 | [Paint a coat ▶](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Workshop.mp4) | [Animate a face ▶](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Faces.mp4) |
 | --- | --- |
@@ -69,13 +98,13 @@ Give Shadow a crescent moon, a white sock or a wink you drew yourself. In **Pets
 
 **Mac** · Choose **Workshop → Face → Custom face**. **Windows** · Choose **Shape → Face studio → 3D & drawn**. Select **Mouth → Draw**, open **Rest** and choose **Voice**. Try the call, then choose **Apply** and finish with **Create** or **Done**.
 
-Workshop supports all 109 catalog pets and their variations. Use Shadow 0.5.2 or later to share a design with Workshop edits. Imported GLB and OBJ models keep their own fitting tools.
+Workshop supports all 109 catalog pets and their variations. For designs with the new eyes, ears, hair or accessory decals, use Shadow 0.6.0 or later on both computers. Imported GLB and OBJ models keep their own fitting tools.
 
-## Wild Studio · 0.5.1
+## Wild Studio
 
 [![Sola the tiger, Lumi the snow leopard and Leo the lion in five poses](Art/Preview/Wildcats051.png)](Art/Pipeline/Animals/README.md)
 
-Meet **Sola**, **Lumi** and **Leo** in **Pets → Pet library**. Select **Update** on an installed ferret, squirrel, hamster or guinea pig to get the [new model](Art/Preview/SmallPets051.png). Your saved colors and outfits stay with the pet.
+Meet **Sola**, **Lumi** and **Leo** in **Pets → Pet library**. If **Update** appears on an installed ferret, squirrel, hamster or guinea pig, select it for the [updated model](Art/Preview/SmallPets051.png). Your saved colors and outfits stay with the pet.
 
 | Give your pet a new look | Choose a cursor without a pet |
 | --- | --- |
@@ -84,7 +113,7 @@ Meet **Sola**, **Lumi** and **Leo** in **Pets → Pet library**. Select **Update
 
 **Playing a rhythm game?** Open **Settings → Reactions → Music**, choose a game and tap the tempo. Optional beat detection uses the selected game's audio locally. Shadow leaves the microphone alone and never saves the audio.
 
-[Watch the tails move](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Fluff.mp4) · [Hear the new voices](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Wild-Studio.mp3) · [Get the offline collection](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Pets-0.5.2.shadowpack)
+[Watch the tails move](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Fluff.mp4) · [Hear the new voices](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Wild-Studio.mp3) · [Get the offline collection](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Pets-0.6.0.shadowpack)
 
 ## Make a pet your own
 
@@ -139,7 +168,7 @@ Start with **six cats and six dogs**. In [Pets → Pet library](Art/Preview/Libr
 <details>
 <summary><strong>Taking Shadow offline?</strong></summary>
 
-Already installed pets carry over. For offline installs, download the [0.5.2 pet pack · 326 MB](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Pets-0.5.2.shadowpack). On Mac, open the Pet library menu and choose **Use a local pack…**. On Windows, select **Choose pack** or put the file beside `Shadow.exe`. Pick the pets you want to keep. You can remove unused downloads from the library.
+Already installed pets carry over. For offline installs, download the [0.6.0 pet pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Pets-0.6.0.shadowpack). On Mac, open the Pet library menu and choose **Use a local pack…**. On Windows, select **Choose pack** or put the file beside `Shadow.exe`. Pick the pets you want to keep. You can remove unused downloads from the library.
 
 </details>
 
@@ -153,13 +182,13 @@ When a fullscreen app or custom cursor takes over, a free display becomes a play
 
 ## One bow, two jackets
 
-[![Shadow in Clap Club, Shadow wearing just the bow with a sweater, Flynn in Lead Singer and Noodle in Disco Dook](Art/Preview/Sets042.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Wardrobe-0.5.2.zip)
+[![Shadow in Clap Club, Shadow wearing just the bow with a sweater, Flynn in Lead Singer and Noodle in Disco Dook](Art/Preview/Sets042.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Wardrobe-0.6.0.zip)
 
 Open **Pets → Customize → Outfit → Pieces**. Give Shadow the **Ribbon bow** from Clap Club and the **Teal varsity** jacket from Bongo Beat. Switch to **Red varsity** to complete Clap Club and watch him jump up to clap. You can replay the reaction from **Sets**.
 
 Mix **130 pieces from 54 sets** across fourteen pet families. Only a complete set unlocks its special reaction. The regular Free Roam tricks work in any outfit.
 
-[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Wardrobe-0.5.2.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Mixes-0.5.2.zip) · [See the set catalog](Art/Creator/SetCatalog.json)
+[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Wardrobe-0.6.0.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Mixes-0.6.0.zip) · [See the set catalog](Art/Creator/SetCatalog.json)
 
 Extract the wardrobe and open **Meet the pets.html**. Watch all 54 reactions, save a piece or an outfit, then open its `.shadowpet` file in Shadow and choose **Create**.
 
@@ -228,11 +257,11 @@ Choose a circle, diamond, square, star, flower, heart or paw. Try a comet trail 
 <details>
 <summary><strong>Privacy and sound</strong></summary>
 
-No account or server is required. Designs and settings stay on your computer. Sound starts muted. Shadow checks GitHub daily by default while the app is open. A saved off choice stays off. You decide when to install. Hold a volume key to watch one speech bubble grow or shrink. Optional pet downloads verify the selected files locally. Use **Settings → Updates** to check manually or turn daily checks off.
+No account is required. Designs and settings stay on your computer. Sound starts muted. Personal sound replacements stay local when you export a pet. Shadow checks GitHub daily by default while the app is open. You decide when to install. Hold a volume key to watch one speech bubble grow or shrink. Optional pet downloads verify the selected files locally. Use **Settings → Updates** to check manually or turn daily checks off.
 
 In supported drawing apps, Auto uses tool labels when available. On Mac, detecting toolbar selections requires existing Accessibility access. You can choose a fixed brush or pencil without it.
 
-During a screenshot selection, Shadow steps aside for the system pointer. Shadow uses pointer signals and window geometry. It never saves keystrokes. The Mac video check uses app identity, optional playback state and display wake requests. It does not read page titles, watch the video, sample audio or record the desktop.
+During a Mac screenshot selection, the dot marks the selection point while your pet watches nearby. Protected system screens control their own pointer. Shadow uses pointer signals and window geometry. It never saves keystrokes. The Mac video check uses app identity, optional playback state and display wake requests. It does not read page titles, watch the video, sample audio or record the desktop.
 
 </details>
 
@@ -243,7 +272,7 @@ During a screenshot selection, Shadow steps aside for the system pointer. Shadow
 Open **Customize → Animate**. Add a pose, tilt the head or raise a paw, then drag the timeline to try it out. Import a clip or save a take to try later. The other actions keep their family movement. [See the Windows editor](Art/Preview/WindowsAnimate043.png). Try [Mittens and a little wave](Art/Creator/Mittens.shadowpet) or [the motion-only GLB](Art/Creator/Hello.glb).
 
 
-Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Creator-Kit-0.5.2.zip) includes [Acorn](Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](Art/Creator/Fig.shadowpet), a rabbit with fox movement. Get Clover first to open Fig.
+Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.6.0/Shadow-Creator-Kit-0.6.0.zip) includes [Acorn](Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](Art/Creator/Fig.shadowpet), a rabbit with fox movement. Get Clover first to open Fig.
 
 [Creator guide](Art/Creator/README.md) · [Instructions for AI agents](Art/Creator/AGENTS.md) · [Editable Blender files](Art/Blender)
 
@@ -261,7 +290,7 @@ Both apps draw live, rigged pets using the [shared C++ motion engine](Sources/Sh
 ---
 
 <p align="center">
-  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.5.2"><strong>Shadow 0.5.2</strong></a> ·
+  <a href="https://github.com/DaSilverFire/Shadow/releases/tag/v0.6.0"><strong>Shadow 0.6.0</strong></a> ·
   <a href="CREDITS.md">Credits</a> ·
   <a href="LICENSE.md">License</a>
 </p>

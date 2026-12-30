@@ -5,7 +5,7 @@
 
 namespace win {
 using namespace workshop;
-CreatorRoom::Result CreatorRoom::dialog(Ui &u, Box all) {
+CreatorRoom::Result CreatorRoom::dialog(Ui &u, Box all, House &house) {
     u.enabled = true;
     const auto kind = menu;
     if (kind == Menu::FaceMove || kind == Menu::FacePad || kind == Menu::FaceReset) {
@@ -14,7 +14,8 @@ CreatorRoom::Result CreatorRoom::dialog(Ui &u, Box all) {
     }
     if (kind == Menu::Color) {
         bool show = true;
-        if (u.palette(id("creator custom color", paletteSession), well, hue, show)) setColor(u, rgb(hue));
+        if (picker.draw(u, id("creator custom color", paletteSession), well, hue, show, *palette, house.changed))
+            setColor(u, rgb(hue));
         if (!show) {
             if (editor->active()) editor->closePalette(u);
             else open(u, Menu::None);
@@ -43,14 +44,14 @@ CreatorRoom::Result CreatorRoom::dialog(Ui &u, Box all) {
         break;
     case Menu::Item:
         title = L"Save to drawer";
-        text = L"Save the " + wstring(mounts[book.mount()]) + L" and its decorations together. You can fit this item to your other pets.";
+        text = L"Save the " + wstring(mounts[book.mount()]) + L" with its decorations and paint. Bounce stays with this pet.";
         accept = L"Save item";
         break;
     case Menu::Conflict:
     case Menu::Replace: {
         const int where = requested.front().mount;
         title = L"Make room for this item?";
-        text = kind == Menu::Replace ? L"This will replace the custom parts in this slot. " : L"";
+        text = kind == Menu::Replace ? L"This replaces the custom parts and paint in this slot. " : L"";
         if (book.finish().coversMount(where))
             text += L"Take off the regular or Set pieces in this slot? A partial Set loses its special reaction. ";
         text += L"Your other slots will stay the same. Undo restores the previous outfit.";
@@ -97,7 +98,7 @@ CreatorRoom::Result CreatorRoom::dialog(Ui &u, Box all) {
                      wstring(mounts[part.mount]) + L"  ·  " + count + (item.parts.size() == 1 ? L" part" : L" parts"));
                 if (button(u, id("drawer use", i), {line.right() - 107, line.y + 10, 62, 35}, L"Use", Icon::None, true)) {
                     open(u, Menu::None);
-                    add(u, item.parts, true);
+                    add(u, item.parts, true, false, item.decals);
                 }
                 if (button(u, id("drawer remove", i), {line.right() - 41, line.y + 10, 35, 35}, L"",
                            Icon::Bin, false, true, L"Delete " + item.name, true)) {
@@ -147,7 +148,7 @@ CreatorRoom::Result CreatorRoom::dialog(Ui &u, Box all) {
             return SaveCopy;
         }
         if (kind == Menu::Conflict || kind == Menu::Replace)
-            add(u, std::move(requested), replace, true);
+            add(u, std::move(requested), replace, true, std::move(requestedPaint));
         if (kind == Menu::Clear) book.clearLayer(mismatch());
         if (kind == Menu::Item || kind == Menu::Remove) {
             auto items = drawer;
@@ -157,7 +158,7 @@ CreatorRoom::Result CreatorRoom::dialog(Ui &u, Box all) {
             } else {
                 auto name = letters::clean(itemName);
                 if (name.empty()) name = wstring(mounts[book.mount()]) + L" " + std::to_wstring(items.size() + 1);
-                items.insert(items.begin(), {name, book.item()});
+                items.insert(items.begin(), {name, book.item(), book.enamel()});
             }
             try {
                 if (!store || drawerError || store->drawer() != drawer)

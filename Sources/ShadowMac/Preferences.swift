@@ -27,6 +27,11 @@ enum Suspension: String, Equatable {
 final class Preferences: ObservableObject {
     private let store: UserDefaults
     var playStore: UserDefaults { store }
+    lazy var living:LivingBook = {
+        let book=LivingBook(store:store,folder:library.directory.deletingLastPathComponent().appendingPathComponent("Visitors"))
+        book.changed={ [weak self] in self?.onChange?() }
+        return book
+    }()
     let studio: StudioLife
     let library: PetLibrary
     let downloads: PetDownloads
@@ -170,7 +175,10 @@ final class Preferences: ObservableObject {
     /// The selected ID is a file stem or a private ID for a saved design.
     @Published var cat: String {
         didSet {
-            if cat != oldValue { customizing = false }
+            if cat != oldValue {
+                customizing = false
+                living.swapLead(from:oldValue,to:cat,prefs:self)
+            }
             store.set(cat, forKey: family.lastKey)
             write(cat, "cat")
         }
@@ -312,6 +320,7 @@ final class Preferences: ObservableObject {
         guard id.hasPrefix("custom-"), let template = profiles[id]?.template else { return }
         let backed = profiles[id]?.fit != nil
         if cat == id { cat = template }
+        if let seat=living.layout.occupants.first(where:{$0.member == id}) {living.remove(seat.id)}
         storeProfile(PetProfile(), for: id)
         studio.forget(id)
         if backed { library.remove(id) }
@@ -509,25 +518,53 @@ final class Preferences: ObservableObject {
 
 final class Soundboard {
     enum Voice { case meow, purr, bark, pant, yip, chuckle, sniff, thump, twitter, trill, chitter, patter, whistle, peep, dook, rustle, howl, huff, grunt, hum }
-    private var effects: [Voice: NSSound] = [:]
-    private let motion = AnimationSounds()
-    var level = 0.84 {
-        didSet {
-            guard oldValue != level else { return }
-            motion.level(level)
-            for player in effects.values where player.isPlaying {
-                player.volume = Float(min(1, max(0, level)))
-            }
+    private var changes: AnyCancellable?
+    private var effects: [Voice: PetSoundPlayer] = [:]
+    private var fading: PetSoundPlayer?
+    private let motion: AnimationSounds
+
+    var petID: String {
+        get { motion.petID }
+        set {
+            guard newValue != petID else { return }
+            clearVoices()
+            motion.petID = newValue
         }
     }
+    var level: Double {
+        get { motion.master }
+        set {
+            guard newValue != level else { return }
+            motion.level(newValue)
+            refreshVoices()
+        }
+    }
+
+    init(library: SoundLibrary = .shared) {
+        motion = AnimationSounds(library: library)
+        changes = library.$revision.dropFirst().sink { [weak self] _ in self?.refreshVoices() }
+    }
+
+    private func refreshVoices() {
+        let current = motion.mix
+        effects = effects.filter { $0.value.refresh(current) }
+        if effects[.purr] == nil { purring = nil }
+        if fading?.refresh(current) == false { fading = nil }
+    }
+
+    private func clearVoices() {
+        quietVoices()
+        effects.removeAll()
+    }
+
     private var pet: CatModel?
     private var family: PetSpecies { pet?.movement ?? .cat }
     private var purring: OpaquePointer?
     private var speed = 1.0
     func match(_ pet: CatModel, speed: Double) {
         guard self.pet?.motionHandle != pet.motionHandle || self.speed != speed else { return }
-        quiet()
-        effects.removeAll()
+        clearVoices()
+        motion.clearCache()
         self.pet = pet
         self.speed = speed
     }
@@ -612,18 +649,24 @@ final class Soundboard {
             // normal playback. Other hidden windows cannot interrupt this one.
             if let old = effects[.purr], old.isPlaying {
                 effects[.purr] = nil
-                let start = old.volume
+                fading?.stop()
+                fading = old
                 for i in 1...5 {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.012) {
-                        old.volume = start * Float(5 - i) / 5
-                        if i == 5 { old.stop() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.012) { [weak self, weak old] in
+                        guard let self, let old, self.fading === old else { return }
+                        old.fade(Float(5 - i) / 5)
+                        if i == 5 {
+                            old.stop()
+                            self.fading = nil
+                        }
                     }
                 }
             }
         }
         guard allowed, frame.cue >= 0 else { return }
-        if frame.cue == Int32(SCVoicePurr.rawValue) { purring = engine }
-        play(cue: frame.cue, allowed: true, volume: volume)
+        if play(cue: frame.cue, allowed: true, volume: volume), frame.cue == Int32(SCVoicePurr.rawValue) {
+            purring = engine
+        }
     }
     /// Play the original 0.4.4 meow at its native rate, independent of
     /// animation speed and actor pitch. Keep the bank as a fallback.
@@ -637,42 +680,66 @@ final class Soundboard {
         guard let pet, let pcm = CompanionAudio.shared?.voice(cue, pet: pet, speed: speed) else { return nil }
         return PetAudio.wav(PetAudio.balanced(pcm, soft: voice == .purr), rate: Int(SCSoundRate))
     }
-    private func play(cue: Int32, allowed: Bool, volume levelOverride: Double? = nil) {
-        let volume = levelOverride ?? level
-        guard allowed, volume > 0, cue >= 0, let voice = voice(for: cue) else { return }
-        if effects[voice] == nil, let data = voiceRecording(for: cue) {
-            effects[voice] = NSSound(data: data)
-        }
-        if effects[voice] == nil, let pet, family.woodland {
-            guard let data = WildVoice.wav(voice, pet: pet.actor?.name ?? pet.name, speed: speed) else { return }
-            effects[voice] = NSSound(data: PetAudio.playback(data, soft: voice == .purr) ?? data)
-        } else if effects[voice] == nil, family == .dog, let dog = pet?.actor?.name ?? pet?.name {
-            let data = PuppyVoice.wav(bark: voice == .bark, dog: dog, speed: speed)
-            effects[voice] = NSSound(data: PetAudio.playback(data) ?? data)
-        } else if effects[voice] == nil, voice == .purr, let pet, let data = PetAudio.purr(pet, speed: speed) {
-            effects[voice] = NSSound(data: PetAudio.playback(data, soft: voice == .purr) ?? data)
-        } else if effects[voice] == nil {
+    /// The audition player needs the original, even when a replacement
+    /// is active. Use the same recording and fallback chain as playback.
+    func auditionData(cue: Int32) -> Data? {
+        guard let voice = voice(for: cue) else { return nil }
+        if let original = voiceRecording(for: cue) { return original }
+        let data: Data
+        if let pet, family.woodland {
+            guard let raw = WildVoice.wav(voice, pet: pet.actor?.name ?? pet.name, speed: speed) else { return nil }
+            data = raw
+        } else if family == .dog, let dog = pet?.actor?.name ?? pet?.name {
+            data = PuppyVoice.wav(bark: voice == .bark, dog: dog, speed: speed)
+        } else if voice == .purr, let pet, let purr = PetAudio.purr(pet, speed: speed) {
+            data = purr
+        } else {
             let name = voice == .meow ? "meow" : "purr"
-            if let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds") {
-                if let data = try? Data(contentsOf: url) {
-                    effects[voice] = NSSound(data: PetAudio.playback(data, soft: voice == .purr) ?? data)
-                }
-            }
+            guard let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds"),
+                  let raw = try? Data(contentsOf: url) else { return nil }
+            data = raw
         }
-        guard let sound = effects[voice] else { return }
+        return PetAudio.playback(data, soft: voice == .purr) ?? data
+    }
+
+    static func auditionData(effect: PetEffect) -> Data {
+        AnimationSounds.recording(effect, take: 0)
+    }
+
+    @discardableResult
+    private func play(cue: Int32, allowed: Bool, volume levelOverride: Double? = nil) -> Bool {
+        let volume = levelOverride ?? level
+        guard allowed, level > 0, volume > 0, cue >= 0, let voice = voice(for: cue) else { return false }
+        let id = PetSoundID.voice(family, cue)
+        let current = motion.mix
+        let setting = current.setting(id)
+        guard setting.level > 0 else { return false }
+        if effects[voice] == nil {
+            effects[voice] = PetSoundPlayer(id: id, setting: setting, mix: current) { auditionData(cue: cue) }
+        }
+        guard let sound = effects[voice] else { return false }
         if sound.isPlaying {
             // A new breath can arrive one refresh before the previous
             // player's completion callback. Its tail is already silent.
-            guard voice == .purr else { return }
+            guard voice == .purr else { return false }
             sound.stop()
         }
-        sound.currentTime = 0
-        sound.volume = Float(max(0, min(1, volume)))
-        sound.play()
+        guard sound.start(current, volume: volume, setting: setting) else {
+            effects[voice] = nil
+            return false
+        }
+        return true
     }
-    func quiet() {
+
+    private func quietVoices() {
         purring = nil
-        motion.quiet()
+        fading?.stop()
+        fading = nil
         effects.values.forEach { $0.stop() }
+    }
+
+    func quiet() {
+        quietVoices()
+        motion.quiet()
     }
 }

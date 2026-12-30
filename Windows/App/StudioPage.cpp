@@ -1,4 +1,5 @@
 #include "Pages.hpp"
+#include "LivingPage.hpp"
 #include "StudioPresets.hpp"
 
 namespace win {
@@ -80,8 +81,10 @@ Box part(Box b, int index, int count = 2, double gap = 8) {
 }
 } // namespace
 
+const LivingScene *Pages::livingScene() const { return livingRoom ? &livingRoom->state() : nullptr; }
 bool Pages::visitSafe(double t) const {
-    return !isCustomizing() && !browsing && !choosingFamily() && !booth && !pad && !importing && !updatesOpen &&
+    return !isCustomizing() && !browsing && !choosingFamily() && !booth && !livingRoom && !pad && !importing && !updatesOpen &&
+           !soundsPage && !keyPage && !movePad &&
            !help && !programs && !editing && !aiming && !edging && !ui.hasNews() && !ui.in.held &&
            !ui.caret() && t - interactedAt >= 2 && lookName.empty() &&
            (page != Page::Play || !room ||
@@ -91,8 +94,24 @@ void Pages::openTool(Tool destination) {
     if (draft || browsing || booth)
         return;
     turn(Page::Studio);
+    livingRoom.reset();
+    if (destination == Tool::Living) {
+        stage.reset();
+        home.clear();
+        ui.forget();
+        livingRoom = std::make_shared<LivingPage>(prefs, house);
+    }
     tool = destination;
     ui.again();
+}
+bool Pages::acceptGuest(int index, int minutes, PetDraft guest) {
+    if (!livingRoom || !guest.pet || !prefs.living.guest(index, guest.pet, guest.profile.nickname,
+                                                          minutes, win::now())) return false;
+    prefs.living.visitors[index].recipe = std::make_shared<PetDraft>(std::move(guest));
+    livingRoom->joined();
+    if (house.live) house.live->changed(prefs);
+    ui.again();
+    return true;
 }
 void Pages::openPhoto() {
     if (draft || browsing || booth)
@@ -121,6 +140,14 @@ void Pages::studioPage() {
         ui.jump(id("lookbook list"), 0);
     }
     const Box area{0, head, all.w, all.h - head - (compact ? foot + 12 : 0)};
+    if (livingRoom) {
+        if (livingRoom->draw(ui, pet, area, compact, [&](const wstring &key) -> const Art & { return face(key); })) {
+            openTool(Tool::Tricks);
+            ui.forget();
+            ui.focusKey(id("living room"));
+        }
+        return;
+    }
     if (booth) {
         if (booth->draw(ui, studio, pet, prefs.called(), area, compact)) {
             booth.reset();
@@ -171,11 +198,19 @@ void Pages::studioPage() {
     stage->show(ui, seat, {size, paws, false, false, true}, company(), voice);
 
     const Box cameraButton = compact ? Box{all.w - 122, seat.bottom() - 54, 104, 38}
-                                     : Box{seat.middle().x - 89, seat.bottom() - 52, 178, 43};
+                                     : Box{seat.middle().x - 169, seat.bottom() - 52, 152, 43};
+    const Box livingButton = compact ? Box{all.w - 154, seat.bottom() - 99, 136, 38}
+                                     : Box{seat.middle().x - 9, seat.bottom() - 52, 178, 43};
+    ui.describe(id("living room"), livingButton, L"Living Desktop");
+    if (ui.press(id("living room"), livingButton, {Press::Pale,livingButton.h,8,compact ? 13. : 15.,780},
+                 L"Living Desktop", Icon::Screen, L"Bring in friends, rearrange the room and try desktop mode.")) {
+        openTool(Tool::Living);
+        return;
+    }
     const auto open = ui.press(
         id("open photo"), cameraButton, Press::strong(cameraButton.h), [&](const Box &b, Colour ink) {
-            camera(ui, {b.x + (compact ? 24 : 30), b.middle().y}, ink);
-            ui.words(compact ? L"Photo" : L"Photo studio", {b.x + (compact ? 42 : 49), b.y, 0, b.h},
+            camera(ui, {b.x + 23, b.middle().y}, ink);
+            ui.words(compact ? L"Photo" : L"Photo studio", {b.x + 42, b.y, 0, b.h},
                      {compact ? 14. : 16., 780}, ink);
         });
     ui.describe(id("open photo"), cameraButton, L"Photo studio");
@@ -219,6 +254,7 @@ void Pages::studioPage() {
     case Tool::Desk:
         deskStyle(b, compact);
         break;
+    case Tool::Living: break;
     }
     ui.look = before;
 }

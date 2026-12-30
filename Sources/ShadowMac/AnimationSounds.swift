@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ShadowCore
 
 /// Match the shared SCEffectID table. Keep the local synthesizer for
@@ -421,8 +422,96 @@ struct EffectTiming {
     }
 }
 
+/// Playback settings for the pet on screen. The room and the desktop
+/// sometimes play below the master slider. Keep that ratio while a voice
+/// is in progress, even if its per-cue or master volume changes.
+struct PetSoundMix {
+    let library: SoundLibrary
+    let pet: String
+    let master: Double
+
+    func setting(_ id: String) -> SoundSetting {
+        library.resolved(id, pet: pet)
+    }
+
+    func gain(_ setting: SoundSetting, scale: Double) -> Float {
+        Float(min(1, max(0, master * scale * setting.level)))
+    }
+}
+
+/// One cached take. Only a change of recording invalidates it. A gain edit
+/// updates the existing player without restarting a note or consuming a take.
+final class PetSoundPlayer {
+    private let id: String
+    private let fileID: String?
+    private let player: NSSound
+    private var scale = 1.0
+    private var gain: Float = 0
+    private var envelope: Float = 1
+
+    init?(id: String, setting: SoundSetting, mix: PetSoundMix, stock: () -> Data?) {
+        self.id = id
+        self.fileID = setting.fileID
+        if setting.fileID != nil, let data = mix.library.audio(id, pet: mix.pet),
+           let sound = NSSound(data: data) {
+            player = sound
+        } else {
+            guard let data = stock(), let sound = NSSound(data: data) else { return nil }
+            player = sound
+        }
+    }
+
+    var isPlaying: Bool { player.isPlaying }
+    func stop() { player.stop() }
+
+    func refresh(_ mix: PetSoundMix) -> Bool {
+        let setting = mix.setting(id)
+        guard setting.fileID == fileID else {
+            stop()
+            return false
+        }
+        if isPlaying {
+            gain = mix.gain(setting, scale: scale)
+            player.volume = gain * envelope
+        }
+        return true
+    }
+
+    func fade(_ fraction: Float) {
+        envelope = fraction
+        player.volume = gain * fraction
+    }
+
+    func start(_ mix: PetSoundMix, volume: Double, setting: SoundSetting) -> Bool {
+        guard mix.master > 0, volume > 0, setting.level > 0 else { return false }
+        scale = volume / mix.master
+        gain = mix.gain(setting, scale: scale)
+        envelope = 1
+        player.currentTime = 0
+        player.volume = gain
+        return player.play()
+    }
+}
+
 final class AnimationSounds {
-    private var players = [EffectVoices.Key: NSSound]()
+    private let library: SoundLibrary
+    private var changes: AnyCancellable?
+    private(set) var master = 0.84
+    var petID = "" {
+        didSet { if oldValue != petID { clearCache() } }
+    }
+    var mix: PetSoundMix {
+        PetSoundMix(library: library, pet: petID, master: master)
+    }
+
+    // The Studio preview also owns an effects player, separate from the
+    // desktop and Play. It follows the same live library edits.
+    init(library: SoundLibrary = .shared) {
+        self.library = library
+        changes = library.$revision.dropFirst().sink { [weak self] _ in self?.refresh() }
+    }
+
+    private var players = [EffectVoices.Key: PetSoundPlayer]()
     private var active = Set<EffectVoices.Key>()
     private var voices = EffectVoices()
     private var recent = [EffectVoices.Key]()
@@ -437,23 +526,30 @@ final class AnimationSounds {
         let trick = PetEffect(rawValue:sc_sound_trick(engine,&timing.trick))
         let action = timing.next(frame,popped:sc_pop_visible(engine) != 0)
         timeline[engine] = timing
-        if let cue = action ?? accent ?? trick { play(cue,volume:volume) }
+        if let cue = action ?? accent ?? trick { play(cue, volume: volume) }
+    }
+
+    static func recording(_ cue: PetEffect, take: Int32) -> Data {
+        let pcm = PetAudio.balanced(cue.pcm(take: take), soft: cue == .paw || cue == .paws || cue == .nibble)
+        return PetAudio.wav(pcm, rate: Int(SCSoundRate))
     }
 
     func play(_ cue: PetEffect, volume: Double) {
-        guard volume > 0 else { return }
+        let mix = self.mix
+        guard mix.master > 0, volume > 0 else { return }
         let now = ProcessInfo.processInfo.systemUptime
         active = active.filter { players[$0]?.isPlaying == true }
         guard let key = voices.choose(cue,now:now,volume:volume,active:active) else { return }
+        let id = PetSoundID.effect(cue)
+        let setting = mix.setting(id)
+        guard setting.level > 0 else { return }
         if players[key] == nil {
-            let raw = cue.pcm(take:key.take)
-            let pcm = PetAudio.balanced(raw,soft:cue == .paw || cue == .paws || cue == .nibble)
-            players[key] = NSSound(data:PetAudio.wav(pcm,rate:Int(SCSoundRate)))
+            players[key] = PetSoundPlayer(id: id, setting: setting, mix: mix) {
+                Self.recording(cue, take: key.take)
+            }
         }
         guard let player = players[key], !player.isPlaying else { return }
-        player.currentTime = 0
-        player.volume = Float(min(1,volume))
-        guard player.play() else {
+        guard player.start(mix, volume: volume, setting: setting) else {
             players.removeValue(forKey:key)
             recent.removeAll { $0 == key }
             return
@@ -467,8 +563,23 @@ final class AnimationSounds {
         }
     }
 
-    func level(_ level: Double) {
-        for key in active { players[key]?.volume = Float(max(0,min(1,level))) }
+    func level(_ value: Double) {
+        guard master != value else { return }
+        master = value
+        refresh()
+    }
+
+    private func refresh() {
+        let current = mix
+        players = players.filter { $0.value.refresh(current) }
+        active.formIntersection(players.keys)
+        recent.removeAll { players[$0] == nil }
+    }
+
+    func clearCache() {
+        quiet()
+        players.removeAll()
+        recent.removeAll()
     }
 
     func quiet() {

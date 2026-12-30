@@ -505,6 +505,7 @@ final class CatRenderer {
         var features: Costume?
         var playback: FacePlayback?
         var faceParts=SCFaceParts()
+        var studio: SCStudioDetail?
         var activeFeatures: UInt32 = 0
         var faceFamily: UInt32 = 0
         var paintLayer: MTLBuffer?
@@ -642,6 +643,9 @@ final class CatRenderer {
             let recolor = !alien && (regions != nil || styling.fluff > 0 || styling.pattern != 0 || (design == nil && finish.coat != nil))
             let body = finish.bodyShape
             let creator = finish.workshop
+            let detail = creator.details
+            let extraFit = detail.hasSculpt
+            if creator.detail != nil { studio = detail.native }
             fit = sc_creator_face_fit(model.handle, finish.creatorFaceNative)
             let art = model.finish.drawings
             activeFeatures = art.active
@@ -655,6 +659,7 @@ final class CatRenderer {
             if let shared, let previous = shared.model, previous.design?.id == design?.id,
                previous.appearance.coat == finish.coat, previous.appearance.regions == finish.regions,
                previous.appearance.proportions == finish.proportions, previous.appearance.groom == finish.groom, previous.appearance.workshop.face == creator.face,
+               previous.appearance.workshop.details.sameSculpt(detail),
                previous.meme == model.meme, previous.finish.keepMemeCoat == model.finish.keepMemeCoat {
                 vertices = shared.vertices
                 if shape == shared.shape { painting = shared.painting }
@@ -664,7 +669,9 @@ final class CatRenderer {
                     paintLayer = shared.paintLayer
                     if (art.mouth ?? 0) == 0 { muzzle = shared.muzzle }
                 }
-                if previous.finish.visibleCreatorParts == model.finish.visibleCreatorParts { made = shared.made }
+                if previous.finish.visibleCreatorParts == model.finish.visibleCreatorParts,
+                   previous.finish.workshop.details.decals == detail.decals,
+                   previous.finish.workshop.details[.bounce] == detail[.bounce] { made = shared.made }
                 if let first = shared.model, model.allowsCostumes == first.allowsCostumes,
                     model.finish.memeKey == first.finish.memeKey, model.finish.setPieces == first.finish.setPieces {
                     costume = shared.costume
@@ -690,8 +697,12 @@ final class CatRenderer {
                     let out = buffer.contents().assumingMemoryBound(to:SCVertex.self)
                     guard sc_creator_face(model.handle, creator.face.native, out, m.vertexCount) == 1 else { return nil }
                 }
+                if extraFit {
+                    let out=buffer.contents().assumingMemoryBound(to:SCVertex.self)
+                    guard sc_detail_fit(model.handle,detail.native,out,m.vertexCount)==1 else {return nil}
+                }
                 #if arch(x86_64)
-                if buffer.storageMode == .managed && (design != nil || recolor || body.fitted || fittedFur || creator.face != FaceSculpt()) {
+                if buffer.storageMode == .managed && (extraFit || design != nil || recolor || body.fitted || fittedFur || creator.face != FaceSculpt()) {
                     buffer.didModifyRange(0..<buffer.length)
                 }
                 #endif
@@ -717,10 +728,12 @@ final class CatRenderer {
                     }
                 }
             }
-            if art.hasMesh {
+            var cutDetail=detail
+            if detail[.hair] != 0 && model.finish.coversHair {cutDetail[.hair]=0}
+            if art.hasMesh || cutDetail.hasLocks {
                 var mesh = SCMemeMesh()
                 let fitted = vertices.contents().assumingMemoryBound(to: SCVertex.self)
-                guard let kit = sc_face_make(model.handle, faceParts, fitted, m.vertexCount, &mesh) else {return nil}
+                guard let kit = sc_detail_face(model.handle, faceParts, cutDetail.native, fitted, m.vertexCount, &mesh) else {return nil}
                 features = Costume(mesh,device)
                 sc_face_free(kit)
                 guard features != nil else {return nil}
@@ -732,7 +745,9 @@ final class CatRenderer {
                 var mesh = SCMemeMesh()
                 let parts = model.finish.visibleCreatorParts.map(\.native)
                 let fitted = vertices.contents().assumingMemoryBound(to:SCVertex.self)
-                if let kit = sc_wear_make(model.handle,parts,Int32(parts.count),fitted,m.vertexCount,&mesh) {
+                let decals=detail.decals.map(\.native)
+                if let kit = sc_detail_wear(model.handle,parts,Int32(parts.count),fitted,m.vertexCount,
+                                            detail.native,decals,Int32(decals.count),&mesh) {
                     made = Costume(mesh,device)
                     sc_wear_free(kit)
                 }
@@ -1086,6 +1101,13 @@ final class CatRenderer {
         return next
     }
 
+    func accessorySurface(_ model:CatModel, pose:SCPortrait, mount:Int)->AccessorySurface? {
+        guard model.imported == nil, let coat=coats[ObjectIdentifier(model)], coat.model === model,
+              coat.made != nil else {return nil}
+        return AccessorySurface(model,pose:pose,mount:mount,width:Double(coat.shape.y),
+                                vertices:coat.vertices.contents().assumingMemoryBound(to:SCVertex.self))
+    }
+
     /// Sample the very same fitted vertices and transforms that were drawn.
     func creatorGeometry(_ model: CatModel, pose: SCPortrait, wantPaint: Bool) -> (CreatorSurface?, SCPortrait, SCFacePoints)? {
         guard model.imported == nil, let coat = coats[ObjectIdentifier(model)], coat.model === model else { return nil }
@@ -1111,7 +1133,7 @@ final class CatRenderer {
     func draw(
         _ model: CatModel, _ portrait: SCPortrait, on canvas: Canvas, root: CGPoint, pixels: Double,
         outline: Bool = true, body whole: Bool = true, mouthInk: Bool = true, pieceOnly: Bool = false,
-        artTool: Int32 = 0, frame: FacePlayback.Selection? = nil, completion: ((Bool) -> Void)? = nil
+        artTool: Int32 = 0, frame: FacePlayback.Selection? = nil, paperCut: PaperCut? = nil, completion: ((Bool) -> Void)? = nil
     ) -> Bool {
         let key = ObjectIdentifier(model)
         if coats[key]?.model !== model {
@@ -1244,9 +1266,17 @@ final class CatRenderer {
                                        indexBuffer: kit.indices, indexBufferOffset: 0)
         }
         if whole || pieceOnly, let kit = coat.costume { drawKit(kit) }
+        if let carrying { drawKit(carrying) }
+        if whole, let detail=coat.studio, coat.features != nil || coat.made != nil {
+            // The original dog tongue also uses extension slots. It has
+            // already been encoded with its own unmodified palette above.
+            var copy=p
+            sc_detail_pose(model.handle,detail,&copy)
+            let count = Int(copy.boneCount)
+            withUnsafeBytes(of:copy.skin) { body.setVertexBytes($0.baseAddress!,length:count*48,index:2) }
+        }
         if whole, let kit = coat.features { drawKit(kit) }
         if whole, let made = coat.made { drawKit(made) }
-        if let carrying { drawKit(carrying) }
         body.endEncoding()
 
         // The shade under him, the line around him, and the small signs about him.
@@ -1314,6 +1344,8 @@ final class CatRenderer {
         }
         pin(behind: true)
         page.setRenderPipelineState(finish)
+        var corner = paperCut?.uniforms(scale: pixels) ?? (SIMD4<Float>.zero, SIMD4<Float>.zero)
+        page.setFragmentBytes(&corner, length: MemoryLayout.size(ofValue: corner), index: 2)
         page.setFragmentBytes(&last, length: MemoryLayout<View>.stride, index: 0)
         page.setFragmentBytes(pools, length: MemoryLayout<Pool>.stride * pools.count, index: 1)
         page.setFragmentTexture(easel.clean, index: 0)
@@ -2225,8 +2257,10 @@ final class CatRenderer {
             const float2 p[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
             return { float4(p[i], 0, 1) };
         }
+        \(PaperCut.contact)
         fragment float4 finishFragment(Page in [[stage_in]], constant View &view [[buffer(0)]],
-                                       constant Pool *pools [[buffer(1)]], texture2d<float> cat [[texture(0)]],
+                                       constant Pool *pools [[buffer(1)]], constant float4* paper [[buffer(2)]],
+                                       texture2d<float> cat [[texture(0)]],
                                        sampler s [[sampler(0)]]) {
             const float2 at = in.position.xy;
             float shade = 0;
@@ -2250,7 +2284,40 @@ final class CatRenderer {
                 out = float4(view.line.rgb * edge, edge) + out * (1 - edge);
             }
             const float4 c = cat.sample(s, at * whole);
-            return c + out * (1 - c.a);
+            float4 result = c + out * (1 - c.a);
+            // Keep the model in the opening until the hem rolls over it.
+            // Include the entire outline and ground shadow in the cut.
+            if (paper[0].z>0.) {
+                float4 origin=paper[0], corner=paper[1];
+                float2 q=(at-view.place.xy)/origin.z;
+                float d=origin.x-origin.w*q.x, v=origin.y-q.y;
+                float width=corner.x, lift=corner.y;
+                lift*=1.+corner.w*.39*smoothstep(.08,.36,corner.z);
+                if(corner.w<.5) {
+                    float aa=max(.004,.88/origin.z);
+                    float2 roof=canopy(d,width,lift,corner.z);
+                    float reach=shelter(d,corner.z);
+                    float delta=roof.x-v;
+                    float inShade=reach*smoothstep(.0,.15,roof.x);
+                    float shade=inShade*(.72+.28*exp2(-abs(delta)*12.));
+                    float3 shaded=result.rgb*float3(.37,.306,.408)+float3(.024,.017,.055)*result.a;
+                    result.rgb=mix(result.rgb,shaded,shade);
+                    result*=mix(1.,smoothstep(-aa,aa,delta),reach);
+                    return result;
+                }
+                // Returning feet and face emerge around the far corner.
+                float projected=width*(1.24-.24*saturate(v/max(.001,lift)));
+                float t=saturate(d/max(.001,width));
+                float above=v-lift*(1.17-.17*t*t);
+                float tucked=max(corner.w,smoothstep(.005,.065,corner.z));
+                float margin=max(d-projected,above-tucked*1.8);
+                float aa=max(.004,.82/origin.z);
+                float contact=1.-smoothstep(-aa,.077,margin);
+                float cast=saturate(lift*6.)*contact;
+                result.rgb=mix(result.rgb,result.rgb*float3(.53,.48,.59),cast*.67);
+                result*=smoothstep(-aa,aa,margin);
+            }
+            return result;
         }
 
         struct Pinned { float4 position [[position]]; float2 uv; float alpha; uint kind [[flat]]; };

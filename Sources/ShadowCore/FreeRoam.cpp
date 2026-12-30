@@ -107,6 +107,7 @@ class Wander {
     std::optional<Move> request;
     double elapsed = 0, length = 0, nextScan = 0, time = 0, size = 108, heading = 0, stride = 0, lift = 0;
     double turn = 1, lastGlance = -1;
+    double paperStride = 0;
     double turning = 0, anticipation = 0, brake = .25;
     double jumpPush = .21, jumpCatch = .22;
     bool slipped = false;
@@ -182,6 +183,12 @@ double journey(double time,double start,double stop,double ramp) {
     if (t>=d-w) return 1.-travel(d-t)/(d-w);
     return (t-.5*w)/(d-w);
 }
+// Drive the first and last half-step from the shadow's displacement too.
+// It has a different origin on either side of the fold.
+double paperInset(bool entering,double u) {
+    return entering ? .412*(1.-journey(u,.626,1.,.041)) : .481*journey(u,.132,.333,.06);
+}
+constexpr double stepsPerSize=tau/.88;
 // Fraction of a curl that fits on exposed paper. A new covering window
 // can shorten the fold even when the pet has started crawling underneath.
 double paperRoom(SCPoint p, const SCDisplay &area, double size, const vector<SCDisplay> &covered) {
@@ -417,22 +424,19 @@ void Wander::play(bool ball) {
 SCPoint Wander::paperEdge(bool comingOut) const {
     const double center = area.left + area.width * .5;
     const auto from = result.anchor;
-    const double low = area.top + 1.42 * size, high = area.top + area.height - .96 * size;
+    // A loose corner needs both the side and the bottom of the sheet.
+    // Never open a detached flap halfway up a screen or on a window.
     SCPoint choice{};
     double best = -1e9;
     for (int side : {-1, 1}) {
         const double outer = side < 0 ? area.left : area.left + area.width;
-        const double x = outer - side * .94 * size;
-        for (int i = 0; i <= 20; ++i) {
-            const double y = i == 20 ? std::clamp(from.y, low, high) : mix(low, high, i / 19.);
-            const double space = paperRoom({x, y}, area, size, covered);
-            const bool opposite = (from.x < center) != (side < 0);
-            const double dx = std::abs(from.x - x) / area.width, dy = std::abs(from.y - y) / area.height;
-            const double score = (space >= .22 ? 3. : 0.) + 1.8 * space +
-                (comingOut ? (opposite ? 2.4 : 0.) - std::abs(dy - .37) : -std::hypot(dx, dy));
-            if (score > best)
-                best = score, choice = {x, y};
-        }
+        const SCPoint corner{outer - side * .94 * size, area.top + area.height - .38 * size};
+        const double space = paperRoom(corner, area, size, covered);
+        const bool opposite = (from.x < center) != (side < 0);
+        const double approach = std::abs(from.x - corner.x) / area.width;
+        const double score = (space >= .22 ? 3. : 0.) + 1.8 * space +
+                             (comingOut ? (opposite ? 2.4 : 0.) : -approach);
+        if (score > best) { best = score; choice = corner; }
     }
     return choice;
 }
@@ -451,7 +455,8 @@ void Wander::findEdge() {
     }
 }
 void Wander::burrow() {
-    begin(Dive, 1.42, result.anchor);
+    paperStride = 0;
+    begin(Dive, 2.55, result.anchor);
 }
 void Wander::enableMemes(int family) {
     if (family < 0 || family >= int(decks.size())) family = -1;
@@ -630,13 +635,16 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
             burrow();
         } else if (move == Dive) {
             const auto to = paperEdge(true);
-            begin(Under, std::clamp(distance(to, result.anchor) / (4.4 * size) + .62, 1.68, 4.8), to);
-            // A short detour into the middle of the display makes the
-            // travelling bump legible on a narrow portrait screen, too.
-            const double dy = (first.y + last.y) * .5 < area.top + area.height * .5 ? 1 : -1;
-            bend = safe({(first.x + last.x) * .5, (first.y + last.y) * .5 + dy * std::min(.31 * area.height, 2.2 * size)});
+            // A diagonal pair lands every half stride. Keep velocity low
+            // enough to finish the swing on a 30 Hz screen. A same-edge
+            // trip uses the same stride length going out and coming back.
+            const bool returning = std::abs(to.x-result.anchor.x) < .01*size;
+            const double span = returning ? std::min(3.28, (area.width/size-1.88)*.49)
+                                          : std::abs(to.x-result.anchor.x)/size;
+            begin(Under, std::max(2.24, span*(returning ? 2. : 1.)/2.12 + (returning ? 1.41 : .73)), to);
+            bend = safe({first.x+turn*size*span,first.y});
         } else if (move == Under)
-            begin(Emerge, 1.44, last);
+            begin(Emerge, 2.15, last);
         else if (move == Jump && platform) {
             const auto target=catchPoint;
             begin(Perch, random(2.05, 3.1), target, platform);
@@ -981,23 +989,55 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
     case Emerge: {
         const bool entering = f.move == Dive;
         f.anchor = last;
-        const double v = entering ? u : 1 - u;
         f.direction = f.anchor.x < area.left + area.width * .5 ? -1 : 1;
-        f.fold = ease((v - .04) / .28) * ease((1 - v) / .26) * paperRoom(f.anchor, area, size, covered);
-        f.sink = ease((v - .23) / .54);
-        f.ripple = ease((v - .64) / .34);
-        f.clip = entering ? SCDuck : SCPeek;
-        f.phase = entering ? .04 + .8 * ease(u) : .93 * u;
-        const double look = f.direction * (entering ? 1.48 : -1.38);
-        if (!entering && f.sink >= .99) {
-            heading = look;
-            turning = 0;
-        } else turnToward(look,6.1);
+        const double room = paperRoom(f.anchor, area, size, covered);
+        // One deliberate hook and a held opening. Raise the paper first,
+        // then duck inside and let the edge settle over the back and tail.
+        if (entering) {
+            f.fold=room*(.263*journey(u,.158,.208,.016)+.292*interval(u,.201,.335)
+                         +.438*interval(u,.333,.426))
+                       *(1.-journey(u,.597,.867,.097));
+            f.sink=.11*interval(u,.371,.498)+.75*journey(u,.456,.758,.103)
+                  +.14*interval(u,.715,.862);
+            f.ripple=interval(u,.565,.804);
+            f.clip=SCDuck;
+            f.phase=.035+.77*interval(u,.062,.785);
+            turnToward(f.direction*(1.48+1.17*interval(u,.400,.722)),6.35);
+        } else {
+            f.fold=room*(.961*journey(u,.003,.197,.066)*(1.-interval(u,.661,.909))
+                       -.13*interval(u,.402,.648)*(1.-interval(u,.661,.909)));
+            f.sink=1.-.668*journey(u,.018,.316,.108)
+                      -.332*journey(u,.464,.808,.123);
+            f.ripple=1.-interval(u,.166,.330);
+            f.clip=SCPeek;
+            f.phase=.16+.36*interval(u,.093,.419)+.463*interval(u,.432,.99);
+            const double look=-f.direction*(1.44-.39*pulse(u,.158,.363,.634)-1.01*interval(u,.577,.937));
+            if (u<.053) {heading=look; turning=0;}
+            else turnToward(look,6.1);
+        }
+        f.sink=std::clamp(f.sink,0.,1.);
+        f.fold=std::min(room,f.fold);
+        f.beat=paperStride+(entering ? -1. : 1.)*paperInset(entering,u)*stepsPerSize;
         break;
     }
-    case Under:
-        f.anchor = curve(ease(u));
-        f.ripple = 1;
+    case Under: {
+        // Drive the gait from horizontal displacement alone. The bottom
+        // arc is a slight climb, without independent sideways skating.
+        const bool returning=first.x==last.x;
+        const double leg=returning ? (u<.5 ? 2.*u : 2.-2.*u) : u;
+        // The first half-step is already under the paper. Do not
+        // brake a second time and hang with all four paws extended.
+        const double easeTime=(returning ? 1.36 : .208)/length;
+        const double k=journey(leg,0.,1.,easeTime);
+        f.anchor=between(first,returning ? bend : last,k);
+        const double rise=std::min(.79,.144*std::abs(bend.x-first.x)/size);
+        f.anchor.y-=rise*size*std::sin(.5*tau*k);
+        f.anchor=safe(f.anchor);
+        const double step=std::abs(previous.x-f.anchor.x);
+        paperStride+=std::min(19.35*dt,step*stepsPerSize/size);
+        f.beat=paperStride;
+        f.direction=returning ? turn*(1.-2.*interval(elapsed,length*.5-.33,length*.5+.33)) : turn;
+        f.ripple=1;
         // Occlude the travelling bump underneath application windows.
         // The opening itself never changes a window's stacking order.
         for (const auto &b : covered) {
@@ -1008,9 +1048,10 @@ void Wander::step(double dt, SCPoint attention, const RoamSettings &settings, bo
             f.ripple = std::min(f.ripple, 1 - (1 - surface) * entering);
         }
         f.sink = 1;
-        loop(SCTrot);
-        f.pace = distance(previous, f.anchor) / std::max(dt, .001);
+        loop(SCWalk);
+        f.pace = step / std::max(dt, .001);
         break;
+    }
     case Nap:
         if (elapsed < .68) { f.clip = SCLower; f.phase = elapsed/.68; }
         else if (elapsed < 2.44) { f.clip = SCLie; f.phase = (elapsed-.68)/1.76; }
@@ -1087,6 +1128,46 @@ SCRoamFrame sc_roam_advance(SCRoam *r, double dt, double tempo, SCPoint attentio
     return {f.move, f.clip, route.item, f.ledge, f.anchor, f.ground, f.toy, f.size, f.yaw, f.phase,
             f.age, f.pace, f.air, f.fold, f.sink, f.ripple, f.direction, f.play, f.arc, f.beat,
             f.contact, route.ageInMove(), route.act, route.actPhase, route.actSide};
+}
+
+SCRoamPaper sc_roam_paper(SCRoamFrame f) {
+    using namespace shadow::roaming;
+    if (!(f.size>0.) || !std::isfinite(f.size+f.elapsed+f.age+f.fold+f.direction+f.sink+f.beat)) return {};
+    const bool in=f.move==SCRoamDive, out=f.move==SCRoamEmerge;
+    if (!in && !out && f.move!=SCRoamUnder) return {};
+    const double side=f.direction<0 ? -1. : 1.;
+    const double u=std::clamp(f.elapsed/(in ? 2.55 : 2.15),0.,1.);
+    SCRoamPaper p{};
+    const double cycle=f.beat;
+    if (!std::isfinite(cycle)) return {};
+    p.tread=std::remainder(cycle,tau);
+    p.heading=in ? -side : out ? side : std::clamp(f.direction,-1.,1.);
+    if (in || out) {
+        p.curl=std::clamp(f.fold,0.,1.);
+        // All four feet stay inside the display. The tip rises with the
+        // wrist. Only the returning sheet can hide the visible actor.
+        if (in) {
+            p.dx=side*(.437*journey(u,.013,.169,.061)-.178*interval(u,.198,.34)
+                        +.244*journey(u,.379,.644,.096));
+            p.dy=.105*interval(u,0.,.159)*(1.-interval(u,.202,.35))
+                 +.078*interval(u,.339,.438)*(1.-interval(u,.459,.586))
+                 -.143*journey(u,.489,.771,.109);
+            p.pinch=.062*journey(u,.16,.205,.016)+.281*interval(u,.203,.335)
+                      +.336*journey(u,.352,.511,.062)+.51*interval(u,.638,.811)
+                      +.661*interval(u,.757,.856);
+            p.pressureX=side*paperInset(true,u);
+            p.pressureY=-.068*(1.-interval(u,.703,.997));
+        } else {
+            p.dx=side*(.504-.142*interval(u,.08,.30)-.362*journey(u,.478,.812,.113));
+            p.dy=-.06*(1.-interval(u,.1,.34));
+            // The last subtraction can land one ulp below a closed edge.
+            p.pinch=std::max(0.,1.24-.66*journey(u,.036,.255,.077)
+                      -.199*interval(u,.326,.55)-.381*interval(u,.527,.891));
+            p.pressureX=side*paperInset(false,u);
+            p.pressureY=-.065*interval(u,.104,.26);
+        }
+    }
+    return p;
 }
 
 int sc_roam_resting(SCRoamFrame f) {

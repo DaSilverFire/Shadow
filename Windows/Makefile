@@ -11,7 +11,7 @@ PETS ?= ../Assets/Cats
 FLAGS = -std=c++20 -O2 -Wall -Wextra -Wno-unknown-pragmas -Wno-missing-field-initializers -Wno-cast-function-type \
 	-I ../Sources/ShadowCore/include -I ../Sources/ShadowCore -I App -MMD -MP
 LIBS = -ld3d11 -ldxgi -ld2d1 -ldwrite -lole32 -loleaut32 -luuid -lwindowscodecs -lgdi32 -luser32 -lshell32 -lshlwapi \
-	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32 -lcrypt32 -lcomdlg32 -lbcrypt -lwinhttp -lruntimeobject -loleacc -lmmdevapi
+	-ladvapi32 -lwinmm -ldwmapi -lwtsapi32 -lshcore -lhid -lksuser -lversion -limm32 -lcrypt32 -lcomdlg32 -lbcrypt -lwinhttp -lruntimeobject -loleacc -lmmdevapi -lmfuuid
 
 core = $(patsubst ../Sources/ShadowCore/%.cpp,$(OUT)/o/core-%.o,$(wildcard ../Sources/ShadowCore/*.cpp))
 verify = $(OUT)/o/monocypher.o $(OUT)/o/monocypher-ed25519.o
@@ -71,7 +71,7 @@ $(OUT)/ArtRoutes.exe: $(core) $(testParts) $(OUT)/o/test-ArtRoutes.o $(OUT)/o/Sh
 $(OUT)/Drawing.exe: $(core) $(testParts) $(OUT)/o/test-Drawing.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 # A simulated endpoint, linked with the same two workers, never a physical device.
-$(OUT)/AudioDevice.exe: $(core) $(filter-out $(OUT)/o/Foley.o $(OUT)/o/Voice.o,$(testParts)) $(OUT)/o/test-AudioDevice.o $(OUT)/o/Shadow.res
+$(OUT)/AudioDevice.exe: $(core) $(filter-out $(OUT)/o/Foley.o $(OUT)/o/Voice.o $(OUT)/o/SoundHome.o,$(testParts)) $(OUT)/o/test-AudioDevice.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/Sounds.exe: $(core) $(testParts) $(OUT)/o/test-Sounds.o $(OUT)/o/Shadow.res
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
@@ -117,7 +117,7 @@ $(OUT)/o/test-%.o: ../Tests/Windows/%.cpp | $(OUT)/o
 $(OUT)/o/Behavior.o: ../Tests/Core/Behavior.cpp | $(OUT)/o
 	$(CXX) $(FLAGS) -std=c++17 -c $< -o $@
 roomImages = $(foreach t,day night,$(foreach s,sunroom orchard coast alpine pond,../Art/Rooms/$(s)-$(t).jpg) ../Art/Rooms/alcove-$(t).png ../Art/Rooms/accents-$(t).png)
-$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest Version.h ../Art/Audio/Companion.sfx $(roomImages) $(OUT)/pets/Cats.rc $(OUT)/dreams/Dreams.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
+$(OUT)/o/Shadow.res: Shadow.rc Shadow.manifest $(wildcard ../Art/Living/*.png) Version.h ../Art/Audio/Companion.sfx $(roomImages) $(OUT)/pets/Cats.rc $(OUT)/dreams/Dreams.rc $(wildcard Art/*) $(wildcard ../Assets/Sounds/*) ../Assets/Shadow.ico ../Assets/Tangerine.png | $(OUT)/o
 	$(RC) -I $(OUT)/pets -I $(OUT)/dreams -O coff $< -o $@
 $(OUT)/dreams/Dreams.rc: ../Sources/ShadowMac/DreamTiles.swift $(wildcard Art/Dream-*.png) ../script/windows_dreams.py | $(OUT)/o
 	$(PYTHON) -B ../script/windows_dreams.py $(OUT)/dreams
@@ -133,20 +133,55 @@ $(OUT)/o:
 -include $(wildcard $(OUT)/o/*.d)
 
 # The UI preview uses the same renderer and a separate profile. Link only the
-# per-window cursor, and omit the desktop, raw input and update installer.
-roomFiles = Front StudioTray UpdatePage Pointer Prefs PetStorage PetSupply CreatorStore
-desktopFiles = Desktop Senses Stage ArtWatch Updates UpdateInstall UpdateTransport
+# per-window cursor. The optional Living layer uses Stage with no cursor
+# replacement, input hooks, raw devices or update installer.
+roomFiles = Front StudioTray UpdatePage Pointer Prefs PetStorage PetSupply CreatorStore LivingGuestStore SoundHome KeyService SignIn
+desktopFiles = Desktop DesktopLiving Senses ArtWatch Updates UpdateInstall UpdateTransport
 roomParts = $(filter-out $(addprefix $(OUT)/o/,$(addsuffix .o,$(roomFiles) $(desktopFiles))),$(parts)) $(addprefix $(OUT)/o/preview-,$(addsuffix .o,$(roomFiles)))
 $(OUT)/o/preview-%.o: App/%.cpp App/ProfileRoot.hpp | $(OUT)/o
 	$(CXX) $(FLAGS) -DSHADOW_ROOM_PREVIEW -c $< -o $@
 $(OUT)/o/RoomPreview.o: Preview/RoomPreview.cpp App/ProfileRoot.hpp | $(OUT)/o
 	$(CXX) $(FLAGS) -DSHADOW_ROOM_PREVIEW -c $< -o $@
-$(OUT)/o/RoomPreview.res: $(OUT)/o/Shadow.res
+$(OUT)/o/RoomPreview.res: $(OUT)/o/Shadow.res Preview/Living.manifest
 	$(RC) -DSHADOW_ROOM_PREVIEW -I $(OUT)/pets -I $(OUT)/dreams -O coff Shadow.rc -o $@
 $(OUT)/RoomPreview.exe: $(core) $(roomParts) $(OUT)/o/RoomPreview.o $(OUT)/o/RoomPreview.res
 	$(CXX) -mwindows -municode -static -s -o $@ $^ $(LIBS)
 preview: $(OUT)/RoomPreview.exe
 .PHONY: preview
+$(OUT)/SoundFormats.exe: $(OUT)/o/SoundFormat.o $(OUT)/o/SoundInterchange.o $(OUT)/o/test-SoundFormats.o
+	$(CXX) -static -s -o $@ $^
+$(OUT)/SoundLibraryTests.exe: $(core) $(roomParts) $(OUT)/o/test-SoundLibraryTests.o $(OUT)/o/RoomPreview.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/SoundPages.exe: $(core) $(filter-out $(OUT)/o/PetHome.o,$(roomParts)) $(OUT)/o/test-TestLibrary.o $(OUT)/o/test-SoundPages.o $(OUT)/o/RoomPreview.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+sound-tests: $(OUT)/SoundFormats.exe $(OUT)/SoundLibraryTests.exe $(OUT)/SoundPages.exe
+.PHONY: sound-tests
+$(OUT)/Visibility.exe: $(OUT)/o/test-Visibility.o
+	$(CXX) -static -s -o $@ $^
+$(OUT)/DragRecovery.exe: $(core) $(OUT)/o/test-DragRecovery.o
+	$(CXX) -static -s -o $@ $^
+$(OUT)/MoveSequence.exe: $(core) $(filter-out $(OUT)/o/PetHome.o,$(roomParts)) $(OUT)/o/test-TestLibrary.o $(OUT)/o/test-MoveSequence.o $(OUT)/o/RoomPreview.res
+	$(CXX) -static -s -o $@ $^ $(LIBS)
+$(OUT)/MovePage.exe: $(core) $(filter-out $(OUT)/o/PetHome.o,$(roomParts)) $(OUT)/o/test-TestLibrary.o $(OUT)/o/test-MovePage.o $(OUT)/o/RoomPreview.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+$(OUT)/MoveSweeps.exe: $(core) $(filter-out $(OUT)/o/PetHome.o,$(roomParts)) $(OUT)/o/test-TestLibrary.o $(OUT)/o/test-MoveSweeps.o $(OUT)/o/RoomPreview.res
+	$(CXX) -static -s -o $@ $^ $(LIBS)
+move-tests: $(OUT)/MoveSequence.exe $(OUT)/MovePage.exe $(OUT)/MoveSweeps.exe $(OUT)/DragRecovery.exe
+.PHONY: move-tests
+tools: $(OUT)/Visibility.exe $(OUT)/DragRecovery.exe sound-tests
+$(OUT)/Living.exe: $(core) $(filter-out $(OUT)/o/PetHome.o,$(roomParts)) $(OUT)/o/test-TestLibrary.o $(OUT)/o/test-Living.o $(OUT)/o/RoomPreview.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+living-tests: $(OUT)/Living.exe
+# Exercise the release controller's actual shared-stage adapter with synthetic
+# input. No desktop thread, cursor ownership, audio or sign-in changes.
+$(OUT)/DeskGroup.exe: $(core) $(testParts) $(OUT)/o/test-DeskGroup.o $(OUT)/o/Shadow.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+living-tests: $(OUT)/DeskGroup.exe
+.PHONY: living-tests
+$(OUT)/Wallpaper.exe: $(core) $(filter-out $(OUT)/o/PetHome.o,$(roomParts)) $(OUT)/o/test-TestLibrary.o $(OUT)/o/test-Wallpaper.o $(OUT)/o/RoomPreview.res
+	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
+wallpaper-tests: $(OUT)/Wallpaper.exe
+.PHONY: wallpaper-tests
 $(OUT)/Daily.exe: $(filter-out $(OUT)/o/UpdateTransport.o,$(updater)) $(OUT)/o/Updates.o $(OUT)/o/test-Daily.o
 	$(CXX) -municode -static -s -o $@ $^ $(LIBS)
 $(OUT)/o/preview-isolation.o: ../Tests/Windows/PreviewIsolation.cpp App/ProfileRoot.hpp | $(OUT)/o

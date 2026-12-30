@@ -252,11 +252,12 @@ void CreatorRoom::canvas(Ui &u, Box b, double desktopSize) {
     u.clip(s.area);
     // The inset may need a different fit to show an outfit. Borrow the
     // editing surface last, only for the duration of this event.
-    if (u.enabled && !moving && !compare && !fullLook && mode != Wearables && !editor->active()) {
+    if (u.enabled && !moving && !compare && !fullLook && !editingDetail() && !editor->active() &&
+        (mode != Wearables || (paintingItem() && book.part() && !book.finish().coversMount(book.mount())))) {
         auto p = s.pose;
         p.span /= u.k;
-        if (!u.studio.contact(strip ? *bare : *current, p, mode == Paint, s.hit))
-            notice(u, L"Couldn’t place a handle on this coat.");
+        if (!u.studio.contact(strip ? *bare : *current, p, mode == Paint, s.hit, paintingItem()))
+            notice(u, paintingItem() ? L"Choose a visible accessory to paint." : L"Couldn’t place a handle on this coat.");
     }
     if (u.enabled) actions(u, s);
     u.unclip();
@@ -270,8 +271,10 @@ void CreatorRoom::canvas(Ui &u, Box b, double desktopSize) {
         fullLook ? L"Outfit preview  ·  Back to paint resumes editing." :
         camera == Camera::Turn ? L"Drag to turn  ·  Choose Turn again to finish" :
         camera == Camera::Pan ? L"Drag to pan  ·  Choose Pan again to finish" :
-        editor->active() ? L"Drag to turn  ·  Shift to pan  ·  Wheel to zoom" :
+        editor->active() || editingDetail() || (mode == Wearables && accessory == AccessoryTab::Motion)
+            ? L"Drag to turn  ·  Shift to pan  ·  Wheel to zoom" :
         mode == Face ? L"Drag a handle  ·  Space to turn  ·  Wheel to zoom" :
+        paintingItem() ? (placing ? L"Tap the accessory to paint  ·  Space to turn" : L"Drag a mark to move it  ·  Space to turn") :
         mode == Wearables ? L"Drag to place  ·  Space to turn  ·  Wheel to zoom" :
         tool == Sample ? L"Choose a color on the coat." :
         brush.shape ? L"Drag to place  ·  Select a stamp to edit it" :

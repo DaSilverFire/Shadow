@@ -71,6 +71,7 @@ mkdir -p "$app/Contents/Resources/Cats"
 python3 -B script/pack.py mac "$cats" "$app/Contents/Resources/Cats"
 cp -X Assets/Tangerine.png "$app/Contents/Resources/"
 cp -RX Assets/Sounds "$app/Contents/Resources/Sounds"
+python3 -B Art/Pipeline/Living/stage.py "$app/Contents/Resources/Living"
 if [[ -f Assets/Shadow.icns ]]; then cp -X Assets/Shadow.icns "$app/Contents/Resources/"; fi
 /usr/bin/plutil -lint "$app/Contents/Info.plist"
 # Pictures made by Blender say where on this computer that was. It is nobody's business.

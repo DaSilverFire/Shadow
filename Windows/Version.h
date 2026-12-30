@@ -2,14 +2,20 @@
 // Keep the manifest version and the first line of Readme.txt in sync.
 // The app, its Windows version resources and the updater all use this file.
 #define SHADOW_MAJOR 0
-#define SHADOW_MINOR 5
-#define SHADOW_PATCH 2
-#define SHADOW_BUILD 92
+#ifdef SHADOW_ROOM_PREVIEW
+#define SHADOW_MINOR 6
+#define SHADOW_PATCH 0
+#define SHADOW_BUILD 116
+#else
+#define SHADOW_MINOR 6
+#define SHADOW_PATCH 0
+#define SHADOW_BUILD 118
+#endif
 #define SHADOW_STR_IMPL(x) #x
 #define SHADOW_STR(x) SHADOW_STR_IMPL(x)
 #define SHADOW_NUMBER SHADOW_MAJOR,SHADOW_MINOR,SHADOW_PATCH,SHADOW_BUILD
 // Pin the offline pack and range requests to the release catalog.
-#define SHADOW_PET_VERSION "0.5.2"
+#define SHADOW_PET_VERSION "0.6.0"
 #define SHADOW_BASE_VERSION SHADOW_STR(SHADOW_MAJOR) "." SHADOW_STR(SHADOW_MINOR) "." SHADOW_STR(SHADOW_PATCH)
 #if defined(SHADOW_FOURTH)
 #define SHADOW_VERSION SHADOW_BASE_VERSION "." SHADOW_STR(SHADOW_FOURTH)

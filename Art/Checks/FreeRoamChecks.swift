@@ -228,7 +228,7 @@ import ShadowCore
             var entrance: Double?
             var exit: Double?
             var travelling = false
-            for i in 0..<735 {
+            for i in 0..<(90 * 14) {
                 if pass == 3 && i == 12 { route.observe([window], now: 0.2) }
                 let f = route.advance(
                     1.0 / 90, tempo: 1, attention: start, settings: RoamSettings(), tricks: true)

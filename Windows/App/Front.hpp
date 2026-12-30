@@ -34,6 +34,7 @@ class Front {
         std::function<void()> changed, closed, quit;
         updates::Manager *updates = nullptr;
         std::function<void()> badge;
+        std::shared_ptr<LivingHost> live;
     };
     Front(Prefs &, Desktop &, Program);
     // A local room preview has no desktop service or update manager.
@@ -54,7 +55,7 @@ class Front {
     bool studioCommand(UINT action);
     wstring timerLabel() const;
     bool followFromTray(HWND owner, bool installed);
-    void petFile(bool save, wstring path = {}, bool geometryOnly = false);
+    void petFile(bool save, wstring path = {}, bool geometryOnly = false, int visitor = -1, int minutes = 0);
     /// Another light, or something about the desktop that the pages show.
     void refresh();
     /// Draws what is due. Gives back how many seconds that is good for.
@@ -78,12 +79,14 @@ class Front {
     std::optional<updates::Action> pendingUpdate;
     void updateTick();
     std::future<PetDraft> importing;
+    int guestSlot = -1, guestDuration = 0;
     std::shared_ptr<PetDownloads> downloads = std::make_shared<PetDownloads>();
     std::shared_ptr<StudioLife> life = std::make_shared<StudioLife>();
     std::optional<PhotoOutput> photo;
     void finishPhoto(HWND);
     double studioTick(double);
     bool focused = false;
+    bool openedLiving = false;
     wstring lastBadge;
     void moreFiles(bool clips);
     void resumePet(PetDraft);

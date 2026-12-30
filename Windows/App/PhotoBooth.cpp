@@ -1,5 +1,6 @@
 #include "PhotoBooth.hpp"
 #include "Letters.hpp"
+#include "PictureCorners.hpp"
 
 namespace win {
 namespace {
@@ -17,20 +18,6 @@ void checkers(Ui &u, Box b) {
     for (int row = 0; row * step < b.h; ++row)
         for (int col = (row + 1) % 2; col * step < b.w; col += 2)
             u.fill(b.shared({b.x + col * step, b.y + row * step, step, step}), {.61f, .61f, .61f});
-}
-
-void corners(Ui &u, Box b, double radius, Colour ground) {
-    for (double dx : {-1., 1.})
-        for (double dy : {-1., 1.}) {
-            const Spot p{dx < 0 ? b.x : b.right(), dy < 0 ? b.y : b.bottom()};
-            vector<Spot> points{p};
-            for (int i = 0; i <= 12; ++i) {
-                const double t = i * pi / 24;
-                points.push_back(
-                    {p.x - dx * radius * (1 - std::cos(t)), p.y - dy * radius * (1 - std::sin(t))});
-            }
-            u.shape(points, ground);
-        }
 }
 
 bool button(Ui &u, Id key, Box b, const Press &style, const wstring &name, Icon icon = Icon::None,
@@ -116,7 +103,7 @@ void PhotoBooth::preview(Ui &u, Studio &s, const CatRef &cat, Box area) {
     if (shot.sticker())
         checkers(u, b);
     u.picture(print->page.get(), b);
-    corners(u, b, 6, u.look.page());
+    pictureCorners(u, b, 6, u.look.page());
     if (u.focus(turnKey))
         u.focusRing(b, 6);
     u.describe(turnKey, b,
@@ -148,7 +135,7 @@ void PhotoBooth::backdrops(Ui &u, Box area) {
                 u.picture(thumbnails[i], RoomArt::cover(image, RoomArt::panorama));
                 u.unclip();
             }
-            corners(u, image, 9, u.look.raised ? u.look.card() : u.look.page());
+            pictureCorners(u, image, 9, u.look.raised ? u.look.card() : u.look.page());
             u.edge(image, u.look.strong(on ? 1 : .16 + .54 * lit), on ? 2.5 : 1 + lit, 9);
             if (on) {
                 const Spot check{image.right() - 11, image.y + 11};

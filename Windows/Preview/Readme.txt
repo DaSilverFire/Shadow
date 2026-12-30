@@ -1,8 +1,160 @@
-SHADOW FACES PREVIEW · 0.5.2 · WINDOWS X64 · BUILD 88
+SHADOW DRAG · 0.6.0 · WINDOWS X64 · PREVIEW 116
 
-Extract the whole ZIP to a new folder and open Shadow Faces Preview.exe.
-You can leave Shadow 0.5.1 running. Keep the included .shadowpack
-beside the preview so the pet library can read it offline.
+Use Setup to install for this Windows account, then search Start for
+Shadow Drag Preview. Open at sign-in is optional. It starts
+quietly in the tray. To change it later, go to Settings > Apps.
+Remove the preview in Windows Settings > Apps > Installed apps.
+Your saved pets, settings and private sounds stay on this computer.
+
+For a portable copy, extract the whole ZIP into a separate folder and
+open Shadow Drag Preview.exe. Setup and portable copies of 116
+share their own preview profile. They leave regular Shadow alone.
+Keep Shadow-Pets-0.6.0.shadowpack next to the app for all 97 optional
+pets. This is the same verified library used in Shadow 0.5.2.
+
+TRY MOVES
+
+  The preview opens here. Return through Settings (Ctrl+3) > Cursor
+  > Try moves. Press and drag inside the room, then release and drag
+  again to cycle through Hang on, Belly slide, Low tug and Two paws.
+  Keep scrolling inside the room to build speed. Stop to see your pet
+  stumble and regain their balance.
+
+  Use a move button to play it on demand. Fast roll demonstrates the
+  whole sequence. Drag or scroll in the room to take over immediately.
+  No desktop session or global shortcut is needed.
+
+SOUND LIBRARY
+
+  Open Settings (Ctrl+3) > Reactions > Sound library.
+  Choose All pets or Just this pet, then pick a voice
+  or effect. In the tray, open All sounds to see the list.
+
+  Replace copies a local file into this preview's sound library. Choose
+  up to 30 seconds and 64 MiB. Uncompressed WAV, AIFF and CAF work
+  directly. MP3, M4A and FLAC use available Windows decoders.
+  Imported clips are stored as 24 kHz mono WAVE. Keep the source file
+  for editing. Your recordings stay out of shared .shadowpet designs.
+
+  Sounds start muted. Set a comfortable master volume beside Enable
+  sounds. Press Enable sounds, then the play button to listen. Press it
+  again to stop. Each row has a second level from 0 to 100 percent.
+  Changing a row for one pet copies its current clip and level. Later
+  changes to All pets leave that row alone.
+
+  Use original restores the built-in clip and keeps your level. Reset
+  gives this pet the shared setting again. Under All pets, Reset restores
+  the original clip at 100 percent.
+
+PET SHORTCUTS
+
+  In Settings > Apps > Pet shortcuts, edit either F8 or Ctrl+Alt+H.
+  Choose a function key, or combine modifiers with a letter, digit
+  or function key. Turn off each slot separately. If a key is already
+  in use, choose a different combination.
+
+  Both keys pause or resume all desktop pets. They only activate while
+  this preview owns the optional desktop session. The regular app takes
+  priority. In this preview the Windows pointer stays visible.
+  For a macro keyboard, run this preview's executable with exactly one
+  argument, --hide-pet, --show-pet or --toggle-pet. A closed app stays
+  closed. Hide and Show are safe to repeat.
+
+  The optional desktop session follows ordinary drags when Windows
+  reports a held button. The preview uses no global wheel listener.
+  The regular desktop adapter can animate wheel input that Windows
+  delivers. Protected windows may withhold it.
+
+TRY LIFT
+
+  Open Settings (Ctrl+3) > Apps > Free Roam and press Hide.
+  Watch the pet lift a corner of the paper and duck into the shade.
+  The arch settles as the tail slides underneath. Follow the moving
+  paws to the opposite corner and watch the pet peek out.
+  Press Hide again to replay. Try Shadow, Biscuit and Clover.
+  Imported 3D pets use the outline of their movement family.
+
+  The preview uses a miniature landscape and two sample windows.
+  You can leave regular Shadow open and desktop mode off. The animation
+  uses no screenshots or wallpaper files. If Hide is unavailable, check
+  that Shadow, Free Roam, Little tricks and Hide in the wallpaper are
+  on. Reduced motion pauses the demo.
+
+LIVING DESKTOP
+
+  Meet Shadow and Biscuit in Living Desktop. To return, press Ctrl+4
+  for Studio and choose Living Desktop. The practice room works
+  while regular Shadow is open. Use the left button in the room. Press
+  over a pet to stroke it, hold to pick it up, move, then let go. A slow
+  release sets it down. Drag the little landscape window to move a ledge.
+  Press its red button to let a perched pet drop. If a demo is running,
+  choose End demo. Use Add window to bring the window back.
+
+  Pets    Pick a companion to set its personality. Invite up to two
+          friends from the installed library or your saved designs.
+          Stay keeps a library pet in this preview. Use a timed button
+          for 5, 15, 30 or 60 minutes. To visit without adding a design
+          to the library choose Invite .shadowpet. A file visit starts
+          at 15 minutes unless you have chosen a specific duration.
+          Choose the guest, then Visit options to change the duration
+          or turn on repeat visits. The previous companion returns
+          while your guest is away for 15 minutes. File visits use
+          memory until you choose repeats. Only then does the preview
+          save a private recipe in its Visitors folder. End visit
+          removes the copy. Your original file stays where you left it.
+
+  Decor
+          Choose a bed, scratching post, food bowl, tunnel, toy box or
+          cardboard box. Drag an item to a spot in the room. Adjust its
+          size, pin it to a window ledge or move it to another display.
+          Press Try to see your pet use that piece. You can keep up to
+          twelve items in your preview profile.
+
+  Acts    Pick a performer, then Together, Surprises or Furniture.
+          Try Jump and drag the window with the pet on top. The room
+          can lend a companion or prop. End demo returns to
+          your own pets and layout. Try Cuddle, Tail spin and Box nap.
+
+  Options
+          Control window ledges, spontaneous play and pointer games.
+          Desktop petting starts off. Choose a button to enable it.
+          Your usual click still reaches the app under your pointer.
+          Use a button you do not need for other actions.
+
+  Cursor  Choose Paw prints and Hearts. Change the color or intensity,
+          then move and click inside the room to see the effects.
+          Try the palette icon to mix a color or use a saved one.
+
+TRYING IT OUTSIDE THE PRACTICE ROOM
+
+  Only for desktop mode, quit regular Shadow and preview 94 first.
+  Choose Try on desktop, then Start desktop. The choice lasts for this
+  launch. The preview yields if the installed copy starts. Shadow keeps
+  your Windows pointer intact, avoids protected windows and can leave
+  a playing video clear while friends explore the other display.
+
+  To stop, choose Stop desktop in the room or Stop desktop pets from the
+  house icon's menu. Quit preview also ends the desktop session. When it
+  is active, closing the window leaves the house icon in the tray.
+
+NEW DETAILS AND COLORS
+
+  Press Ctrl+O and open Nova.shadowpet in Creator\Details. Try Shape >
+  Face studio > Details. Both sides refer to the pet's own left and right.
+  Choose a 3D pair for individual eyes and pupils. Try separate brows,
+  lashes, ear shapes, lengths, tilt, tufts, manes and hair. Headwear
+  hides a hairstyle without erasing it.
+
+  Outfit > Make an accessory has Build, Paint and Motion. Mark a piece
+  with dots, hearts, stars or stripes. Drag on the piece to position a
+  mark. Choose a color, change the layer order and adjust the bounce.
+  Save up to twelve palettes of twelve colors each. Use Apply, then Create
+  or Done to keep the result. Version 4 designs need Shadow 0.6.0.
+
+  In Settings > Cursor > Cursor dot > Styles, try Glow, Stardust, Paw prints and
+  Ribbon along with the new click effects. Use a separate ink color and
+  adjust intensity. Turn them off to clear the trail. Cursor-only mode
+  and reduced motion keep the practice effects quiet.
 
 TRY A FACE
 
@@ -23,8 +175,10 @@ TRY A FACE
 
   Truffle has three 3D features. Sorbet pairs 3D eyes with a drawn
   nose and mouth. All three Faces examples work offline immediately.
-  Open exported version 3 designs in Windows 88 or Mac 89. Earlier
-  previews cannot read them. See Creator\Faces\README.md for details.
+  Shadow 0.5.2 and this preview both open version 3 designs. Adding
+  new Details saves a version 4 design that needs Shadow 0.6.0.
+  Keep an earlier copy if you also use 0.5.2.
+  See Creator\Faces\README.md for the face controls.
 
 WORKSHOP
 
@@ -98,9 +252,8 @@ TRY THE DRAWING TOOLS
   Pencil keep the chosen tool even if you switch inks. Off puts it away.
   An imported 3D body can use the pad without a tool in its mouth.
 
-  This preview demonstrates the feature inside Shadow. It does not watch
-  your other apps or change their pointers. Drawing apps lets you try the
-  separate app list in this preview profile.
+  The practice pad uses only the marks you draw there. The optional
+  desktop layer yields to your drawing apps and keeps the tool cursor.
 
 TRY THE SOUND
 
@@ -162,20 +315,21 @@ MORE TO TRY
               to keep a separate .shadowpet file.
 
   Settings    Ctrl+3. Try Motion, Cursor or Reactions. Changes apply only
-              to this preview. The installed app still controls the
-              desktop cursor and global reactions.
+              to this preview. Your installed copy keeps its own settings.
 
 SEPARATE PROFILE
 
 Left-click the house icon in the notification area for compact view.
 Right-click it for the full window, tricks and timer controls. Close a
 draft, the library or a photo before switching to compact view.
-Closing the preview window quits this copy and ends any active timer.
+With desktop mode off, closing the window quits this copy.
 
 The preview has 12 starter pets and 97 optional pets in the offline pack.
 It stores added pets and imported models in its own folder. Its locations
-are HKCU\Software\ShadowCat\FacesPreview088 and
-%LOCALAPPDATA%\Shadow Faces Preview 0.5.2 (88).
+are HKCU\Software\ShadowCat\DragPreview116 and
+%LOCALAPPDATA%\Shadow Drag Preview 0.6.0 (116).
 
-This unsigned local preview has no desktop overlay, global cursor change,
-background updater or online pet download. Your other previews and installed app keep their own settings.
+This local preview is unsigned. It has no background updater, system
+cursor replacement, global input hooks or online pet downloads. The
+optional desktop session uses the positions of ordinary visible windows
+and the current pointer. It does not read window titles or screen pixels.

@@ -153,6 +153,8 @@ bool Front::wake() {
         return false;
     House h;
     h.preview = !desktop;
+    h.live = program.live;
+    h.livingDisplays = [] { return int(Display::all().size()); };
     if (desktopLinked && desktop && program.updates) {
         h.updateView = [this] { return program.updates->view(); };
         h.update = [this](updates::Action action) { pendingUpdate = action; };
@@ -175,6 +177,34 @@ bool Front::wake() {
     h.geometryOnly = [post] { post(petDialog, 4); };
     h.resume = [this](PetDraft pending) { resumePet(std::move(pending)); };
     h.pick = [post](bool clips) { post(petDialog, clips ? 3 : 2); };
+    h.soundFile = [this]() -> wstring {
+        Ref<IFileOpenDialog> dialog;
+        if (busy || FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                              IID_IFileOpenDialog, dialog.any())))
+            throw std::runtime_error("Couldn’t open the audio picker.");
+        const COMDLG_FILTERSPEC kinds[] = {
+            {L"Audio files", L"*.wav;*.wave;*.mp3;*.m4a;*.flac;*.aif;*.aiff;*.aifc;*.caf"}};
+        FILEOPENDIALOGOPTIONS options{};
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_FILEMUSTEXIST |
+                           FOS_PATHMUSTEXIST | FOS_DONTADDTORECENT | FOS_NODEREFERENCELINKS);
+        dialog->SetTitle(L"Choose a local sound · Up to 30 seconds and 64 MiB");
+        dialog->SetOkButtonLabel(L"Use sound");
+        dialog->SetFileTypes(1, kinds);
+        const HWND owner = isWindowOpen() ? window.handle : panel.handle;
+        busy = true;
+        const auto result = dialog->Show(owner);
+        busy = false;
+        if (result == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {};
+        Ref<IShellItem> item;
+        PWSTR path = nullptr;
+        if (FAILED(result) || FAILED(dialog->GetResult(item.put())) ||
+            FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path)
+            throw std::runtime_error("Choose a local audio file.");
+        wstring file(path);
+        CoTaskMemFree(path);
+        return file;
+    };
     h.quit = program.quit;
 #ifndef SHADOW_ROOM_PREVIEW
     if (desktop)
@@ -183,6 +213,9 @@ bool Front::wake() {
     h.touch = [this] { return desktop && prefs.gestures ? desktop->gesture() : SCGesture{}; };
 #endif
     h.petFile = [post](bool save) { post(petDialog, save); };
+    h.inviteGuest = [post](int slot, int minutes) {
+        post(petDialog, WPARAM(0x10000u | (UINT(slot) << 8) | UINT(minutes)));
+    };
     h.issue = [this, post](const wstring &message) {
         issue = message;
         post(petIssue, 0);
@@ -193,6 +226,11 @@ bool Front::wake() {
     pages = std::make_unique<Pages>(*studio, prefs, h);
     pages->page = page;
     pages->ui.reduced = movesLess();
+    if (program.live && !openedLiving) {
+        openedLiving = true;
+        pages->openMoves();
+        page = Page::Settings;
+    }
     return true;
 }
 /// Nobody has looked at it for a while, so all of it can go.
@@ -363,7 +401,11 @@ double Front::tick() {
     if (!painting && !busy && importing.valid() && importing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         finishImport();
     const double t = now();
-    const double nextStudio = studioTick(t);
+    if (prefs.living.expire(t)) {
+        if (program.live) program.live->changed(prefs);
+        window.due = panel.due = 0;
+    }
+    const double nextStudio = std::min(studioTick(t), prefs.living.nextExpiry(t));
     for (Pane *p : {&window, &panel}) {
         if (!desktop && p->where == Where::Window && panel.handle && IsWindowVisible(panel.handle))
             continue; // Compact preview owns input and rendering while it is open.
@@ -566,7 +608,8 @@ bool Front::fromTray(const RECT &r) {
         return false;
     if (window.handle && (IsWindowVisible(window.handle) || IsIconic(window.handle)) &&
         (desktop || (pages && (pages->isCustomizing() || pages->browsing || pages->choosingFamily() ||
-                               pages->inPhoto() || pages->inDrawing() || pages->inRhythm()))))
+                               pages->inPhoto() || pages->inDrawing() || pages->inRhythm() ||
+                               pages->inSounds() || pages->keyPage || pages->inMoves()))))
         return open();
     if (panel.handle && IsWindowVisible(panel.handle)) {
         dismiss();
@@ -745,6 +788,8 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         if (a == SIZE_MINIMIZED) {
             if (pages) {
                 pages->stopRhythmDemo();
+                pages->stopSounds();
+                pages->stopMoves();
                 pages->ui.forget();
             }
         } else if (p.chain) // at once, or the page would lag behind its frame
@@ -840,7 +885,14 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         if (!(a & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
             ReleaseCapture();
         return 0;
+    case WM_CANCELMODE:
+        if (pages && pages->inMoves())
+            pages->stopMoves();
+        break;
     case WM_CAPTURECHANGED: // a click elsewhere, or a menu, took over
+        if (b && reinterpret_cast<HWND>(b) != w && pages && pages->inMoves() &&
+            pages->ui.isDown(id("move pad")))
+            pages->stopMoves();
         if (pages && reinterpret_cast<HWND>(b) != w && (pages->ui.in.held & 7u) && !(GetAsyncKeyState(VK_LBUTTON) & 0x8000))
             for (const uint32_t one : {uint32_t(SCPrimary), uint32_t(SCSecondary), uint32_t(SCMiddle)})
                 if (pages->ui.in.held & one)
@@ -862,7 +914,9 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
         return 0;
     case petDialog:
         if (isWindow || IsWindowVisible(w)) {
-            if (a == 4) petFile(false, {}, true);
+            if ((a & 0x10000) && pages && pages->inLiving())
+                petFile(false, {}, false, int(a >> 8) & 0xff, int(a & 255));
+            else if (a == 4) petFile(false, {}, true);
             else if (a >= 2) moreFiles(a == 3);
             else petFile(a != 0);
         }
@@ -952,6 +1006,7 @@ LRESULT Front::event(Pane &p, UINT m, WPARAM a, LPARAM b) {
     case WM_GETDLGCODE: return DLGC_WANTALLKEYS;
     case WM_ACTIVATE:
         p.due = p.checkCoverAt = 0;
+        if (pages && LOWORD(a) == WA_INACTIVE) pages->stopMoves();
         if (isWindow) {
             if (pages)
                 pages->buttons.active = LOWORD(a) != WA_INACTIVE;

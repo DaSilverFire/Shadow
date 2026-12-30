@@ -2,6 +2,7 @@
 // Motion is the first tab and the other topics keep the same order.
 #include "Pages.hpp"
 #include "Pointer.hpp"
+#include "SignIn.hpp"
 
 namespace win {
 namespace {
@@ -16,6 +17,16 @@ Art roleArt(Ui &ui, DWORD role, const DotStyle &style) {
 }
 void caption(Ui &ui, Box box, const wstring &name, const wstring &note) {
     const double x = box.x + 41, width = box.w - 45;
+    if (box.h < 36.) {
+        ui.words(name, {x, box.middle().y - 15, width, 16}, ui.fitted(name, {14, 800}, width, .85), ui.look.ink());
+        ui.words(note, {x, box.middle().y + 1, width, 14}, ui.fitted(note, {11.8, 600}, width, .8), ui.look.soft());
+        return;
+    }
+    if (box.h < 42.) {
+        ui.words(name, {x, box.middle().y - 17, width, 18}, ui.fitted(name, {14.5, 800}, width, .83), ui.look.ink());
+        ui.words(note, {x, box.middle().y + 1, width, 16}, ui.fitted(note, {12, 600}, width, .8), ui.look.soft());
+        return;
+    }
     ui.words(name, {x, box.middle().y - 21, width, 21}, ui.fitted(name, {15.5, 800}, width, .8),
              ui.look.ink());
     ui.words(note, {x, box.middle().y, width, 19}, ui.fitted(note, {13, 600}, width, .77),
@@ -212,8 +223,15 @@ void Pages::links(Box area, bool apps) {
     if (!apps) {
         ui.words(L"Pointer", {area.x, area.y, area.w, 28}, {18, 850}, ui.look.ink());
         pointers({area.x, area.y + 33, area.w, 42});
-        if (prefs.pointerTheme.enabled)
+        if (prefs.pointerTheme.enabled) {
+            const Box moves{area.right() - 121, area.y - 2, 121, 31};
+            ui.describe(id("try moves"), moves, L"Try moves");
+            if (ui.press(id("try moves"), moves, Press::pill(8, 14), L"Try moves", Icon::Motion)) {
+                openMoves();
+                return;
+            }
             return pointerThemes({area.x, area.y + 85, area.w, area.h - 85});
+        }
         const wstring text =
             prefs.cursorOnly && !house.cursorAvailable()
                 ? L"The arrow stays visible here. Your pet walks beside it."
@@ -224,7 +242,7 @@ void Pages::links(Box area, bool apps) {
         area.y += 123;
         area.h -= 123;
     }
-    const int n = apps ? 5 : 3;
+    const int n = apps ? 8 : 4;
     const double h = area.h / n;
     int index = 0;
     const auto link = [&](const char *key, Icon icon, const wchar_t *title, const wstring &desc) {
@@ -246,6 +264,37 @@ void Pages::links(Box area, bool apps) {
                         });
     };
     if (apps) {
+        if (link("living settings", Icon::Paw, L"Living Desktop", L"Friends, furniture and window play")) {
+            openTool(Tool::Living);
+            return;
+        }
+        if (link("visibility shortcuts", Icon::Keyboard, L"Pet shortcuts", L"Show or hide all desktop pets")) {
+            openKeys();
+            return;
+        }
+        const auto login = signin::state();
+        const bool starts = login == signin::State::On;
+        const Box sign{area.x, area.y + index++ * h, area.w, h};
+        const auto action = id("open at login");
+        const bool changeable = starts || login == signin::State::Off;
+        rule(ui, sign);
+        ui.describe(action, sign, L"Open at sign-in", Ui::Role::Check, starts);
+        const wstring detail = login == signin::State::Portable ? L"Available after installing with Setup"
+                             : !changeable ? L"Check your Windows Startup folder"
+                             : L"Start quietly in the tray";
+        ui.help(action, sign, detail);
+        if (ui.press(action, sign.in(-4, 1), {Press::Bare, h, 0, 14, 700, false, false, 12},
+                     [&](const Box &, Colour) {
+                         ui.icon(Icon::Screen, {sign.x + 18, sign.middle().y}, 22, ui.look.strong());
+                         caption(ui, {sign.x + 3, sign.y, sign.w - 54, sign.h}, L"Open at sign-in", detail);
+                         const Box track{sign.right() - 43, sign.middle().y - 10, 43, 20};
+                         ui.fill(track, starts ? ui.look.strong() : ui.look.ink(changeable ? .23 : .10), 10);
+                         ui.disc({track.x + (starts ? 30. : 13.), track.middle().y}, 8, with(white));
+                     })) {
+            if (!changeable) house.issue(detail);
+            else if (!signin::set(!starts)) house.issue(L"Couldn’t update the sign-in shortcut. Your other settings are unchanged.");
+            ui.again();
+        }
         if (link("games", Icon::Screen, L"Games & Apps",
                  prefs.sight.enabled ? L"Current behavior · Crosshair"
                                      : L"Current behavior · Free Roam"))
@@ -259,8 +308,12 @@ void Pages::links(Box area, bool apps) {
         if (link("programs", Icon::EyeOff, L"Make way in apps…", L"Hide your pet in specific apps"))
             programs = true;
     } else {
-        if (link("dot", Icon::None, L"Cursor dot", L"Shape, colors and typing cursor"))
+        if (link("dot", Icon::None, L"Cursor dot", L"Shape, trails, clicks and typing"))
             editing = true;
+        if (link("try moves", Icon::Motion, L"Try moves", L"Drag and scroll with your pet")) {
+            openMoves();
+            return;
+        }
         if (link("open edge", Icon::Edge, L"Edges", L"Peeks, sprints and returns"))
             edging = true, zooming = false;
         if (link("open sight", Icon::Scope, L"Crosshair",
@@ -274,13 +327,13 @@ void Pages::links(Box area, bool apps) {
 }
 
 void Pages::reactions(Box area) {
-    const double height = area.h / 8;
+    const double height = area.h / 9;
     bool any = false;
     int i = 0;
     const auto toggle = [&](const char *key, Icon icon, const wchar_t *name, const wchar_t *note,
                             bool &on, const wstring &help = {}) {
         const Box row{area.x, area.y + height * i, area.w - (i == 6 ? 40 : 0), height};
-        if (++i < 8)
+        if (++i < 9)
             rule(ui, row);
         const auto control = id(key);
         ui.describe(control, row, name, Ui::Role::Check, on);
@@ -325,7 +378,7 @@ void Pages::reactions(Box area) {
             voice.quiet();
         changed();
     }
-    const Box volume{area.right() - 32, area.bottom() - height * 1.5 - 16, 32, 32};
+    const Box volume{area.right() - 32, area.bottom() - height * 2.5 - 16, 32, 32};
     auto button = Press::disc(32);
     button.size = 14;
     const auto label =
@@ -334,6 +387,20 @@ void Pages::reactions(Box area) {
     if (ui.press(id("open effects"), volume, button, L"",
                  prefs.effectsVolume > 0 ? Icon::Sound : Icon::Mute, label))
         effectsOpen = true;
+    const Box library{area.x, area.bottom() - 2 * height, area.w, height};
+    const auto sounds = id("sound library");
+    ui.describe(sounds, library, L"Sound library");
+    rule(ui, library);
+    if (ui.press(sounds, library.in(-3, 4), {Press::Bare, height, 0, 14, 700, false, false, 12},
+                 [&](const Box &, Colour ink) {
+                     ui.icon(Icon::Sliders, {library.x + 14, library.middle().y}, 21, ui.look.strong());
+                     caption(ui, {library.x - 3, library.y, library.w - 20, library.h},
+                             L"Sound library", L"Choose clips and adjust each volume");
+                     ui.icon(Icon::Next, {library.right() - 12, library.middle().y}, 14, ink);
+                 })) {
+        openSounds();
+        return;
+    }
     const Box row{area.x, area.bottom() - height, area.w, height};
     const auto drawing = id("drawing tools");
     ui.describe(drawing, row, L"Drawing tools");

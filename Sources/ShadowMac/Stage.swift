@@ -6,6 +6,26 @@ import ShadowCore
 /// the dot where a click goes, then what he has to say. It reaches the screen as one picture, so no part
 /// of it can trail behind another, and nothing in it can receive a click.
 final class StageView: NSView {
+    private var friends:LivingLayers?
+    private var trail:LivingInk?
+    var animatingInk:Bool {trail?.animating == true}
+    func decorate(_ scene:LivingScene?,style:CursorFinish,point:CGPoint,click:Bool,
+                  now:Double,reduced:Bool,place:(SCPoint)->CGPoint) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer {CATransaction.commit()}
+        if let scene,scene.wanted {
+            if friends==nil {friends=LivingLayers(self,primary:cat)}
+            friends?.show(scene,primary:cat,place:place)
+        } else {friends?.clear();cat.occludeBelow(nil)}
+        if style.active {
+            if trail==nil {
+                let v=LivingInk(frame:bounds);v.autoresizingMask=[.width,.height]
+                addSubview(v,positioned:.below,relativeTo:dot);trail=v
+            }
+            trail?.update(at:point,click:click,now:now,style:style,reduced:reduced)
+        } else {trail?.clear()}
+    }
     private let keyboard = Keyboard(frame: .zero)
     private let marks = PointerMark(frame: .zero)
     private let cat = CatView(frame: .zero)
@@ -24,7 +44,7 @@ final class StageView: NSView {
     private let bubble = SpeechBubble(frame: NSRect(origin: .zero, size: SpeechBubble.size))
     /// Only the dot is here, and he is somewhere else.
     private var alone = false
-    var isEmpty: Bool { cat.isEmpty && !alone && !dot.isShowing && scenery == nil }
+    var isEmpty: Bool { cat.isEmpty && !alone && !dot.isShowing && scenery == nil && friends?.visible != true && !animatingInk }
     /// Where his root was drawn last, in this view.
     private(set) var root = CGPoint.zero
 
@@ -55,7 +75,7 @@ final class StageView: NSView {
     func show(
         _ model: CatModel, _ portrait: SCPortrait, _ f: SCOutput, dotted: Bool, speaks: Bool = true,
         at spot: CGPoint? = nil, now: Double = 0, outline: Bool = true, foresee: Reel.Foresight? = nil,
-        repeatY: Double? = nil, chase: LoadingChase? = nil,
+        repeatY: Double? = nil, chase: LoadingChase? = nil, cushion:CGFloat=0,
         roaming: SCRoamFrame? = nil, work: SCDisplay? = nil,
         covers: [SCDisplay]? = nil, clicked: Bool = false,
         place: (SCPoint) -> CGPoint
@@ -65,7 +85,8 @@ final class StageView: NSView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         root = spot ?? place(f.anchor)
-        var drawAt = root
+        var drawAt = CGPoint(x:root.x,y:root.y+cushion)
+        cat.paperCut = nil
         if let scene = roaming, let work {
             let art = scenery ?? RoamArt()
             if scenery == nil {
@@ -77,9 +98,14 @@ final class StageView: NSView {
             let corner = place(SCPoint(x: work.left, y: work.top + work.height))
             let clip = CGRect(origin: corner, size: CGSize(width: work.width, height: work.height))
             art.paint(scene, pose: portrait, family: model.movement, root: root, in: clip,
-                      longEars: model.longEars, covers: covers, live: cat.followsPointer)
-            if scene.sink > 0 {
-                drawAt.x += scene.direction * 1.88 * scene.size * scene.sink
+                      longEars: model.movement == .dog ? sc_paper_prick_ears(model.handle) != 0 : model.longEars,
+                      covers: covers, live: cat.followsPointer,
+                      links: Int(sc_tail_joints(model.motionHandle)), model: model)
+            if scene.activity == SCRoamDive || scene.activity == SCRoamEmerge {
+                let paper = sc_roam_paper(scene)
+                cat.paperCut = PaperCut(scene, paper)
+                drawAt.x += paper.dx * scene.size
+                drawAt.y -= paper.dy * scene.size
             }
             var visible = clip
             if scene.activity == SCRoamDive || scene.activity == SCRoamEmerge {
@@ -118,6 +144,18 @@ final class StageView: NSView {
         bubble.family = model.movement
         bubble.say(f, aloud: speaks && f.speech > 0.01, within: bounds, place: place)
     }
+    /// The system pointer stays visible while the pet watches a selection.
+    func showGuide(_ model: CatModel, _ pose: SCPortrait, at point: CGPoint) {
+        root = point
+        cat.show(model, pose, at: point, opacity: 1, outline: true)
+    }
+
+    func showGuidePointer(at point: CGPoint?, style: DotStyle, theme: PointerTheme?, now: Double) {
+        dot.selection(at: point, style: style, theme: theme, now: now)
+    }
+    func hideGuidePet() { cat.clear() }
+    var guidePointer: CGPoint? { dot.selectionPoint }
+    var guidePetVisible: Bool { !cat.isEmpty }
     /// He is at home in a window of ours, and the dot by itself is the pointer.
     private var lastHeld: UInt32 = 0
     func showDot(at p: CGPoint, held: UInt32 = 0, now: Double = 0) {
@@ -140,6 +178,10 @@ final class StageView: NSView {
         cat.clipsToBounds = false
     }
     func clear() {
+        friends?.clear();trail?.clear()
+        clearPrimary()
+    }
+    func clearPrimary() {
         alone = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -154,6 +196,7 @@ final class StageView: NSView {
     /// Give back the surfaces, when he will not be seen for a while.
     func rest() {
         clear()
+        friends?.remove();friends=nil;trail?.removeFromSuperview();trail=nil
         cat.rest()
     }
 }
@@ -163,9 +206,7 @@ final class StageView: NSView {
 /// window with him. Clicks go through it, and it can never take focus.
 final class CompanionPanel: NSPanel {
     let surface: StageView
-    /// Up where macOS asks for an administrator's password.
-    private var lofty = false
-    init(on display: Display, lofty wanted: Bool = false) {
+    init(on display: Display) {
         surface = StageView(frame: NSRect(origin: .zero, size: display.frame.size))
         surface.followPointer()
         super.init(
@@ -190,10 +231,8 @@ final class CompanionPanel: NSPanel {
         setAccessibilityElement(false)
         setFrame(display.frame, display: false)
         letScreenshotsThrough()
-        lofty = wanted && Loft.lift(self)
     }
-    /// While he is the pointer: as high as the arrow itself, above menus, the Dock, and the
-    /// prompts for a password or a permission.
+    /// The public pointer level follows the current desktop Space.
     static let pointerLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.cursorWindow)))
     /// While the arrow is there as well.
     static let besideLevel = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue - 1)
@@ -222,17 +261,9 @@ final class CompanionPanel: NSPanel {
         // The same stationary panel spans both Spaces. A membership query
         // during the slide can wait on the Dock. Verify again at the end.
         // A new panel or a security prompt always needs a real first check.
-        if switching && seen && !lofty { return true }
+        if switching && seen { return true }
         if now - seenAt > 1 || !seen {
-            if lofty {
-                // Membership in a special Space isn't evidence that a sensitive
-                // window actually lets this panel through.
-                let listing = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(windowNumber))
-                    as? [[String: Any]]
-                seen = listing?.first?[kCGWindowIsOnscreen as String] as? Bool ?? false
-            } else {
-                seen = isOnActiveSpace
-            }
+            seen = isOnActiveSpace
             seenAt = now
         }
         return seen

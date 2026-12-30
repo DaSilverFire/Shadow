@@ -5,6 +5,7 @@
 #include "Pointer.hpp"
 #include "Prefs.hpp"
 #include "Senses.hpp"
+#include "DragRecovery.hpp"
 #include "Stage.hpp"
 #include "Voice.hpp"
 #include "World.hpp"
@@ -15,6 +16,7 @@
 #include <set>
 
 namespace win {
+class DesktopLiving;
 /// Where the hand is. Tests bring one of their own.
 struct Hand {
     virtual ~Hand() = default;
@@ -196,12 +198,14 @@ class Desktop {
 
     // From here on only his thread.
     std::unique_ptr<Senses> senses;
+    DragRecovery dragRecovery;
     std::unique_ptr<Ears> ears;
     GameAudio gameAudio;
     Dance dance;
     SCBeat gameBeat{};
     std::unique_ptr<Studio> studio;
     std::unique_ptr<Stage> stage;
+    std::unique_ptr<DesktopLiving> company;
     Pointer pointer;
     TextMouse textMouse;
     ArrowSensor arrowSensor;

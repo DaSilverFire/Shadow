@@ -74,7 +74,9 @@ enum SCClip {
 enum SCButtons { SCPrimary = 1, SCSecondary = 2, SCMiddle = 4 };
 // Something picked up inside our own window. Whatever is dragged with the button down needs no
 // telling: he holds on to it as he would to a note.
-enum SCHold { SCHoldNothing, SCHoldNote, SCHoldBall };
+// SCHoldDrag marks a confirmed pointer drag that lacks a reliable press edge.
+// It reports SCHoldNote in SCOutput, like an ordinary primary-button drag.
+enum SCHold { SCHoldNothing, SCHoldNote, SCHoldBall, SCHoldDrag };
 enum { SCRingCount = 3 };
 // Sound events have their own namespace. Older adapters only recognize the
 // two feline cues and will stay quiet when the pet is a dog.
@@ -240,6 +242,12 @@ typedef struct SCCompanion SCCompanion;
 SCCompanion *sc_create(uint64_t seed);
 void sc_destroy(SCCompanion *);
 void sc_reset(SCCompanion *);
+// -1 outside a pointer drag. The gesture locks until release. Its next
+// style survives a reset. These values don't change stored clip IDs.
+enum SCDragStyle { SCDragHangOn, SCDragBellySlide, SCDragLowTug, SCDragTwoPaws, SCDragCount };
+int32_t sc_drag_style(const SCCompanion *);
+// Choose the next gesture for a rehearsal. Does not change an active grip.
+void sc_drag_start_at(SCCompanion *, int32_t style);
 // 0 keeps beside the visible arrow, 1 pins the paws to the pointer, 2 follows
 // it on a short lead with the arrow hidden. Input always goes to the OS target.
 void sc_cursor_mode(SCCompanion *, int mode);
@@ -762,6 +770,31 @@ typedef struct {
     int32_t meme;
     double memePhase, memeSide;
 } SCRoamFrame;
+// Free Roam paper presentation, in multiples of frame.size about frame.anchor.
+// Display coordinates, right and down positive. Offsets are already signed.
+// Keep the clip at the work-area seam (anchor.x + direction * size * .94).
+typedef struct {
+    double dx, dy;                 // visible pet only
+    double pressureX, pressureY;   // travelling silhouette only
+    double heading, tread;        // horizontal direction and foot cycle in radians
+    double curl, pinch;           // normalized paper lift and inward reach of the tip
+} SCRoamPaper;
+SCRoamPaper sc_roam_paper(SCRoamFrame frame);
+// R8 height, 192 x 160, top down. One unit is frame.size. The patch covers
+// [-1.2,1.2] x [-1.2,.8] before pressure translation. Supply SCSpecies and
+// set frame.direction to sc_roam_paper(frame).heading for the hidden gait.
+// In a dog profile, longEars selects upright ears measured from the body.
+int32_t sc_paper_prick_ears(const SCModel *model);
+int32_t sc_paper_relief(SCRoamFrame frame, int32_t family, int32_t longEars,
+                        int32_t links, uint8_t *height, int32_t count);
+// Make a 384 x 320 R8 impression of the visible body on its animation
+// rig. The caller retains both models until free and draws serially. Set
+// frame.direction to the hidden heading. Position and extent match the
+// 192 x 160 family fallback so either map uses the same paper lighting.
+typedef struct SCPaperMesh SCPaperMesh;
+SCPaperMesh *sc_paper_mesh_make(const SCModel *body, const SCModel *actor);
+void sc_paper_mesh_free(SCPaperMesh *);
+int32_t sc_paper_mesh_draw(SCPaperMesh *, SCRoamFrame frame, uint8_t *height, int32_t count);
 // Offsets are in display points relative to the pet anchor, y down. Twist
 // is clockwise, in radians. Opacity and spark multiply the scene fade.
 typedef struct {
@@ -804,6 +837,11 @@ SCSprites *sc_open(const char *utf8path);
 SCRegion sc_region(const SCSprites *, int32_t sprite);
 int sc_read(const SCSprites *, int32_t sprite, void *buffer, uint32_t capacity);
 void sc_release(SCSprites *);
+
+// Living Desktop and Workshop extensions share the same C ABI.
+#include "Living.h"
+#include "LivingMotion.h"
+#include "StudioDetail.h"
 
 #ifdef __cplusplus
 }

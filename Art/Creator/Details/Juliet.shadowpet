@@ -1,0 +1,71 @@
+{
+  "format": "shadow.pet",
+  "version": 4,
+  "name": "Juliet",
+  "template": "Mochi",
+  "movement": "cat",
+  "finish": {
+    "wear": 0,
+    "charm": 0,
+    "pattern": 1,
+    "fabric": 15222864,
+    "creator": {
+      "detail": {
+        "eyeL": 5,
+        "pupil": 2,
+        "brow": 1,
+        "lash": 2,
+        "browColor": 4795463,
+        "earL": 2,
+        "earR": 2,
+        "lengthL": -40,
+        "lengthR": -40,
+        "earTufts": 38,
+        "fur": 73,
+        "hair": 1,
+        "hairColor": 12810900,
+        "cheekTufts": 50,
+        "bounce": 88,
+        "decals": [
+          {
+            "mount": 3,
+            "shape": 1,
+            "color": 16766404,
+            "x": 0,
+            "y": -62,
+            "size": 55
+          }
+        ]
+      },
+      "expressions": {
+        "eyes": 3,
+        "mouth": 1,
+        "nose": 3,
+        "iris": 14055814,
+        "noseTint": 13067627
+      },
+      "parts": [
+        {
+          "mount": 3,
+          "shape": 0,
+          "color": 9462674,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 2,
+          "color": 15433112,
+          "x": 0,
+          "y": 0,
+          "size": 84,
+          "tilt": 0,
+          "depth": 0
+        }
+      ]
+    }
+  }
+}

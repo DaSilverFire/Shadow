@@ -41,7 +41,14 @@ void FaceDesk::reset(Ui &u, Box all) {
     const Box footer = row(b, b.bottom() - 35, 35);
     if (button(u, id("face reset no"), column(footer, 0, 2), L"Keep editing")) showing = false;
     if (button(u, id("face reset yes"), column(footer, 1, 2), L"Reset feature", Icon::Undo, true)) {
+        room.book.begin();
         seq.reset();
+        if (seq.channel() == FaceArt::Eyes) {
+            auto design = room.book.design();
+            design.detail.eyeL = design.detail.eyeR = design.detail.pupil = 0;
+            room.book.change(std::move(design));
+        }
+        room.book.end();
         showing = false;
     }
     if (!showing) room.open(u, CreatorRoom::Menu::None);

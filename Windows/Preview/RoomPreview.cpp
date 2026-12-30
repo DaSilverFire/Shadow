@@ -1,11 +1,15 @@
-// A local companion to the Mac Faces preview. No desktop engine, cursor guard,
-// global input, automatic updater or entry point for applying a package.
+// Local Living Desktop preview. Cursor replacement, the installed controller, and
+// automatic or manual updates are never started from this launcher.
 #include "Front.hpp"
 #include "EffectMixer.hpp"
 #include "PetFiles.hpp"
 #include "CreatorRoom.hpp"
 #include "ProfileRoot.hpp"
+#include "LivingArt.hpp"
+#include "MovePad.hpp"
+#include "Visibility.hpp"
 #include <shellapi.h>
+#include <wtsapi32.h>
 #ifndef SHADOW_ROOM_PREVIEW
 #error Build this launcher only with the isolated preview objects
 #endif
@@ -13,7 +17,7 @@
 namespace win {
 namespace {
 constexpr UINT trayMessage = WM_APP + 72, reopen = WM_APP + 73;
-constexpr wchar_t controller[] = L"ShadowFacesPreview088";
+constexpr wchar_t controller[] = L"ShadowDragPreview116";
 
 // The little lit house is distinct from the installed pet in either taskbar theme.
 HICON houseIcon() {
@@ -61,13 +65,17 @@ HICON houseIcon() {
 
 struct Preview {
     Prefs prefs = Prefs::load();
+    std::shared_ptr<LivingHost> live = std::make_shared<LivingHost>();
     std::unique_ptr<Front> front;
     HWND controllerWindow = nullptr;
     HICON icon = houseIcon();
     NOTIFYICONDATAW tray{};
     const UINT explorer = RegisterWindowMessageW(L"TaskbarCreated");
     ~Preview() {
+        keys::detach();
         front.reset();
+        live.reset();
+        if (controllerWindow) WTSUnRegisterSessionNotification(controllerWindow);
         if (tray.hWnd)
             Shell_NotifyIconW(NIM_DELETE, &tray);
         if (controllerWindow)
@@ -84,7 +92,7 @@ struct Preview {
         tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         tray.uCallbackMessage = trayMessage;
         tray.hIcon = icon;
-        const auto tip = L"Shadow Faces Preview · Open compact view" + front->timerLabel();
+        const auto tip = L"Shadow Drag Preview · Open compact view" + front->timerLabel();
         lstrcpynW(tray.szTip, tip.c_str(), 128);
         Shell_NotifyIconW(update ? NIM_MODIFY : NIM_ADD, &tray);
     }
@@ -116,7 +124,15 @@ struct Preview {
         auto *self = reinterpret_cast<Preview *>(GetWindowLongPtrW(w, GWLP_USERDATA));
         if (!self || !self->front)
             return DefWindowProcW(w, msg, a, b);
-        if (msg == self->explorer)
+        if (msg == WM_HOTKEY || msg == keys::macro) {
+            const bool allowed = self->live->ownsKeys();
+            keys::bindings().sync(allowed);
+            if (allowed && keys::handle(msg, a, b, self->prefs.enabled)) {
+                self->prefs.save();
+                self->live->changed(self->prefs);
+                self->front->refresh();
+            }
+        } else if (msg == self->explorer)
             self->showHouse();
         else if (msg == trayMessage && LOWORD(b) == WM_LBUTTONUP) {
             NOTIFYICONIDENTIFIER id{};
@@ -134,7 +150,15 @@ struct Preview {
             self->menu();
         else if (msg == reopen)
             self->front->open();
-        else if (msg == WM_CLOSE)
+        else if (msg == WM_WTSSESSION_CHANGE) {
+            if (a == WTS_SESSION_LOCK || a == WTS_SESSION_LOGOFF || a == WTS_CONSOLE_DISCONNECT)
+                self->live->suspend(true);
+            else if (a == WTS_SESSION_UNLOCK || a == WTS_CONSOLE_CONNECT)
+                self->live->suspend(false);
+        } else if (msg == WM_POWERBROADCAST) {
+            if (a == PBT_APMSUSPEND) self->live->suspend(true);
+            else if (a == PBT_APMRESUMEAUTOMATIC || a == PBT_APMRESUMESUSPEND) self->live->suspend(false);
+        } else if (msg == WM_CLOSE)
             PostQuitMessage(0);
         else if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED)
             self->front->refresh();
@@ -142,7 +166,7 @@ struct Preview {
             return DefWindowProcW(w, msg, a, b);
         return 0;
     }
-    int run() {
+    int run(bool quiet) {
         WNDCLASSW wc{};
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.lpszClassName = controller;
@@ -153,15 +177,18 @@ struct Preview {
                                            0, 0, 0, 0, nullptr, nullptr, wc.hInstance, this);
         if (!controllerWindow)
             return 1;
+        WTSRegisterSessionNotification(controllerWindow, NOTIFY_FOR_THIS_SESSION);
+        keys::attach(controllerWindow);
         const auto quit = [] { PostQuitMessage(0); };
-        front = std::make_unique<Front>(prefs, Front::Program{[this] {
-                                                                  prefs.save();
-                                                                  front->refresh();
-                                                              },
-                                                              quit, quit, nullptr, [this] { showHouse(true); }});
-        if (!front->open())
+        front = std::make_unique<Front>(prefs, Front::Program{
+            [this] { prefs.save(); live->changed(prefs); front->refresh(); },
+            [this] { if (!live->enabled()) PostQuitMessage(0); },
+            quit, nullptr, [this] { showHouse(true); }, live});
+        if (!quiet && !front->open())
             return 1;
         showHouse();
+        double nextCheck = 0;
+        bool wasLive = false;
         for (MSG m{};;) {
             while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
                 if (m.message == WM_QUIT)
@@ -170,7 +197,15 @@ struct Preview {
                 DispatchMessageW(&m);
             }
             const HANDLE timer = front->clock();
-            const double wait = front->tick();
+            double wait = front->tick();
+            const double t = now();
+            const bool active = live->enabled();
+            if (active != wasLive || (active && t >= nextCheck)) {
+                wasLive = active;
+                keys::bindings().sync(live->ownsKeys());
+                nextCheck = t + .2;
+            }
+            if (active) wait = std::min(wait, std::max(0., nextCheck - t));
             MsgWaitForMultipleObjectsEx(timer ? 1 : 0, timer ? &timer : nullptr,
                                         wait > 1000 ? INFINITE : DWORD(std::ceil(wait * 1000)) + 1,
                                         QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -261,8 +296,108 @@ int checkRoom() {
     return 0;
 }
 
-// Read the actual packaged bank through both the engine and the adapter.
-// This command never starts a device, opens a window or saves preferences.
+// Use the real page and buttons, an offscreen surface and a private timeline.
+// No desktop session, input registration, controller, playback or profile writes.
+int checkMoves() {
+    try {
+        auto studio = Studio::open();
+        if (!studio) return 1;
+        int frames = 0, grips = 0;
+        for (bool compact : {false, true}) {
+            Prefs p;
+            p.cat = compact ? L"Biscuit" : L"Shadow";
+            House h;
+            h.preview = true;
+            Pages pages(*studio, p, h);
+            pages.openMoves();
+            auto canvas = studio->canvas(compact ? Size{380, 616} : Size{762, 500});
+            if (!canvas) return 1;
+            double t = 10;
+            const auto draw = [&] {
+                ++frames;
+                pages.draw(*canvas, 1., t += .05, compact ? Where::Panel : Where::Window, compact);
+                return pages.isFine() && !p.sound && !keys::bindings().armed() && !Voice::previewing();
+            };
+            const auto use = [&](Id key) { return pages.ui.assist(key, true) && draw() && draw(); };
+            if (!draw() || !pages.inMoves() || !pages.movePad->pose.boneCount) return 1;
+            for (int i = 0; i < SCDragCount; ++i) {
+                if (!use(id("move replay", i))) return 1;
+                for (int n = 0; n < 19; ++n)
+                    if (!draw()) return 1;
+                if (pages.movePad->playing != i || pages.movePad->frame.holding != SCHoldNote) return 1;
+                ++grips;
+            }
+            if (!use(id("move replay", MovePad::roll))) return 1;
+            int rolls = 0, stumbles = 0;
+            for (int n = 0; n < 146; ++n) {
+                if (!draw()) return 1;
+                rolls += pages.movePad->playing == MovePad::roll;
+                stumbles += pages.movePad->playing == MovePad::dizzy;
+            }
+            if (rolls < 40 || stumbles < 10 || pages.movePad->playing >= 0 || pages.movePad->demonstrating() ||
+                !use(id("moves done")) || pages.inMoves() || !use(id("try moves")) || !pages.inMoves())
+                return 1;
+        }
+        const auto message = std::string("PASS Try moves " SHADOW_LABEL ", ") +
+            std::to_string(frames) + " private frames, " + std::to_string(grips) +
+            " grips, fast roll, stumble, recovery, Done and reopen in window and tray\r\n";
+        DWORD written{};
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), message.data(), DWORD(message.size()), &written, nullptr);
+        return 0;
+    } catch (...) { return 1; }
+}
+
+// Before creating a controller, show the real library and shortcut pages
+// on private canvases. This never registers keys, plays audio or saves.
+int checkLibrary() {
+    try {
+        if (keys::bindings().armed() || Prefs{}.sound || Voice::previewing()) return 1;
+        std::set<int> unique;
+        for (auto kind : families) {
+            const auto rows = sounds::choices(kind);
+            if (rows.size() != 41 || rows[0].key.call() != Voice::cueFor(kind, true) ||
+                rows[1].key.call() != Voice::cueFor(kind, false)) return 1;
+            for (auto row : rows) unique.insert(row.key.id);
+        }
+        if (unique.size() != 67) return 1;
+        auto studio = Studio::open();
+        if (!studio) return 1;
+        const auto path = updates::fs::temp_directory_path() / (L"ShadowLibrary-" + updates::freshId());
+        sounds::Library local(path.wstring());
+        for (bool compact : {false, true}) {
+            Prefs p;
+            p.cat = compact ? L"Biscuit" : L"Shadow";
+            p.modelDirectory = path.wstring();
+            House h;
+            h.preview = true;
+            h.soundTestDirectory = &local;
+            Pages pages(*studio, p, h);
+            pages.ui.reduced = true;
+            pages.openSounds();
+            auto target = studio->canvas(compact ? Size{380, 616} : Size{762, 500});
+            if (!target) return 1;
+            double t = 1;
+            const auto draw = [&] {
+                pages.draw(*target, 1., t += .04, compact ? Where::Panel : Where::Window, compact);
+                return pages.isFine() && !p.sound && !keys::bindings().armed() && !Voice::previewing();
+            };
+            const auto use = [&](Id key) { return pages.ui.assist(key, true) && draw() && draw(); };
+            if (!draw() || !draw() || !pages.inSounds() || pages.ui.assist(id("sound play"), true) ||
+                !use(Ui::choiceKey(id("sound scope"), 1)) || !use(id("sound done")) || pages.inSounds() ||
+                !use(Ui::choiceKey(id("settings topics"), compact ? 3 : 2)) || !use(id("visibility shortcuts")) ||
+                !use(id("change key", 0)) || !use(id("key letter", VK_F24)) ||
+                !use(id("keys done")) || !use(id("keys done")) || pages.keyPage)
+                return 1;
+        }
+        if (updates::fs::exists(path)) return 1;
+        const std::string line = "PASS Sound library " SHADOW_LABEL
+            ", 67 cues, both scopes, muted, both layouts, key editor, no file writes or key registration\r\n";
+        DWORD written = 0;
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
+        return 0;
+    } catch (...) { return 1; }
+}
+
 int checkSound() {
     const auto bank = Foley::bank();
     if (!bank || bank.size > INT32_MAX || Prefs{}.sound)
@@ -501,7 +636,7 @@ int checkWorkshop() {
                 !use(id("work edit")) || !use(id("work apply")) ||
                 pages.portable().profile != original) return 1;
         }
-        const std::string line = "PASS Shadow Faces Preview " SHADOW_LABEL
+        const std::string line = "PASS Shadow Drag Preview " SHADOW_LABEL
             ", Eclipse and Valentine, editable paint layers, undo, face, accessories, blink, unchanged drafts and two themes\r\n";
         DWORD written = 0;
         WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
@@ -552,7 +687,7 @@ int checkFaces() {
                 pages.portable().profile != original) return 1;
             ++sample;
         }
-        const std::string line = "PASS Shadow Faces Preview " SHADOW_LABEL
+        const std::string line = "PASS Shadow Drag Preview " SHADOW_LABEL
             ", three v3 pets, 9 feature swaps and undos, blink and voice, unchanged designs\r\n";
         DWORD written = 0;
         WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
@@ -563,8 +698,154 @@ int checkFaces() {
     }
 }
 
+// The public modes below exit before the singleton is acquired. This test
+// uses a virtual monitor and starter bodies and never constructs LivingHost.
+int checkLiving() {
+    try {
+        auto studio = Studio::open();
+        if (!studio) return 1;
+        auto canvas = studio->canvas({862, 541});
+        if (!canvas) return 1;
+        Ui ui(*studio);
+        LivingArt art;
+        if (!art.ready(ui) || art.uploaded() != 12) return 1;
+        Prefs settings;
+        settings.modelDirectory = (updates::fs::temp_directory_path() / Prefs::newId()).wstring();
+        auto &room = settings.living;
+        room.spontaneous = false;
+        room.residents[0] = L"Biscuit";
+        room.residents[1] = L"Mochi";
+        if (room.button || room.pointerPlay) return 1;
+        const auto original = room.encode();
+        const auto source = folderOf(thisFile()) + L"Creator\\Details\\";
+        LivingScene scene(940);
+        scene.petsReady(true);
+        LivingFrame next;
+        next.now = 1.;
+        next.size = 72;
+        next.pointer = {420, 345};
+        next.add({0, 0, 862, 541}, 0, 1.);
+        next.windows = {{35, {40, 245, 308, 153}, 1}};
+        int pictures = 0;
+        for (const auto *name : {L"Nova", L"Bramley", L"Juliet", L"Maple tea"}) {
+            const auto guest = exchange::read(source + name + L".shadowpet", SCSpeciesCat);
+            if (!guest.pet || guest.mesh || guest.profile.finish.creator->recipeVersion() != 4 ||
+                !room.guest(1, guest.pet, guest.profile.nickname, 5, next.now)) return 1;
+            for (int k = 0; k < 60; ++k) {
+                next.now += 1./30;
+                if (k == 20) scene.request(SCLiveCuddle, 1, 2);
+                scene.step(settings, next);
+                if (k < 12 || k%12) continue;
+                if (scene.count() != 3 || scene.cat(2) != guest.pet || !scene.props[0].visible ||
+                    !scene.props[1].visible || room.encode() != original) return 1;
+                studio->clear(*canvas);
+                ui.begin(*canvas, 1., next.now, {});
+                art.room(ui, scene, {0, 0, 862, 541});
+                if (!ui.end()) return 1;
+                vector<uint8_t> bytes(862*541*4);
+                if (!studio->read(*canvas, canvas->size, bytes.data(), 862*4)) return 1;
+                int coverage = 0;
+                for (size_t i = 3; i < bytes.size(); i += 4) coverage += bytes[i] > 128;
+                if (coverage < 4500) return 1;
+                ++pictures;
+            }
+            next.now += 301;
+            if (!room.expire(next.now)) return 1;
+            scene.step(settings, next);
+            if (scene.identity(2) != L"Mochi" || settings.cat != L"Shadow" || !settings.made().empty()) return 1;
+        }
+        const std::string line = "PASS Shadow Drag Preview " SHADOW_LABEL
+            ", 3 pets, 4 temporary v4 visitors, 12 cached furniture layers, " + std::to_string(pictures) +
+            " private frames and unchanged roster after expiry\r\n";
+        DWORD written = 0;
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
+        return 0;
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "FAIL Living Desktop test: %s\n", e.what());
+        return 1;
+    }
+}
+// Drive the real Hide button without starting the tray, a desktop service
+// or a settings profile. Read the last frame before releasing the device.
+int checkPaper() {
+    try {
+        auto studio = Studio::open();
+        if (!studio) return 1;
+        int frames = 0;
+        for (const bool compact : {false, true}) {
+            const Size size = compact ? Size{380, int(Pages::height(Page::Settings))} : Size{762, 500};
+            auto canvas = studio->canvas(size);
+            if (!canvas) return 1;
+            Prefs prefs;
+            prefs.sound = false;
+            prefs.cat = compact ? L"Biscuit" : L"Shadow";
+            prefs.modelDirectory = (updates::fs::temp_directory_path() / Prefs::newId()).wstring();
+            const auto before = prefs.sight.roam;
+            House house;
+            house.preview = true;
+            Pages pages(*studio, prefs, house);
+            pages.ui.reduced = false;
+            pages.turn(Page::Settings);
+            pages.gamesPage(1);
+            double now = 10;
+            const auto paint = [&] {
+                pages.draw(*canvas, 1., now += 1./14, compact ? Where::Panel : Where::Window, compact);
+                ++frames;
+                return pages.isFine() && pages.aiming && pages.gamesTab == 1;
+            };
+            const auto hide = id("roam demo", 3);
+            if (!paint() || !paint() || !pages.ui.assist(hide, true) || !paint()) return 1;
+            const auto beforeCrossing = studio->paperUpdates();
+            const auto usage = studio->paperUsage();
+            bool lifted = false, travelled = false, peeked = false, returned = false;
+            for (int n = 0; n < 480 && !returned; ++n) {
+                const auto uploads = studio->paperUpdates();
+                if (!paint()) return 1;
+                const auto f = pages.previewRoam();
+                const auto motion = sc_roam_paper(f);
+                const bool visible = f.underground() && (f.ripple > 0 || (f.move == Wander::Under && f.cover));
+                if (studio->paperUpdates() != uploads + (visible ? 1 : 0)) return 1;
+                if (f.move == Wander::Dive && motion.curl > .9 && motion.pinch > .4) lifted = true;
+                if (f.move == Wander::Under && lifted && f.sink == 1 && f.pace > f.size) travelled = true;
+                if (f.move == Wander::Emerge && travelled && motion.curl > .15 && f.sink < .5) peeked = true;
+                returned = peeked && !f.underground();
+            }
+            if (!returned || !studio->hasPaper() || prefs.sight.roam != before ||
+                studio->paperUpdates() <= beforeCrossing) return 1;
+            const auto after = studio->paperUsage();
+            if (after.prepared != usage.prepared + 1 || after.profiles != usage.profiles ||
+                after.imprints - usage.imprints != studio->paperUpdates() - beforeCrossing) return 1;
+            if (!pages.ui.assist(hide, true) || !paint() || !paint()) return 1;
+            pages.ui.reduced = true;
+            if (!paint() || pages.previewRoam().underground() || pages.ui.assist(hide, true)) return 1;
+            vector<uint8_t> pixels(size_t(size.wide) * size.high * 4);
+            if (!studio->read(*canvas, size, pixels.data(), size.wide * 4)) return 1;
+        }
+        studio.reset();
+        const std::string line = "PASS Shadow Drag Preview " SHADOW_LABEL ", " +
+            std::to_string(frames) + " private Settings frames, Shadow and Biscuit, both layouts, "
+            "two cached meshes, 384x320 height uploads, lift, travel, peek, return, replay and reduced motion\r\n";
+        DWORD written{};
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(), DWORD(line.size()), &written, nullptr);
+        return 0;
+    } catch (const std::exception &error) {
+        std::fprintf(stderr, "FAIL wallpaper check: %s\n", error.what());
+        return 1;
+    }
+}
 int launch(int argc, wchar_t **argv) {
-    if (argc > 1) {
+    if (argc > 1 && keys::parse(argv[1]) != keys::Action::None)
+        return argc == 2 ? keys::send(keys::parse(argv[1]), controller) : 2;
+    const bool quiet = argc == 2 && !std::wcscmp(argv[1], L"--quiet");
+    if (!quiet && argc > 1) {
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-moves"))
+            return checkMoves();
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-library"))
+            return checkLibrary();
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-paper"))
+            return checkPaper();
+        if (argc == 2 && !std::wcscmp(argv[1], L"--check-living"))
+            return checkLiving();
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-faces"))
             return checkFaces();
         if (argc == 2 && !std::wcscmp(argv[1], L"--check-creator"))
@@ -584,15 +865,17 @@ int launch(int argc, wchar_t **argv) {
             return exchange::command(argc - 1, argv + 1);
         return 2;
     }
-    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowFacesPreview088");
+    const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\ShadowDragPreview116");
     if (!mutex)
         return 1;
     int result = 0;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        if (const HWND other = FindWindowW(controller, nullptr))
-            PostMessageW(other, reopen, 0, 0);
+        if (!quiet) {
+            if (const HWND other = FindWindowW(controller, nullptr))
+                PostMessageW(other, reopen, 0, 0);
+        }
     } else
-        result = Preview{}.run();
+        result = Preview{}.run(quiet);
     CloseHandle(mutex);
     return result;
 }

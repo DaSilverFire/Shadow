@@ -1,0 +1,94 @@
+{
+  "format": "shadow.pet",
+  "version": 4,
+  "name": "Nova",
+  "template": "Shadow",
+  "movement": "cat",
+  "finish": {
+    "wear": 0,
+    "charm": 0,
+    "pattern": 1,
+    "fabric": 15222864,
+    "creator": {
+      "detail": {
+        "eyeR": 3,
+        "pupil": 3,
+        "brow": 1,
+        "browColor": 16368505,
+        "lash": 1,
+        "earL": 1,
+        "earR": 2,
+        "tiltL": 23,
+        "lengthL": 32,
+        "earTufts": 67,
+        "cheekTufts": 38,
+        "bounce": 76,
+        "decals": [
+          {
+            "mount": 1,
+            "shape": 2,
+            "color": 16761926,
+            "x": 0,
+            "y": 35,
+            "size": 117
+          },
+          {
+            "mount": 1,
+            "shape": 0,
+            "color": 16774603,
+            "x": -34,
+            "y": 20,
+            "size": 35
+          },
+          {
+            "mount": 1,
+            "shape": 0,
+            "color": 16771721,
+            "x": 34,
+            "y": 34,
+            "size": 25
+          }
+        ]
+      },
+      "expressions": {
+        "eyes": 1,
+        "nose": 3,
+        "mouth": 2,
+        "iris": 16758596,
+        "otherIris": 11506158
+      },
+      "parts": [
+        {
+          "mount": 1,
+          "shape": 0,
+          "color": 4408987,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 0,
+          "color": 4603013,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 1,
+          "color": 16759603,
+          "x": 0,
+          "y": 0,
+          "size": 81,
+          "tilt": 0,
+          "depth": 0
+        }
+      ]
+    }
+  }
+}

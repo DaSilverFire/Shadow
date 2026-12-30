@@ -1,5 +1,6 @@
 #pragma once
 #include "Base.hpp"
+#include "CreatorDetail.hpp"
 #include "Expressions.hpp"
 
 namespace win {
@@ -49,8 +50,14 @@ struct CreatorDesign {
     vector<BrushMark> dabs;
     vector<WearPart> parts;
     FaceArt expressions;
+    CreatorDetail detail;
     bool operator==(const CreatorDesign &) const = default;
-    bool empty() const { return face.empty() && dabs.empty() && parts.empty() && expressions.empty(); }
+    int recipeVersion() const {
+        if (!detail.empty()) return 4;
+        if (!expressions.empty()) return 3;
+        return face.empty() && dabs.empty() && parts.empty() ? 1 : 2;
+    }
+    bool empty() const { return recipeVersion() == 1; }
     bool valid() const;
     bool has(int mount) const {
         return std::any_of(parts.begin(), parts.end(), [mount](const auto &p) { return p.mount == mount; });

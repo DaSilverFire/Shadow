@@ -43,7 +43,8 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
     int repeats = 0, comparisons = 0, peakRepeat = 0, peakMedian = 0;
     for (const auto &file : CatFile::all()) {
         if (warp && file.name != L"Briar" && file.name != L"Shadow" && file.name != L"Biscuit" &&
-            file.name != L"Cloud" && file.name != L"Noodle" && file.name != L"Sola") {
+            file.name != L"Cloud" && file.name != L"Noodle" && file.name != L"Sola" &&
+            file.name != L"Comet") {
             ++total; // preserve the catalog index used to choose the mesh and face combination
             continue;
         }
@@ -76,6 +77,10 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
             return data;
         };
         const auto front = [&](const CatRef &p) { return view(p, SCIdle, 0., .085); };
+        const auto report = [&](const char *message, const ThumbnailDifference &d) {
+            std::printf("DIFF %s %s: alpha %d peak %d total %d over-one %d distinct %d\n",
+                        scope.c_str(), message, d.alpha, d.peak, d.total, d.aboveOne, d.distinct);
+        };
         // A fixed pose can have sparse MSAA colour spikes on hardware, even before
         // making edits. Bound each repeat at 234², then apply the original 128²
         // comparison to the medians. Every alpha channel and all WARP bytes stay exact.
@@ -88,6 +93,9 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
                 const ThumbnailDifference diff(group[0], group[i], side);
                 peakRepeat = std::max(peakRepeat, diff.peak);
                 ++repeats;
+                if (diff.alpha || diff.peak > 20 || diff.total > 128 || diff.aboveOne > 10 ||
+                    (warp && diff.total))
+                    report("repeat", diff);
                 expect(!diff.alpha && diff.peak <= 64 && diff.total <= 128 * area / thumb &&
                        diff.distinct <= 2 * area / thumb && (!warp || !diff.total), "identical-input draw");
             }
@@ -99,6 +107,8 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
             const ThumbnailDifference diff(a, b, side);
             peakMedian = std::max(peakMedian, diff.peak);
             ++comparisons;
+            if (file.name == L"Comet" || !diff.matches(warp))
+                report(message, diff);
             expect(diff.matches(warp), message);
         };
         Bytes grid(columns * side * side * 4, 0);
@@ -132,6 +142,10 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
         }
         const auto pen = build();
         const auto drawn = sample(pen);
+        const bool control = file.name == L"Comet";
+        const auto inkInputs = control ? stockFaceInputs(pen, side) : Bytes{};
+        if (control)
+            same(drawn, sample(pen), "same drawn face before editing");
         expect(ThumbnailDifference(original, drawn, side).distinct > 100, "drawn face visible");
         show(1, drawn);
         auto copy = a.frames[0][0];
@@ -184,7 +198,14 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
         a.style[0] = 0;
         a.frames[0] = {FaceArt::starter(0, true)};
         same(original, sample(build()), "dormant frames do not draw");
-        same(drawn, sample(pen), "ink cache after style changes");
+        const auto restored = sample(pen);
+        if (control) {
+            expect(inkInputs == stockFaceInputs(pen, side), "unchanged ink mesh, camera and pose");
+            const auto repeat = sample(pen);
+            same(restored, repeat, "same drawn face after editing");
+            same(drawn, repeat, "ink cache independent repeat");
+        }
+        same(drawn, restored, "ink cache after style changes");
         same(original, sample(base), "restore stock after changes");
         expect(inputs == stockFaceInputs(base, side) && finish == base->finish,
                "stock mesh, pose, camera and material restored exactly");
@@ -192,7 +213,7 @@ void faceRigs(Studio &s, const fs::path &out, bool warp) {
         exchange::saveBytes((out / (file.name + L".png")).wstring(), png.data(), png.size(), false);
         ++total;
     }
-    expect(total == 109 && (warp ? included == 6 : included == total && families.size() == 14) &&
+    expect(total == 109 && (warp ? included == 7 : included == total && families.size() == 14) &&
            exact == included && automatic == included, "full face coverage");
     std::printf("PASS %d pets, %zu movement families, %d Direct3D draws, %d authored idle overrides, %d automatic call differences\n",
                 included, families.size(), draws, exact, automatic);

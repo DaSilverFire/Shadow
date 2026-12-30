@@ -6,6 +6,7 @@
 #include <mmsystem.h>
 #include <cstdio>
 #include <stdexcept>
+#include "UpdatePackage.hpp"
 
 namespace capture {
 using PCM = std::vector<int16_t>;
@@ -83,6 +84,14 @@ MMRESULT close(HWAVEOUT) {
 #undef waveOutReset
 #undef waveOutUnprepareHeader
 #undef waveOutClose
+
+namespace win::sounds {
+Library &Library::here() {
+    static Library instance((updates::Path(folderOf(thisFile())) / L"Tests.local" /
+                             (L"Audio-" + updates::freshId())).wstring());
+    return instance;
+}
+} // namespace win::sounds
 
 namespace {
 using namespace win;
@@ -192,12 +201,78 @@ void voices() {
     verify(count == 28, "both cues of every family");
     std::puts("PASS 28 waveOut animal voice streams, live gain, 60 ms purr fade, muted calls");
 }
+void replacements() {
+    using namespace sounds;
+    auto &library = Library::here();
+    const auto design = L"custom-cc35e800-a85e-4744-aee3-1bd528381361";
+    Samples wave(5760, 8000);
+    wave.front() = wave.back() = 0;
+    const auto expect = [&](int level) {
+        Samples wanted(wave.size(), int16_t(level));
+        wanted.front() = wanted.back() = 0;
+        waitFor(sink.closed);
+        same(wanted);
+    };
+    Foley::quiet();
+    for (int i = 1; i < int(Noise::Count); ++i) {
+        const auto cue = Cue::effect(Noise(i));
+        library.replace({}, cue, wave, L"Pulse.wav");
+        library.volume(design, cue, 25);
+        sink.start();
+        verify(Foley::play(Noise(i), .5, false, .5, design), "per-pet effect");
+        expect(500);
+        Foley::quiet();
+        sink.start();
+        verify(Foley::play(Noise(i), .5, false, .5, L"Shadow"), "global effect");
+        expect(2000);
+        Foley::quiet();
+    }
+    std::unique_ptr<SCCompanion, decltype(&sc_destroy)> engine(sc_create(7), sc_destroy);
+    Voice player;
+    for (auto family : families) {
+        const auto cat = CatFile::named(speciesInfo(family).favorite)->open();
+        verify(cat && cat->movement() == family, "voice guide");
+        sc_use_model(engine.get(), cat->motion());
+        for (bool call : {false, true}) {
+            SCOutput f{};
+            f.clip = call ? SCMeow : SCPurr;
+            f.cue = Voice::cueFor(family, call);
+            const auto cue = Cue::voice(family, f.cue);
+            library.replace({}, cue, wave, L"Voice.wav");
+            library.volume(design, cue, 25);
+            for (const bool individual : {true, false}) {
+                player.match(cat, 1, individual ? design : cat->name);
+                player.quiet();
+                sink.start();
+                player.react(f, engine.get(), true, .5, .5);
+                expect(individual ? 500 : 2000);
+            }
+        }
+    }
+    auto clip = std::make_shared<Voice::Sound>();
+    clip->samples = wave;
+    const int before = sink.opened;
+    verify(!Voice::preview(clip, 0) && sink.opened == before, "preview honors mute");
+    sink.start(true);
+    verify(Voice::preview(clip, 1), "explicit preview");
+    waitFor(sink.first);
+    verify(Voice::previewing(), "preview started");
+    Voice::stopPreview();
+    SetEvent(sink.proceed);
+    waitFor(sink.closed);
+    silentAfter(480 + 1440);
+    verify(!Voice::previewing(), "preview cancellation");
+    clip->samples.resize(maxFrames + 1);
+    verify(!Voice::preview(clip, 1), "preview duration limit");
+    std::puts("PASS replacement playback, 39 effects and 28 calls at both scopes, gain, explicit preview, mute and stop");
+}
 } // namespace
 int wmain() {
     try {
         verify(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "initialize COM");
         effects();
         voices();
+        replacements();
         CoUninitialize();
         std::printf("PASS %d simulated output checks, %d opens, no physical device\n", checked, sink.opened);
         return 0;

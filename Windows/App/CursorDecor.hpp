@@ -17,9 +17,10 @@ class CursorEffects {
     std::optional<Spot> prior;
     double last = -1, stamp = -1;
     int step = 1;
-    std::array<Art, 3> symbols;
+    std::array<Art, 4> symbols;
     double trailTime() const;
     double clickTime() const;
+    void ribbon(Ui &, Spot origin, Spot current, double time, uint32_t color, uint32_t edge) const;
 
   public:
     void stop();

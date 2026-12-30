@@ -417,12 +417,12 @@ class Mixer {
         static auto *one = new Mixer; // lives as long as the worker
         return *one;
     }
-    bool play(Noise what, double volume, bool preview, double trim) {
+    bool play(Noise what, double volume, bool preview, double trim, sounds::Audio custom) {
         const std::lock_guard<std::mutex> hold(lock);
         if (!bell)
             return false;
         static const HANDLE thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
-        if (!thread || track.trigger(what, volume, preview, trim, now(), Foley::bank()) < 0)
+        if (!thread || track.trigger(what, volume, preview, trim, now(), Foley::bank(), std::move(custom)) < 0)
             return false;
         SetEvent(bell);
         return true;
@@ -438,11 +438,12 @@ class Mixer {
 };
 } // namespace
 
-bool Foley::play(Noise what, double volume, bool preview, double trim) {
+bool Foley::play(Noise what, double volume, bool preview, double trim, const wstring &owner) {
     if (what <= Noise::None || what >= Noise::Count || !std::isfinite(volume) || volume <= 0 ||
         !std::isfinite(trim) || trim <= 0)
         return false;
-    return Mixer::here().play(what, volume, preview, trim);
+    const auto entry = sounds::Library::here().playback(owner, sounds::Cue::effect(what));
+    return entry.gain > 0 && Mixer::here().play(what, volume, preview, std::min(trim, 1.) * entry.gain, entry.custom);
 }
 void Foley::quiet(bool previewOnly) { Mixer::here().quiet(previewOnly); }
 void Foley::level(double volume) { Mixer::here().level(volume); }

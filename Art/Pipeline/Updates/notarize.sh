@@ -31,6 +31,8 @@ export SHADOW_VERIFIED_CATS="$temp/collection/Cats"
 # verifies the exact bytes of the already validated starter resources.
 cp -X script/{notarize.sh,dmg.sh,DiskImage.py} "$temp/script/"
 cp -X Art/Pipeline/InstallCard.swift "$temp/Art/Pipeline/"
+mkdir -p "$temp/Art/Pipeline/Living"
+cp -X Art/Pipeline/Living/macos_setup.sh "$temp/Art/Pipeline/Living/"
 ln -s "$base/Assets" "$temp/Assets"
 python3 -B - "$temp/script/dmg.sh" <<'CHECK'
 from pathlib import Path

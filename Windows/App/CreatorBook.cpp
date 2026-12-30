@@ -4,6 +4,7 @@ namespace win {
 CreatorBook::CreatorBook(const Finish &f) : original(f) {
     page.finish = f;
     if (!design().parts.empty()) chooseMount(design().parts.back().mount);
+    else if (!design().detail.decals.empty()) chooseMount(design().detail.decals.back().mount);
 }
 void CreatorBook::push(Page prior) {
     if (past.size() >= 64) past.pop_front();
@@ -11,6 +12,12 @@ void CreatorBook::push(Page prior) {
     next.clear();
 }
 void CreatorBook::checkSelection() {
+    if (!decal()) {
+        page.decal = -1;
+        const auto &marks = design().detail.decals;
+        for (int i = 0; i < int(marks.size()); ++i)
+            if (marks[i].mount == page.mount) page.decal = i;
+    }
     if (part()) return;
     page.selected = -1;
     for (int i = 0; i < int(design().parts.size()); ++i)
@@ -153,7 +160,7 @@ void CreatorBook::chooseMount(int mount) {
     if (mount < SCWearHat || mount > SCWearBackpack) return;
     end();
     page.mount = mount;
-    page.selected = -1;
+    page.selected = page.decal = -1;
     checkSelection();
 }
 void CreatorBook::select(int index) {
@@ -161,6 +168,7 @@ void CreatorBook::select(int index) {
     end();
     page.selected = index;
     page.mount = design().parts[index].mount;
+    checkSelection();
 }
 void CreatorBook::movePart(int step) {
     if (!part() || !part()->shape || !step) return;
@@ -193,7 +201,8 @@ WearPart CreatorBook::newPart(int mount, int shape) {
     constexpr int colors[] = {0, 0xf8bc39, 0xf46978, 0xd55263, 0x75caba, 0xfff1d1, 0xc78348, 0xf8d491};
     return {mount, shape, shape ? colors[std::clamp(shape, 0, 7)] : bases[std::clamp(mount, 1, 4)]};
 }
-CreatorBook::Fit CreatorBook::add(const vector<WearPart> &pieces, bool replace, bool confirmed) {
+CreatorBook::Fit CreatorBook::add(const vector<WearPart> &pieces, bool replace, bool confirmed,
+                                  const std::optional<vector<EnamelMark>> &paint) {
     if (pieces.empty()) return Fit::Invalid;
     const int mount = pieces.front().mount;
     auto d = design();
@@ -203,6 +212,14 @@ CreatorBook::Fit CreatorBook::add(const vector<WearPart> &pieces, bool replace, 
         if (p.shape == SCWearBase && std::exchange(base, true)) return Fit::Invalid;
     }
     if (replace) std::erase_if(d.parts, [&](const auto &p) { return p.mount == mount; });
+    if (paint) {
+        if (!replace || std::any_of(paint->begin(), paint->end(), [=](const auto &m) { return m.mount != mount; }))
+            return Fit::Invalid;
+        auto &marks = d.detail.decals;
+        std::erase_if(marks, [=](const auto &m) { return m.mount == mount; });
+        if (marks.size() + paint->size() > SCDecalLimit) return Fit::Full;
+        marks.insert(marks.end(), paint->begin(), paint->end());
+    }
     if (base && !replace && std::any_of(d.parts.begin(), d.parts.end(),
             [&](const auto &p) { return p.mount == mount && !p.shape; })) return Fit::Invalid;
     if (d.parts.size() + pieces.size() > SCWearLimit) return Fit::Full;
@@ -227,5 +244,70 @@ bool CreatorBook::duplicate(bool mirror) {
     p.x = mirror ? -p.x : p.x + (p.x <= 80 ? 20 : -20);
     if (mirror) p.tilt = -p.tilt;
     return add({p}, false, false) == Fit::Ready;
+}
+const EnamelMark *CreatorBook::decal() const {
+    const auto &marks = design().detail.decals;
+    const int i = page.decal;
+    return i >= 0 && i < int(marks.size()) && marks[i].mount == page.mount ? &marks[i] : nullptr;
+}
+vector<int> CreatorBook::decalIndices() const {
+    const auto &marks = design().detail.decals;
+    vector<int> indices;
+    for (int i = 0; i < int(marks.size()); ++i)
+        if (marks[i].mount == page.mount) indices.push_back(i);
+    return indices;
+}
+vector<EnamelMark> CreatorBook::enamel() const {
+    vector<EnamelMark> marks;
+    for (const auto &m : design().detail.decals)
+        if (m.mount == page.mount) marks.push_back(m);
+    return marks;
+}
+void CreatorBook::selectDecal(int i) {
+    const auto &marks = design().detail.decals;
+    if (i < 0 || i >= int(marks.size()) || marks[i].mount != page.mount) return;
+    end();
+    page.decal = i;
+}
+bool CreatorBook::addDecal(const EnamelMark &mark) {
+    if (mark.mount != page.mount || design().detail.decals.size() >= SCDecalLimit) return false;
+    auto d = design();
+    d.detail.decals.push_back(mark);
+    if (!d.detail.valid()) return false;
+    change(std::move(d));
+    page.decal = int(design().detail.decals.size()) - 1;
+    return true;
+}
+bool CreatorBook::replaceDecal(const EnamelMark &mark) {
+    if (!decal() || mark.mount != page.mount) return false;
+    if (mark == *decal()) return true;
+    auto d = design();
+    d.detail.decals[page.decal] = mark;
+    if (!d.detail.valid()) return false;
+    change(std::move(d));
+    return true;
+}
+void CreatorBook::moveDecal(int step) {
+    if (!decal() || !step) return;
+    end();
+    auto d = design();
+    auto &marks = d.detail.decals;
+    const int stride = step > 0 ? 1 : -1;
+    for (int i = page.decal + stride; i >= 0 && i < int(marks.size()); i += stride) {
+        if (marks[i].mount != page.mount) continue;
+        std::swap(marks[i], marks[page.decal]);
+        change(std::move(d));
+        page.decal = i;
+        return;
+    }
+}
+void CreatorBook::deleteDecal(bool all) {
+    if (!decal()) return;
+    end();
+    auto d = design();
+    auto &marks = d.detail.decals;
+    if (all) std::erase_if(marks, [&](const auto &m) { return m.mount == page.mount; });
+    else marks.erase(marks.begin() + page.decal);
+    change(std::move(d));
 }
 } // namespace win

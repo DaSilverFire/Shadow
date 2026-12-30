@@ -1,5 +1,6 @@
 #pragma once
 #include "Ui.hpp"
+#include "StudioBounds.hpp"
 
 namespace win {
 /// Where he stands in a round picture, so that a whole turn of what he does fits into it. A wagging
@@ -13,6 +14,7 @@ struct Framing {
     Eyewear glasses = Eyewear::none;
     int headSize = 0, earSize = 0;
     GroomStyle groom;
+    StudioBounds detail;
     double yaw = 0, scale = 1;
     Spot middle;
     static double first(int clip) { return clip == SCDuck ? .405 : clip == SCBoth ? .191 : .085; }
@@ -21,11 +23,13 @@ struct Framing {
         // including when the rest of the outfit is not being worn.
         const auto worn = c.finish.wearing();
         const bool raised = c.finish.tall() || worn[SCSetBack];
+        const auto bounds = StudioBounds::forPet(c);
         if (body == c.body && clip == what && yaw == to && tall == raised &&
             costume == c.finish.setAction() && pieces == worn && glasses == c.finish.glasses && reaction == replay &&
             headSize == c.finish.proportions[BodyShape::Head] && earSize == c.finish.proportions[BodyShape::Ears] &&
-            groom == c.finish.groom)
+            groom == c.finish.groom && detail == bounds)
             return;
+        detail = bounds;
         groom = c.finish.groom;
         headSize = c.finish.proportions[BodyShape::Head];
         earSize = c.finish.proportions[BodyShape::Ears];
@@ -87,11 +91,11 @@ struct Framing {
             for (int j = 0; j < p.poolCount; j++) {
                 const double x = p.pools[j][0], y = p.pools[j][1], z = p.pools[j][2], radius = p.pools[j][3] + (j >= 7 ? .20 : .12);
                 const double across = x * cy - y * sy, high = z * std::cos(p.elevation) + (x * sy + y * cy) * std::sin(p.elevation);
-                const double reach = radius + (j == 2 ? clearance : 0.);
+                const double reach = radius + (j == 2 ? clearance + detail.sides : j < 2 ? detail.back : 0.);
                 left = std::max(left, (reach - across) * p.span);
                 right = std::max(right, (across + reach) * p.span);
                 const double crown = c.longEars() ? (tall ? .882 : .78) : (tall ? .495 : .36);
-                up = std::max(up, (high + radius + (j == 2 ? crown : 0)) * p.span);
+                up = std::max(up, (high + radius + (j == 2 ? crown + detail.crown : j < 2 ? detail.back : 0.)) * p.span);
                 down = std::max(down, (radius - high) * p.span);
             }
         }

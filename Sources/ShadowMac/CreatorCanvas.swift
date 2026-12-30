@@ -103,7 +103,7 @@ struct CreatorCanvas: NSViewRepresentable {
         start=at;last=at;oldAngle=doc.angle;oldPan=doc.pan
         oldPart=doc.currentPart;oldFace=doc.style.face
         shifting=pan || doc.reposition
-        turning=turn || doc.orbit || doc.locked || doc.designingFace
+        turning=turn || doc.orbit || doc.locked || doc.designingFace || doc.grooming
         trackingFace=false
         guard !turning && !shifting else {return}
         doc.begin();transaction=doc.transaction
@@ -117,7 +117,8 @@ struct CreatorCanvas: NSViewRepresentable {
             if doc.editingStamp == nil,doc.brush.shape>0,let index=doc.nearestStamp(at) {
                 doc.selectStamp(index)
             } else {doc.putInk(at)}
-        } else if doc.currentPart == nil {turning=true}
+        } else if doc.coloringPiece {doc.placeDecal(at)}
+        else if doc.currentPart == nil {turning=true}
     }
     func drag(_ at:CGPoint) {
         guard let start,turning || shifting || transaction==session.transaction else {return}
@@ -149,6 +150,8 @@ struct CreatorCanvas: NSViewRepresentable {
                 default:a.face.nose=clamp(oldFace.nose+ay)
                 }
             }
+        } else if doc.mode == .wear && doc.coloringPiece {
+            doc.placeDecal(at,drag:true)
         } else if doc.mode == .wear,let part=oldPart {
             doc.part { p in
                 p.x=clamp(part.x+Int(dx*1.25/doc.zoom))
@@ -171,6 +174,7 @@ struct CreatorCanvas: NSViewRepresentable {
     }
     func end() {
         if transaction==session.transaction {session.finishDrag()}
+        session.endPlacement()
         start=nil;last=nil;trackingFace=false
     }
     override func draw(_ dirtyRect:NSRect) {
@@ -186,7 +190,7 @@ struct CreatorCanvas: NSViewRepresentable {
             (selected ? active:NSColor.white).setStroke()
             path.lineWidth=1.7;path.stroke()
         }
-        guard !doc.designingFace && !doc.orbit && !doc.reposition else {return}
+        guard !doc.grooming && !doc.designingFace && !doc.orbit && !doc.reposition else {return}
         if doc.mode == .face {
             for (pos,name,_) in nodes {circle(pos,doc.activeFeature==name ? 7:5.5,doc.activeFeature==name)}
         }

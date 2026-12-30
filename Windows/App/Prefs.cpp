@@ -70,7 +70,7 @@ CreatorRef readDrawing(const wstring &key) {
                          data.data() + at, &got) != ERROR_SUCCESS || got != expected) return {};
     }
     auto design = exchange::decodeCreator(data);
-    return design->expressions.empty() ? CreatorRef() : design;
+    return design->recipeVersion() >= 3 ? design : CreatorRef();
 }
 bool saveDrawing(const wstring &key, const std::string &data) {
     if (data.empty() || data.size() > (24u << 20)) return false;
@@ -212,7 +212,7 @@ void write(const wstring &key, const Profile &p) {
     write(key, L"Name", p.nickname); // also makes the key
     if (!p.fit && p.finish.creator) {
         const auto data = exchange::encodeCreator(p.finish.creator.get());
-        const bool ok = !p.finish.creator->expressions.empty() ? saveDrawing(key, data)
+        const bool ok = p.finish.creator->recipeVersion() >= 3 ? saveDrawing(key, data)
             : RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"Creator.v2", REG_BINARY,
                               data.data(), DWORD(data.size())) == ERROR_SUCCESS;
         if (!ok)
@@ -572,6 +572,7 @@ void Prefs::remove(const wstring &id) {
     if (cat == id) choose(available(p.base) ? p.base : L"Shadow");
     if (restoreID == id) restoreID.clear();
     lookbook.shelves.erase(id);
+    living.remove(id);
     favoritePets.erase(id);
     for (auto &last : lastPet)
         if (last == id)
@@ -601,6 +602,7 @@ wstring Prefs::libraryReason(const wstring &name) const {
     const auto *entry = PetSupply::shared().find(name);
     if (!entry || entry->included) return L"Included";
     if (base(cat) == name) return L"In use";
+    if (living.needs(*this, name, now())) return L"Living Desktop";
     if (favoritePets.contains(name)) return L"Favorite";
     for (const auto &[id, p] : pets)
         if (p.isMade() && p.base == name) return L"Saved design";
@@ -614,6 +616,7 @@ void Prefs::choose(const wstring &id) {
         restoreID = id;
         return;
     }
+    living.swapPrimary(cat, id);
     cat = id;
     lastPet[family()] = cat;
     if (restoreID == cat) restoreID.clear();
@@ -659,9 +662,16 @@ Prefs Prefs::load() {
         p.pointerTheme.size = size;
     p.sound = read(L"Audio", 0);
     p.effectsVolume = std::min<DWORD>(read(L"EffectsVolume", 84), 100) / 100.;
+#ifdef SHADOW_ROOM_PREVIEW
+    // Offer paired practice on first launch only. A saved empty room is intentional.
+    p.living.residents[0] = L"Biscuit";
+#endif
     HKEY scores{};
     if (RegOpenKeyExW(HKEY_CURRENT_USER, home, 0, KEY_QUERY_VALUE, &scores) == ERROR_SUCCESS) {
         p.playRecords.load(scores);
+        p.swatches.load(scores);
+        p.living.load(scores);
+        p.dot.decor.load(scores);
         RegCloseKey(scores);
     }
     p.playScene = int(std::min<DWORD>(4, read(L"PlayScene", 0)));
@@ -686,8 +696,6 @@ Prefs Prefs::load() {
     p.dot.innerPercent = std::clamp(double(read(L"DotInnerSize", 80)), DotStyle::leastInner, DotStyle::mostInner);
     p.dot.decor.shape = TipShape(std::min<DWORD>(read(L"DotShape", 0), DWORD(TipShape::Paw)));
     p.dot.decor.motion = TipMotion(std::min<DWORD>(read(L"DotMotion", 0), DWORD(TipMotion::Spin)));
-    p.dot.decor.trail = TipTrail(std::min<DWORD>(read(L"DotTrail", 0), DWORD(TipTrail::Tracks)));
-    p.dot.decor.click = TipClick(std::min<DWORD>(read(L"DotClick", 0), DWORD(TipClick::Hearts)));
     p.dot.arrows.length = std::clamp(double(read(L"ArrowLength", 24)), 20., 28.);
     p.dot.arrows.open = read(L"ArrowOpen", 0) != 0;
     p.dot.arrows.titleBars = read(L"TitleBarArrows", 1) != 0;
@@ -765,6 +773,9 @@ Prefs Prefs::load() {
         p.restoreID = p.cat;
         p.cat = L"Shadow";
     }
+    for (auto &resident : p.living.residents)
+        if (resident == p.cat) resident.clear();
+    p.living.resume(p, now(), p.modelDirectory);
     const auto apps = [](const wchar_t *path, std::map<wstring, wstring> &out) {
         HKEY key{};
         if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) != ERROR_SUCCESS)
@@ -874,6 +885,9 @@ void Prefs::save() const {
     HKEY scores{};
     if (RegOpenKeyExW(HKEY_CURRENT_USER, home, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &scores) == ERROR_SUCCESS) {
         playRecords.save(scores);
+        swatches.save(scores);
+        living.save(scores);
+        dot.decor.save(scores);
         RegCloseKey(scores);
     }
     write(L"SoloPlay", independentPlay);
@@ -895,7 +909,6 @@ void Prefs::save() const {
         dye ? write(home, name, *dye) : void(RegDeleteKeyValueW(HKEY_CURRENT_USER, home, name));
     write(L"TextCursor", dot.text.kind), write(L"TextHeight", dot.text.length()), write(L"TextWeight", dot.text.width() * 2);
     write(L"DotShape", int(dot.decor.shape)), write(L"DotMotion", int(dot.decor.motion));
-    write(L"DotTrail", int(dot.decor.trail)), write(L"DotClick", int(dot.decor.click));
     write(L"DotSize", dot.diameter), write(L"DotInnerSize", dot.innerPercent);
     write(L"ArrowLength", dot.arrows.span()), write(L"ArrowOpen", dot.arrows.open), write(L"TitleBarArrows", dot.arrows.titleBars);
     write(L"EdgePlay", edges.enabled), write(L"EdgeBottom", edges.bottom), write(L"EdgeGame", edges.game);

@@ -101,8 +101,23 @@ final class Surroundings {
     // Screenshot can stay resident for several minutes after a capture. Only its
     // interactive layer needs the pointer. Its idle backdrop and thumbnail do not.
     private(set) var screenshot = false
+    private(set) var guide: PointerGuide.Context?
     static func captureTool(_ owner: String?) -> Bool {
-        owner == "com.apple.screencaptureui" || owner == "com.apple.screenshot.launcher"
+        let id = owner?.lowercased()
+        return id == "com.apple.screencaptureui" || id == "com.apple.screenshot.launcher"
+    }
+    // Region selection can belong to the command-line tool, which
+    // does not necessarily have an NSRunningApplication or bundle ID.
+    static func screenshotProcess(_ pid: pid_t) -> Bool {
+        guard pid > 1 else { return false }
+        var bytes = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let count = proc_pidpath(pid, &bytes, UInt32(4 * MAXPATHLEN))
+        guard count > 0 else { return false }
+        return bytes.withUnsafeBytes {
+            let path = String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+            return path == "/usr/sbin/screencapture"
+                || path == "/System/Library/CoreServices/screencaptureui.app/Contents/MacOS/screencaptureui"
+        }
     }
     static func isSelector(owner: String?, level: Int, coversDisplay: Bool) -> Bool {
         // A selection started by screencapture can belong to a command-line
@@ -124,6 +139,7 @@ final class Surroundings {
         var dialog = false
         var covers = false
         var screenshot = false
+        var guide: PointerGuide.Context?
         var frame: CGRect?
     }
     typealias Inspect = (Int, Int, [CGRect]) -> Reading
@@ -162,6 +178,7 @@ final class Surroundings {
         belongsToDock = false
         takesOver = false
         screenshot = false
+        guide = nil
         overDialog = false
         lookAgain()
     }
@@ -250,6 +267,7 @@ final class Surroundings {
 
     func check(window found: Int, pet him: Int, now: Double) {
         guard found != number || him != asked || now >= nextOrderCheck else { return }
+        if found != number { guide = nil }
         if found != number || him != asked {
             lastOrderRequest = -.infinity
             level = 0
@@ -262,7 +280,7 @@ final class Surroundings {
         nextOrderCheck = now + 2
         asked = him
         number = found
-        if found <= 0 { screenshot = false }
+        if found <= 0 { screenshot = false; guide = nil }
         requested = found > 0
         requestedAt = requested ? now : -.infinity
         startCheck()
@@ -303,12 +321,13 @@ final class Surroundings {
                 self.requestedAt = -.infinity
                 let different = self.level != reading.level || self.belongsToDock != reading.dock
                     || self.takesOver != reading.covers || self.overDialog != reading.dialog
-                    || self.frame != reading.frame || self.screenshot != reading.screenshot
+                    || self.frame != reading.frame || self.screenshot != reading.screenshot || self.guide != reading.guide
                 self.level = reading.level
                 self.frame = reading.frame
                 self.belongsToDock = reading.dock
                 self.takesOver = reading.covers
                 self.screenshot = reading.screenshot
+                self.guide = reading.guide
                 self.overDialog = reading.dialog
                 if reading.covers || reading.dialog {
                     self.nextOrderCheck = ProcessInfo.processInfo.systemUptime + (reading.covers ? 0.075 : 0.16)
@@ -340,12 +359,19 @@ final class Surroundings {
         }
         let owner = about[kCGWindowOwnerPID as String] as? pid_t ?? 0
         // The desktop picture can belong to the Dock as well. That is far below.
-        let bundle = level > 0 && owner > 0 ? NSRunningApplication(processIdentifier: owner)?.bundleIdentifier : nil
-        reading.dock = bundle == "com.apple.dock"
+        let app = owner > 0 ? NSRunningApplication(processIdentifier: owner) : nil
+        let bundle = app?.bundleIdentifier
+        reading.dock = level > 0 && bundle == "com.apple.dock"
         if isSelector(owner: bundle, level: level, coversDisplay: reading.covers && !reading.dialog) {
             reading.screenshot = true
             reading.covers = true
             reading.dialog = false
+        }
+        if let dict = about[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: dict) {
+            reading.guide = PointerGuide.classify(owner: bundle, level: level, bounds: rect,
+                full: Self.takesOver(level: level, box: rect, displays: displays),
+                selector: reading.screenshot, elevated: reading.dialog,
+                command: reading.screenshot && !captureTool(bundle) && screenshotProcess(owner))
         }
         return reading
     }

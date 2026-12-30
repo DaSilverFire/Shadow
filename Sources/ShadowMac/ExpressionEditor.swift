@@ -222,6 +222,7 @@ struct ExpressionEditor: View {
                 Text("Keep the original \(channel.rawValue.lowercased()), choose a 3D shape or draw a new one. You can mix these on the same pet.")
                     .font(.round(13,.medium)).foregroundStyle(look.soft).fixedSize(horizontal:false,vertical:true)
             }
+            if channel == .eyes { DetailInspector(doc:doc,tab:.expression) }
         }
         .onDisappear {loop=false}
         .onChange(of:doc.finish) {_,_ in
@@ -253,10 +254,13 @@ struct ExpressionEditor: View {
         }.buttonStyle(.plain).accessibilityIdentifier("face."+title)
     }
     @ViewBuilder private var mesh:some View {
-        PetSegments(title:"Style",items:[1,2,3],selection:Binding(get:{doc.cut},set:{doc.chooseCut($0)}),
-                    label:{channel.cuts[$0-1]},height:30)
-        dye(channel == .eyes ? "First iris":channel.rawValue,channel.pigment)
-        if channel == .eyes {dye("Second iris",\.otherIris)}
+        if channel == .eyes { DetailInspector(doc:doc,tab:.eyes) }
+        else {
+            PetSegments(title:"Style",items:[1,2,3],selection:Binding(get:{doc.cut},set:{doc.chooseCut($0)}),
+                        label:{channel.cuts[$0-1]},height:30)
+        }
+        dye(channel == .eyes ? "Left iris":channel.rawValue,channel.pigment)
+        if channel == .eyes {dye("Right iris",\.otherIris)}
         Text("Your 3D features follow the pet’s movement. Switch to Draw to make individual frames.")
             .font(.round(12,.medium)).foregroundStyle(look.soft).fixedSize(horizontal:false,vertical:true)
     }

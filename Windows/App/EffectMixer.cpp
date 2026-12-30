@@ -21,9 +21,11 @@ double EffectMixer::gap(Noise n) {
     }
 }
 
-int EffectMixer::trigger(Noise n, double volume, bool preview, double trim, double t, Resource bank) {
+int EffectMixer::trigger(Noise n, double volume, bool preview, double trim, double t, Resource bank,
+                         sounds::Audio replacement) {
     if (n <= Noise::None || n >= Noise::Count || count >= capacity || !std::isfinite(t) ||
         !std::isfinite(volume) || volume <= 0 || !std::isfinite(trim) || trim <= 0 ||
+        (replacement && (replacement->empty() || replacement->size() > sounds::maxFrames)) ||
         t - std::max(last[0], last[1]) + 1.e-9 < gap(n))
         return -1;
     const auto busy = [&](size_t slot) {
@@ -32,14 +34,19 @@ int EffectMixer::trigger(Noise n, double volume, bool preview, double trim, doub
     };
     for (int i = 0; i < SCSoundTakes; ++i) {
         const int take = (next[size_t(n)] + i) % SCSoundTakes;
+        // Changing a clip must not allow more than three overlapping takes.
+        if (std::any_of(playing.begin(), playing.begin() + count, [&](const Playing &p) {
+                return clips[p.clip].effect == n && clips[p.clip].take == take;
+            })) continue;
         size_t slot = 0;
-        while (slot < buffers && (clips[slot].effect != n || clips[slot].take != take))
+        while (slot < buffers && (clips[slot].effect != n || clips[slot].take != take ||
+                                  clips[slot].replacement != replacement))
             ++slot;
         if (busy(slot))
             continue;
         if (slot == buffers) {
-            auto samples = Foley::sample(n, take, bank);
-            if (samples.empty())
+            auto samples = replacement ? vector<int16_t>{} : Foley::sample(n, take, bank);
+            if (!replacement && samples.empty())
                 return -1;
             if (buffers == cacheLimit) {
                 static_assert(cacheLimit > capacity);
@@ -48,7 +55,7 @@ int EffectMixer::trigger(Noise n, double volume, bool preview, double trim, doub
                         slot = j;
             } else
                 ++buffers;
-            clips[slot] = {n, take, 0, std::move(samples)};
+            clips[slot] = {n, take, 0, std::move(samples), std::move(replacement)};
         }
         clips[slot].used = ++serial;
         trim = std::min(trim, 1.);
@@ -68,7 +75,7 @@ EffectMixer::Block EffectMixer::mix(int16_t *output) {
     for (size_t i = 0; i < count; ++i) {
         auto &p = playing[i];
         const auto &clip = clips[p.clip];
-        const auto &samples = clip.samples;
+        const auto &samples = clip.replacement ? *clip.replacement : clip.samples;
         if (!p.position)
             block.starts[block.count++] = {clip.effect, clip.take};
         const double step = (p.target - p.gain) / frames;

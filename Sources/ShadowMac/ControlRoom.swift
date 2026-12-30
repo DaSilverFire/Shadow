@@ -21,7 +21,7 @@ struct CompanionSettings: View {
         }
     }
     private enum Detail: Equatable {
-        case dot, edges, sight, updates, exceptions, drawing, game(GameSettings.Page)
+        case dot, moves, macPointer, edges, sight, updates, exceptions, drawing, soundLibrary, shortcuts, game(GameSettings.Page)
     }
     @State private var topic: Topic
     @State private var detail: Detail?
@@ -76,8 +76,8 @@ struct CompanionSettings: View {
         .opacity(detail == nil || detail == .exceptions ? 1 : 0)
         .background(look.page)
         .overlay {
-            if place == .window && (detail == .dot || detail == .updates) {
-                RoomWall(look: look, innerWidth: detail == .dot ? 516 : 452).equatable()
+            if place == .window && (detail == .dot || detail == .macPointer || detail == .updates) {
+                RoomWall(look: look, innerWidth: detail == .macPointer ? 552 : detail == .dot ? 516 : 452).equatable()
             }
         }
         .overlay {
@@ -88,6 +88,14 @@ struct CompanionSettings: View {
                     prefs: prefs, model: album.model, panel: panel, running: running,
                     crosshair: { detail = .sight }, close: { detail = nil }, page: page)
             case .updates: UpdatePage(panel: panel, close: { detail = nil })
+            case .moves:
+                MovePractice(prefs:prefs,album:album,panel:panel,running:running,close:{detail = nil})
+            case .macPointer:
+                MacPointerColors(prefs:prefs,panel:panel,close:{detail = nil})
+            case .shortcuts:
+                ShortcutPage(keys: .shared, panel: panel, close: { detail = nil })
+            case .soundLibrary:
+                SoundLibraryPage(prefs: prefs, sounds: sounds, panel: panel, close: { detail = nil })
             case .drawing:
                 DrawingStudio(prefs: prefs, album: album, panel: panel, running: running, close: { detail = nil })
             case .edges:
@@ -233,7 +241,7 @@ struct CompanionSettings: View {
                     case .cursor: cursorSettings
                     case .reactions:
                         VStack(spacing: 0) {
-                            ReactionSettings(prefs: prefs, model: album.model)
+                            ReactionSettings(prefs: prefs, model: album.model, openSounds: { detail = .soundLibrary })
                             Divider()
                             settingsLink("Drawing tools", prefs.drawingMode.summary,
                                          icon: "paintbrush.pointed.fill", target: .drawing)
@@ -266,8 +274,21 @@ struct CompanionSettings: View {
 
     private var cursorSettings: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Pointer").font(.round(18, .heavy)).padding(.top, 4)
-                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text("Pointer").font(.round(18,.heavy)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { detail = .macPointer } label: {
+                    Text("Mac colors")
+                }
+                .press(Press(height:28,side:9,size:13))
+                .help("Match pointer colors in macOS Accessibility settings")
+                Button {
+                    prefs.living.tab = .cursor
+                    prefs.living.roomOpen=true
+                    prefs.page = .studio
+                } label:{Text("Trails & clicks")}
+                .press(Press(height:28,side:10,size:13))
+            }
             Pointers(mode: $prefs.cursorChoice, height: 34).padding(.vertical, 8)
             Text(pointerDescription).font(.round(13.5, .medium)).foregroundStyle(look.soft)
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
@@ -276,6 +297,8 @@ struct CompanionSettings: View {
             } else {
             settingsLink(
                 "Cursor dot", "Shape, colors and typing cursor", icon: "circle.inset.filled", target: .dot)
+            Divider()
+            settingsLink("Try moves", "Drag, roll and stumble", icon: "hand.draw", target: .moves)
             Divider()
             settingsLink(
                 "Edges", "Peeks, sprints and returns", icon: "rectangle.leadinghalf.inset.filled",
@@ -307,6 +330,10 @@ struct CompanionSettings: View {
             settingsLink(
                 "Make way in apps…", "Hide your pet in specific apps", icon: "eye.slash",
                 target: .exceptions)
+            Divider()
+            settingsLink("Pet shortcuts", PetShortcuts.shared.settings.title, icon: "keyboard", target: .shortcuts)
+            Divider()
+            LoginItemRow(item: .shared)
         }
     }
 
@@ -386,11 +413,11 @@ private struct Pointers: View {
             item, chosen, lit, focused in
             let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
             ZStack {
-                Text(Self.names[item]!).font(.round(14, .bold)).hidden()
-                Text(Self.names[item]!).font(.round(14, chosen ? .bold : .semibold))
+                Text(Self.names[item]!).font(.round(13, .bold)).hidden()
+                Text(Self.names[item]!).font(.round(13, chosen ? .bold : .semibold))
             }
-            .lineLimit(1).minimumScaleFactor(0.84).foregroundStyle(chosen ? look.onStrong : look.ink)
-            .padding(.horizontal, 4)
+            .lineLimit(1).minimumScaleFactor(0.78).foregroundStyle(chosen ? look.onStrong : look.ink)
+            .padding(.horizontal, 2)
             .frame(maxWidth: .infinity).frame(height: height)
             .background(shape.fill(chosen ? look.strong : lit ? look.pale : .clear))
             .overlay(FocusRing(on: focused, corner: 15, gap: 1.5))

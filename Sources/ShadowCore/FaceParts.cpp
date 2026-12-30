@@ -91,7 +91,7 @@ public:
             break;
         }
     }
-    double front(double x,double z) {
+    double front(double x,double z,bool optional=false) {
         double y=10;
         for (const auto i:cell[row(z)*cols+column(x)]) {
             const V3 a=at(i),u=at(i+1)-a,w=at(i+2)-a;
@@ -102,7 +102,7 @@ public:
             if (b>=-1.e-6 && c>=-1.e-6 && b+c<=1.000001)
                 y=std::min(y,a.y+b*u.y+c*w.y);
         }
-        if (!(y<-.71)) ok=false;
+        if (!optional && !(y<-.71)) ok=false;
         return y;
     }
 };
@@ -113,6 +113,7 @@ struct Build {
     SCFaceParts style;
     SCFaceFit fit;
     bool dog,rabbit;
+    SCStudioDetail detail;
 
     uint32_t point(V3 p,int bone,RGB color) {
         const uint32_t index=uint32_t(mesh.vertices.size());
@@ -168,16 +169,18 @@ struct Build {
     }
 
     void eye(int i) {
+        const int cut=(i?detail.eyeR:detail.eyeL);
+        const int shape=cut ? cut:style.eyes;
         const int lens=i?13:8, gaze=lens+1;
         const double sign=i?-1.:1.;
         const double cx=sign*fit.eyeX, cz=fit.eyeZ;
-        const bool round=style.eyes==1, almond=style.eyes==3;
+        const bool round=shape==1, almond=shape==3, square=shape==4, sleepy=shape==5;
         const double scale=fit.eyeScale*(dog?.895:1.);
-        const double rx=scale*(almond?.157:round?.146:.119);
-        const double rz=scale*(almond?.126:round?.145:.153);
+        const double rx=scale*(almond?.157:round?.146:square?.134:sleepy?.151:.119);
+        const double rz=scale*(almond?.126:round?.145:square?.138:sleepy?.122:.153);
         const RGB tint=i && style.otherIris>=0 ? style.otherIris : style.iris<0 ? skin.iris : style.iris;
         const RGB edge=0x201725;
-        auto arch=[&](double u) { return almond?-.011*sign*u+.004*u*u:0.; };
+        auto arch=[&](double u) { return almond?-.011*sign*u+.004*u*u:sleepy?-.039*sign*u-.010*u*u:0.; };
         // All strata share the same convex contour. The rim sits on the
         // socket, the dark pupil and the lights follow actual gaze.
         auto dome=[&](double u,double w) {
@@ -188,8 +191,9 @@ struct Build {
         constexpr int rings=12;
         shell(40,rings,[&](int j,double a,double b) {
             constexpr double radius[rings+1]={0.,.73,.98,1.,.97,.90,.877,.75,.61,.46,.30,.15,0.};
-            const double u=a*radius[j];
-            const double v=b*radius[j]*(almond?1-.205*u*u:1.)+arch(u)*scale/rz;
+            auto contour=[&](double x) {return square ? std::copysign(std::pow(std::abs(x),.674),x) : x;};
+            const double u=contour(a)*radius[j];
+            const double v=contour(b)*radius[j]*(almond?1-.205*u*u:1.)+arch(u)*scale/rz;
             V3 p=dome(u,v);
             if (j<3) p.y=skin.front(p.x,p.z)+.013+.020*(1-radius[j]);
             if (j==3) p.y+=.010;
@@ -200,12 +204,25 @@ struct Build {
         });
         // Use a single domed iris with two narrow transitions so that the
         // pupil stays round at cursor scale, even on the pointed eye.
-        const double irisX=almond?.597:round?.828:.772;
+        const double irisX=almond?.597:round?.828:sleepy?.642:.772;
         const double irisZ=almond?.810:round?.828:.775;
         const double px=-sign*(almond?.066:.040);
-        shell(32,9,[&](int j,double a,double b) {
+        shell(detail.pupil ? 50:32,9,[&](int j,double a,double b) {
             constexpr double radius[]={0.,.93,1.,.954,.913,.836,.773,.721,.38,0.};
-            const double r=radius[j];
+            double r=radius[j];
+            // Alter the innermost rings only. Outer rings carry iris dye,
+            // highlights and gaze whatever the shape of the pupil.
+            if (j>4) {
+                double extent=1.;
+                switch (detail.pupil) {
+                    case 1: extent=.39/std::hypot(a,b*.38); break;
+                    case 2: extent=.86+.18*b-.46*std::max(0.,b)*std::exp(-17*a*a)
+                                     -.12*std::max(0.,-b)*std::abs(a); break;
+                    case 3: extent=.786+.246*std::cos(5.*std::atan2(a,b)); break;
+                    case 4: extent=1.126; break;
+                }
+                r=j==5?.5*(.913+.773*extent):r*extent;
+            }
             const double u=px+a*irisX*r,w=.012+b*irisZ*r;
             V3 p=dome(u,w);
             p.y+=j<2?.007:-.005-.005*(1-r*r);
@@ -350,6 +367,7 @@ struct Build {
             lip(x,y,z,load,end,rose);
         });
     }
+    #include "StudioLocks.inc"
     void normals() {
         for (auto &v:mesh.vertices) {
             const V3 n=get(v.normal);
@@ -361,10 +379,16 @@ struct Build {
 } // namespace
 
 SCFaceKit *sc_face_make(const SCModel *m,SCFaceParts s,const SCVertex *v,int32_t count,SCMemeMesh *out) {
+    return sc_detail_face(m,s,{},v,count,out);
+}
+
+SCFaceKit *sc_detail_face(const SCModel *m,SCFaceParts s,SCStudioDetail d,const SCVertex *v,
+                           int32_t count,SCMemeMesh *out) {
     if (!out) return nullptr;
     *out={};
-    if (!m || !valid(s) || m->mesh.boneCount!=48 || m->mesh.partCount<4 ||
-        (s.eyes<=0 && s.nose<=0 && s.mouth<=0)) return nullptr;
+    const bool milled=d.brow || d.lash || d.hair || d.mane || d.earTufts || d.cheekTufts;
+    if (!m || !valid(s) || !sc_detail_valid(d,nullptr,0) || m->mesh.boneCount!=48 || m->mesh.partCount<4 ||
+        (!milled && s.eyes<=0 && s.nose<=0 && s.mouth<=0)) return nullptr;
     const auto &mesh=m->mesh;
     if (!v && !count) { v=mesh.vertices; count=mesh.vertexCount; }
     if (!v || count!=mesh.vertexCount) return nullptr;
@@ -374,10 +398,11 @@ SCFaceKit *sc_face_make(const SCModel *m,SCFaceParts s,const SCVertex *v,int32_t
     Surface surface(mesh,v);
     if (!surface.ok) return nullptr;
     const auto fit=sc_creator_face_fit(m,s.sculpt);
-    Build build{*kit,surface,s,fit,m->dog,m->species==SCSpeciesRabbit};
+    Build build{*kit,surface,s,fit,m->dog,m->species==SCSpeciesRabbit,d};
     if (s.eyes>0) for (int i=0;i<2;++i) build.eye(i);
     if (s.nose>0) build.nose(mesh,v);
     if (s.mouth>0) build.mouth();
+    if (milled) build.groom(mesh,v);
     if (!surface.ok || kit->vertices.empty()) return nullptr;
     build.normals();
     out->vertices=kit->vertices.data();out->indices=kit->indices.data();

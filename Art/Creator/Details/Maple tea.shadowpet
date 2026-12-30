@@ -1,0 +1,70 @@
+{
+  "format": "shadow.pet",
+  "version": 4,
+  "name": "Maple tea",
+  "template": "Latte",
+  "movement": "cat",
+  "finish": {
+    "wear": 0,
+    "charm": 0,
+    "pattern": 1,
+    "fabric": 15222864,
+    "creator": {
+      "detail": {
+        "eyeL": 2,
+        "eyeR": 3,
+        "pupil": 1,
+        "brow": 2,
+        "browColor": 15979949,
+        "lash": 3,
+        "hair": 4,
+        "hairColor": 13074514,
+        "mane": 3,
+        "furColor": 15119225,
+        "earL": 4,
+        "earR": 4,
+        "lengthL": 19,
+        "lengthR": 28,
+        "fur": 83,
+        "earTufts": 50,
+        "bounce": 68,
+        "decals": [
+          {
+            "mount": 4,
+            "shape": 1,
+            "color": 16295263,
+            "x": 0,
+            "y": 25,
+            "size": 99
+          },
+          {
+            "mount": 4,
+            "shape": 0,
+            "color": 16768937,
+            "x": 0,
+            "y": -25,
+            "size": 35
+          }
+        ]
+      },
+      "expressions": {
+        "eyes": 1,
+        "nose": 1,
+        "mouth": 2,
+        "iris": 6668974
+      },
+      "parts": [
+        {
+          "mount": 4,
+          "shape": 0,
+          "color": 7885129,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        }
+      ]
+    }
+  }
+}

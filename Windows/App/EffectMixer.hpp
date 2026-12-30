@@ -1,5 +1,5 @@
 #pragma once
-#include "Foley.hpp"
+#include "SoundLibrary.hpp"
 
 namespace win {
 // This is the same queue used by the waveOut thread and the silent tests.
@@ -22,7 +22,8 @@ class EffectMixer {
 
     static double gap(Noise);
     // Returns the reserved take, or -1 when the cue was not accepted.
-    int trigger(Noise, double volume, bool preview, double trim, double now, Resource bank);
+    int trigger(Noise, double volume, bool preview, double trim, double now, Resource bank,
+                sounds::Audio replacement = {});
     Block mix(int16_t *output);
     // Only a successful device write commits the first block of a take.
     void submitted(const Block &);
@@ -38,6 +39,7 @@ class EffectMixer {
         int take = 0;
         uint64_t used = 0;
         vector<int16_t> samples;
+        sounds::Audio replacement;
     };
     struct Playing {
         size_t clip;

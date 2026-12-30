@@ -2,15 +2,16 @@
 #include <dwmapi.h>
 
 namespace win {
-vector<Surface> surfaces(SCDisplay work, HWND game) {
+vector<Surface> surfaces(SCDisplay work, HWND game, bool living) {
     // No text, pictures, event hooks or window modifications. Take a small
     // snapshot of geometry only while the pet is exploring this display.
     struct Survey {
         HWND game, shell;
         SCDisplay work;
+        bool living;
         vector<Surface> result;
         unsigned visited = 0;
-    } survey{game, GetShellWindow(), work};
+    } survey{game, GetShellWindow(), work, living};
     survey.result.reserve(64);
     EnumWindows([](HWND w, LPARAM l) -> BOOL {
         auto &s = *reinterpret_cast<Survey *>(l);
@@ -43,6 +44,10 @@ vector<Surface> surfaces(SCDisplay work, HWND game) {
         const auto style = GetWindowLongPtrW(w, GWL_STYLE);
         const bool ordinary = w != s.game && !(extra & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)) &&
                               !GetWindow(w, GW_OWNER) && (style & (WS_THICKFRAME | WS_CAPTION));
+        if (s.living && (!ordinary || IsZoomed(w) || !std::wcscmp(kind, L"#32770") ||
+                         !std::wcscmp(kind, L"#32768") || !std::wcscmp(kind, L"tooltips_class32") ||
+                         (extra & WS_EX_DLGMODALFRAME) || (style & WS_CHILD) || r.right - r.left < 100))
+            return TRUE;
         s.result.push_back({reinterpret_cast<uintptr_t>(w), {double(r.left), double(r.top), double(r.right - r.left),
                             double(r.bottom - r.top)}, ordinary});
         return TRUE;

@@ -80,9 +80,15 @@ struct Finish {
         if (alien)
             style.pattern = 0;
         return {look ? look->index : 0, coat ? int(*coat & 0xffffff) : -1,
-                alien ? FurColors{} : regions, proportions, alien, style, creator->face};
+                alien ? FurColors{} : regions, proportions, alien, style, creator->face, creator->detail.fit()};
     }
     bool coversMount(int mount) const;
+    bool coversHair() const {
+        return coversMount(SCWearHat) ||
+               std::any_of(creator->parts.begin(), creator->parts.end(), [](const auto &piece) {
+                   return piece.mount == SCWearHat && piece.shape == SCWearBase;
+               });
+    }
     // Call only after a user-confirmed replacement. Other slots remain intact.
     void uncoverMount(int mount);
     const Costume *silhouette() const {
@@ -286,7 +292,8 @@ struct Finish {
     }
     /// He reaches higher than others.
     bool tall() const { return meme || pieces[SCSetHead] || pieces[SCSetDetail] || hat != Hat::none || ears == Tall ||
-                               (creator && creator->has(SCWearHat)); }
+                               (creator && (creator->has(SCWearHat) || creator->detail.hair || creator->detail.earTufts ||
+                                            creator->detail.lengthL > 0 || creator->detail.lengthR > 0)); }
     /// The colours of what he has on, which come along with it as long as nobody has chosen others.
     uint32_t hatColour() const { return hatDye.value_or(racks::hats[size_t(hat)].dye); }
     uint32_t clothColour() const { return clothDye.value_or(racks::clothes[size_t(clothes)].dye); }

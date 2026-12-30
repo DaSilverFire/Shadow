@@ -14,7 +14,7 @@ class Voice {
         vector<int16_t> samples;
     };
     /// Whose it is from now on, and how fast he moves, as a voice goes along with his mouth.
-    void match(const CatRef &, double speed);
+    void match(const CatRef &, double speed, const wstring &design = {});
     /// After every step of an engine. Says what it has to say, lets one hear what he does, and lets a
     /// purr fade as soon as he stops. While he is still saying something there is nothing new.
     void react(const SCOutput &, const SCCompanion *, bool allowed, double volume = .84, double trim = 1);
@@ -22,6 +22,10 @@ class Voice {
     void level(double);
     static Sound sample(const Cat &, int cue, double speed, Resource);
     static int cueFor(SCSpecies, bool call);
+    static bool preview(const std::shared_ptr<const Sound> &, double level);
+    static void previewLevel(double);
+    static bool previewing();
+    static void stopPreview();
 
     static Sound puppy(bool bark, const wstring &name, double speed);
     static Sound wild(int cue, const wstring &name, double speed);
@@ -36,6 +40,7 @@ class Voice {
     void say(int cue, double volume, double trim);
     std::shared_ptr<const Sound> loud, soft; // a meow and a purr, or a bark and a huff
     CatRef pet;
+    wstring owner;
     const SCCompanion *purring = nullptr;
     double speed = 1;
     std::map<const SCCompanion *, Hearing> hearing; // what each of them does

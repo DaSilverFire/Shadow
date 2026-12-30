@@ -99,14 +99,17 @@ void folds() {
         w.tryMove(Wander::Dive);
         bool enter = false, hidden = false, lift = false, reappear = false, left = false, right = false;
         std::optional<double> tuckedAt;
-        for (int i = 0; i < 735; ++i) {
+        // The walk is distance-driven. Allow the approach, both corner
+        // poses and the full length of the walk even on a wide display.
+        for (int i = 0; i < 1800; ++i) {
             if (pass == 3 && i == 12)
                 w.observe({{1,area,true}},.2);
             const auto f = w.advance(1. / 90,1,{125,200},{},true);
             if (f.move == Wander::Dive || f.move == Wander::Emerge) {
                 const auto x = f.anchor.x + f.direction * f.size * .94;
-                if (std::min(std::abs(x + 1200), std::abs(x)) > .01)
-                    throw std::runtime_error("fold must touch a real work-area edge");
+                if (std::min(std::abs(x + 1200), std::abs(x)) > .01 ||
+                    std::abs(f.anchor.y + .38 * f.size - (area.top + area.height)) > .01)
+                    throw std::runtime_error("fold must touch a lower work-area corner");
                 if (f.direction < 0) left = true;
                 if (f.direction > 0) right = true;
                 if (pass == 1 && f.direction > 0 && f.fold * 1.1 * f.size > 43.01)
@@ -129,7 +132,8 @@ void folds() {
         test((pass < 2) == hidden, "moving under the paper only when an edge is visible");
     }
 }
-void tour(SCDisplay area, double height, int hz, int seed, bool expectHops, bool tricks = true) {
+void tour(SCDisplay area, double height, int hz, int seed, bool expectHops, bool tricks = true,
+          bool uncoverCorners = false) {
     Wander w(seed);
     const double size = Wander::fitSize(area, height);
     test(Wander::enough(area, size), "usable monitor");
@@ -142,12 +146,21 @@ void tour(SCDisplay area, double height, int hz, int seed, bool expectHops, bool
     std::set<int> bag;
     int previous = 0, playing = 0, cycles = 0;
     double left = 1, top = 1, right = 0, bottom = 0;
-    bool covered = false;
+    bool covered = false, opened = false;
     SCPoint prev = start;
     for (int i = 0; i < hz * (tricks ? 578 : 154); ++i) {
         const double t = double(i) / hz;
         if (w.asks(t)) {
-            w.observe(expectHops ? fakeWindows(area) : vector<Surface>{}, t);
+            auto panes = expectHops ? fakeWindows(area) : vector<Surface>{};
+            // On the narrow portrait display both windows leave less than
+            // 28 pixels at the side. Verify avoidance first, then shorten
+            // them without moving either walkable ledge.
+            if (uncoverCorners && t >= 180.) {
+                opened = true;
+                for (auto &pane : panes)
+                    pane.box.height = area.top + area.height - 1.8 * size - pane.box.top;
+            }
+            w.observe(panes, t);
             ++scans;
         }
         const auto f = w.advance(1. / hz, 1, {area.left - 730, area.top + 126}, options, tricks);
@@ -155,6 +168,8 @@ void tour(SCDisplay area, double height, int hz, int seed, bool expectHops, bool
             throw std::runtime_error("pet escaped display bounds");
         if (f.play && !inside(f.toy, area))
             throw std::runtime_error("toy outside display");
+        if (uncoverCorners && !opened && f.underground())
+            throw std::runtime_error("occupied lower corners used before windows moved");
         if (f.underground() && f.sink >= .999 && f.ripple > .5)
             covered = true;
         if (f.contact > 0)
@@ -190,6 +205,9 @@ void tour(SCDisplay area, double height, int hz, int seed, bool expectHops, bool
     test(tricks ? cycles >= 1 : cycles == 0 && previous == 0,
          "complete shuffled shelf and solo opt-out");
     test(seen.count(Wander::Walk) && seen.count(Wander::Watch), "travel and rest");
+    if (uncoverCorners)
+        test(opened && seen.count(Wander::Dive) && seen.count(Wander::Under) && seen.count(Wander::Emerge),
+             "resume all three phases after both corners become available");
     test(tricks == covered && tricks == bool(seen.count(Wander::Chase)) && tricks == bool(seen.count(Wander::Toss)),
          "autonomous play, wallpaper and opt-out");
     if (expectHops) {
@@ -203,7 +221,7 @@ void exercise() {
     const SCDisplay left{-2560, 0, 2560, 1400}, right{3840, 0, 682, 2520};
     for (int hz : {30, 60, 120, 165, 240}) {
         tour(left, 108, hz, 204, true);
-        tour(right, 108, hz, 111, true);
+        tour(right, 108, hz, 111, true, true, true);
     }
     tour({0, -1580, 2560, 1560}, 138, 60, 89, true);
     tour({-780, 2160, 1600, 840}, 76, 120, 121, false, false);

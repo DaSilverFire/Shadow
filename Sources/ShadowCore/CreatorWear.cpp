@@ -3,7 +3,15 @@
 #include "Model.hpp"
 #include <iterator>
 
+struct StudioCanvas {
+    uint32_t start=0,end=0;
+    double x=0,z=0,w=0,h=0;
+    double side=1;
+    SCPoint coordinates(shadow::V3 p) const {return {(p.x-x)*side/w,(p.z-z)/h};}
+};
 struct SCWearKit {
+    StudioCanvas panel[5]{};
+    SCVertex anchor[SCDecalLimit]{};
     std::vector<SCVertex> vertices;
     std::vector<uint32_t> indices;
 };
@@ -571,11 +579,18 @@ bool valid(const SCWearPart &p) {
 }
 } // namespace
 
+#include "StudioDecal.inc"
+
 SCWearKit *sc_wear_make(const SCModel *model,const SCWearPart *parts,int32_t partCount,
                         const SCVertex *fitted,int32_t count,SCMemeMesh *out) {
+    return sc_detail_wear(model,parts,partCount,fitted,count,{},nullptr,0,out);
+}
+SCWearKit *sc_detail_wear(const SCModel *model,const SCWearPart *parts,int32_t partCount,
+                          const SCVertex *fitted,int32_t count,SCStudioDetail detail,
+                          const SCDecal *decals,int32_t decalCount,SCMemeMesh *out) {
     if (!out) return nullptr;
     *out={};
-    if (!model || !parts || partCount<1 || partCount>SCWearLimit || !fitted ||
+    if (!sc_detail_valid(detail,decals,decalCount) || !model || !parts || partCount<1 || partCount>SCWearLimit || !fitted ||
         count<1 || count!=model->mesh.vertexCount) return nullptr;
     const SCWearPart *bases[5]{};
     bool active[5]{};
@@ -592,11 +607,25 @@ SCWearKit *sc_wear_make(const SCModel *model,const SCWearPart *parts,int32_t par
     auto kit=std::make_unique<SCWearKit>();
     for (int k=SCWearHat;k<=SCWearBackpack;++k) {
         if (!active[k]) continue;
+        auto &panel=kit->panel[k];
+        panel.start=uint32_t(kit->indices.size());
+        auto first=kit->vertices.size();
         auto mount=base(*kit,fit,bases[k] ? *bases[k] : SCWearPart{k,0,0,0,0,0,100,0},bases[k]!=nullptr);
+        // The woven collar stays on the neck. Its dangling ornaments swing.
+        if (k==SCWearCollar) first=kit->vertices.size();
         Layers layers;
         for (int i=0;i<partCount;++i) {
             if (parts[i].mount==k && parts[i].shape!=SCWearBase)
                 ornament(*kit,mount,parts[i],layers,fit,model->mesh,fitted,bases[k]!=nullptr);
+        }
+        panel.end=uint32_t(kit->indices.size());
+        panel.side=k==SCWearBackpack?-1.:1.;
+        panelBounds(panel,*kit);
+        if (detail.bounce) {
+            for (size_t index=first;index<kit->vertices.size();++index) {
+                auto &v=kit->vertices[index];
+                if (v.weights[0]==255 && v.bones[0]==mount.joint) v.bones[0]=uint8_t(54+k);
+            }
         }
     }
     if (kit->vertices.empty() || kit->indices.empty()) return nullptr;
@@ -608,6 +637,7 @@ SCWearKit *sc_wear_make(const SCModel *model,const SCWearPart *parts,int32_t par
         v.normal[1]=float(n.y);
         v.normal[2]=float(n.z);
     }
+    if (!addDecals(*kit,decals,decalCount)) return nullptr;
     out->fit.crown=float(fit.crown);
     out->fit.width=float(fit.width);
     out->fit.tipY=float(fit.face);

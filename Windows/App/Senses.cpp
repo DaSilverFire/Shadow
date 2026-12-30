@@ -1,4 +1,5 @@
 #include "Senses.hpp"
+#include "DragRecovery.hpp"
 #include "ScreenSurvey.hpp"
 extern "C" {
 #include <hidsdi.h>
@@ -177,6 +178,13 @@ LRESULT CALLBACK Senses::procedure(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (self)
             self->apply();
         return 0;
+    case WM_TIMER:
+        if (a == 1 && self) {
+            KillTimer(w, 1);
+            self->apply();
+            return 0;
+        }
+        break;
     case WM_CLOSE:
         DestroyWindow(w);
         return 0;
@@ -192,6 +200,7 @@ void Senses::apply() {
         const std::lock_guard<std::mutex> hold(lock);
         w = wanted;
     }
+    bool retryMouse = false;
     const auto set = [&](USHORT page, USHORT usage, bool was, bool now_) {
         if (was == now_)
             return;
@@ -200,6 +209,7 @@ void Senses::apply() {
         if (!registered)
             note("raw input %x/%x: %lu", page, usage, GetLastError());
         if (page == 1 && usage == 2) {
+            retryMouse = now_ && !registered;
             const std::lock_guard<std::mutex> hold(lock);
             mouseReady = registered && now_;
             buttons = {};
@@ -209,6 +219,14 @@ void Senses::apply() {
     set(1, 6, given.keys, w.keys);
     set(HID_USAGE_PAGE_DIGITIZER, 5, given.fingers, w.fingers); // a touchpad that tells of its fingers
     given = w;
+    // A transient registration failure used to leave the current route
+    // permanently without any wheel reports, even after switching apps.
+    if (retryMouse) {
+        given.mouse = false;
+        SetTimer(window, 1, 2500, nullptr);
+    } else {
+        KillTimer(window, 1);
+    }
     if (!w.fingers) {
         glasses.clear();
         const std::lock_guard<std::mutex> hold(lock);
@@ -260,13 +278,7 @@ void Senses::input(HRAWINPUT raw) {
             down = swap(down);
             up = swap(up);
         }
-        double turned = 0;
-        if (m.usButtonFlags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)) {
-            // Down the page is positive. A notch is about three lines.
-            turned = double(SHORT(m.usButtonData)) / WHEEL_DELTA * 40;
-            if (m.usButtonFlags & RI_MOUSE_WHEEL)
-                turned = -turned;
-        }
+        const double turned = wheelMovement(m);
         if (m.lLastX || m.lLastY)
             reports++;
         if (down) {

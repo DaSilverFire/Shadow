@@ -1,6 +1,7 @@
 #pragma once
 #include "CreatorBook.hpp"
 #include "Pages.hpp"
+#include "PalettePicker.hpp"
 
 namespace win {
 class FaceDesk;
@@ -11,7 +12,8 @@ class CreatorRoom {
   public:
     enum Tab { Paint, Face, Wearables };
     enum Result { Editing, Apply, Cancel, SaveCopy };
-    CreatorRoom(CatRef, Profile, const wstring &id, const wstring &directory, Tab, const wstring &suggested);
+    CreatorRoom(CatRef, Profile, const wstring &id, const wstring &directory, Tab, const wstring &suggested,
+                SavedPalette *swatches = nullptr);
     ~CreatorRoom();
     Result draw(Ui &, House &, Box, vector<Box> &, double desktopSize);
     const Finish &finish() const { return book.finish(); }
@@ -23,8 +25,10 @@ class CreatorRoom {
                       FaceMove, FacePad, FaceReset };
     enum Tool { Hard, Soft, Erase, Sample, Heart, Star, Moon };
     enum Feature { Eyes, Ears, Cheeks, Muzzle, Nose };
-    enum class Drag { None, Turn, Pan, Stroke, Stamp, Feature, Part };
+    enum class Drag { None, Turn, Pan, Stroke, Stamp, Feature, Part, Decal };
     enum class Camera { Edit, Turn, Pan };
+    enum class DetailTab { Eyes, Brows, Ears, Fur, Hair };
+    enum class AccessoryTab { Build, Paint, Motion };
     CatRef source, current, bare;
     std::shared_ptr<SCModel> blink;
     Profile draft;
@@ -37,6 +41,7 @@ class CreatorRoom {
     uint64_t observed = 0, saved = 0, topology = 0;
     vector<DrawerItem> drawer;
     vector<WearPart> requested;
+    std::optional<vector<EnamelMark>> requestedPaint;
     bool replace = false;
     int removing = -1;
     wstring proposed, itemName, message;
@@ -57,6 +62,19 @@ class CreatorRoom {
     double startYaw = 0;
     FacePlan initial;
     WearPart heldPart;
+    bool detailing = false;
+    DetailTab detailPage = DetailTab::Eyes;
+    AccessoryTab accessory = AccessoryTab::Build;
+    int eyeSide = 0, earSide = 0;
+    int decalTool = 0, decalSize = 100, decalColor = 0xf8bc39;
+    bool placing = true;
+    bool grabbedMark = false;
+    SCPoint markOffset{};
+    double detailHeight = 344, enamelHeight = 420, motionHeight = 258;
+    Id detailFocus = 0, enamelFocus = 0, motionFocus = 0;
+    PalettePicker picker;
+    SavedPalette localPalette;
+    SavedPalette *palette;
     BrushMark brush;
     double savedBrush = .068, savedStamp = .19;
     Tone hue{};
@@ -88,13 +106,26 @@ class CreatorRoom {
     void autosave(Ui &);
     void notice(Ui &, wstring);
     void open(Ui &, Menu);
-    void add(Ui &, vector<WearPart>, bool replace = false, bool confirmed = false);
-    Result dialog(Ui &, Box);
+    void add(Ui &, vector<WearPart>, bool replace = false, bool confirmed = false,
+             std::optional<vector<EnamelMark>> paint = {});
+    Result dialog(Ui &, Box, House &);
     void motion(Ui &, Box);
     void tools(Ui &, Box);
     double paintTools(Ui &, Box);
     double faceTools(Ui &, Box);
     double wearTools(Ui &, Box);
+    void detailTools(Ui &, Box);
+    double detailContent(Ui &, Box);
+    void resetDetail(Ui &);
+    int detailColor() const;
+    void tintDetail(Ui &, std::optional<int>);
+    void wearPages(Ui &, Box);
+    double enamelTools(Ui &, Box);
+    double motionTools(Ui &, Box);
+    void decalDrag(Ui &, const Stage &);
+    void editDecal(int);
+    bool editingDetail() const { return mode == Face && detailing; }
+    bool paintingItem() const { return mode == Wearables && accessory == AccessoryTab::Paint; }
     void swatches(Ui &, Box);
     void setColor(Ui &, int);
     void canvas(Ui &, Box, double);

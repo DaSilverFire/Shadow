@@ -71,6 +71,12 @@ struct HearthStudio: View {
                     Spacer()
                     HStack {
                         Spacer()
+                        Button {
+                            prefs.living.roomOpen=true
+                        } label: {
+                            Label(compact ? "Desk":"Living Desktop",systemImage:"display")
+                        }.press(Press(height:compact ? 38:44,side:compact ? 11:14,size:compact ? 14:15))
+                        .accessibilityLabel("Living Desktop")
                         Button(action:openCamera) {
                             Label(compact ? "Photo" : "Photo studio",systemImage:"camera.fill")
                         }

@@ -2,8 +2,10 @@
 #include "Balloon.hpp"
 #include "Expressions.hpp"
 #include "Follow.hpp"
+#include "DragActing.hpp"
 #include "Flourishes.hpp"
 #include "LongDog.hpp"
+#include "LivingPerformance.hpp"
 #include "IdleVariations.hpp"
 #include "Model.hpp"
 #include "Purr.hpp"
@@ -11,6 +13,7 @@
 #include "RoamMotion.hpp"
 #include "Sprint.hpp"
 #include "Transitions.hpp"
+#include "TrailActing.hpp"
 #include "Tricks.hpp"
 #include "WindowClosures.hpp"
 #include <cstring>
@@ -126,9 +129,11 @@ struct SCCompanion {
     // The button is down, and the mouse has gone somewhere with it: moving a window, carrying a
     // file, marking text or pulling a slider. It is all the same to him. He holds on.
     bool pulling = false;
+    DragActing drag;
     SCPoint pressedAt{};
     double pressedWhen = 0;
     double wheel = 0, wheelPace = 0, wheelUntil = -10, demoUntil = -10;
+    double lastNotch = -10;
     int wheelWay = 1, request = -1;
 
     Body body;
@@ -305,6 +310,8 @@ struct SCCompanion {
     Weight weight;
     Feet feet;
     RoamMotion traveller;
+    living_pose::Performance living;
+    TrailActing trailActing;
     Vec leaning{}; // how far his chest goes along with a paw that reaches
     Pose drawn;
     Bones bones{};
@@ -581,16 +588,23 @@ struct SCCompanion {
         } else if (!pulling) // a hand that slips a little while it clicks pulls nothing
             pulling = distance(pointer, pressedAt) > 4. * scale && now - pressedWhen > .08;
         buttons = down;
-        if (in.hold > SCHoldNothing && in.hold <= SCHoldBall)
+        const bool object = in.hold == SCHoldNote || in.hold == SCHoldBall;
+        const bool normal = !drawing && !object && (pulling || in.hold == SCHoldDrag);
+        if (object)
             grab(in.hold);
-        else if (pulling)
+        else if (normal)
             grab(SCHoldNote);
         else
             holding = SCHoldNothing;
+        drag.follow(normal && holding == SCHoldNote);
         if (!drawing && std::isfinite(in.scroll) && std::abs(in.scroll) > .001) {
             wheel += std::clamp(in.scroll, -600., 600.);
             wheelWay = in.scroll > 0 ? 1 : -1;
-            wheelUntil = now + .16;
+            // A detented wheel can report just five times a second. Bridge
+            // those gaps only once the second notch establishes the cadence.
+            const double gap = now - lastNotch;
+            wheelUntil = now + (gap < .24 ? std::clamp(gap + .052, .16, .24) : .16);
+            lastNotch = now;
         }
         if (volumeCall.next >= 0) {
             auto &v = volumeCall;
@@ -1603,12 +1617,19 @@ struct SCCompanion {
         case Mode::Roll: {
             quiet = 0;
             const double wanted = scrolling ? wheelWay * mix(1.15, 3., ramp(250., 4500., wheelPace)) : 0.;
-            if (tumble.resumed(scrolling))
+            if (scrolling && tumble.part == Wheel::Stumble) {
+                tumble.begin(wheelWay);
+                easing.begin(.13);
+            } else if (tumble.resumed(scrolling)) {
                 easing.begin(.12);
+            }
             const double slice = since == now ? std::min(.033, dt) : dt;
+            const auto before = tumble.part;
             if (tumble.advance(phase, slice, opt.speed, wanted)) {
                 play(Mode::Stand, .10);
                 still();
+            } else if (before != Wheel::Stumble && tumble.part == Wheel::Stumble) {
+                easing.begin(.095);
             }
             break;
         }
@@ -1991,6 +2012,10 @@ struct SCCompanion {
         grasp += ((holding && mode == Mode::Stand && near ? 1. : 0.) - grasp) * closing(dt, .075);
         if (grasp < .01 && !holding)
             grasp = 0;
+        if (drag.active >= 0 || drag.airborne() || drag.low > 0) {
+            const auto v = track.velocity(now);
+            drag.step(dt,opt.speed,effort,body.turning,grasp,std::hypot(v.x,v.y)/unit,mode==Mode::Stand && near);
+        }
         startle = std::max(0., startle - dt / .3);
         const bool loading = loadingNow();
         waiting += ((loading ? 1. : 0.) - waiting) * closing(dt, .06);
@@ -2120,6 +2145,8 @@ struct SCCompanion {
         case Mode::Type:
             return {SCType, lift[0] > lift[1] ? .25 * lift[0] : .5 + .25 * lift[1]};
         case Mode::Roll:
+            if (tumble.part == Wheel::Stumble)
+                return {SCIdle, tumble.time / sc_clip(SCIdle).seconds};
             return {SCRoll, phase - std::floor(phase)};
         default:
             break;
@@ -2310,7 +2337,36 @@ struct SCCompanion {
         if (g.phase >= 1)
             g.active = 0;
     }
+    // Allow clearance for long plumes on turns and tall ears when hanging.
+    // Shift the local origin, then counter-shift the anchor on screen so
+    // every world position (including the grip) stays the same.
+    SCPoint gripFrame{};
+    SCPoint gripCamera{};
+    void frameGrip() {
+        if (mode != Mode::Stand || (grasp <= 0 && !(buttons & SCPrimary)))
+            return;
+        const Facing view(body.yaw,1);
+        double far = 0;
+        for (int i=0;i<model->tailLength;++i) {
+            const auto joint = model->rig.tail[i];
+            if (joint<0) break;
+            const auto &b = bones[joint];
+            const double end = view.floor(b.at + b.axes.y * (b.stretch.y * model->rig.length[joint])).x;
+            if (std::abs(end)>std::abs(far)) far=end;
+        }
+        // Reserve room for the fur and the outline on both sides.
+        const double shift = std::copysign(std::clamp(std::abs(far)-1.84,0.,.275),far);
+        const double down = .124 * drag.suspended();
+        if (!shift && !down) return;
+        const auto translation = view.rig({-shift,down / depth});
+        for(int i=0;i<model->rig.count;++i) bones[i].at = bones[i].at + translation;
+        gripFrame = {shift * spanFor(size),-down * spanFor(size)};
+    }
     void act(double dt) {
+        // Frame offsets belong to one tick. The pose solver replaces each
+        // animated joint, but leaves the costume attachment slots untouched.
+        if (gripFrame.x || gripFrame.y) bones = {};
+        gripFrame = {};
         const double spring = mode == Mode::Stand ? 5.2 * ramp(9., 15., std::abs(body.turning)) : 0.;
         hop = floating + 12.8 * std::sin(pi * startle) + spring + leapt;
         const bool attentive = mode == Mode::Stand || mode == Mode::Watch;
@@ -2340,7 +2396,7 @@ struct SCCompanion {
         if (mode == Mode::Type)
             p = typing();
         else if (mode == Mode::Roll)
-            p = tumble.pose(*model, at);
+            p = tumble.pose(*model, at, body.yaw);
         else if (mode == Mode::Wake && !longWake)
             // The ears react first. The run takes over at the first full
             // extension, leaving the slower stretch to a gentle wake.
@@ -2368,8 +2424,10 @@ struct SCCompanion {
             wobble(p);
             if (strike.on)
                 strikeOver(p, dt);
-            if (grasp > 0)
+            if (grasp > 0) {
                 holdOver(p);
+                if (naturalGrip()) drag.apply(p,*model,grasp);
+            }
         }
         if (meow >= 0) {
             // Natural calls are layered on top of locomotion. Apply a saved
@@ -2413,6 +2471,10 @@ struct SCCompanion {
             thought = Expression::take(p, dog(), clip, at, greeting.active, greeting.phase,
                                        greeting.side, stroke.active, after);
         }
+        trailActing.animate(p,thought,*model,dt,effort,body.turning,gait!=Still,
+            mode==Mode::Stand && !strike.on && !holding && !grasp && !greeting.active &&
+            !stroke.active && !balloon.busy() && meow<0 && !posing && !posture.active() &&
+            idleBeat.phase<0 && (!model->edits || model->edits->frames[clip].empty()));
         // The cached sleep and music loops are sampled out of order. Their
         // expression must be a function of phase alone, including act(0).
         if (clip == SCGroove || clip == SCSleep)
@@ -2430,6 +2492,7 @@ struct SCCompanion {
         s.grounded = hop < 1.4 && release < .65 && (mode == Mode::Stand || mode == Mode::Sit || mode == Mode::Watch ||
                                    mode == Mode::Load || mode == Mode::Held);
         s.lifted = mode == Mode::Stand ? striking() | (grasp > .02 ? 3u : 0u) : 0u;
+        if (mode == Mode::Stand && drag.airborne() && naturalGrip()) s.lifted |= 15u;
         if (idleBeat.phase>=0)
             s.lifted |= idle_act::lifted(*model,idleBeat.phase,idleBeat.side);
         s.lifted |= freePads;
@@ -2439,7 +2502,8 @@ struct SCCompanion {
         Vec along{};
         if (mode == Mode::Stand && grasp > .02) {
             const V3 spot = (p.legs[0].paw + p.legs[1].paw) * .5;
-            along = reachFor(p, 3, {spot.x, spot.y, 0}, aim, grasp);
+            const double hanging = naturalGrip() ? drag.suspended() : 0.;
+            along = reachFor(p, 3, {spot.x, spot.y, 0}, aim, grasp * (1. - hanging));
         } else if (strike.on) {
             const Pose hit = model->at(strike.side, .4);
             const unsigned mask = striking();
@@ -2460,6 +2524,7 @@ struct SCCompanion {
         drawn = p;
         solve(model->rig, drawn, bones);
         expression.finish(model->rig, drawn, bones);
+        frameGrip();
     }
     /// Both paws where the keys have them.
     Pose typing() const {
@@ -2473,6 +2538,9 @@ struct SCCompanion {
         for (double &b : p.blink)
             b = std::max(b, blink < .16 ? std::sin(pi * blink / .16) : 0.);
         return p;
+    }
+    bool naturalGrip() const {
+        return carrying == SCHoldNote && (!model->edits || model->edits->frames[SCGrip].empty());
     }
     /// Take hold of something from our own window, with his weight over it.
     void holdOver(Pose &p) {
@@ -2548,6 +2616,32 @@ struct SCCompanion {
         const auto want = roaming ? std::array<double, 4>{-9 * size, -9 * size, -9 * size, -9 * size} : extent();
         for (int i = 0; i < 4; i++)
             margin[i] += (want[i] - margin[i]) * (arriving || roaming ? 1. : closing(dt, .09));
+        // Slide the hanging body under the cursor by its rendered hand
+        // positions. Do not feed this camera adjustment back into pursuit.
+        SCPoint adjustment{};
+        if (model && drag.hang > 0 && mode == Mode::Stand && naturalGrip() && grasp > .01) {
+            const auto &rig = model->rig;
+            const auto wrist = (bones[rig.hand[0]].at + bones[rig.hand[1]].at) * .5;
+            const double span = spanFor(size);
+            const auto projected = screenOf(Facing(body.yaw,span).floor(wrist));
+            const auto goal = screenOf(aim-body.root);
+            const double w = ramp(0.,.65,drag.hang);
+            adjustment = {w*(goal.x-projected.x-gripFrame.x), w*(goal.y-projected.y+upright*span*wrist.z-gripFrame.y)};
+        }
+        // A roll or a click can interrupt the hang before its natural
+        // release. Ease the remaining offset rather than dropping it.
+        const double residual = distance(adjustment,gripCamera);
+        const double cap = 940. * unit * std::min(dt,.05);
+        if (residual > cap && residual > .001) {
+            const auto k = cap / residual;
+            adjustment = {gripCamera.x+(adjustment.x-gripCamera.x)*k,
+                          gripCamera.y+(adjustment.y-gripCamera.y)*k};
+        }
+        gripCamera = adjustment;
+        adjustment.x += gripFrame.x;
+        adjustment.y += gripFrame.y;
+        anchor.x += adjustment.x;
+        anchor.y += adjustment.y;
         const auto free = anchor;
         anchor = keepIn(anchor, margin);
         const bool nudged = distance(anchor, free) > 1.5 * scale;
@@ -2555,7 +2649,7 @@ struct SCCompanion {
 
         const auto ahead = facing(body.yaw);
         SCPoint contact = screenOf(ahead * body.reach(size));
-        contact = {contact.x + anchor.x, contact.y + anchor.y - handLift};
+        contact = {contact.x + anchor.x - adjustment.x, contact.y + anchor.y - handLift - adjustment.y};
         const double miss = distance(contact, pointer) / scale;
         const double enough = nudged ? 12. * unit / scale
                               : mode == Mode::Fall || mode == Mode::Purr || mode == Mode::Held ? 16.
@@ -2696,6 +2790,7 @@ struct SCCompanion {
         movedAt = -10;
         easing.begin(.20);
         weight.reset();
+        trailActing={};
         feet.reset();
         leaning = {};
         for (auto &r : rings)
@@ -2772,6 +2867,7 @@ struct SCCompanion {
         cue = -1;
         acting = -1;
         traveller.known = false;
+        living.active = false;
         actingMeme = 0;
         breathe(std::clamp(dt, 0., .05));
         resize(opt.size * scale * std::exp(swell));
@@ -2888,7 +2984,8 @@ struct SCCompanion {
     }
 
     SCOutput perform(SCOptions options, int clip, double at, SCPoint anchor, double yaw, double when,
-                     int meme = 0, double progress = 0, double side = 1, const SCRoamFrame *route = nullptr) {
+                     int meme = 0, double progress = 0, double side = 1, const SCRoamFrame *route = nullptr,
+                     const SCLivingActor *visitor = nullptr) {
         desktopTick = rehearsePop = false;
         windows.forget();
         balloon = {};
@@ -2902,7 +2999,9 @@ struct SCCompanion {
         unit = size / standardSize;
         cue = -1;
         if (!route) traveller.known = false;
-        if (clip != acting || meme != actingMeme) {
+        if ((visitor != nullptr) != living.active) easing.begin(.165);
+        if (!visitor) living.active = false;
+        if (!visitor && (clip != acting || meme != actingMeme)) {
             const double over = route ? RoamMotion::bridge(acting,clip) : .18;
             if (over>0) easing.begin(over);
         }
@@ -2922,7 +3021,13 @@ struct SCCompanion {
         snooze += dt / snoreSeconds;
         snoozing += ((clip == SCSleep ? 1. : 0.) - snoozing) * closing(dt, .06);
         shownAt = anchor;
-        if (model && (!route || !traveller.holding(*route))) {
+        if (visitor && model) {
+            if (!living.same(*visitor,dt)) {
+                living.sample(drawn,expression,easing,*model,*visitor,dt);
+                solve(model->rig,drawn,bones);
+                expression.finish(model->rig,drawn,bones);
+            }
+        } else if (model && (!route || !traveller.holding(*route))) {
             Pose p = route ? traveller.sample(*model,*route,dt,easing) : model->at(clip, at);
             if (route) traveller.act(p,*model,*route);
             if (meme) roamAct(p, *model, meme, progress, side);
@@ -2972,7 +3077,7 @@ struct SCCompanion {
         out.anchor = shownAt;
         out.lift = hop * unit;
         auto action = showing();
-        if (edgeVisit.sprint)
+        if (!living.active && edgeVisit.sprint)
             action = {edgeVisit.finish ? SCIdle : SCRun, edgeVisit.phase};
         if (balloon.playing())
             portraitOfPop(out);
@@ -2993,7 +3098,9 @@ struct SCCompanion {
         else {
             paint(*model, drawn, bones, body.yaw, size, out, action);
             out.face = expression.material(drawn);
-            if (edgeVisit.sprint) {
+            if (living.active) {
+                livingMarks(out);
+            } else if (edgeVisit.sprint) {
                 sprintDetails(*model, bones, edgeVisit.speed, edgeVisit.finish, edgeVisit.endingPhase, out);
             } else {
                 out.elevation += cameraReturn;
@@ -3036,6 +3143,7 @@ struct SCCompanion {
                               SCPortrait &out);
     void marks(SCPortrait &out) const;
     void portraitOfPop(SCPortrait &out) const;
+    void livingMarks(SCPortrait &out) const;
 };
 
 namespace {
@@ -3841,12 +3949,52 @@ void SCCompanion::portraitOfPop(SCPortrait &out) const {
     balloonMarks(out, balloon, size);
 }
 
+void SCCompanion::livingMarks(SCPortrait &out) const {
+    const auto &f=living.previous;
+    const double tile=sc_tile_for_size(size), t=f.eventPhase;
+    const SCPoint head=out.head=seen(bones[model->rig.head].at,body.yaw,out.span);
+    const double shadow=1.-ramp(.003,.295,f.lift/f.size);
+    for (int i=0;i<out.poolCount;++i)
+        out.pools[i][4]*=float(shadow);
+    // One readable accent at the payoff, clear of the eyes and paws.
+    auto accent=[&](int glyph,double a,double b,double sign) {
+        const double phase=(t-a)/(b-a);
+        if (!(phase>0 && phase<1)) return;
+        const double strength=living_pose::hold(phase,0,.19,.66,1.);
+        add(out,glyph,{head.x+sign*tile*(.132+.035*phase),head.y-tile*(.112+.111*phase)},
+            tile*.079*strength,strength,sign*.19);
+    };
+    switch (f.event) {
+    case SCLivePet: case SCLiveCuddle: case SCLiveGroom:
+        accent(SCMarkHeart,.44,.831,-f.side);
+        break;
+    case SCLiveStartle:accent(SCMarkBolt,.149,.481,f.side);break;
+    case SCLiveSteal:if (!f.lead) accent(SCMarkQuestion,.57,.92,f.side);break;
+    case SCLiveDizzy:
+        accent(SCMarkStar,.684,.901,f.side);
+        accent(SCMarkStar,.727,.953,-f.side);
+        break;
+    default:break;
+    }
+    if (snoozing>.01) snores(out,snooze,head,tile,snoozing);
+}
+
 void SCCompanion::marks(SCPortrait &out) const {
     const double tile = sc_tile_for_size(size), span = spanFor(size);
     const auto headBone = bones[model->rig.head];
     const SCPoint head = out.head = seen(headBone.at, body.yaw, span);
     const auto [clip, at] = showing();
-    if (greeting.active < 0) {
+    if (mode == Mode::Roll && tumble.part == Wheel::Stumble) {
+        const double t = tumble.time;
+        const double shine = ramp(.025, .23, t) * (1 - ramp(1.58, 1.99, t));
+        for (int i = 0; i < 5; ++i) {
+            const double a = tau * (i * .2 + tumble.way * (1.21 * t - .21 * t * t));
+            const double near = std::sin(a);
+            add(out, SCMarkStar, {head.x + tile * .177 * std::cos(a),
+                                 head.y + tile * (-.225 + .051 * near + .024 * std::sin(2 * a))},
+                tile * (.058 + .012 * near) * shine, shine, a * 1.6, near < -.14);
+        }
+    } else if (greeting.active < 0) {
         trickMarks(out, *model, bones, -greeting.active, greeting.phase, greeting.side);
     } else if (greeting.active) {
         reactionMarks(out, *model, bones, greeting.active, greeting.phase, greeting.side);
@@ -3897,6 +4045,12 @@ SCCompanion *sc_create(uint64_t seed) {
 void sc_destroy(SCCompanion *c) {
     delete c;
 }
+int32_t sc_drag_style(const SCCompanion *c) {
+    return c && c->holding == SCHoldNote ? c->drag.active : -1;
+}
+void sc_drag_start_at(SCCompanion *c, int32_t style) {
+    if (c && style >= 0 && style < SCDragCount) c->drag.next = style;
+}
 void sc_reset(SCCompanion *c) {
     if (c) {
         const int mode = c->pointerMode;
@@ -3907,7 +4061,9 @@ void sc_reset(SCCompanion *c) {
         const auto chance = c->closeChance;
         const auto lure = c->lure;
         const auto easing = c->easing; // so that he is eased into wherever he turns up next
+        const auto nextDrag = c->drag.next;
         *c = SCCompanion(c->random);
+        c->drag.next = nextDrag;
         c->world = world;
         c->napAfter = napAfter;
         c->dogBubbles = dogBubbles;
@@ -3926,6 +4082,8 @@ void sc_use_model(SCCompanion *c, const SCModel *model) {
     c->expression = {};
     c->earFollow = {};
     c->traveller.known = false;
+    c->living.active = false;
+    c->trailActing = {};
     c->longDog = {};
     const bool newSpecies = c->model && model && c->model->species != model->species;
     if (newSpecies) {
@@ -4205,6 +4363,23 @@ void sc_take_over(SCCompanion *c, const SCCompanion *from, SCPoint shift) {
 SCOutput sc_act(SCCompanion *c, SCOptions o, int32_t clip, double phase, SCPoint anchor, double yaw, double now) {
     return c && clip >= 0 && clip < SCClipCount ? c->perform(o, clip, phase, anchor, yaw, now) : SCOutput{};
 }
+SCOutput sc_living_act(SCCompanion *c, SCOptions o, const SCLivingActor *frame, double now) {
+    if (!c || !frame || frame->clip<0 || frame->clip>=SCClipCount ||
+        frame->event<0 || frame->event>=SCLiveEventCount || frame->move<0 || frame->move>SCLiveFollow ||
+        !(frame->size>0) || !std::isfinite(frame->anchor.x+frame->anchor.y+frame->size)) return {};
+    SCLivingActor f=*frame;
+    f.phase=sane(f.phase,0.,1.,0.);
+    f.eventPhase=sane(f.eventPhase,0.,1.,0.);
+    f.yaw=std::isfinite(f.yaw)?wrap(f.yaw):0.;
+    f.side=f.side<0?-1.:1.;
+    f.size=o.size=std::clamp(f.size,8.,2000.);
+    f.velocity={sane(f.velocity.x,-1.e6,1.e6,0.),sane(f.velocity.y,-1.e6,1.e6,0.)};
+    f.lift=sane(f.lift,0.,1.e6,0.);
+    auto out=c->perform(o,f.clip,f.phase,f.anchor,f.yaw,now,0,0.,f.side,nullptr,&f);
+    out.opacity=sane(f.opacity,0.,1.,1.);
+    out.velocity=std::hypot(f.velocity.x,f.velocity.y);
+    return out;
+}
 int32_t sc_roam_meme_count() { return roamActCount(); }
 int32_t sc_roam_meme_species(int32_t kind) { return roamActSpecies(kind); }
 const char *sc_roam_meme_name(int32_t kind) { return roamActName(kind); }
@@ -4227,7 +4402,10 @@ SCOutput sc_roam_pose(SCCompanion *engine, SCRoamFrame f, SCOptions opt, double 
         picture->markCount = 0;
         roamingMarks(*picture, *engine->model, engine->bones, act, f.memePhase, f.memeSide);
     }
-    const double visibility = (1 - std::clamp(f.air / f.size * 4., 0., 1.)) * (1 - f.fold) * (1 - f.sink);
+    // The lip covers one side. Keep a contact shadow under the paws
+    // that still touch the exposed desktop until the hips follow.
+    const double visibility = (1 - std::clamp(f.air / f.size * 4., 0., 1.))
+                            * (1 - .26 * f.fold) * (1 - f.sink);
     for (int i = 0; i < picture->poolCount; ++i)
         picture->pools[i][4] *= float(visibility);
     if (f.clip == SCSleep)

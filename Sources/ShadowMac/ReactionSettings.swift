@@ -21,6 +21,7 @@ struct ReactionSettings: View {
     @ObservedObject var prefs: Preferences
     @Environment(\.look) private var look
     let model: CatModel
+    var openSounds: () -> Void
     @State private var choosingGames=false
     @State private var adjustingOutput = false
 
@@ -30,7 +31,7 @@ struct ReactionSettings: View {
                 .help("Taps along and moves clear. Shadow never stores keys or text.")
             Divider()
             HStack(spacing:8) {
-                option("Music", "Playback and rhythm games", "music.note", $prefs.music)
+                option("Music", "Beat reactions", "music.note", $prefs.music)
                 Button("Games") { choosingGames=true }
                     .press(Press(kind:.bare,height:30,side:8,size:13))
                     .accessibilityLabel("Rhythm games")
@@ -46,8 +47,11 @@ struct ReactionSettings: View {
             option("Gestures", "Follows trackpad gestures", "hand.draw", $prefs.gestures)
             Divider()
             HStack(spacing: 8) {
-                option("Sounds", "Pet voices and effects", "waveform", $prefs.sound).help(
+                option("Sounds", "Voices & FX", "waveform", $prefs.sound).help(
                     prefs.movement.sounds)
+                Button("Library", action: openSounds)
+                    .press(Press(kind: .bare, height: 30, side: 6, size: 13))
+                    .accessibilityLabel("Sound library").help("Replace a sound or change its volume")
                 volume
             }
         }

@@ -1,4 +1,5 @@
 #include "Voice.hpp"
+#include "SoundLibrary.hpp"
 #include <mmsystem.h>
 
 namespace win {
@@ -12,6 +13,7 @@ class Speaker {
     std::atomic<double> volume{1};
     double trim = 1;
     bool busy = false;
+    HANDLE thread = nullptr;
     std::atomic<bool> fading{false};
     const HANDLE bell = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 
@@ -79,21 +81,33 @@ class Speaker {
         static auto *one = new Speaker; // until the program ends
         return *one;
     }
+    static Speaker &audition() {
+        // The Settings player must never take over a purr or queue a late
+        // preview behind a desktop sound. It has its own stop and gain.
+        static auto *one = new Speaker;
+        return *one;
+    }
+    bool active() {
+        const std::lock_guard<std::mutex> hold(lock);
+        return wanted || (busy && !fading);
+    }
     /// While there is one already, only what belongs right behind it still comes.
-    void play(const std::shared_ptr<const Voice::Sound> &s, double how, double strength, bool behind) {
+    bool play(const std::shared_ptr<const Voice::Sound> &s, double how, double strength, bool behind) {
         if (!s || s->samples.empty() || !bell)
-            return;
+            return false;
         const std::lock_guard<std::mutex> hold(lock);
         if (busy && !behind && !fading)
-            return;
-        static const HANDLE thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
+            return false;
         if (!thread)
-            return;
+            thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
+        if (!thread)
+            return false;
         wanted = s;
         volume = how;
         trim = strength;
         busy = true;
         SetEvent(bell);
+        return true;
     }
     void level(double how) { volume = how; }
     void fade() {
@@ -393,12 +407,15 @@ bool Voice::next(const Sound &s, size_t &at, double volume, bool fading, double 
     return true;
 }
 
-void Voice::match(const CatRef &who, double how) {
-    if (pet && who && pet->body == who->body && speed == how)
+void Voice::match(const CatRef &who, double how, const wstring &design) {
+    const auto &key = design.empty() && who ? who->name : design;
+    if (pet && who && pet->body == who->body && speed == how && owner == key &&
+        pet->movement() == who->movement())
         return;
     if (pet)
         quiet();
     pet = who;
+    owner = key;
     speed = how;
     loud = soft = nullptr;
     purring = nullptr;
@@ -412,7 +429,7 @@ void Voice::react(const SCOutput &f, const SCCompanion *from, bool allowed, doub
         hearing.clear();
     const Noise noise = hearing[from].listen(f, from, allowed);
     if (noise != Noise::None)
-        Foley::play(noise, volume, false, trim);
+        Foley::play(noise, volume, false, trim, owner);
     // Another pet on the same page cannot stop this one's purr.
     if (purring == from && (f.clip != SCPurr || !allowed)) {
         purring = nullptr;
@@ -494,11 +511,27 @@ void Voice::say(int cue, double volume, double trim) {
     const bool calls = cue == cueFor(family, true);
     if (!calls && cue != cueFor(family, false))
         return;
+    const auto entry = sounds::Library::here().playback(owner, sounds::Cue::voice(family, cue));
+    if (entry.gain <= 0) return;
     auto &s = calls ? loud : soft;
-    if (!s)
+    if (!entry.custom && !s)
         s = std::make_shared<const Sound>(sample(*pet, cue, speed, Foley::bank()));
-    Speaker::here().play(s, std::clamp(volume, 0., 1.), std::clamp(trim, 0., 1.), cue == SCVoicePurr);
+    auto clip = entry.custom ? std::make_shared<const Sound>(Sound{sounds::rate, 1, *entry.custom}) : s;
+    Speaker::here().play(clip, std::clamp(volume, 0., 1.), std::clamp(trim, 0., 1.) * entry.gain, cue == SCVoicePurr);
 }
+
+bool Voice::preview(const std::shared_ptr<const Sound> &clip, double level) {
+    stopPreview();
+    return std::isfinite(level) && level > 0 && clip && clip->rate > 0 && clip->channels > 0 &&
+           clip->samples.size() <= size_t(clip->rate) * clip->channels * 30 &&
+           Speaker::audition().play(clip, std::min(1., level), 1., true);
+}
+void Voice::previewLevel(double level) {
+    if (!std::isfinite(level) || level <= 0) stopPreview();
+    else Speaker::audition().level(std::min(1., level));
+}
+bool Voice::previewing() { return Speaker::audition().active(); }
+void Voice::stopPreview() { Speaker::audition().fade(); }
 
 void Voice::level(double volume) {
     if (!std::isfinite(volume) || volume <= 0)

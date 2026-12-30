@@ -9,7 +9,7 @@ struct RoamSettings {
     bool operator==(const RoamSettings &) const = default;
 };
 using Surface = SCRoamSurface;
-vector<Surface> surfaces(SCDisplay work, HWND game);
+vector<Surface> surfaces(SCDisplay work, HWND game, bool living = false);
 
 // ShadowCore owns movement and geometry. Keep the next toy and the last
 // visible frame here with the Windows renderer, separately for each pet.

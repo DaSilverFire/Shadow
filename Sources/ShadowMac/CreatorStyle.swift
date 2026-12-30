@@ -73,8 +73,10 @@ struct CreatorStyle: Codable, Equatable {
     var dabs: [FurDab] = []
     var topology: String?
     var expressions: FaceArt?
+    var detail: StudioDetail?
+    var version:Int { detail == nil ? (expressions == nil ? 2:3) : 4 }
     static let limit = 4096
-    enum Key: String, CodingKey { case face, parts, dabs, topology, expressions }
+    enum Key: String, CodingKey { case face, parts, dabs, topology, expressions, detail }
     init() {}
     static func validParts(_ parts: [WearPart]) -> Bool {
         guard parts.count <= 24 && parts.allSatisfy(\.valid) else {return false}
@@ -82,6 +84,7 @@ struct CreatorStyle: Codable, Equatable {
         return Set(bases).count == bases.count
     }
     var valid: Bool {
+        if let detail, detail.isEmpty || !detail.valid {return false}
         if let expressions, !expressions.valid || expressions == FaceArt() {return false}
         guard face.valid && Self.validParts(parts) && dabs.count <= Self.limit && dabs.allSatisfy(\.valid) else {return false}
         if let topology {
@@ -101,6 +104,7 @@ struct CreatorStyle: Codable, Equatable {
         let c = try decoder.container(keyedBy:Key.self)
         face = try c.decodeIfPresent(FaceSculpt.self,forKey:.face) ?? FaceSculpt()
         parts = try c.decodeIfPresent([WearPart].self,forKey:.parts) ?? []
+        if c.contains(.detail) {detail=try c.decode(StudioDetail.self,forKey:.detail)}
         expressions = try c.decodeIfPresent(FaceArt.self,forKey:.expressions)
         topology = try c.decodeIfPresent(String.self,forKey:.topology)
         if c.contains(.dabs) {
@@ -116,6 +120,7 @@ struct CreatorStyle: Codable, Equatable {
     func encode(to encoder: Encoder) throws {
         guard valid else { throw PetFileError.profile }
         var c = encoder.container(keyedBy:Key.self)
+        try c.encodeIfPresent(detail,forKey:.detail)
         try c.encodeIfPresent(expressions,forKey:.expressions)
         if face != FaceSculpt() { try c.encode(face,forKey:.face) }
         if !parts.isEmpty { try c.encode(parts,forKey:.parts) }

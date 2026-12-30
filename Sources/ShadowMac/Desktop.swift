@@ -132,12 +132,19 @@ final class Desktop: NSObject {
     private var pad: TouchPad?
     private lazy var pulse = Pulse { [weak self] in self?.tick() }
     private var portrait = SCPortrait()
+    private let company=LivingScene()
+    private var ledges=LivingWindowTrack()
+    private var contact:UInt32=0
+    private var soloPress=false
+    private var availableDesks=[Int]()
+    private var lastPickup:UInt32=0
     private var lastPoint = NSPoint.zero
     private var lastMoved = 0.0
     private var lastTick = 0.0
     private var cursorMode = false
     private var solo = false
     private(set) var selectingScreenshot = false
+    private let pointerGuide = PointerGuide()
     private var retryCursorAt = 0.0
     private var pendingAction: Clip?
     private var pendingPop = false
@@ -155,7 +162,7 @@ final class Desktop: NSObject {
     private var limits: [SCDisplay] = []
     private var ceiling = 0.0
     private var panels: [Int: CompanionPanel] = [:]
-    /// macOS asks for an administrator's password, and he has to be up there with it.
+    /// The OS owns the login, authentication and lock surfaces.
     private var lofty = false {
         didSet {
             guard lofty != oldValue else { return }
@@ -170,7 +177,7 @@ final class Desktop: NSObject {
     private var askedLoft = 0.0
     private func panel(on index: Int) -> CompanionPanel {
         if let there = panels[index] { return there }
-        let fresh = CompanionPanel(on: displays[index], lofty: lofty)
+        let fresh = CompanionPanel(on: displays[index])
         panels[index] = fresh
         return fresh
     }
@@ -201,7 +208,7 @@ final class Desktop: NSObject {
     private var wasLowPower = false
     private(set) var route = DesktopRoute(reason: .disabled)
     var reason: Suspension { route.reason }
-    private var desiredPointer: Int32 { route.pointerMode(preferences) }
+    private var desiredPointer: Int32 { LivingBuild.preview ? 0:route.pointerMode(preferences) }
     private var wantsDot: Bool { desiredPointer != 0 }
     var stateChanged: (() -> Void)?
 
@@ -220,6 +227,7 @@ final class Desktop: NSObject {
         album = CatAlbum(chosen)
         self.preferences = preferences
         self.sounds = sounds
+        sounds.petID = preferences.cat
         sounds.level = preferences.effectVolume
         sounds.match(chosen, speed: preferences.activeSpeed)
         guard CatRenderer.shared != nil, let instance = sc_create(UInt64.random(in: 1...UInt64.max)) else {
@@ -233,7 +241,7 @@ final class Desktop: NSObject {
         artWatch.changed = { [weak self] in self?.expedite() }
         surroundings.changed = { [weak self] in
             guard let self, self.reason == .active else { return }
-            if self.surroundings.screenshot { self.yieldForScreenshot() }
+            if self.surroundings.screenshot || self.surroundings.guide != nil { self.yieldForScreenshot() }
             self.expedite()
         }
         survey.changed = { [weak self] owner in
@@ -244,6 +252,15 @@ final class Desktop: NSObject {
             }
         }
         survey.surveyed = { [weak self] owner, windows in
+            if let self, self.reason == .active, self.outing == .none,
+               self.preferences.living.activeDesktop, self.preferences.living.layout.windows {
+                let riding=self.company.riding
+                self.ledges.observe(Self.perches(windows,ceiling:self.ceiling),at:ProcessInfo.processInfo.systemUptime,
+                                    smoothing:riding && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+                if riding {self.expedite()}
+                if NSEvent.pressedMouseButtons & 1 != 0 {return riding ? 0.038:0.13}
+                return riding ? 0.16:0.48
+            }
             guard let self, self.outing == .watching, self.explorer.active,
                   let seat = self.retreat?.seat, self.displays.indices.contains(seat) else { return nil }
             let settings = self.preferences.roaming
@@ -258,6 +275,18 @@ final class Desktop: NSObject {
     }
     deinit { sc_destroy(engine) }
 
+    static func perches(_ windows:[ScreenPlan.Window],ceiling:Double)->[SCRoamSurface] {
+        let own=ProcessInfo.processInfo.processIdentifier
+        return windows.lazy.filter {$0.owner != own && $0.id != 0 && $0.frame.width>16 && $0.frame.height>8}
+            .prefix(64).map { row in
+                let r=row.frame
+                let box=SCDisplay(left:r.minX,top:r.minY-ceiling,width:r.width,height:r.height)
+                return SCRoamSurface(key:row.id,box:box,perch:row.layer == 0 ? 1:0)
+            }
+    }
+    static func safeDesks(_ plan:ScreenPlan,count:Int)->[Int] {
+        Array((0..<count).lazy.filter {!plan.movies.blocked.contains($0) && !plan.occupied.contains($0)}.prefix(8))
+    }
     func start() {
         LoadingLiquid.warmUp()
         let center = NSWorkspace.shared.notificationCenter
@@ -309,6 +338,7 @@ final class Desktop: NSObject {
         refresh()
     }
     private func hideCat() {
+        pointerGuide.clear()
         for panel in panels.values { panel.hideCat() }
         #if SHADOW_AUDIT
             reportHidden()
@@ -345,6 +375,11 @@ final class Desktop: NSObject {
     }
     @objc private func launchActivity(_ note: Notification) {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        if LivingBuild.preview && LivingBuild.conflicts(app.bundleIdentifier) &&
+            note.name != NSWorkspace.didTerminateApplicationNotification {
+            preferences.living.desktopSession=false
+            return
+        }
         if Surroundings.captureTool(app.bundleIdentifier) {
             surroundings.lookAgain()
             expedite()
@@ -394,6 +429,8 @@ final class Desktop: NSObject {
         refresh(foreground: active)
     }
     @objc private func rebuildDisplays() {
+        pointerGuide.clear()
+        company.reset();ledges=LivingWindowTrack();availableDesks=[]
         explorer.leave(engine)
         survey.stop()
         sourceDisplay = nil
@@ -515,17 +552,37 @@ final class Desktop: NSObject {
     }
     func refresh(foreground: NSRunningApplication? = nil) {
         change()
+        sounds.petID = preferences.cat
         sounds.level = preferences.effectVolume
         sounds.match(model, speed: preferences.activeSpeed)
+        if !preferences.sound { sounds.quiet() }
+        let desk=preferences.living
+        if LivingBuild.preview && (!desk.desktopSession || LivingBuild.regularRunning) {
+            if desk.desktopSession {desk.desktopSession=false;return}
+            if pulse.running || reason != .disabled || survey.process != nil {
+                route=DesktopRoute(reason:.disabled)
+                suspend();survey.stop();gameMarker.hide();rhythm.stop();artWatch.follow(nil)
+                preferences.suspension = .disabled
+                preferences.gameFollower=nil
+                stateChanged?()
+            }
+            company.release()
+            return
+        }
+        if desk.activeDesktop {company.prepare(preferences,main:model)}
+        else {company.release();ledges=LivingWindowTrack()}
         sc_nap_after(engine, preferences.activeNap)
         let front = foreground ?? NSWorkspace.shared.frontmostApplication
         manners.enter(front?.bundleIdentifier ?? front?.localizedName ?? "")
-        if front?.bundleIdentifier == Loft.owner, !lofty {
+        if Loft.protected(front?.bundleIdentifier), !lofty {
             lofty = true
-            askedLoft = ProcessInfo.processInfo.systemUptime + 1.2 // its window is on the way
+            askedLoft = ProcessInfo.processInfo.systemUptime
+            pointerGuide.clear()
+            cursor.release(revoke: true, preserveShape: true)
+            cursorMode = false
         }
         let sleeping = screenAsleep || away || locked || displays.isEmpty
-        if solo != (preferences.pointerTheme != nil) {
+        if solo != (!LivingBuild.preview && preferences.pointerTheme != nil) {
             solo.toggle()
             followMusic(false)
             handOver()
@@ -575,7 +632,7 @@ final class Desktop: NSObject {
                 cursorMode = false
                 retryCursorAt = 0
                 if !preferences.cursorAvailable { preferences.cursorAvailable = true }
-            } else if !cursorMode && !selectingScreenshot {
+            } else if !cursorMode && !selectingScreenshot && !lofty && !IsSecureEventInputEnabled() {
                 // Ask ahead of the next refresh, which is when he takes over.
                 _ = cursor.prepare()
             }
@@ -613,7 +670,6 @@ final class Desktop: NSObject {
         } else {
             suspend()
         }
-        if !preferences.sound { sounds.quiet() }
         if changed { stateChanged?() }
     }
     func request(_ clip: Clip) {
@@ -662,15 +718,25 @@ final class Desktop: NSObject {
         }
         inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: MouseSample.mask) { [weak self] e in
             guard let self, self.reason == .active else { return }
+            if self.selectingScreenshot || self.lofty || IsSecureEventInputEnabled() {
+                self.expedite()
+                return
+            }
             #if SHADOW_AUDIT
                 self.audit?.event(e)
             #endif
             // Solo never drains the pet engine's input queue. Even a wheel
             // event or a quick press between two ticks must wake a hidden beam.
-            if self.solo { self.textMouse.wake() }
+            if e.type == .otherMouseDown && (2...4).contains(e.buttonNumber) {
+                self.contact |= UInt32(1)<<e.buttonNumber
+            }
+            if self.solo {
+                if [.leftMouseDown,.rightMouseDown,.otherMouseDown].contains(e.type) {self.soloPress=true}
+                self.textMouse.wake()
+            }
             else { self.mouseSample.note(e) }
             self.pad?.scrolled(e)
-            if e.type == .leftMouseDown && !self.survey.plan.movies.paused.isEmpty {
+            if e.type == .leftMouseDown && (self.company.riding || !self.survey.plan.movies.paused.isEmpty) {
                 self.survey.lookAgain(after: 0.04)
             }
             if e.type == .leftMouseDown || e.type == .rightMouseDown { self.expectMenu() }
@@ -778,6 +844,8 @@ final class Desktop: NSObject {
     private func stayHome(_ home: NSWindow?, _ mouse: NSPoint, on index: Int, now: Double) {
         edges.stop(engine)
         typingSpace.clear()
+        company.pause(now:now)
+        contact=0;lastPickup=0
         let moved = mouse != lastPoint
         if moved {
             lastPoint = mouse
@@ -830,6 +898,11 @@ final class Desktop: NSObject {
             }
             panel.surface.showDot(at: CGPoint(x: mouse.x - displays[index].frame.minX, y: mouse.y - displays[index].frame.minY),
                                   held: buttons, now: now)
+            let finish = solo && !text && home==nil && menuDepth==0 && !route.inGame
+                && !transition.active(at:now) && !surroundings.overDialog ? preferences.living.effects:CursorFinish()
+            panel.surface.decorate(nil,style:finish,point:displays[index].local(SCPoint(x:mouse.x,y:-mouse.y)),
+                click:soloPress,now:now,reduced:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,place:displays[index].local)
+            soloPress=false
         }
         if !panel.isVisible {
             panel.orderFrontRegardless()
@@ -844,7 +917,8 @@ final class Desktop: NSObject {
             stepAside(now)
             if solo { panel.hideCat() }
         }
-        pulse.next(after: now - lastMoved < 0.3 ? 0 : 0.1, moving: now - lastMoved < 0.3)
+        let brisk=now-lastMoved<0.3 || panel.surface.animatingInk
+        pulse.next(after:brisk ? 0:0.1,moving:brisk)
     }
     /// Another app needs the arrow, or something covers him. It gets the arrow back,
     /// and he waits beside it.
@@ -874,6 +948,9 @@ final class Desktop: NSObject {
         sc_loading(engine,0)
     }
     private func handOver() {
+        contact=0;lastPickup=0;soloPress=false
+        if company.wanted {company.reset()}
+        pointerGuide.clear()
         selectingScreenshot = false
         transition = WorkspaceTransition()
         deskTricks = DeskTricks()
@@ -1150,7 +1227,7 @@ final class Desktop: NSObject {
     private func present(_ frame: SCOutput, dotted: Bool, home: Int?, now: Double,
                          only: Int? = nil, repeatY: Double? = nil, text: TextMouse.Phase = .plain,
                          mark: CursorGlyph? = nil, roaming: SCRoamFrame? = nil, clicked: Bool = false,
-                         artTool: Int32 = 0)
+                         artTool: Int32 = 0, group:LivingScene?=nil, finish:CursorFinish=CursorFinish())
         -> (any: Bool, first: Int?, onSpace: Bool, playing: Bool)
     {
         let room = CatView.room(tile: frame.tile)
@@ -1171,7 +1248,8 @@ final class Desktop: NSObject {
                 continue
             }
             let visible = world.intersects(display.frame)
-            guard i == home || visible else {
+            let scene = availableDesks.contains(i) ? group:nil
+            guard i == home || visible || scene?.visible(on:display.frame)==true else {
                 panels[i]?.hideCat()
                 continue
             }
@@ -1188,12 +1266,19 @@ final class Desktop: NSObject {
             panel.surface.dreamsEnabled = frame.clip == Clip.sleep.rawValue && preferences.tricks
                 && (reason == .active || roaming?.asleep == true)
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            panel.surface.show(
-                model, portrait, frame, dotted: dotted, speaks: home == nil ? first == i : i == home, now: now,
-                foresee: { [engine] in Self.foresee(engine, $0) }, repeatY:repeatY,
-                chase:chase.active && !route.inGame ? chase:nil, roaming: roaming,
-                work: roaming == nil ? nil : display.open,
-                covers: roaming == nil ? nil : explorer.covers, clicked: clicked && i == home, place: display.local)
+            if visible || i==home {
+                panel.surface.show(
+                    model, portrait, frame, dotted: dotted, speaks: home == nil ? first == i : i == home, now: now,
+                    foresee: { [engine] in Self.foresee(engine, $0) }, repeatY:repeatY,
+                    chase:chase.active && !route.inGame ? chase:nil, cushion:scene?.cushion(0) ?? 0, roaming: roaming,
+                    work: roaming == nil ? nil : display.open,
+                    covers: roaming == nil ? nil : explorer.covers, clicked: clicked && i == home, place: display.local)
+            } else {
+                panel.surface.clearPrimary()
+            }
+            panel.surface.decorate(scene,style:i==home ? finish:CursorFinish(),
+                point:display.local(frame.hotspot),click:clicked && i==home,now:now,
+                reduced:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,place:display.local)
             if !panel.isVisible || relayer {
                 panel.orderFrontRegardless()
                 panel.lookAgain()
@@ -1228,6 +1313,8 @@ final class Desktop: NSObject {
         deskTricks.picked = nil
         guard !selectingScreenshot else { return }
         selectingScreenshot = true
+        contact = 0
+        soloPress = false
         cursor.release(revoke: true, preserveShape: true)
         cursorMode = false
         currentMode = 0
@@ -1238,6 +1325,8 @@ final class Desktop: NSObject {
         typingSpace.clear()
         textMouse = TextMouse()
         forgetArrows()
+        sounds.quiet()
+        if company.wanted { company.reset() }
         hideCat()
     }
 
@@ -1255,21 +1344,39 @@ final class Desktop: NSObject {
         guard reason == .active else { return }
         let mouse = NSEvent.mouseLocation
         let point = SCPoint(x: mouse.x, y: -mouse.y)
-        guard let index = displayIndex(at: mouse) else { return }
+        guard let index = displayIndex(at: mouse) else { pointerGuide.clear(); return }
         if survey.plan.movies.blocked.contains(index) {
+            pointerGuide.clear()
             refresh()
             return
         }
+        let secureInput = IsSecureEventInputEnabled()
+        if lofty {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - askedLoft > 0.25 {
+                askedLoft = now
+                lofty = Loft.protected(NSWorkspace.shared.frontmostApplication?.bundleIdentifier) || Loft.isNeeded
+            }
+        }
+        if secureInput || lofty { yieldForScreenshot() }
         if selectingScreenshot {
             let now = ProcessInfo.processInfo.systemUptime
             surroundings.look(at: mouse, now: now, closely: true, him: panels[index]?.windowNumber ?? 0)
             mouseSample = MouseSample()
             lastPoint = mouse
             lastTick = now
-            if surroundings.screenshot {
-                pulse.next(after: 0.05, moving: false)
+            if let context = PointerGuide.resolve(surroundings.guide, shield: surroundings.screenshot,
+                secureInput: secureInput, systemSession: lofty || locked || away || screenAsleep) {
+                let theme = preferences.pointerTheme
+                pointerGuide.show(context, at: mouse, display: displays[index], ceiling: ceiling,
+                    model: model, size: preferences.size, pet: !solo && theme == nil,
+                    held: context == .selection && NSEvent.pressedMouseButtons & 1 != 0, now: now,
+                    target: surroundings.number, reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                    style: theme?.style(size: preferences.themeSize) ?? preferences.dotStyle, theme: theme)
+                pulse.next(after: context == .systemOnly ? 0.05 : 1.0 / 60, moving: false)
                 return
             }
+            pointerGuide.clear()
             selectingScreenshot = false
             retryCursorAt = now
             suppressed = false
@@ -1290,10 +1397,6 @@ final class Desktop: NSObject {
         if !solo, let home, suppressed || stature <= Self.nearlyGone || !wantsDot {
             stayHome(home, mouse, on: index, now: now)
             return
-        }
-        if lofty, now - askedLoft > 0.4 {
-            askedLoft = now
-            lofty = Loft.isNeeded
         }
         let gesture = pad?.gesture ?? SCGesture()
         transition.track(gesture, at: now)
@@ -1460,9 +1563,28 @@ final class Desktop: NSObject {
         let carrying = drawing && !picture.isText && !typingSpace.parkedForWriting && !self.edges.animated
             && model.imported == nil && !picture.isBusy && sc_trick_active(engine) == 0 && sc_flourish_active(engine) == 0
         let tool = carrying ? preferences.drawingMode.tool(automatic: artWatch.automaticTool, clip: frame.clip) : 0
+        let desk=preferences.living
+        let safeDesk = home == nil && !covered && !covering && !transitioning && !lofty && menuDepth==0 &&
+            !route.inGame && route.follower==nil && !route.drawing && !picture.isText &&
+            !typingSpace.parkedForWriting && !typingSpace.recentlyTyped(now) && goal==1 &&
+            !survey.plan.occupied.contains(index) && !IsSecureEventInputEnabled()
+        let extras=safeDesk && desk.activeDesktop && wait==0 && !chase.active && !self.edges.animated &&
+            sc_trick_active(engine)==0 && sc_flourish_active(engine)==0 && gesture.live==0
+        let finish = safeDesk ? desk.effects:CursorFinish()
+        let mask=UInt32(desk.layout.pickup.rawValue)
+        let held=UInt32(NSEvent.pressedMouseButtons & 31)
+        if extras {
+            availableDesks=Self.safeDesks(survey.plan,count:displays.count)
+            company.advance(now:now,options:options,layout:desk.layout,pointer:point,
+                held:held,press:((held & ~lastPickup) | contact | input.pressed) & mask,
+                screens:availableDesks.map {displays[$0].open},displayIDs:availableDesks,
+                windows:desk.layout.windows ? ledges.surfaces(now):[],primary:frame,yaw:portrait.yaw,reduced:reduce)
+            company.replaceIfNeeded(&frame,&portrait)
+        } else if company.wanted {company.pause(now:now)}
+        contact=0;lastPickup=held
         let seen = present(frame, dotted:cursorMode, home:index, now:now,
                            only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text,mark:hint,
-                           clicked:input.pressed & 7 != 0,artTool:tool)
+                           clicked:input.pressed & 7 != 0,artTool:tool,group:extras ? company:nil,finish:finish)
         if let here = panels[index], surroundings.overDialog {
             surroundings.confirmDialogOrder(here, now: now)
         }
@@ -1480,6 +1602,8 @@ final class Desktop: NSObject {
         // the picture can stay up by itself.
         var delay = frame.nextTick
         if seen.playing { delay = 0.5 }
+        if extras {delay=ledges.moving(now) ? 0:min(delay,company.next)}
+        if finish.active && panels[index]?.surface.animatingInk==true {delay=min(delay,1.0/60)}
         if cursorMode { delay = min(delay, 0.12) }
         if loads.needsFrames || chase.active { delay = min(delay,1.0/60) }
         if pendingMeme != nil { delay = min(delay, 1.0/30) }

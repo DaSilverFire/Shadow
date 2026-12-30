@@ -11,7 +11,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 only=0; [[ "${1:-}" == --sign-only ]] && { only=1; shift; }
 [[ $# == 2 && -d "$1" ]] || { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 from="$(cd "$1" && pwd)"; mkdir -p "$2"; out="$(cd "$2" && pwd)"
-if [[ -e "$out/Shadow.app" || -e "$out/Shadow.dmg" ]]; then echo "There is one in $out already." >&2; exit 2; fi
+if [[ -e "$out/Shadow.app" || -e "$out/Shadow.dmg" || -e "$out/Shadow-Setup.pkg" || -e "$out/Shadow-Setup.unsigned.pkg" ]]; then echo "There is one in $out already." >&2; exit 2; fi
 sign="${SHADOW_SIGN:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 [[ -n "$sign" ]] || { echo "No Developer ID Application certificate in the keychain." >&2; exit 1; }
 team="$(sed -E 's/.*\(([A-Z0-9]+)\)$/\1/' <<<"$sign")"
@@ -82,7 +82,33 @@ else
 fi
 xcrun stapler validate "$app"
 spctl --assess --type execute --verbose "$app"
+# Build from exactly the app that passed Gatekeeper. A distribution
+# package uses a separate installer certificate and its own Apple ticket.
+builder="$root/Art/Pipeline/Living/macos_setup.sh"
+pkg="$area/Shadow-Setup.unsigned.pkg"
+bash "$builder" "$app" "$pkg"
+if [[ -n "${SHADOW_INSTALLER_SIGN:-}" ]]; then
+  signed="$area/Shadow-Setup.pkg"
+  productsign --sign "$SHADOW_INSTALLER_SIGN" --timestamp "$pkg" "$signed"
+  pkgutil --check-signature "$signed"
+  bash "$builder" --verify-only "$app" "$signed"
+  answer="$(xcrun notarytool submit "$signed" --keychain-profile "$profile" --wait --timeout 30m --output-format json)"
+  if [[ "$(plutil -extract status raw -o - - <<<"$answer")" != Accepted ]]; then
+    echo "The setup package was not accepted. Check the submission in $area." >&2
+    echo "$answer" > "$area/SetupResult.json"
+    exit 1
+  fi
+  xcrun stapler staple "$signed"
+  xcrun stapler validate "$signed"
+  spctl --assess --type install --verbose "$signed"
+  pkg="$signed"
+else
+  echo "Installer is for local verification only. Provide SHADOW_INSTALLER_SIGN and a notarytool profile for public setup." >&2
+fi
+bash "$builder" --verify-only "$app" "$pkg"
+cp "$pkg" "$out/$(basename "$pkg")"
+cmp "$pkg" "$out/$(basename "$pkg")"
 ditto --norsrc "$app" "$out/Shadow.app"
 cp "$image" "$out/Shadow.dmg"
 sent=0
-echo "Finished: $out/Shadow.app and $out/Shadow.dmg"
+echo "Finished $out/Shadow.app, $out/Shadow.dmg and $out/$(basename "$pkg")"

@@ -14,7 +14,8 @@ bool BrushMark::valid() const {
            layer >= 0 && layer < CreatorDesign::layers;
 }
 bool CreatorDesign::valid() const {
-    if (!expressions.valid() || dabs.size() > markLimit || (topology == 0) != dabs.empty() || parts.size() > SCWearLimit)
+    if (!detail.valid() || !expressions.valid() || dabs.size() > markLimit ||
+        (topology == 0) != dabs.empty() || parts.size() > SCWearLimit)
         return false;
     for (const int n : face.values)
         if (n < -100 || n > 100) return false;

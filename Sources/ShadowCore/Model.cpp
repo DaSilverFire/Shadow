@@ -375,6 +375,10 @@ SCModel *sc_model_load_actor(const void *file, uint64_t size, int32_t links) {
     }
     return model.release();
 }
+int32_t sc_paper_prick_ears(const SCModel *model) {
+    return model && model->species == SCSpeciesDog && model->earCrown > 0. && model->earDrop < .5;
+}
+
 int32_t sc_tail_joints(const SCModel *model) { return model ? model->tailLength : 0; }
 SCSpecies sc_model_species(const SCModel *model) {
     return model ? model->species : SCSpeciesCat;

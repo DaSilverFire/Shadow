@@ -6,8 +6,10 @@
 namespace win {
 using namespace workshop;
 
-CreatorRoom::CreatorRoom(CatRef pet, Profile p, const wstring &id, const wstring &directory, Tab tab, const wstring &suggested)
-    : source(std::move(pet)), current(source), draft(std::move(p)), book(draft.finish), proposed(suggested) {
+CreatorRoom::CreatorRoom(CatRef pet, Profile p, const wstring &id, const wstring &directory, Tab tab,
+                         const wstring &suggested, SavedPalette *swatches)
+    : source(std::move(pet)), current(source), draft(std::move(p)), book(draft.finish), proposed(suggested),
+      palette(swatches ? swatches : &localPalette) {
     if (!source || source->imported || draft.fit) throw std::runtime_error("Select a built-in pet to use Creator.");
     draft.base = source->name;
     draft.face.clear();
@@ -16,6 +18,17 @@ CreatorRoom::CreatorRoom(CatRef pet, Profile p, const wstring &id, const wstring
     brush.radius = savedBrush;
     brush.color = 0xffe9ba;
     editor = std::make_unique<FaceDesk>(*this);
+    const auto &detail = book.design().detail;
+    if (detail.faceStyle() || detail.ears() || detail.furStyle()) {
+        detailing = true;
+        editor->designing = false;
+        detailPage = detail.eyeL || detail.eyeR || detail.pupil ? DetailTab::Eyes :
+                     detail.brow || detail.lash ? DetailTab::Brows : detail.ears() ? DetailTab::Ears :
+                     detail.hair ? DetailTab::Hair : DetailTab::Fur;
+        if (detail.eyeL != detail.eyeR) eyeSide = 1;
+        if (detail.earL != detail.earR || detail.lengthL != detail.lengthR || detail.tiltL != detail.tiltR)
+            earSide = 1;
+    }
     choose(tab);
     try {
         store = std::make_shared<CreatorStore>(directory, id, source->name);
@@ -90,6 +103,8 @@ void CreatorRoom::choose(Tab page) {
 }
 void CreatorRoom::chooseMount(int mount) {
     book.chooseMount(mount);
+    placing = !book.decal();
+    if (book.decal()) editDecal(book.selectedDecal());
     view = 0;
     pan = {};
     yaw = mount == SCWearBackpack ? -2.70 : mount == SCWearCollar ? -.63 : 0.;
@@ -108,6 +123,13 @@ void CreatorRoom::history(Ui &u, bool redo) {
     if (!redo && !book.canUndo()) return;
     editor->history();
     book.undo(redo);
+    // An interrupted slider still owns the pointer until release. Drop that
+    // capture now so a queued mouse-up cannot apply the value a second time.
+    if (u.in.held) u.forget();
+    if (paintingItem()) {
+        placing = !book.decal();
+        if (book.decal()) editDecal(book.selectedDecal());
+    }
     drag = Drag::None;
     compare = moving = playing = false;
     message.clear();
@@ -118,6 +140,7 @@ void CreatorRoom::reset(Ui &u) {
         if (book.stamping() >= 0) book.removeStamp();
         else if (!book.design().dabs.empty()) open(u, Menu::Clear);
     } else if (mode == Face) {
+        if (detailing) { resetDetail(u); return; }
         if (editor->active()) { editor->confirmReset(u); return; }
         auto d = book.design();
         auto &f = d.face;
@@ -127,26 +150,40 @@ void CreatorRoom::reset(Ui &u) {
         if (feature == Nose) f[FacePlan::Nose] = 0;
         if (feature == Cheeks) f[FacePlan::Cheeks] = 0;
         book.change(std::move(d));
+    } else if (accessory == AccessoryTab::Motion) {
+        auto d = book.design();
+        d.detail.bounce = 0;
+        book.change(std::move(d));
+    } else if (paintingItem()) {
+        decalSize = 100;
+        decalColor = 0xf8bc39;
+        if (!placing && book.decal())
+            book.replaceDecal({book.mount(), decalTool, 0, 0, decalSize, decalColor});
     } else if (const auto *p = book.part()) book.replacePart(CreatorBook::newPart(p->mount, p->shape));
     u.again();
 }
-void CreatorRoom::add(Ui &u, vector<WearPart> pieces, bool swap, bool confirmed) {
+void CreatorRoom::add(Ui &u, vector<WearPart> pieces, bool swap, bool confirmed,
+                      std::optional<vector<EnamelMark>> paint) {
     if (pieces.empty()) return;
     const int mount = pieces.front().mount;
-    if (swap && book.design().has(mount) && !confirmed) {
+    if (swap && !confirmed && (book.design().has(mount) ||
+        std::any_of(book.design().detail.decals.begin(), book.design().detail.decals.end(),
+                    [=](const auto &m) { return m.mount == mount; }))) {
         requested = std::move(pieces);
+        requestedPaint = std::move(paint);
         replace = true;
         open(u, Menu::Replace);
         return;
     }
-    switch (book.add(pieces, swap, confirmed)) {
+    switch (book.add(pieces, swap, confirmed, paint)) {
     case CreatorBook::Fit::Conflict:
         requested = std::move(pieces);
+        requestedPaint = std::move(paint);
         replace = swap;
         open(u, Menu::Conflict);
         return;
     case CreatorBook::Fit::Full:
-        notice(u, L"Use up to 24 parts per pet. Remove a part to make room.");
+        notice(u, L"Each pet can wear 24 parts and 32 paint marks. Remove one to make room.");
         break;
     case CreatorBook::Fit::Invalid:
         notice(u, L"That spot already has a base. Select it to make changes.");
@@ -245,7 +282,7 @@ CreatorRoom::Result CreatorRoom::draw(Ui &u, House &house, Box all, vector<Box> 
         else u.isolate();
         const auto shownMenu = menu;
         u.enabled = true;
-        const auto choice = dialog(u, all);
+        const auto choice = dialog(u, all, house);
         if (shownMenu != menu) u.forget();
         if (choice != Editing) result = choice;
     }
@@ -273,16 +310,23 @@ CreatorRoom::Result CreatorRoom::draw(Ui &u, House &house, Box all, vector<Box> 
 void CreatorRoom::tools(Ui &u, Box box) {
     if (mode == Face) {
         const auto selected = u.segments(id("face workspace"), {box.x, box.y, box.w - 7, 36},
-                                         {L"Sculpt", L"3D & drawn"}, editor->active() ? 1 : 0);
-        if (selected >= 0 && (selected == 1) != editor->active()) editor->show(u, selected == 1);
+                                         {L"Sculpt", L"3D & drawn", L"Details"},
+                                         detailing ? 2 : editor->active() ? 1 : 0);
+        if (selected >= 0 && selected != (detailing ? 2 : editor->active() ? 1 : 0)) {
+            detailing = selected == 2;
+            editor->show(u, selected == 1);
+            u.jump(id("detail list"), 0);
+        }
         box.y += 43;
         box.h -= 43;
+        if (detailing) { detailTools(u, box); return; }
         if (editor->active()) { editor->controls(u, box); return; }
     }
+    if (mode == Wearables) { wearPages(u, box); return; }
     const Id key = id("work list", mode);
     MakerList list(u, key, lastFocus, box, listSize[mode]);
     const Box b = list.content();
-    const double bottom = mode == Paint ? paintTools(u, b) : mode == Face ? faceTools(u, b) : wearTools(u, b);
+    const double bottom = mode == Paint ? paintTools(u, b) : faceTools(u, b);
     list.end();
     const double height = std::ceil(bottom - b.y + 9.);
     if (height != listSize[mode]) {

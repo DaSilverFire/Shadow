@@ -1,4 +1,6 @@
 #include "WanderArt.hpp"
+#include "PaperArch.hpp"
+#include "PaperBounds.hpp"
 #include "Toys.hpp"
 
 namespace win {
@@ -6,6 +8,9 @@ namespace {
 constexpr Tone dark{.095, .063, .153};
 constexpr Tone day{1., .958, .774};
 constexpr double circle = 6.283185307179586;
+// The lighting program requires five float4 parameters followed by the
+// same 64 cover rectangles for the back and front passes.
+static_assert(offsetof(Studio::Paper, windows) == 5 * 16 && sizeof(Studio::Paper) == 69 * 16);
 void dust(Ui &u, Spot center, double size, double amount) {
     if (amount < .005)
         return;
@@ -94,13 +99,13 @@ Spot play(Ui &u, const Wander::Frame &f, const Cat &pet, const SCPortrait &pose,
 }
 // A low ridge with two soft peaks moves under the wallpaper. Its translucent
 // highlights and shadows shade the existing background without reading it.
-void bulge(Ui &u, Spot p, double size, const Wander::Frame &f) {
-    const double amount = f.ripple;
+void bulge(Ui &u, Spot p, double size, double amount, const SCRoamPaper &motion) {
     if (amount <= .002)
         return;
-    const double step = std::sin(f.age * 16);
-    p.y += size * (.023 * step - .21);
-    const double width = size * (.43 + .018 * step), height = size * (.152 - .012 * step);
+    const double step = std::sin(motion.tread);
+    p.x += size * motion.pressureX;
+    p.y += size * (motion.pressureY + .023 * step - .21);
+    const double width = size * .43 * (1. + .116 * step), height = size * .152 * (1. - .076 * step);
     for (int i = 0; i < 10; ++i) {
         const double q = i / 9.;
         u.oval(p + Spot{.06 * size, (.064 + .035 * q) * size}, width * (.76 + q * .53), height * (.71 + .44 * q),
@@ -131,51 +136,116 @@ void bulge(Ui &u, Spot p, double size, const Wander::Frame &f) {
         vector<Spot> crease;
         for (int j = 0; j <= 7; ++j) {
             const double v = j / 7.;
-            crease.push_back({p.x - f.direction * width * (.76 + .63 * v),
+            crease.push_back({p.x - motion.heading * width * (.76 + .63 * v),
                               p.y + i * height * (.7 + .21 * v - .71 * v * v)});
         }
         u.line(crease, with(i < 0 ? white : dark, amount * .14), std::max(.8, .012 * size));
     }
 }
 
-// The strip is attached to the physical side of the work area at both ends.
-// The paper curls inwards in the middle and relaxes behind the tail.
+// Direct2D fallback for drivers without the optional relief shader. Keep
+// the same bottom pin, opening, lifted crease and order as the lit passes.
 struct PaperEdge {
-    Spot at;
-    double side, size, amount;
-    Spot point(double v, double depth) const {
-        const double q = 1. - v * v;
-        const double lift = q * q * (1. - .19 * v);
-        return {at.x - side * size * amount * lift * depth, at.y + size * (v * (.89 + .12 * amount) - .24)};
+    Spot corner;
+    double side, size, lift, reach, sink;
+    bool entry;
+    Spot point(double d, double v) const {
+        return {corner.x - side * size * d, corner.y - size * v};
     }
-    vector<Spot> contour(double depth) const {
+    vector<Spot> contour(double level) const {
         vector<Spot> line;
-        line.reserve(35);
-        for (int i = 0; i <= 34; ++i)
-            line.push_back(point(i / 17. - 1, depth));
+        line.reserve(33);
+        for (int i = 0; i <= 32; ++i) {
+            const double s = i / 32., t = std::min(1., s * 1.24);
+            const double lip = lift * (1. - s) * (1.17 - .24 * s);
+            const double top = lift * std::min(1.17 - .17 * t * t, (1. - s) * 5.166667);
+            line.push_back(point(reach * 1.24 * s, lip + (top - lip) * level));
+        }
         return line;
     }
-    void cast(Ui &u) const {
-        if (amount <= .001)
+    void canopy(Ui &u, bool front) const {
+        const PaperArch arch{reach, lift, sink};
+        const auto span = arch.span();
+        if (span <= .001)
             return;
-        for (int i = 0; i < 9; ++i)
-            u.shape(contour(1.07 - i * .074), with(dark, .054 * amount));
-    }
-    void turn(Ui &u) const {
-        if (amount <= .001)
-            return;
-        const double opacity = std::clamp(amount * 3., 0., 1.);
-        // The back of the lifted sheet rolls from warm grey to a narrow
-        // bright crease. Leave a little shadow at the outside edge.
-        constexpr Tone paper{.979, .97, .925}, underside{.59, .59, .65};
-        u.shape(contour(.78), with(underside, opacity));
-        for (int i = 0; i < 14; ++i) {
-            const double k = i / 13.;
-            u.shape(contour(.76 - .64 * k), with(mix(paper, underside, .13 + .80 * k * k), opacity * .52));
+        const auto rim = [&](double d, double k) {
+            const auto at = arch.at(d);
+            return point(d, at.height + k * at.thickness);
+        };
+        if (!front) {
+            vector<Spot> opening{corner};
+            for (int i = 0; i <= 40; ++i)
+                opening.push_back(rim(span * i / 40., 0.));
+            u.shape(opening, with(dark, .97 * ramp(0., 1.7, lift * size * u.k)));
         }
-        u.shape(contour(.135), with(dark, opacity * .24));
-        u.line(contour(.77), with(white, opacity * .9), std::max(.8, size * .018 * amount));
-        u.line(contour(.12), with(dark, .24 * opacity), std::max(.7, size * .012 * amount));
+        // The roll is drawn behind the reaching paw until the head goes
+        // under the overhang. Its shadow travels towards the tail.
+        constexpr Tone paper{.961, .911, .828}, shadow{.313, .242, .263};
+        for (int i = 0; i < 40; ++i) {
+            const auto d = span * (i + .5) / 40.;
+            const auto alpha = (front ? arch.shelter(d) : 1.) * ramp(0., .046, arch.at(d).height) *
+                               ramp(0., 1.7, arch.at(d).thickness * size * u.k);
+            if (alpha < .001) continue;
+            const double a = span * i / 40., b = span * (i + 1) / 40.;
+            u.shape({rim(a, 0), rim(b, 0), rim(b, 1), rim(a, 1)}, with(paper, alpha));
+            u.shape({rim(a, 0), rim(b, 0), rim(b, .28), rim(a, .28)}, with(shadow, .88 * alpha));
+        }
+    }
+    void paint(Ui &u, bool front) const {
+        if (lift <= .001)
+            return;
+        if (entry) {
+            canopy(u, front);
+            return;
+        }
+        if (reach <= .001)
+            return;
+        auto seam = contour(0);
+        const double alpha = std::min(1., lift * size * u.k * .46);
+        if (!front) {
+            auto pocket = seam;
+            pocket.push_back(corner);
+            u.shape(pocket, with(dark, .97 * alpha));
+        }
+        if (alpha < .001)
+            return;
+        constexpr Tone ivory{1., .971, .867}, underside{.633, .58, .583};
+        for (int i = 0; i <= 7; ++i) {
+            const double k = 1. - i / 8.;
+            auto fold = contour(k);
+            fold.insert(fold.end(), seam.rbegin(), seam.rend());
+            u.shape(fold, with(mix(underside, ivory, ramp(.05, .8, k)), alpha));
+        }
+        u.line(seam, with(white, .94 * alpha), std::max(.8, size * .009));
+    }
+    // Last resort when the driver rejects both optional shaders. A
+    // single offscreen pose is clipped in narrow columns along the same
+    // curve. No screen readback or repeated skinning is needed.
+    void crawl(Ui &u, const Studio::Canvas &pet, Box bounds) const {
+        const PaperArch arch{reach, lift, sink};
+        const auto show = [&](double a, double b, double y, double h, double opacity) {
+            if (h <= 0 || opacity <= 0 || a >= b) return;
+            u.clip({corner.x - side * (side < 0 ? a : b), y, b - a, h});
+            u.picture(pet.page.get(), bounds, opacity);
+            u.unclip();
+        };
+        const double width = std::min(bounds.w, size * (arch.depth() + .08));
+        const int n = std::clamp(int(std::ceil(width * u.k)), 1, 96);
+        for (int i = 0; i < n; ++i) {
+            const double a = width * i / n, b = width * (i + 1) / n, d = (a + b) / (2. * size);
+            const double height = size * arch.at(d).height, under = arch.shelter(d);
+            show(a, b, bounds.y, bounds.h - height, 1. - under);
+            show(a, b, corner.y - height, height, 1. - .44 * under);
+        }
+        show(width, bounds.w, bounds.y, bounds.h, 1.);
+    }
+    // The far corner still opens around the side on the return trip.
+    RECT crop(RECT r, double scale) const {
+        const LONG end = LONG(std::round((corner.x - side * size * reach * 1.24) * scale));
+        if (side < 0) r.left = std::max(r.left, end);
+        else r.right = std::min(r.right, end);
+        r.bottom = std::min(r.bottom, LONG(std::round(corner.y * scale)));
+        return r;
     }
 };
 } // namespace
@@ -184,97 +254,23 @@ SCOutput poseWander(SCCompanion *engine, const Wander::Frame &f, SCOptions opt, 
     return sc_roam_pose(engine, f, opt, t, &pose);
 }
 
-static Studio::Paper relief(const Cat &cat, const Wander::Frame &f, Spot p, double scale) {
-    const bool under = f.move == Wander::Under;
-    // Facing the seam on entry, then moving away from it behind the paper.
-    const float direction = float(f.move == Wander::Dive ? -f.direction : f.direction);
-    const double amount = under && f.cover ? 1 : f.ripple;
-    const double speed = std::clamp(f.pace / (6. * f.size), 0., 1.);
+Studio::Paper paperLayers(const Wander::Frame &f, const SCRoamPaper &motion, Spot p, double scale) {
+    // An explicit cover clips individual pixels. Applying the planner's
+    // global fade as well would hide the part still outside the window.
+    const double amount = f.move == Wander::Under && f.cover ? 1 : f.ripple;
     Studio::Paper r{
         {float(p.x * scale), float(p.y * scale), float(f.size), float(std::fmod(f.age, 4096.))},
-        {direction, float(amount), float(std::fmod(f.age * 14.25, circle)), float(speed)},
-        {.193f, .093f, 0, 1},
-        {float(f.fold), float(f.direction), 0, 0}};
-    // Silhouettes stay recognizable even when there is no fur showing.
-    switch (cat.family) {
-    case SCSpeciesDog:
-        r.features[0] = .105f;
-        r.features[1] = .139f;
-        r.features[2] = .07f;
-        break;
-    case SCSpeciesRabbit:
-        r.features[0] = cat.longEars() ? .353f : .192f;
-        r.features[1] = .10f;
-        r.features[3] = .35f;
-        break;
-    case SCSpeciesFox:
-        r.features[0] = cat.longEars() ? .31f : .225f;
-        r.features[2] = .075f;
-        r.features[3] = 1.36f;
-        break;
-    case SCSpeciesOtter:
-        r.features[0] = .088f;
-        r.features[1] = .089f;
-        r.features[2] = .045f;
-        r.features[3] = 1.08f;
-        break;
-    case SCSpeciesFerret:
-        r.features[0] = .12f;
-        r.features[1] = .10f;
-        r.features[2] = .065f;
-        r.features[3] = .92f;
-        break;
-    case SCSpeciesSquirrel:
-        r.features[0] = 0.147f;
-        r.features[1] = 0.086f;
-        r.features[2] = 0.019f;
-        r.features[3] = 1.49f;
-        break;
-    case SCSpeciesSkunk:
-        r.features[0] = 0.089f;
-        r.features[1] = 0.086f;
-        r.features[2] = 0.061f;
-        r.features[3] = 1.55f;
-        break;
-    case SCSpeciesHamster:
-        r.features[0] = 0.118f;
-        r.features[1] = 0.08f;
-        r.features[2] = 0.026f;
-        r.features[3] = 0.14f;
-        break;
-    case SCSpeciesGuineaPig:
-        r.features[0] = 0.073f;
-        r.features[1] = 0.104f;
-        r.features[2] = 0.043f;
-        r.features[3] = 0.0f;
-        break;
-    case SCSpeciesWolf:
-        r.features[0] = 0.212f;
-        r.features[1] = 0.107f;
-        r.features[2] = 0.114f;
-        r.features[3] = 1.23f;
-        break;
-    case SCSpeciesBear:
-        r.features[0] = 0.138f;
-        r.features[1] = 0.14f;
-        r.features[2] = 0.069f;
-        r.features[3] = 0.23f;
-        break;
-    case SCSpeciesRedPanda:
-    case SCSpeciesRaccoon:
-        r.features[0] = .155f;
-        r.features[1] = .122f;
-        r.features[3] = 1.37f;
-        break;
-    default:
-        break;
-    }
+        {0, float(amount), float(f.sink), f.move == Wander::Emerge ? 1.f : 0.f},
+        {},
+        {float(motion.curl), f.direction < 0 ? -1.f : 1.f, 0, 0},
+        {float(motion.pressureX), float(motion.pressureY), float(motion.pinch), 0}};
     if (f.cover) {
+        const auto sheet = PaperBounds::around(r.edge[1], r.edge[0] > .001f);
         size_t n = 0;
         for (const auto &b : *f.cover) {
             const double x = (b.left - f.anchor.x) / f.size, y = (b.top - f.anchor.y) / f.size;
             const double right = x + b.width / f.size, bottom = y + b.height / f.size;
-            if (x > 1.21 || right < -1.21 || y > .91 || bottom < -1.41)
+            if (x > sheet.right || right < -sheet.left || y > sheet.bottom || bottom < -sheet.top)
                 continue;
             auto &a = r.windows[n++];
             a[0] = float(x);
@@ -290,51 +286,77 @@ static Studio::Paper relief(const Cat &cat, const Wander::Frame &f, Spot p, doub
 }
 bool drawWander(Ui &u, const Cat &pet, const SCPortrait &pose, const Wander::Frame &f, Spot p, const Box &clip) {
     const double size = f.size / u.k;
-    const PaperEdge paper{{p.x + f.direction * size * .94, p.y}, f.direction, size, f.fold};
+    const auto motion = f.underground() ? sc_roam_paper(f) : SCRoamPaper{};
+    const bool leaving = f.move == Wander::Emerge;
+    const double lift = motion.curl * (leaving ? 1. + .39 * ramp(.08, .36, f.sink) : 1.);
+    const PaperEdge paper{{p.x + f.direction * size * .94, p.y + size * .38}, f.direction, size,
+                          lift, motion.pinch, f.sink, f.move == Wander::Dive};
     u.clip(clip);
     if (f.air > .001 && f.air < .98 * f.size) {
         const double v = std::clamp(f.air / f.size, 0., 1.);
         const auto center = p + Spot{0, f.air / u.k};
         u.oval(center, size * (.38 - .15 * v), size * (.075 - .03 * v), with(dark, .18 * (1 - v)));
     }
+    const RECT patch{LONG(std::floor(clip.x * u.k)), LONG(std::floor(clip.y * u.k)),
+                     LONG(std::ceil(clip.right() * u.k)), LONG(std::ceil(clip.bottom() * u.k))};
+    Studio::Paper params{};
     bool shaded = false;
     if (f.underground()) {
-        auto params = relief(pet, f, p, u.k);
-        const RECT patch{LONG(std::floor(clip.x * u.k)), LONG(std::floor(clip.y * u.k)),
-                         LONG(std::ceil(clip.right() * u.k)), LONG(std::ceil(clip.bottom() * u.k))};
+        params = paperLayers(f, motion, p, u.k);
         u.lift();
-        shaded = u.studio.paper(*u.page, params, patch);
+        // The hidden animal can turn independently of the physical fold.
+        // Only the relief sees its heading. Keep the planner frame intact.
+        SCRoamFrame stance = f;
+        stance.direction = motion.heading;
+        shaded = u.studio.paper(*u.page, params, patch, pet, stance);
         u.lower();
         if (!shaded) {
-            bulge(u, p, size, f);
-            paper.cast(u);
+            // Without the pixel mask, never paint over another window.
+            if (params.edge[3] > 0) {
+                u.unclip();
+                return true;
+            }
+            bulge(u, p, size, f.move == Wander::Under ? f.ripple : params.travel[1], motion);
+            paper.paint(u, false);
         }
     }
     play(u, f, pet, pose, p, clip, false);
     bool ok = true;
     if (f.sink < .999) {
         const bool slipping = f.move == Wander::Dive || f.move == Wander::Emerge;
-        // Clip to the work area during the sideways step. Only the pet
-        // moves under the fold. The open window and the real cursor stay put.
-        const double x0 = slipping && paper.side < 0 ? std::max(clip.x, paper.at.x) : clip.x;
-        const double x1 = slipping && paper.side > 0 ? std::min(clip.right(), paper.at.x) : clip.right();
-        const RECT bounds{LONG(std::floor(x0 * u.k)), LONG(std::floor(clip.y * u.k)),
-                          LONG(std::ceil(x1 * u.k)), LONG(std::ceil(clip.bottom() * u.k))};
-        const double x = p.x + f.direction * f.sink * 1.88 * size;
+        // The card is behind the animal. Only the moving return of the
+        // sheet hides the finished fur. Never translate the cursor or card.
+        const auto at = p + Spot{motion.dx * size, motion.dy * size};
+        std::shared_ptr<Studio::Canvas> plain;
+        Box box{};
         u.lift();
-        ok = u.studio.draw(pet, pose, *u.page, x * u.k, p.y * u.k, true, true, &bounds);
+        if (slipping)
+            ok = u.studio.paperPet(pet, pose, *u.page, at.x * u.k, at.y * u.k, patch, params);
+        if (!ok && !shaded && paper.entry && f.sink > .0005) {
+            const Size pixels{int(std::ceil(2.7 * f.size)), int(std::ceil(2. * f.size))};
+            plain = u.studio.canvas(pixels);
+            if (plain && plain->page) {
+                box = {paper.corner.x - (paper.side > 0 ? pixels.wide / u.k : 0.),
+                       paper.corner.y - pixels.high / u.k, pixels.wide / u.k, pixels.high / u.k};
+                u.studio.clear(*plain);
+                ok = u.studio.draw(pet, pose, *plain, (at.x - box.x) * u.k, (at.y - box.y) * u.k);
+            }
+        } else if (!slipping || (!ok && !shaded)) {
+            const auto bounds = leaving ? paper.crop(patch, u.k) : patch;
+            ok = bounds.right <= bounds.left || bounds.bottom <= bounds.top ||
+                 u.studio.draw(pet, pose, *u.page, at.x * u.k, at.y * u.k, true, true, &bounds);
+        }
         u.lower();
+        if (plain && ok)
+            paper.crawl(u, *plain, box);
     }
-    if (shaded && f.fold > .001) {
-        auto params = relief(pet, f, p, u.k);
+    if (shaded && motion.curl > .001) {
         params.edge[2] = 1;
-        const RECT patch{LONG(std::floor(clip.x * u.k)), LONG(std::floor(clip.y * u.k)),
-                         LONG(std::ceil(clip.right() * u.k)), LONG(std::ceil(clip.bottom() * u.k))};
         u.lift();
-        u.studio.paper(*u.page, params, patch);
+        ok = u.studio.paper(*u.page, params, patch, pet, f) && ok;
         u.lower();
-    } else if (!shaded)
-        paper.turn(u);
+    } else if (!shaded && motion.curl > .001)
+        paper.paint(u, true);
     if (f.play > 0) {
         const auto pos = play(u, f, pet, pose, p, clip, true);
         if (f.item != SCRoamBubbles) dust(u, pos, size, f.contact);

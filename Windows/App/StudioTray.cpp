@@ -10,6 +10,8 @@ enum Action : UINT {
     NextSession,
     PauseTimer,
     EndTimer,
+    OpenLiving,
+    StopLiving,
     FirstTrick = 560
 };
 void item(HMENU menu, UINT code, const wstring &label, bool checked = false, bool enabled = true) {
@@ -46,6 +48,8 @@ wstring Front::timerLabel() const {
 void Front::studioMenu(HMENU menu) {
     const auto &f = life->focus;
     item(menu, OpenStudio, L"Open Studio");
+    item(menu, OpenLiving, L"Living Desktop");
+    if (program.live && program.live->enabled()) item(menu, StopLiving, L"Stop desktop pets");
     const auto tricks = CreatePopupMenu();
     bool ready = prefs.enabled && (!desktop || !prefs.pointerTheme.enabled);
 #ifndef SHADOW_ROOM_PREVIEW
@@ -89,6 +93,13 @@ bool Front::studioCommand(UINT command) {
     auto &f = life->focus;
     const auto t = now();
     switch (command) {
+    case OpenLiving:
+        showStudio(Pages::Tool::Living);
+        return true;
+    case StopLiving:
+        if (program.live && program.live->enabled()) program.live->toggle(prefs);
+        refresh();
+        return true;
     case OpenStudio:
         showStudio();
         return true;

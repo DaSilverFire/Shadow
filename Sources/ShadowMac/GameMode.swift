@@ -77,6 +77,11 @@ struct DesktopRoute: Equatable {
         guard let identifier else { return DesktopRoute(reason: .active) }
         if prefs.exclusions[identifier] != nil { return DesktopRoute(reason: .excluded) }
         let game = detectedGame || prefs.gameSight.games[identifier] != nil
+        // The system selector can take focus with a full-display shield
+        // and its own cursor. Continue tracking it without claiming its cursor.
+        if !game && Surroundings.captureTool(identifier) {
+            return DesktopRoute(reason: .active, follower: .game)
+        }
         if prefs.pointerTheme != nil {
             // Never substitute a pointer for a game's sight or a precision tool.
             if game { return DesktopRoute(reason:.game,inGame:true) }

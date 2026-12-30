@@ -275,7 +275,7 @@ void Performer::show(Ui &ui, const Box &a, const Style &s, const Company &c, Voi
         note(petted ? "he is stroked on his page" : "and that was enough");
         ui.again(); // it is written beside him
     }
-    voice.match(cat, o.speed);
+    voice.match(cat, o.speed, c.prefs.cat);
     voice.react(f, engine, c.prefs.sound, c.prefs.effectsVolume);
     sc_portrait(engine, &portrait);
     if (ui.reduced && selectedTrick && !s.asleep)
@@ -449,9 +449,9 @@ void Room::draw(Ui &ui, const Box &a, const Company &c, Voice &voice, int pointe
     rounds.update(floor, f, dt);
     if (!chased)
         lure = rounds.lure(floor, toy);
-    voice.match(cat, options.speed);
+    voice.match(cat, options.speed, c.prefs.cat);
     if (const auto noise = rounds.effect(); noise != Noise::None && c.prefs.sound && volume > 0)
-        Foley::play(noise, volume, true, .9);
+        Foley::play(noise, volume, true, .9, c.prefs.cat);
     sc_lure(engine, lure);
     // With the arrow beside him he goes after them all the same.
     if (const int wanted = lure.kind != SCLureNone || ball.carrying() ? 2 : pointerMode; wanted != mode)

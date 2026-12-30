@@ -209,6 +209,16 @@ final class PointerDot: NSView {
     /// A new Metal frame can still be pending when the cursor is already
     /// present on this layer. Account for all three pointer render paths.
     var isShowing: Bool { !edge.isHidden || !beam.isHidden || !handle.isHidden }
+    // A selection is measured at the exact event location. Normal desktop
+    // rendering can round the dot edge to a whole pixel, a selection cannot.
+    func selection(at point: CGPoint?, style: DotStyle, theme: PointerTheme?, now: Double) {
+        show(at: point, away: 0, style: style, mark: theme.map { .tip($0, link: false) }, time: now)
+        if let point, !edge.isHidden { edge.position = point }
+    }
+    var selectionPoint: CGPoint? {
+        if !handle.isHidden && handle.contents != nil { return handle.position }
+        return edge.isHidden ? nil : edge.position
+    }
     private let edge = CALayer()
     private let core = CALayer()
     private var reading = false

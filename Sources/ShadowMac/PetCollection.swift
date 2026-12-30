@@ -20,12 +20,14 @@ extension Preferences {
         }
     }
     func protects(_ name: String) -> Bool {
-        name == base || favoritePets.contains(name)
-            || customIDs.contains(where: { profile(for: $0).template == name })
+        libraryReason(name) != nil
     }
     func libraryReason(_ name: String) -> String? {
         if name == base { return "In use" }
         if favoritePets.contains(name) { return "Favorite" }
+        if living.layout.occupants.contains(where:{$0.member==name || $0.guestTemplate==name}) {
+            return "Living Desktop"
+        }
         if customIDs.contains(where: { profile(for: $0).template == name }) { return "Saved design" }
         return nil
     }

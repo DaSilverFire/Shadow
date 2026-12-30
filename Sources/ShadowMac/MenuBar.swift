@@ -303,8 +303,25 @@ final class MenuBar: NSObject, NSMenuDelegate {
             (updates.available == nil ? "Check for Updates…" : "Update Shadow…"),
             "arrow.down.circle", #selector(checkForUpdates))
         check.isEnabled = !updates.looking
+        let login = LoginItem.shared
+        login.refresh()
+        let review = login.state == .approval || login.state == .unavailable
+        let startup = action(review ? "Review Login Items…" : "Open at Login", nil, #selector(toggleLogin))
+        startup.state = login.state == .on ? .on : .off
+        startup.isEnabled = login.state != .portable
+        startup.toolTip = login.note
+        menu.addItem(startup)
         menu.addItem(check)
         menu.addItem(action("Quit Shadow", "power", #selector(quit), "q"))
+    }
+    @MainActor @objc private func toggleLogin() {
+        let login = LoginItem.shared
+        login.refresh()
+        switch login.state {
+        case .approval, .unavailable: login.review()
+        case .on, .off: login.request(login.state == .off)
+        case .portable: break
+        }
     }
     @MainActor @objc private func checkForUpdates() { ShadowUpdates.shared.check(alert: true) }
     @objc private func customize() { prefs.customize() }

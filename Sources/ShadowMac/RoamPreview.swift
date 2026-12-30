@@ -51,15 +51,18 @@ final class MiniDesktop: NSView {
         SCDisplay(left: 0, top: 0, width: bounds.width, height: bounds.height)
     }
     private var unit: Double { min(68, bounds.height / 3.8, bounds.width / 6) }
-    private var desks: [SCRoamSurface] {
+    // The two mock windows sit higher during the Hide rehearsal. Draw
+    // the same rectangles we actually submit for the visibility survey.
+    var desks: [SCRoamSurface] {
         let w = bounds.width
         let h = bounds.height
+        let hide = prior?.move == SCRoamDive
         return [
             SCRoamSurface(
-                key: 11, box: SCDisplay(left: w * 0.56, top: h * 0.58, width: w * 0.36, height: h * 0.32),
+                key: 11, box: SCDisplay(left: w * 0.56, top: h * (hide ? 0.235 : 0.58), width: w * 0.36, height: h * (hide ? 0.25 : 0.32)),
                 perch: 1),
             SCRoamSurface(
-                key: 10, box: SCDisplay(left: w * 0.08, top: h * 0.40, width: w * 0.36, height: h * 0.36),
+                key: 10, box: SCDisplay(left: w * 0.08, top: h * (hide ? 0.115 : 0.40), width: w * 0.36, height: h * (hide ? 0.29 : 0.36)),
                 perch: 1),
         ]
     }
@@ -89,8 +92,13 @@ final class MiniDesktop: NSView {
             pending = nil
         }
         if prior != request {
+            let layoutChanged = (request?.move == SCRoamDive) != (prior?.move == SCRoamDive)
             pending = request
             prior = request
+            if layoutChanged {
+                needsDisplay = true
+                route.observe(desks, now: ProcessInfo.processInfo.systemUptime)
+            }
         }
         self.active = active
         resume()

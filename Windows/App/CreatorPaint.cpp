@@ -63,7 +63,15 @@ void CreatorRoom::pickStamp(int i) {
     }
 }
 void CreatorRoom::setColor(Ui &u, int color) {
-    if (editor->active()) editor->setColor(u, color);
+    if (editingDetail()) tintDetail(u, color);
+    else if (paintingItem()) {
+        decalColor = color;
+        if (!placing && book.decal()) {
+            auto m = *book.decal();
+            m.color = color;
+            book.replaceDecal(m);
+        }
+    } else if (editor->active()) editor->setColor(u, color);
     else if (mode == Wearables) {
         if (auto selected = book.part()) {
             auto part = *selected;
@@ -80,7 +88,8 @@ void CreatorRoom::setColor(Ui &u, int color) {
 void CreatorRoom::swatches(Ui &u, Box line) {
     constexpr int palette[] = {0xfffdf5, 0xffe9ba, 0xf8bc39, 0xf78551, 0xe85271, 0xb698eb, 0x4bb39c, 0x243d69, 0x201a28};
     constexpr const wchar_t *names[] = {L"White", L"Cream", L"Gold", L"Apricot", L"Rose", L"Lilac", L"Mint", L"Navy", L"Ink"};
-    const int currentColor = editor->active() ? editor->color() :
+    const int currentColor = editingDetail() ? detailColor() : paintingItem() ? decalColor :
+                             editor->active() ? editor->color() :
                              mode == Wearables && book.part() ? book.part()->color : brush.color;
     const auto swatch = tone(currentColor);
     const double step = (line.w - 42) / std::size(palette);
@@ -117,7 +126,7 @@ void CreatorRoom::swatches(Ui &u, Box line) {
         hue = swatch;
         well = at;
         ++paletteSession;
-        if (mode == Wearables || editor->active()) book.begin();
+        if (mode == Wearables || editor->active() || editingDetail()) book.begin();
         open(u, Menu::Color);
     }
     u.help(colorKey, at, L"Mix a custom color");

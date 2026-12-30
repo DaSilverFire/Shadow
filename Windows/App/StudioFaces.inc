@@ -1,14 +1,18 @@
-// Included after Studio::Coat. The same three-entry cache per channel
-// services all coats on this render thread. No rasters in the undo history.
+// Three recent frames per live actor in each channel. These slots fill on
+// demand, independently from the paint undo history. Once full, even a long
+// timeline can replace a frame without creating another texture or view.
 struct Studio::FaceCache {
     struct Entry {
         FaceFrame::Paper drawing;
+        Ref<ID3D11Texture2D> canvas;
         Ref<ID3D11ShaderResourceView> image;
         uint64_t used = 0;
     };
-    std::array<std::array<Entry, 3>, FaceArt::Count> recent{};
-    uint64_t clock = 0;
-    ID3D11ShaderResourceView *image(ID3D11Device *device, int channel, const FaceFrame &frame) {
+    std::array<std::array<Entry, 3 * SCLivePetLimit>, FaceArt::Count> recent{};
+    vector<uint8_t> rgba;
+    uint64_t clock = 0, rasters = 0;
+    ID3D11ShaderResourceView *image(ID3D11Device *device, ID3D11DeviceContext *context,
+                                   int channel, const FaceFrame &frame) {
         auto &cache = recent[channel];
         auto *oldest = &cache[0];
         for (auto &entry : cache) {
@@ -19,12 +23,15 @@ struct Studio::FaceCache {
             if (entry.used < oldest->used) oldest = &entry;
         }
         const auto size = FaceArt::dimensions[channel];
-        vector<uint8_t> rgba;
         if (!frame.raster(channel, rgba)) return nullptr;
-        D3D11_SUBRESOURCE_DATA data{rgba.data(), UINT(size.wide * 4), 0};
-        const auto canvas = texture(device, size, DXGI_FORMAT_R8G8B8A8_UNORM, 1,
-                                    D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_IMMUTABLE, &data);
-        if (!canvas || FAILED(device->CreateShaderResourceView(canvas.get(), nullptr, oldest->image.put()))) return nullptr;
+        if (!oldest->image) {
+            oldest->canvas = texture(device, size, DXGI_FORMAT_R8G8B8A8_UNORM, 1, D3D11_BIND_SHADER_RESOURCE);
+            if (!oldest->canvas ||
+                FAILED(device->CreateShaderResourceView(oldest->canvas.get(), nullptr, oldest->image.put())))
+                return nullptr;
+        }
+        context->UpdateSubresource(oldest->canvas.get(), 0, nullptr, rgba.data(), UINT(size.wide * 4), 0);
+        ++rasters;
         oldest->drawing = frame.drawing;
         oldest->used = ++clock;
         return oldest->image.get();
@@ -40,7 +47,7 @@ struct Studio::FaceCache {
             const auto sample = sc_expression_sample(&p, keys.data(), int(keys.size()));
             const int selected = pinned ? pin.index : sample.frame;
             if (selected < 0 || selected >= int(frames.size())) return false;
-            textures[i] = image(device, i, frames[selected]);
+            textures[i] = image(device, context, i, frames[selected]);
             if (!textures[i]) return false;
             if (!pinned && sample.automatic) v.featureFlags[3] |= 1u << i;
         }

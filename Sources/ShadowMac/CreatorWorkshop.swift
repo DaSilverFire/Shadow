@@ -70,6 +70,8 @@ struct CreatorWorkshop: View {
         if !doc.message.isEmpty {return doc.message}
         if doc.orbit {return "Drag left or right to turn. Select Turn again to edit."}
         if doc.reposition {return "Drag the canvas to move the camera. Select Move again to edit."}
+        if doc.mode == .face && doc.grooming {return "Turn the pet to check both sides. Left and right follow the pet."}
+        if doc.mode == .wear && doc.coloringPiece {return "Tap the accessory to place a mark. Drag to adjust, then choose New for another."}
         switch doc.mode {
         case .face:return doc.designingFace ? "Drag the pet to turn. Choose Try moves to see your face in motion." : "Drag a ring to shape the face. Drag elsewhere to turn."
         case .paint:return "Paint on the fur. Right-drag to turn, scroll to zoom and Shift-drag to pan."
@@ -95,7 +97,7 @@ struct CreatorWorkshop: View {
             } label:{Image(systemName:"rectangle.split.2x1")}
                 .press(.disc(32,size:14,on:doc.compare)).help("Compare with the original").accessibilityLabel("Before")
             Menu {
-                Button("Reset "+(doc.mode == .paint ? "layer" : doc.mode == .face ? (doc.designingFace ? "custom features" : "shape") : WearPart.mounts[doc.mount])) {doc.reset()}
+                Button("Reset "+doc.resetTitle) {doc.reset()}
                     .disabled(doc.locked)
                 Toggle("Cursor size preview",isOn:$showSmall)
                 Button("Save a copy") {close(doc.finish,true)}.disabled(doc.mismatch)

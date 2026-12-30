@@ -1,6 +1,7 @@
 // The program: one copy of it, his head in the notification area, and what belongs to the whole
 // session. A second copy only waits for this one to end. See Pointer.hpp.
 #include "Front.hpp"
+#include "Visibility.hpp"
 #include "FollowMenu.hpp"
 #include "PetFiles.hpp"
 #include <shellapi.h>
@@ -92,6 +93,8 @@ class App {
         desktop = std::make_unique<Desktop>(prefs, [w = window] { PostMessageW(w, stateMessage, 0, 0); });
         front = std::make_unique<Front>(prefs, *desktop, Front::Program{[this] { changed(); }, [this] { stillHere(); }, [w = window] { PostMessageW(w, WM_CLOSE, 0, 0); }, &updater, [this] { label(); }});
         moveIn();
+        keys::attach(window);
+        keys::bindings().sync(true);
         const bool restored = argc == 2 && !std::wcscmp(argv[1], L"--shadow-update-restored");
         const bool updated = argc == 3 && !std::wcscmp(argv[1], L"--updated-shadow");
         if (updated || restored) {
@@ -107,6 +110,7 @@ class App {
         for (MSG m{};;) {
             while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
                 if (m.message == WM_QUIT) {
+                    keys::detach();
                     front.reset();
                     desktop.reset(); // the arrow goes back first
                     return int(m.wParam);
@@ -139,6 +143,10 @@ class App {
             return 0;
         }
         switch (m) {
+        case WM_HOTKEY:
+        case keys::macro:
+            if (desktop && front && keys::handle(m, a, b, prefs.enabled)) changed();
+            return 0;
         case trayMessage:
             if (LOWORD(b) == WM_LBUTTONUP && front) {
                 if (!front->fromTray(whereHeIs()))
@@ -195,6 +203,10 @@ class App {
             }
             return TRUE;
         case WM_WTSSESSION_CHANGE:
+            if (a == WTS_SESSION_LOCK || a == WTS_CONSOLE_DISCONNECT || a == WTS_REMOTE_DISCONNECT)
+                keys::bindings().sync(false);
+            if (a == WTS_SESSION_UNLOCK || a == WTS_CONSOLE_CONNECT || a == WTS_REMOTE_CONNECT)
+                keys::bindings().sync(true);
             if (desktop && (a == WTS_SESSION_LOCK || a == WTS_CONSOLE_DISCONNECT || a == WTS_REMOTE_DISCONNECT))
                 desktop->away(true);
             if (desktop && (a == WTS_SESSION_UNLOCK || a == WTS_CONSOLE_CONNECT || a == WTS_REMOTE_CONNECT)) {
@@ -214,6 +226,7 @@ class App {
             DestroyWindow(window);
             return 0;
         case WM_DESTROY:
+            keys::detach();
             if (inTray)
                 Shell_NotifyIconW(NIM_DELETE, &tray);
             WTSUnRegisterSessionNotification(window);
@@ -496,6 +509,8 @@ class App {
 } // namespace
 
 int start(int count, wchar_t **words) {
+    if (count > 1 && keys::parse(words[1]) != keys::Action::None)
+        return count == 2 ? keys::send(keys::parse(words[1]), className) : 2;
     const auto has = [&](const wchar_t *w) {
         for (int i = 1; i < count; i++)
             if (!std::wcscmp(words[i], w))

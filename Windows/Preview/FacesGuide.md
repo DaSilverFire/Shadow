@@ -1,4 +1,4 @@
-# Face studio · Windows 88
+# Face studio · Windows build 116
 
 Try [Solstice](Solstice.shadowpet), [Truffle](Truffle.shadowpet) or [Sorbet](Sorbet.shadowpet) with **Ctrl+O**. All three open offline on starter pets. Go to **Shape → Face studio → 3D & drawn**.
 
@@ -29,7 +29,7 @@ Try Truffle's 3D grin with a drawn nose. Choose **Original**, **3D** or **Draw**
 
 ## Share a design
 
-Use the Windows 88 or Mac 89 preview to exchange these files. Keep the original when trying an older preview. **Version 3** stores a nonempty `finish.creator.expressions` object on a built-in template or its copy. Designs with other [Workshop edits](../Workshop/README.md) use version 2. Ordinary pets and imported meshes use version 1.
+Use the Windows preview build 116 or matching Mac 0.6.0 preview to exchange these files. Keep the original when trying an older preview. **Version 4** includes [extra details](../Details/README.md). Without those, **version 3** stores a nonempty `finish.creator.expressions` object on a built-in template or its copy. Designs with other [Workshop edits](../Workshop/README.md) use version 2. Ordinary pets and imported meshes use version 1.
 
 - The optional selectors `eyes`, `nose` and `mouth` use 0 for the original, −1 for a drawing, or 1 through 3 for the 3D choices above. Optional `iris`, `otherIris`, `noseTint` and `mouthTint` are integers from 0 through 16777215. Omit a tint to inherit the original color.
 - `eyeFrames`, `noseFrames` and `mouthFrames` hold at most 48 frames each, across all actions. Include at least one Rest frame in each supplied list. A drawn feature needs its list. Preserve hidden lists when switching styles.

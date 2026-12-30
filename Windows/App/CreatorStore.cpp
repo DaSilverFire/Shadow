@@ -34,6 +34,7 @@ void validItem(const DrawerItem &item) {
     require(!item.name.empty() && item.name == letters::clean(item.name) && !item.parts.empty(), drawerError);
     const int mount = item.parts.front().mount;
     for (const auto &p : item.parts) require(p.mount == mount && p.valid(), drawerError);
+    for (const auto &m : item.decals) require(m.mount == mount, drawerError);
 }
 } // namespace
 
@@ -78,12 +79,16 @@ vector<DrawerItem> CreatorStore::drawer() const {
         require(bytes.size() <= (1u << 20), drawerError);
         const auto data = parse(bytes);
         const auto &items = list(data, "items");
-        require(integer(data.at("version")) == 1 && items.size() <= capacity, drawerError);
+        const int version = integer(data.at("version"), 2);
+        require(version >= 1 && items.size() <= capacity, drawerError);
         vector<DrawerItem> saved;
         for (const auto &entry : items) {
             const auto design = decodeCreator(entry.at("design").dump());
             require(design && design->face.empty() && design->dabs.empty() && design->expressions.empty(), drawerError);
-            saved.push_back({wide(word(entry.at("name")).c_str()), design->parts});
+            auto other = design->detail;
+            if (version == 2) other.decals.clear();
+            require(other.empty(), drawerError);
+            saved.push_back({wide(word(entry.at("name")).c_str()), design->parts, design->detail.decals});
             validItem(saved.back());
         }
         return saved;
@@ -92,14 +97,17 @@ vector<DrawerItem> CreatorStore::drawer() const {
 void CreatorStore::keep(const vector<DrawerItem> &items) const {
     require(items.size() <= capacity, drawerError);
     Json entries = Json::array();
+    int version = 1;
     for (const auto &item : items) {
         validItem(item);
         CreatorDesign design;
         design.parts = item.parts;
+        design.detail.decals = item.decals;
+        if (!item.decals.empty()) version = 2;
         entries.push_back({{"name", narrow(item.name)}, {"design", parse(encodeCreator(design))}});
     }
     const auto p = checked(folder, true) / L"Drawer.json";
-    const auto bytes = Json{{"version", 1}, {"items", entries}}.dump();
+    const auto bytes = Json{{"version", version}, {"items", entries}}.dump();
     require(bytes.size() <= (1u << 20), drawerError);
     saveBytes(p.wstring(), bytes.data(), bytes.size(), plainFile(p));
 }

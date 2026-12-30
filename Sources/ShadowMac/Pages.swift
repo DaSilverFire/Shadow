@@ -149,7 +149,7 @@ struct AppPages: View {
                 place: place, prefs: prefs, album: album, sounds: sounds, running: running,
                 atHead: atHead, switched: $prefs.playInverted, volume: $prefs.effectVolume)
         case .studio:
-            HearthStudio(prefs:prefs,album:album,life:prefs.studio,sounds:sounds,
+            LivingStudio(prefs:prefs,album:album,book:prefs.living,sounds:sounds,
                          compact:place == .panel,running:running && !takingPhoto) { takingPhoto = true }
         case .settings:
             CompanionSettings(place: place, prefs: prefs, album: album, sounds: sounds, running: running)

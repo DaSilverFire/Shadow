@@ -85,7 +85,7 @@ class Foley {
     static Resource bank();
     static vector<int16_t> made(Noise); // procedural fallback
     static vector<int16_t> sample(Noise, int take, Resource);
-    static bool play(Noise, double volume, bool preview = false, double trim = 1);
+    static bool play(Noise, double volume, bool preview = false, double trim = 1, const wstring &owner = {});
     static void level(double);
     static void quiet(bool previewOnly = false);
 };

@@ -116,7 +116,7 @@ final class RoamArt {
     }
 
     func paint(_ f: SCRoamFrame, pose: SCPortrait, family: PetSpecies, root: CGPoint, in area: CGRect,
-               longEars: Bool = false, covers: [SCDisplay]? = nil, live: Bool = false) {
+               longEars: Bool = false, covers: [SCDisplay]? = nil, live: Bool = false, links: Int = 12, model: CatModel? = nil) {
         for plane in [back, front] {
             if plane.frame != area { plane.frame = area }
             plane.trim("", to: 0)
@@ -134,26 +134,27 @@ final class RoamArt {
         if f.activity == SCRoamDive || f.activity == SCRoamUnder || f.activity == SCRoamEmerge {
             if paper == nil { paper = RaisedPaper(back: back, front: front) }
             lit = paper?.draw(f, family: family, longEars: longEars, at: p,
-                              scale: Double(back.window?.backingScaleFactor ?? 2), covers: covers, live: live) == true
+                              scale: Double(back.window?.backingScaleFactor ?? 2), covers: covers, live: live, links: links, model: model) == true
         }
         if !lit { paper?.clear() }
         // Retain a small fallback on systems without the lighting pipeline.
         if !lit && f.ripple > 0.002 {
-            let step = sin(f.age * 16)
-            let y = p.y + f.size * (0.21 - 0.023 * step)
+            let motion = sc_roam_paper(f)
+            let step = sin(motion.tread)
+            let y = p.y + f.size * (0.21 - 0.023 * step - motion.pressureY)
             back.place(
-                "ripple", of: Self.ripple, "ripple", at: CGPoint(x: p.x, y: y),
-                scale: k * (1 - 0.076 * step), wide: 1 + 0.116 * step, flipped: sign < 0, opacity: f.ripple)
+                "ripple", of: Self.ripple, "ripple", at: CGPoint(x: p.x + f.size * motion.pressureX, y: y),
+                scale: k * (1 - 0.076 * step), wide: 1 + 0.116 * step, flipped: motion.heading < 0, opacity: f.ripple)
         }
         if !lit && f.fold > 0.001 {
             let edge = CGPoint(x: sign < 0 ? 0 : area.width, y: p.y + f.size * 0.24)
-            let tall = 0.89 + 0.12 * f.fold
+            let tall = 0.66 + 0.10 * f.fold
             back.place(
                 "shade", of: Self.shade, "shadeEdge", at: edge, scale: k * tall,
-                wide: f.fold / tall, flipped: sign > 0, opacity: f.fold)
+                wide: 0.63 * f.fold / tall, flipped: sign > 0, opacity: f.fold)
             front.place(
                 "paper", of: Self.folded, "fold", at: edge, scale: k * tall,
-                wide: f.fold / tall, flipped: sign > 0, opacity: min(1, f.fold * 3))
+                wide: 0.63 * f.fold / tall, flipped: sign > 0, opacity: min(1, f.fold * 3))
         }
         var contact = p
         if f.play > 0, let toy = f.toyKind {

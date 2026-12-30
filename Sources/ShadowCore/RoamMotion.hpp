@@ -2,6 +2,7 @@
 #include "Acting.hpp"
 #include "Ears.hpp"
 #include "Transitions.hpp"
+#include "WallpaperMotion.hpp"
 
 // Rehearsals and the desktop share one traveller. Free Roam supplies the
 // path in display space, this supplies the corresponding contacts in rig
@@ -23,7 +24,7 @@ struct RoamMotion {
         // paused. Do not consume a footfall or relax the ears on repaint.
         return known && f.age>0 && previous.age==f.age && f.size==previous.size &&
                previous.clip==f.clip && previous.phase==f.phase && previous.yaw==f.yaw &&
-               previous.anchor.x==f.anchor.x && previous.anchor.y==f.anchor.y &&
+               previous.anchor.x==f.anchor.x && previous.anchor.y==f.anchor.y && previous.direction==f.direction &&
                previous.meme==f.meme && previous.memePhase==f.memePhase &&
                previous.item==f.item && previous.move==f.move && previous.elapsed==f.elapsed;
     }
@@ -119,6 +120,7 @@ struct RoamMotion {
         track(f);
         previous = f;
         const double foot = f.phase+stepOffset;
+        if (wallpaper::active(f)) return wallpaper::sample(m,f);
         if (!stepping) return m.at(f.clip,f.phase);
         // A hand-authored local gait takes priority over a procedural mix.
         if (m.edits && !m.edits->frames[f.clip].empty()) return m.at(f.clip,foot-std::floor(foot));
@@ -155,7 +157,7 @@ struct RoamMotion {
     }
 
     void act(Pose &p,const SCModel &m,const SCRoamFrame &f) const {
-        if (f.meme && f.memePhase > 0) return;
+        if (wallpaper::active(f) || (f.meme && f.memePhase > 0)) return;
         if (f.clip == SCSleep || f.clip == SCLie || f.clip == SCWake || f.move == SCRoamUnder) return;
         const double t = f.elapsed, side = f.direction;
         const bool tiny = m.species == SCSpeciesHamster || m.species == SCSpeciesGuineaPig;
@@ -279,6 +281,14 @@ struct RoamMotion {
     }
 
     void finish(Pose &p, const SCModel &m, const SCRoamFrame &f, bool blending) {
+        // The paper contact is sampled in clip space. A retained desk
+        // foot lock or ear spring would fight the hook or lag on a seek.
+        if (wallpaper::active(f)) {
+            paws.reset();
+            ears = {};
+            Feet::keepAbove(p);
+            return;
+        }
         const bool sleeping = f.move == SCRoamNap;
         const bool absorbed = (f.meme && f.memePhase > 0) || sleeping || f.move == SCRoamUnder;
         if (absorbed) {

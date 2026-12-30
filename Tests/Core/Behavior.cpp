@@ -718,9 +718,109 @@ static void wheel() {
     const double gentle = turns(2), brisk = turns(60);
     EXPECT(gentle > 1.1 && brisk > gentle * 1.8);
     cout << "  1.5 s of scrolling: " << gentle << " rolls gently, " << brisk << " fast" << endl;
+
+    const auto stars = [](const Sim &s) {
+        const Look look(s.ct);
+        int count = 0;
+        for (int i = 0; i < look.p.markCount; ++i)
+            count += look.p.marks[i].kind == SCMarkStar;
+        return count;
+    };
+    // Equal points per second on a trackpad, then five wheel notches/s.
+    for (int hz : {30, 60, 120, 240})
+        for (int way : {-1, 1})
+            for (int interval : {1, hz / 5}) {
+                Sim q(2, 4, hz);
+                q.settings.idleDelay = 8; // Wait for recovery without starting the ordinary sit.
+                q.wait(.5);
+                double early = 0, late = 0;
+                for (int i = 0; i < hz * 4; ++i) {
+                    if (i % interval == 0)
+                        q.in.scroll = way * (interval == 1 ? 1080. / hz : 40.);
+                    const double prev = q.out.phase;
+                    q.step();
+                    EXPECT(q.out.clip == SCRoll && !stars(q));
+                    const double delta = way * remainder(q.out.phase - prev, 1.);
+                    if (i >= hz / 2 && i < hz)
+                        early += delta * 2;
+                    if (i >= 3 * hz)
+                        late += delta;
+                }
+                EXPECT(early > 1 && early < 2.25 && abs(late - 4.25) < .025);
+                int bursts = 0, frames = 0;
+                bool visible = false;
+                double low = 1e6, high = -1e6;
+                array<double, 4> raised{};
+                for (int i = 0; i < 4 * hz; ++i) {
+                    q.step();
+                    const bool lit = stars(q) > 0;
+                    bursts += lit && !visible;
+                    visible = lit;
+                    if (lit) {
+                        ++frames;
+                        const Look look(q.ct);
+                        low = min(low, look.p.head.x);
+                        high = max(high, look.p.head.x);
+                        for (int paw = 0; paw < 4; ++paw)
+                            raised[paw] = max(raised[paw], look.raised(paw));
+                    }
+                }
+                EXPECT(bursts == 1 && frames > hz * 1.6 && frames < hz * 2.);
+                EXPECT(high - low > q.settings.size * .20);
+                for (double lift : raised)
+                    EXPECT(lift > 1.5);
+                EXPECT(q.out.clip == SCIdle && q.gap() < 1.);
+            }
+    // A huge flick does not count as sustained input. A fresh notch,
+    // click or drag during recovery takes over without a second stumble.
+    for (int action : {0, 1, 2, 3}) {
+        Sim s;
+        s.wait(.5);
+        for (int i = 0; i < (action ? 180 : 18); ++i) {
+            s.in.scroll = 600;
+            s.step();
+        }
+        if (action) {
+            s.wait(.9);
+            EXPECT(stars(s) == 5);
+            if (action == 1) s.in.pressed = SCPrimary;
+            if (action == 2) s.in.hold = SCHoldNote;
+            if (action == 3) s.in.scroll = -40;
+            s.step();
+            EXPECT(!stars(s));
+            EXPECT(action == 1 ? s.out.clip == SCLeft : action == 2 ? s.out.holding == SCHoldNote : s.out.clip == SCRoll);
+            s.in.hold = SCHoldNothing;
+        }
+        for (int i = 0; i < 180; ++i) {
+            s.step();
+            EXPECT(!stars(s));
+        }
+    }
 }
 
 static void drags() {
+    // Unused costume slots must not accumulate camera motion, even after
+    // repeated holds. A costume can be attached after the drag ends.
+    {
+        Sim s;
+        s.wait(.5);
+        const Look rest(s.ct);
+        for (int style = 0; style < SCDragCount; ++style) {
+            sc_drag_start_at(s.ct, style);
+            s.in.hold = SCHoldDrag;
+            s.wait(2.);
+            EXPECT(sc_drag_style(s.ct) == style);
+            const Look held(s.ct);
+            s.in.hold = SCHoldNothing;
+            s.wait(.75);
+            const Look free(s.ct);
+            for (int b = 43; b < rest.p.boneCount; ++b)
+                for (int j : {3, 7, 11}) {
+                    EXPECT(abs(held.p.skin[b][j] - rest.p.skin[b][j]) < 1.);
+                    EXPECT(free.p.skin[b][j] == rest.p.skin[b][j]);
+                }
+        }
+    }
     // Whatever is pulled along with the button down, a window, a file or the end of a marked text:
     // a tap, and then he holds on to it until it is let go.
     for (double pace : {30., 120., 240., 700.}) {

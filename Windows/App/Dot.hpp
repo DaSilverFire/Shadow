@@ -45,13 +45,19 @@ struct ArrowStyle {
 
 enum class TipShape { Dot, Diamond, Square, Spark, Bloom, Heart, Paw };
 enum class TipMotion { Still, Pulse, Orbit, Spin };
-enum class TipTrail { Off, Comet, Stars, Tracks };
-enum class TipClick { Off, Ripple, Spark, Hearts };
+// Preserve the first four stored IDs and the names used by older presets.
+enum class TipTrail { Off, Glow, Stardust, PawPrints, Ribbon, Comet = Glow, Stars = Stardust, Tracks = PawPrints };
+enum class TipClick { Off, Ripple, Stars, Hearts, Paw, Spark = Stars };
 struct CursorDecor {
     TipShape shape = TipShape::Dot;
     TipMotion motion = TipMotion::Still;
     TipTrail trail = TipTrail::Off;
     TipClick click = TipClick::Off;
+    std::optional<uint32_t> ink;
+    int intensity = 75;
+    double strength() const { return std::clamp(intensity, 25, 100) / 100.; }
+    void load(HKEY root);
+    void save(HKEY root) const;
     bool operator==(const CursorDecor &) const = default;
     bool animated() const { return motion != TipMotion::Still || trail != TipTrail::Off || click != TipClick::Off; }
     bool orbit() const { return motion == TipMotion::Orbit || (shape == TipShape::Dot && motion == TipMotion::Spin); }

@@ -1,8 +1,13 @@
-SHADOW FOR WINDOWS 0.5.2 (BUILD 92)
+SHADOW FOR WINDOWS 0.6.0 (BUILD 118)
 =====================================
 
 START HIM
-  Copy this folder to your PC and double-click Shadow.exe. There is nothing to install.
+  To find Shadow in Start, run Shadow-0.6.0-Windows-x64-Setup.exe.
+  Setup installs for your Windows account. Open at sign-in is optional.
+  Change it later in Settings > Apps. Uninstall from Windows Settings
+  to remove the app and its shortcuts. Your pet library stays on this PC.
+
+  For a portable copy, extract the whole ZIP and double-click Shadow.exe.
   Your pets and preferences carry over when you update. Quit an older copy first.
   Pets, Play, Studio and Settings are at the top. Ctrl+1 opens Pets, Ctrl+2 Play,
   Ctrl+3 Settings and Ctrl+4 Studio.
@@ -16,6 +21,53 @@ START HIM
   from a separate preview, export it there and press Ctrl+O here to open
   the .shadowpet file. Choose Create to keep a copy. If a design needs
   a preview-only feature, open it in the preview that created it.
+
+LIVING DESKTOP
+  Press Ctrl+4 for Studio, then choose Living Desktop. Try the room
+  before choosing Start desktop. Stop desktop returns to one pet.
+  The room stays saved when you quit. Your clicks reach the app below.
+  Use Pets to invite up to two companions or open a friend's .shadowpet
+  for a timed visit. Use Decor to place furniture on a chosen display.
+  Options controls ledges, play and the button for petting and pickup.
+  Pickup starts off. Hold the chosen button on a pet to lift it.
+  Release gently to put it down or move before release to toss it.
+
+  In Settings > Cursor > Try moves, drag and release to cycle through
+  Hang on, Belly slide, Low tug and Two paws. Keep scrolling to roll
+  faster. Stop to see your pet stumble and regain their balance.
+  In some elevated apps, Windows can withhold wheel or button events.
+  Use the practice area to see every move without leaving Shadow.
+
+PET SHORTCUTS
+  Press F8 or Ctrl+Alt+H to pause all pets and restore your normal
+  pointer. Press again to resume. Change or disable either shortcut
+  in Settings > Apps > Pet shortcuts. If another app has already taken
+  a key, choose a different combination.
+  Macro keyboards can run Shadow.exe with one argument, --hide-pet,
+  --show-pet or --toggle-pet. These only control a running copy.
+  Hide and Show are safe to repeat.
+
+SOUND LIBRARY
+
+  Open Settings (Ctrl+3) > Reactions > Sound library.
+  Choose All pets or Just this pet, then pick a voice
+  or effect. In the tray, open All sounds to see the list.
+
+  Replace copies a local file into your sound library. Choose
+  up to 30 seconds and 64 MiB. Uncompressed WAV, AIFF and CAF work
+  directly. MP3, M4A and FLAC use available Windows decoders.
+  Imported clips are stored as 24 kHz mono WAVE. Keep the source file
+  for editing. Your recordings stay out of shared .shadowpet designs.
+
+  Sounds start muted. Set a comfortable master volume beside Enable
+  sounds. Press Enable sounds, then the play button to listen. Press it
+  again to stop. Each row has a second level from 0 to 100 percent.
+  Changing a row for one pet copies its current clip and level. Later
+  changes to All pets leave that row alone.
+
+  Use original restores the built-in clip and keeps your level. Reset
+  gives this pet the shared setting again. Under All pets, Reset restores
+  the original clip at 100 percent.
 
 CREATE A PET
   Choose Pets > Customize and start with a built-in pet or make a copy.
@@ -31,9 +83,13 @@ CREATE A PET
   In Outfit > Make an accessory, combine parts and save them in the drawer.
   Ctrl+Z undoes an edit and Ctrl+Y redoes it. Apply returns to Customize.
   Choose Create or Done to keep the pet. Ctrl+S exports a .shadowpet file.
-  Version 3 designs need Shadow 0.5.2 on both computers.
+  Version 3 designs need Shadow 0.5.2 or later on both computers.
+  Shape > Face studio > Details lets you style each eye and ear. Choose
+  3D eyes for pupils. Try brows, lashes, tufts, manes and hair. Paint
+  your accessories and set their bounce. These changes save as version 4
+  and require Shadow 0.6.0. Saved palettes stay local.
 
-  The separate Shadow-Creator-Kit-0.5.2.zip includes examples. Try
+  The separate Shadow-Creator-Kit-0.6.0.zip includes examples. Try
   Solstice for a six-frame voice or Truffle for a 3D grin. Open a file
   with Ctrl+O. See Creator\README.md for more on drawing and sharing.
 
@@ -96,7 +152,7 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Windows 0.5.0 and 0.5.1 can update directly to 0.5.2. To update by hand,
+  Windows 0.5.2 can update directly to 0.6.0. To update by hand,
   quit Shadow, extract the complete ZIP into a new folder and start the new copy.
   Your pets and settings carry over. Keep the old folder as a backup.
   The updater also understands four-part fixes.
@@ -125,7 +181,7 @@ PET LIBRARY
 
   Shadow reads just the selected pets from GitHub or an offline pack. To use
   the pack, select Choose pack, drop the file on Shadow or put the matching
-  Shadow-Pets-0.5.2.shadowpack next to Shadow.exe. The pack contains the 97
+  Shadow-Pets-0.6.0.shadowpack next to Shadow.exe. The pack contains the 97
   additional bodies. Each pet is verified before being added. All 14 ways
   of moving are built in, even when the matching bodies are still available
   to download.

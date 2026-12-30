@@ -6,6 +6,8 @@ struct AccessoryLook: Codable, Identifiable {
     var id = UUID()
     var title: String
     var parts: [WearPart]
+    var decals:[SurfaceDecal]?
+    var bounce:Int?
 }
 
 /// One editor transaction owns the image, mesh picker and history. It never
@@ -37,6 +39,13 @@ struct AccessoryLook: Codable, Identifiable {
     @Published var image: CGImage?
     @Published var slotConflict: [WearPart]?
     @Published var designingFace = false
+    @Published var grooming = false
+    @Published var coloringPiece = false
+    @Published var decalIndex:Int?
+    @Published var decalStamp=SurfaceDecal(mount:1)
+    @Published var palettes:[StudioPalette] = []
+    private var pieceTarget:AccessorySurface?
+    private var pendingLook:AccessoryLook?
     @Published var channel: FaceChannel = .eyes
     @Published var track = -1
     @Published var number = 0
@@ -83,13 +92,17 @@ struct AccessoryLook: Codable, Identifiable {
            prior != pet.finish && prior.workshop.fits(pet) && prior.validSet(for:pet.family) { pending=prior }
         let data=defaults.data(forKey:drawerKey) ?? Data()
         drawer=((try? JSONDecoder().decode([AccessoryLook].self,from:data)) ?? []).filter {
-            !$0.parts.isEmpty && CreatorStyle.validParts($0.parts)
+            !$0.parts.isEmpty && CreatorStyle.validParts($0.parts) &&
+                ($0.decals?.count ?? 0)<=StudioDetail.limit &&
+                ($0.decals?.allSatisfy(\.valid) ?? true) && (0...100).contains($0.bounce ?? 0)
         }
+        loadPalettes()
         select(tool)
     }
 
     func select(_ tool: CreatorTool) {
         finishDrag()
+        grooming=false; coloringPiece=false; decalIndex=nil; pieceTarget=nil
         mode=tool; designingFace=false;track = -1;number=0;compare=false; checkMotion=false
         message=""; orbit=false; reposition=false; pan = .zero; editingStamp=nil
         angle = tool == .wear ? -0.55 : 0
@@ -98,9 +111,9 @@ struct AccessoryLook: Codable, Identifiable {
         invalidate()
     }
     func chooseMount(_ id: Int) {
-        mount=id
+        mount=id; decalIndex=nil; pieceTarget=nil
         selected=style.parts.lastIndex { $0.mount == id }
-        angle = id == 4 ? -2.70 : id == 3 ? -0.63 : 0
+        angle = coloringPiece ? (id==4 ? .pi:0) : id == 4 ? -2.70 : id == 3 ? -0.63 : 0
         message=""
         invalidate()
     }
@@ -141,7 +154,7 @@ struct AccessoryLook: Codable, Identifiable {
             guard let last=history.popLast() else {return}
             future.append(finish); finish=last
         }
-        counts(); selected=nil; editingStamp=nil; message=""
+        counts(); selected=nil; editingStamp=nil; decalIndex=nil; pieceTarget=nil; message=""
         scheduleSave(); invalidate()
     }
     func reset() {
@@ -149,8 +162,22 @@ struct AccessoryLook: Codable, Identifiable {
             switch mode {
             case .paint: work.dabs.removeAll { $0.layer == layer }
             case .face:
-                if designingFace {work.expressions=nil} else {work.face = FaceSculpt()}
-            case .wear: work.parts.removeAll { $0.mount == mount }
+                if designingFace {
+                    work.expressions=nil
+                    for id in [StudioDetail.Field.eyeL,.eyeR,.pupil,.brow,.lash,.browColor] {
+                        work.details[id]=id.tint ? -1:0
+                    }
+                } else if grooming {
+                    for id in [StudioDetail.Field.earL,.earR,.lengthL,.lengthR,.tiltL,.tiltR,
+                               .fur,.cheekTufts,.earTufts,.hair,.mane,.hairColor,.furColor] {
+                        work.details[id]=id.tint ? -1:0
+                    }
+                } else {work.face = FaceSculpt()}
+            case .wear:
+                if !coloringPiece {work.parts.removeAll { $0.mount == mount }}
+                work.details.decals.removeAll { $0.mount == mount }
+                if work.parts.isEmpty {work.details[.bounce]=0}
+                decalIndex=nil
             }
         }
         editingStamp=nil; selected=nil
@@ -190,7 +217,10 @@ struct AccessoryLook: Codable, Identifiable {
         guard drawer.count<48 else { message="Your drawer is full. Remove an item to save another.";return }
         let text=title.trimmingCharacters(in:.whitespacesAndNewlines)
         let label=text.isEmpty ? WearPart.mounts[mount]+" \(drawer.count+1)" : String(text.prefix(32))
-        drawer.insert(AccessoryLook(title:label,parts:parts),at:0)
+        let d=style.details
+        let ink=d.decals.filter { $0.mount == mount }
+        drawer.insert(AccessoryLook(title:label,parts:parts,decals:ink.isEmpty ? nil:ink,
+                                    bounce:d[.bounce]==0 ? nil:d[.bounce]),at:0)
         persistDrawer()
         message="Saved \(label) in your drawer."
     }
@@ -200,14 +230,23 @@ struct AccessoryLook: Codable, Identifiable {
     func add(_ shape:Int) {
         attach([.make(mount,shape)],replace:false)
     }
-    func attach(_ pieces:[WearPart],replace:Bool,cleared:Bool=false) {
+    func attach(_ pieces:[WearPart],replace:Bool,cleared:Bool=false,saved:AccessoryLook?=nil) {
         guard let first=pieces.first,CreatorStyle.validParts(pieces) else {return}
         let id=first.mount
         var next=style
-        if replace {next.parts.removeAll { $0.mount==id }}
+        if replace {
+            next.parts.removeAll { $0.mount==id }
+            next.details.decals.removeAll { $0.mount==id }
+            if let saved {
+                next.details.decals += saved.decals ?? []
+                if let bounce=saved.bounce {next.details[.bounce]=bounce}
+            }
+            guard next.details.valid else {message="Make room for these painted pieces first.";return}
+        }
         if pieces.contains(where:{$0.shape==0}) {next.parts.removeAll { $0.mount==id && $0.shape==0 }}
         guard next.parts.count+pieces.count<=24 else {message="Use up to 24 parts on one pet.";return}
         if !cleared && finish.occupied(id) {
+            pendingLook=saved
             slotConflict=pieces
             replaceConflict=replace
             return
@@ -223,8 +262,8 @@ struct AccessoryLook: Codable, Identifiable {
     }
     var replaceConflict=false
     func resolveConflict() {
-        if let parts=slotConflict {attach(parts,replace:replaceConflict,cleared:true)}
-        slotConflict=nil
+        if let parts=slotConflict {attach(parts,replace:replaceConflict,cleared:true,saved:pendingLook)}
+        pendingLook=nil;slotConflict=nil
     }
     func part(_ change:(inout WearPart)->Void) {
         guard let i=selected,style.parts.indices.contains(i) else {return}
@@ -239,9 +278,26 @@ struct AccessoryLook: Codable, Identifiable {
     }
     func deletePart() {
         guard let i=selected,currentPart != nil else {return}
-        alter { $0.parts.remove(at:i) }
+        alter {
+            $0.parts.remove(at:i)
+            if !$0.parts.contains(where:{$0.mount==mount}) {$0.details.decals.removeAll {$0.mount==mount}}
+            if $0.parts.isEmpty {$0.details[.bounce]=0}
+        }
         selected=style.parts.lastIndex {$0.mount==mount}
     }
+    func placeDecal(_ p:CGPoint, drag:Bool=false) {
+        if !drag {pieceTarget=CatRenderer.shared?.accessorySurface(current,pose:pose,mount:mount)}
+        let at=CGPoint(x:p.x-root.x,y:p.y-root.y)
+        guard let xy=pieceTarget?.hit(at) else {
+            if !drag {message="Tap a visible part of your accessory. Right-drag to turn."}
+            return
+        }
+        guard currentStamp != nil || !drag else {return}
+        message=""
+        setStamp(x:Int(xy.x),y:Int(xy.y))
+    }
+    func endPlacement() {pieceTarget=nil}
+
     func chooseBrush(_ n:Int) {
         editingStamp=nil; eraser=n == -1; brush.shape=max(0,n)
         brush.radius=n>0 ? 0.19:0.07

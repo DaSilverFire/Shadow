@@ -107,6 +107,13 @@ struct EarFollow {
         head = p.head;
         face = p.face;
         const double loose = m.earDrop, scale = 1 - .37*m.earFold;
+        // The same head acceleration stores more energy in a long pinna or
+        // a hanging tip. Upright small ears respond quickly and settle sooner.
+        const bool longEar=m.species==SCSpeciesRabbit;
+        const bool quick=m.species==SCSpeciesSquirrel||m.species==SCSpeciesHamster||
+                         m.species==SCSpeciesFerret||m.species==SCSpeciesGuineaPig;
+        const bool prick=m.species==SCSpeciesWolf||m.species==SCSpeciesFox;
+        const double response=longEar?.74:quick?1.16:prick?1.07:m.species==SCSpeciesBear?.89:1.;
         const double turn = std::tanh(.005*pitch.z + .159*turning);
         const double bow = std::tanh(.0054*pitch.x + .50*rise);
         const double cant = std::tanh(.006*pitch.y);
@@ -115,10 +122,11 @@ struct EarFollow {
         for (int i = 0; i < 2; ++i) {
             const double s = i ? -1. : 1.;
             const double listen = attention * (s*attention > 0 ? 1. : .43);
-            const V3 upright{-5*bow, -6*cant - 4*turn + 4*listen, 11*listen - 9*turn};
-            const V3 pendant{-12*bow + 3*s*turn, -11*cant - 8*turn, -12*turn - 4*listen};
+            const V3 upright{-(longEar?8.3:5.4)*bow, -6*cant - 4*turn + 4*listen,
+                             (prick?14.:11.)*listen - (longEar?7.3:9.)*turn};
+            const V3 pendant{-14.5*bow + 3*s*turn, -12*cant - 8*turn, -13*turn - 4*listen};
             const auto target = upright * (scale*(1-loose)) + pendant * loose;
-            const double rate = (35 - 14*loose) * (i ? .94 : 1.06);
+            const double rate = std::max(20.,(35 - 14*loose)*response) * (i ? .94 : 1.06);
             for (int k = 0; k < steps; ++k) {
                 const V3 force = (target - offset[i])*(rate*rate) - speed[i]*((1.32 - .23*loose)*rate);
                 speed[i] = speed[i] + force*step;

@@ -103,10 +103,11 @@ struct BodyFit {
     bool alien = false;
     GroomStyle groom;
     FacePlan face;
+    CreatorDetail detail; // geometry-only subset from CreatorDetail::fit()
     bool operator==(const BodyFit &) const = default;
     bool recolor() const { return !alien && (!regions.empty() || groom.pattern || (!design && dye >= 0)); }
     const SCVertex *apply(const SCModel *model, const SCMesh &mesh, vector<SCVertex> &copy) const {
-        if (!design && !recolor() && !proportions.fitted() && groom.empty() && face.empty())
+        if (!design && !recolor() && !proportions.fitted() && groom.empty() && face.empty() && detail.empty())
             return mesh.vertices;
         if (design) {
             copy.resize(size_t(mesh.vertexCount));
@@ -128,6 +129,8 @@ struct BodyFit {
         if (!groom.empty() && !sc_groom(model, groom.native(), copy.data(), mesh.vertexCount))
             return nullptr;
         if (!face.empty() && !sc_creator_face(model, face.native(), copy.data(), mesh.vertexCount))
+            return nullptr;
+        if (!detail.empty() && !sc_detail_fit(model, detail.native(), copy.data(), mesh.vertexCount))
             return nullptr;
         return copy.data();
     }

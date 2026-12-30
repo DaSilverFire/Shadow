@@ -157,11 +157,11 @@ class Weight {
             x = std::clamp(off * 1.4, -1., 1.) * attention * (1 - ramp(2.52, pi, std::abs(off)));
             y = -(std::clamp(1 - away, 0., .6) + (striking ? .35 : 0.)) * attention;
         }
-        const double f = closing(dt, .055);
+        const double neck = closing(dt,.072), eyes = closing(dt,.032);
         turning = (std::abs(turn * .8 - headYaw) + .3 * std::abs(x - eyeX) + .3 * std::abs(y - eyeY)) / .055;
-        headYaw += (turn * .8 - headYaw) * f;
-        eyeX += (x - eyeX) * f;
-        eyeY += (y - eyeY) * f;
+        headYaw += (turn * .8 - headYaw) * neck;
+        eyeX += (x - eyeX) * eyes;
+        eyeY += (y - eyeY) * eyes;
     }
     void apply(Pose &p, double yaw) const {
         const auto ahead = facing(yaw);
@@ -275,7 +275,7 @@ class Feet {
         // inside foot. Limit it on the actual floor, before foreshortening.
         const double turn = ramp(.64, 5.4, std::abs(s.turning));
         const auto within = [&](Vec v) {
-            const double easy = mix(20.6, 9.6, turn), give = mix(7.5, 5.2, turn);
+            const double easy = mix(20.6, s.still?9.6:13.8, turn), give = mix(7.5, s.still?5.2:7.2, turn);
             const double d = length(v) / unit;
             return d > easy ? v * ((easy + give * (1 - std::exp((easy - d) / give))) / d) : v;
         };
@@ -298,7 +298,11 @@ class Feet {
                 w.off = w.off + w.reach;
                 w.reach = {};
             }
-            if (!s.grounded || upsideDown || raised > .030 || elsewhere) {
+            // Pick up a descending pad just before contact. Release it on
+            // toe-off without toggling between support and swing on a
+            // shallow grazing step. Keep quick flourishes independent.
+            const double touch=(!s.still&&!w.down&&raised<w.high) ? .031 : .030;
+            if (!s.grounded || upsideDown || raised > touch || elsewhere) {
                 // The pose has this one. Let go of the floor over a moment.
                 w.stepping = w.down = false;
                 const double keep = std::exp(-dt / (elsewhere ? .03 : !s.grounded ? .05 : .04));
@@ -350,8 +354,8 @@ class Feet {
             for (int j = k; j > 0 && far[order[j]] > far[order[j - 1]]; j--)
                 std::swap(order[j], order[j - 1]);
         const bool settling = s.still && s.effort < 16.2 && std::abs(s.turning) < .6;
-        const double enough = settling ? 2.55 : mix(10.44, 6.7, turn);
-        const double most = mix(19.72, 12.7, turn);
+        const double enough = settling ? 2.55 : s.still ? mix(10.44,6.7,turn) : mix(8.7,5.75,turn);
+        const double most = s.still ? mix(19.72,12.7,turn) : mix(17.8,10.7,turn);
         for (int k = 0; k < waiting; k++) {
             const int i = order[k], other = i ^ 1;
             if (far[i] > most || (far[i] > enough && busy < 2 && !paws[other].stepping)) {

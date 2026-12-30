@@ -3,6 +3,8 @@
 // bodies and imported mesh files are kept separately in LocalAppData.
 #include <set>
 #include "Dot.hpp"
+#include "SavedPalette.hpp"
+#include "LivingSetup.hpp"
 #include "Letters.hpp"
 #include "SizeGuide.hpp"
 #include "EdgePlay.hpp"
@@ -84,6 +86,8 @@ struct Prefs {
             followed.try_emplace(identity, FollowRule{title.empty() ? identity : title});
     }
     EdgeHabits edges;
+    SavedPalette swatches;
+    LivingSetup living;
     DotStyle dot;      // the same with every pet
     PointerTheme pointerTheme;
     DotStyle desktopPointer() const { return pointerTheme.enabled ? pointerTheme.style() : dot; }

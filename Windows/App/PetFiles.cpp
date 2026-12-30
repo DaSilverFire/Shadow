@@ -289,11 +289,12 @@ PetDraft read(const wstring &path, SCSpecies starting, std::optional<SCSpecies> 
             const auto j = parse(data);
             require(j.at("format") == "shadow.pet", format);
             const int version = integer(j.at("version"));
-            require(version >= 1 && version <= 3, "This pet uses a different format version.");
+            require(version >= 1 && version <= 4, "This pet uses a different format version.");
             const bool creator = has(j, "finish") && j.at("finish").contains("creator");
             const bool art = creator && j.at("finish").at("creator").contains("expressions");
-            require(version == (art ? 3 : creator ? 2 : 1),
-                    "Use version 3 for face artwork, version 2 for Workshop edits or version 1 for ordinary pets.");
+            const bool detail = creator && j.at("finish").at("creator").contains("detail");
+            require(version == (detail ? 4 : art ? 3 : creator ? 2 : 1),
+                    "Use version 4 for details, 3 for face artwork, 2 for Workshop edits or 1 for ordinary pets.");
             if (creator)
                 require(has(j.at("finish"), "creator") && !has(j, "mesh") && !has(j, "fit"),
                         "Creator designs require a built-in pet.");
@@ -406,7 +407,7 @@ void write(const wstring &path, const Profile &p, const MeshRef &mesh, bool repl
     const auto movement = p.movement.value_or(f->family);
     require(size_t(movement) < std::size(families), profile);
     const auto name = letters::clean(p.nickname);
-    const int version = !p.finish.creator ? 1 : p.finish.creator->expressions.empty() ? 2 : 3;
+    const int version = p.finish.creator->recipeVersion();
     Json j = {{"format", "shadow.pet"}, {"version", version}, {"name", narrow(name.empty() ? p.base : name)},
               {"template", narrow(p.base)}, {"movement", narrow(speciesInfo(movement).noun)}};
     if (p.animations) j["animations"] = parse(encodeActions(p.animations));
@@ -428,7 +429,7 @@ void write(const wstring &path, const Profile &p, const MeshRef &mesh, bool repl
     }
     // Pretty printing hundreds of thousands of points can exceed the
     // portable size limit even when the compact drawing is well within it.
-    const auto output = j.dump(version == 3 && p.finish.creator->expressions.points() > 12000 ? -1 : 2);
+    const auto output = j.dump(version >= 3 && p.finish.creator->expressions.points() > 12000 ? -1 : 2);
     saveBytes(path, output.data(), output.size(), replace);
 }
 
@@ -453,7 +454,10 @@ string guide() {
                   "To add surface paint, facial adjustments or modular accessories, open a built-in template in Customize. "
                   "Choose Colors > Paint markings, Shape > Face studio or Outfit > Make an accessory. "
                   "Choose 3D & drawn for independent eyes, nose and mouth. Draw Rest and let missing actions animate automatically. "
-                  "Files with finish.creator.expressions use version 3. Keep any hidden frames when changing styles. "
+                  "Face > Details adjusts each eye and ear, brows, lashes, fur and hair. In Accessories choose Paint or Motion. "
+                  "Use version 4 for a nonempty finish.creator.detail on a built-in pet. Left is the pet's left. "
+                  "Eye shapes and pupils use 3D eyes. Decals stay with their accessory slot. Saved palettes stay on this PC.\n"
+                  "Without detail, files with finish.creator.expressions use version 3. Keep hidden frames when changing styles. "
                   "Other nonempty finish.creator designs use version 2. "
                   "Preserve the template, 16-digit topology and triangle coordinates of every painted point. "
                   "Use version 1 for ordinary designs and imported meshes. Keep each result under 24 MiB.\n"

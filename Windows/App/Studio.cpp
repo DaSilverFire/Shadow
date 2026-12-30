@@ -1,5 +1,7 @@
 #include "Studio.hpp"
+#include "StudioBounds.hpp"
 #include "LoadingLiquid.hpp"
+#include "PaperBounds.hpp"
 #include "PaperLight.hpp"
 #include "Cloth.hpp"
 #include "FaceInkShader.hpp"
@@ -533,12 +535,15 @@ float4 splashColor(float2 p, float4 pigment, float alpha) {
     return float4(rgb*cover,cover);
 }
 float4 signPixel(Pinned i) : SV_Target {
+    float4 result = 0;
     if (signLook.w < 0) {
         float2 xy = (i.uv - .5) * .99;
         xy.y = .133 - xy.y;
-        return splashColor(xy, colour, signLook.z);
+        result = splashColor(xy, colour, signLook.z);
+    } else {
+        result = signs.Sample(smooth_, float3(i.uv, signLook.w)) * signLook.z;
     }
-    return signs.Sample(smooth_, float3(i.uv, signLook.w)) * signLook.z;
+    return result;
 }
 )";
 struct View {
@@ -593,9 +598,13 @@ Code compile(const char *entry, const char *profile) {
         return nullptr;
     }
     static const std::string source = std::string(pose) + cloth + faceInkShader + surface;
+    // Compile the cutout only for the wallpaper pass. Ordinary cursor
+    // rendering, exports and Play retain their own finishing shaders.
+    static const std::string under = source + "\n#define SHADOW_PAPER_PET 1\n" + paperShader;
     const bool liquid = !std::strcmp(entry, "separate");
     const bool paper = !std::strcmp(entry, "paperLight");
-    const char *program = paper ? paperShader : liquid ? loadingShader : source.c_str();
+    const bool inside = !std::strcmp(entry, "paperFinish") || !std::strcmp(entry, "paperSign");
+    const char *program = paper ? paperShader : inside ? under.c_str() : liquid ? loadingShader : source.c_str();
     const HRESULT r = run(program, std::strlen(program),
                           paper    ? "wallpaper"
                           : liquid ? "loading"
@@ -616,12 +625,14 @@ Ref<ID3D11Buffer> constants(ID3D11Device *d, UINT bytes) {
     d->CreateBuffer(&b, nullptr, out.put());
     return out;
 }
-void pour(ID3D11DeviceContext *c, ID3D11Buffer *into, const void *from, size_t bytes) {
+bool pour(ID3D11DeviceContext *c, ID3D11Buffer *into, const void *from, size_t bytes) {
     D3D11_MAPPED_SUBRESOURCE m{};
     if (into && SUCCEEDED(c->Map(into, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
         std::memcpy(m.pData, from, bytes);
         c->Unmap(into, 0);
+        return true;
     }
+    return false;
 }
 Ref<ID3D11Texture2D> texture(ID3D11Device *d, Size s, DXGI_FORMAT format, UINT samples, UINT bind,
                              D3D11_USAGE usage = D3D11_USAGE_DEFAULT, const D3D11_SUBRESOURCE_DATA *data = nullptr,
@@ -704,6 +715,10 @@ struct Studio::Coat {
     Ref<ID3D11Buffer> inkV, jawInkV, wearV, wearI;
     Ref<ID3D11ShaderResourceView> detail;
     SCFaceParts faceParts{};
+    SCStudioDetail detailStyle{};
+    bool detailed = false;
+    using WearKit = std::unique_ptr<SCWearKit, decltype(&sc_wear_free)>;
+    WearKit wearable(const Cat &, const SCVertex *, int, SCMemeMesh &) const;
     Ref<ID3D11Buffer> faceV, faceI;
     UINT faceCount = 0;
     uint32_t activeFeatures = 0, inkFeatures = 0;
@@ -789,6 +804,81 @@ const Studio::Coat::Implement *Studio::Coat::implement(ID3D11Device *device, con
     item.count = shape.indexCount;
     return &item;
 }
+// One reusable R8 surface for this renderer. UpdateSubresource copies the
+// packed rows before returning. The scratch bytes never belong to a pet.
+struct Studio::PaperSurface {
+    struct Map {
+        Size size;
+        Ref<ID3D11Texture2D> image;
+        Ref<ID3D11ShaderResourceView> view;
+        Map(ID3D11Device *device, Size extent) : size(extent) {
+            image = texture(device, size, DXGI_FORMAT_R8_UNORM, 1, D3D11_BIND_SHADER_RESOURCE);
+            if (image)
+                device->CreateShaderResourceView(image.get(), nullptr, view.put());
+        }
+        ID3D11ShaderResourceView *upload(ID3D11DeviceContext *d, const uint8_t *pixels) const {
+            d->UpdateSubresource(image.get(), 0, nullptr, pixels, size.wide, 0);
+            return view.get();
+        }
+    };
+    static constexpr Size fine{384, 320}, coarse{192, 160};
+    std::array<uint8_t, fine.wide * fine.high> heights{};
+    Map imprint, profile;
+    Ref<ID3D11PixelShader> finish, sign;
+    PaperUsage usage;
+
+    // Rendering is serial on the owning Studio. The pose borrows the
+    // movement guide, and the reduced surface borrows both pose and body.
+    // Declaration order frees the surface before any of its sources.
+    std::shared_ptr<SCModel> body, guide, authored;
+    std::unique_ptr<SCPaperMesh, decltype(&sc_paper_mesh_free)> mesh{nullptr, sc_paper_mesh_free};
+    explicit PaperSurface(ID3D11Device *device) : imprint(device, fine), profile(device, coarse) {
+        if (const auto code = compile("paperFinish", "ps_4_0"))
+            device->CreatePixelShader(code->data(), code->size(), nullptr, finish.put());
+        if (const auto code = compile("paperSign", "ps_4_0"))
+            device->CreatePixelShader(code->data(), code->size(), nullptr, sign.put());
+    }
+    void release() {
+        mesh.reset();
+        authored.reset();
+        guide.reset();
+        body.reset();
+    }
+    void prepare(const Cat &cat) {
+        // A GLB has its own vertices. Its template supplies only a rig.
+        if (!imprint.view || cat.imported || !cat.owner || cat.model != cat.owner.get()) {
+            release();
+            return;
+        }
+        if (body == cat.owner && guide == cat.actor && authored == cat.authored)
+            return;
+        release();
+        body = cat.owner;
+        guide = cat.actor;
+        authored = cat.authored;
+        mesh.reset(sc_paper_mesh_make(body.get(), cat.motion()));
+        if (mesh)
+            ++usage.prepared;
+    }
+    ID3D11ShaderResourceView *write(ID3D11DeviceContext *d, const Cat &cat, SCRoamFrame pose) {
+        prepare(cat);
+        if (mesh && sc_paper_mesh_draw(mesh.get(), pose, heights.data(), int32_t(heights.size()))) {
+            ++usage.imprints;
+            return imprint.upload(d, heights.data());
+        }
+        // On a missing or unsupported mesh write the smaller map from
+        // scratch. A failed draw must never recycle the previous animal.
+        if (!profile.view)
+            return nullptr;
+        const auto family = cat.movement();
+        const bool upright = family == SCSpeciesDog ? sc_paper_prick_ears(cat.model) != 0 : cat.longEars();
+        if (!sc_paper_relief(pose, family, upright, sc_tail_joints(cat.motion()),
+                             heights.data(), coarse.wide * coarse.high))
+            return nullptr;
+        ++usage.profiles;
+        return profile.upload(d, heights.data());
+    }
+};
 Studio::~Studio() {
     if (copied)
         CloseHandle(copied);
@@ -941,7 +1031,9 @@ void Studio::warmLoading() {
             nullptr, 0,
             [](void *) -> DWORD {
                 const bool loading = bool(compile("separate", "ps_4_0"));
-                return compile("paperLight", "ps_4_0") && loading ? 0 : 1;
+                return compile("paperLight", "ps_4_0") && compile("paperFinish", "ps_4_0") &&
+                               compile("paperSign", "ps_4_0") && loading
+                           ? 0 : 1;
             },
             nullptr, 0, nullptr))
         CloseHandle(thread);
@@ -984,30 +1076,59 @@ bool Studio::liquid(Canvas &dest, const Drops &data, ID3D11ShaderResourceView *c
     return true;
 }
 
-bool Studio::paper(Canvas &dest, const Paper &data, const RECT &clip) {
+bool Studio::hasPaper() const {
+    return paperLight && paperData && paperSurface && (paperSurface->imprint.view || paperSurface->profile.view) &&
+           paperSurface->finish && paperSurface->sign;
+}
+Studio::PaperUsage Studio::paperUsage() const { return paperSurface ? paperSurface->usage : PaperUsage{}; }
+uint64_t Studio::paperUpdates() const {
+    const auto usage = paperUsage();
+    return usage.imprints + usage.profiles;
+}
+
+bool Studio::paper(Canvas &dest, const Paper &data, const RECT &clip, const Cat &cat, SCRoamFrame stance) {
+    const bool relief = data.edge[2] < .5f && data.travel[1] > 0;
     if (!std::exchange(triedPaper, true)) {
         if (const auto code = compile("paperLight", "ps_4_0"))
             d3d->CreatePixelShader(code->data(), code->size(), nullptr, paperLight.put());
         paperData = constants(d3d.get(), sizeof data);
+        paperSurface = std::make_unique<PaperSurface>(d3d.get());
     }
-    if (!paperLight || !paperData || !dest.target)
+    if (!hasPaper() || !dest.target)
         return false;
+    if (!relief && data.edge[2] < .5f && stance.move == SCRoamEmerge)
+        paperSurface->release();
+    if (!relief && data.edge[0] <= .001f)
+        return true;
     // Restrict the pass to the patch of paper covering this pose, even in a
     // maximized settings preview. No desktop image is bound to the shader.
     const float x = data.center[0], y = data.center[1], s = data.center[2];
-    const RECT area{std::max(clip.left, LONG(std::floor(x - 1.21f * s))),
-                    std::max(clip.top, LONG(std::floor(y - 1.41f * s))),
-                    std::min(clip.right, LONG(std::ceil(x + 1.21f * s))),
-                    std::min(clip.bottom, LONG(std::ceil(y + .91f * s)))};
+    const auto sheet = PaperBounds::around(data.edge[1], data.edge[0] > .001f);
+    const RECT area{std::max(clip.left, LONG(std::floor(x - sheet.left * s))),
+                    std::max(clip.top, LONG(std::floor(y - sheet.top * s))),
+                    std::min(clip.right, LONG(std::ceil(x + sheet.right * s))),
+                    std::min(clip.bottom, LONG(std::ceil(y + sheet.bottom * s)))};
     if (area.right <= area.left || area.bottom <= area.top)
         return true;
     auto *d = context.get();
-    pour(d, paperData.get(), &data, sizeof data);
+    // The fold never samples height. Inactive frames must not reuse a
+    // previous crossing's relief or the pet atlas bound between passes.
+    auto *height = relief ? paperSurface->write(d, cat, stance) : nullptr;
+    if (relief && !height)
+        return false;
+    // Derive the slope sampling step from the actual texture used this
+    // frame. A failed mesh sample can fall back even during a crossing.
+    auto sheetData = data;
+    sheetData.travel[0] = height && height == paperSurface->imprint.view.get() ? 1.f : 0.f;
+    if (!pour(d, paperData.get(), &sheetData, sizeof sheetData))
+        return false;
     d->IASetInputLayout(nullptr);
     d->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     d->VSSetShader(wholeVertex.get(), nullptr, 0);
     d->PSSetShader(paperLight.get(), nullptr, 0);
     d->PSSetConstantBuffers(0, 1, paperData.list());
+    d->PSSetShaderResources(0, 1, &height);
+    d->PSSetSamplers(0, 1, linear.list());
     d->OMSetDepthStencilState(flat.get(), 0);
     d->OMSetRenderTargets(1, dest.target.list(), nullptr);
     d->OMSetBlendState(over.get(), nullptr, 0xffffffff);
@@ -1016,6 +1137,8 @@ bool Studio::paper(Canvas &dest, const Paper &data, const RECT &clip) {
     d->RSSetViewports(1, &view);
     d->RSSetScissorRects(1, &area);
     d->Draw(3, 0);
+    ID3D11ShaderResourceView *none = nullptr;
+    d->PSSetShaderResources(0, 1, &none);
     d->OMSetRenderTargets(0, nullptr, nullptr);
     return true;
 }
@@ -1129,10 +1252,48 @@ std::array<float, 4> eyelid(const float *rgb, float coat) {
     return {1, .13f, .085f, .16f};
 }
 } // namespace
+Studio::CacheUsage Studio::cacheUsage() const {
+    CacheUsage usage{coats.size(), 0, coatBuilds, faces ? faces->rasters : 0};
+    for (auto it = coats.begin(); it != coats.end(); ++it) {
+        const auto *body = (*it)->vertices.get();
+        if (std::none_of(coats.begin(), it, [body](const auto &c) { return c->vertices.get() == body; }))
+            ++usage.bodies;
+    }
+    return usage;
+}
+
+Studio::Coat *Studio::remember(std::unique_ptr<Coat> fresh) {
+    // Three independent actors may be drawn on every tick. A fourth body
+    // leaves room for a transient preview. Keep the existing ten-outfit
+    // bound as well, since most edits reuse a single fitted vertex buffer.
+    constexpr size_t maxCoats = 10, maxBodies = SCLivePetLimit + 1;
+    std::array<ID3D11Buffer *, maxBodies> live{fresh->vertices.get()};
+    size_t used = 1;
+    for (auto i = coats.rbegin(); i != coats.rend() && used < maxBodies; ++i) {
+        auto *body = (*i)->vertices.get();
+        if (std::find(live.begin(), live.end(), body) == live.end())
+            live[used++] = body;
+    }
+    if (used == maxBodies)
+        std::erase_if(coats, [&](const auto &c) {
+            return std::find(live.begin(), live.end(), c->vertices.get()) == live.end();
+        });
+    if (coats.size() == maxCoats)
+        coats.erase(coats.begin());
+    coats.push_back(std::move(fresh));
+    ++coatBuilds;
+    return coats.back().get();
+}
+
 Studio::Coat *Studio::coat(const Cat &cat) {
-    for (const auto &c : coats)
-        if (c->serial == cat.serial)
-            return c.get();
+    for (auto i = coats.end(); i != coats.begin();) {
+        if ((*--i)->serial != cat.serial)
+            continue;
+        // A hit only moves owning pointers, never uploads or copies a mesh.
+        if (i + 1 != coats.end())
+            std::rotate(i, i + 1, coats.end());
+        return coats.back().get();
+    }
     const auto f = cat.finish.appearance(cat.family);
     const auto *look = f.design(cat.name);
     const auto fit = f.bodyFit(cat.name);
@@ -1188,17 +1349,20 @@ Studio::Coat *Studio::coat(const Cat &cat) {
                 c->parts.push_back({section.first, section.count, paint});
             }
         }
-        if (coats.size() > 1)
-            coats.erase(coats.begin(), coats.end() - 1);
-        coats.push_back(std::move(c));
-        return coats.back().get();
+        return remember(std::move(c));
     }
     // A design changes only the rest mesh. Indices, texture maps and animation stay shared.
     c->selection = f.wearing();
     const auto &art = f.creator->expressions;
     c->activeFeatures = art.active();
     c->inkFeatures = art.ink();
-    if (c->activeFeatures) {
+    c->detailed = !f.creator->detail.empty();
+    if (c->detailed) {
+        if (!f.creator->detail.valid())
+            return nullptr;
+        c->detailStyle = f.creator->detail.native();
+    }
+    if (c->activeFeatures || c->detailed) {
         const auto nose = f.regions[FurColors::Nose];
         c->faceParts = art.native(fit.face.native(), f.eyes ? int(*f.eyes) : look ? int(look->info.iris) : -1,
                                   f.otherEye ? int(*f.otherEye) : -1, nose ? int(*nose) : -1);
@@ -1214,6 +1378,10 @@ Studio::Coat *Studio::coat(const Cat &cat) {
     else if (!fit.face.empty() || c->activeFeatures)
         c->sockets = sc_creator_face_fit(cat.model, fit.face.native());
     else if (cat.family == SCSpeciesRabbit) c->sockets.eyeX = .323f;
+    // Keep the fitted copy alive through the face and accessory uploads.
+    // A cold three-pet scene must not repeat the same sculpt for each kit.
+    vector<SCVertex> styled;
+    const SCVertex *rest = nullptr;
     if (shape) {
         c->vertices = shape->vertices;
         c->faceValues = shape->faceValues;
@@ -1222,8 +1390,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         c->kitV = shape->kitV, c->kitI = shape->kitI, c->kit = shape->kit, c->kitCount = shape->kitCount;
         c->tools = shape->tools;
     } else {
-        vector<SCVertex> styled;
-        auto *rest = c->fitted.apply(cat.model, m, styled);
+        rest = c->fitted.apply(cat.model, m, styled);
         if (!rest && look) {
             // Keep the base available if a later catalogue drops a design.
             look = nullptr;
@@ -1258,7 +1425,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
             }
         }
     }
-    if (!decorate(*c, cat, shape)) return nullptr;
+    if (!decorate(*c, cat, shape, rest)) return nullptr;
     c->ink = f.coat.value_or(look ? look->info.coat : sc_model_ink(cat.model));
     if (same)
         c->indices = same->indices, c->pictures = same->pictures;
@@ -1404,15 +1571,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
         const float pale[] = {1, .96f, .87f, .83f}, ink[] = {d[0] * .33f + .16f, d[1] * .33f + .13f, d[2] * .33f + .18f, .70f};
         std::copy_n(dark ? pale : ink, 4, c->line);
     }
-    // Keep the two latest vertex buffers. Clothes can share either one without new geometry.
-    if (!shape) {
-        auto *older = coats.empty() ? nullptr : coats.back()->vertices.get();
-        std::erase_if(coats, [&](const auto &o) { return o->vertices.get() != older; });
-    }
-    if (coats.size() > 9)
-        coats.erase(coats.begin());
-    coats.push_back(std::move(c));
-    return coats.back().get();
+    return remember(std::move(c));
 }
 /// The surfaces he is drawn on before the finished picture. They grow to the largest picture
 /// asked for and are then used over and over.
@@ -1472,6 +1631,14 @@ bool Studio::draw(const Cat &cat, const SCPortrait &p, Canvas &to, double x, dou
                   const RECT *within, bool mouthInk, int artTool, FrameSelection face) {
     return render(stage, samples, cat, p, to, x, y, outline, body, within, mouthInk, false, artTool, face);
 }
+bool Studio::paperPet(const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y,
+                      const RECT &within, const Paper &paper) {
+    // The cut still works if the separate lighting texture was unavailable.
+    if (!paperSurface || !paperSurface->finish || !paperSurface->sign || !paperData ||
+        !pour(context.get(), paperData.get(), &paper, sizeof paper))
+        return false;
+    return render(stage, samples, cat, p, to, x, y, true, true, &within, true, false, SCArtNone, {}, &paper);
+}
 bool Studio::piece(const Cat &cat, int slot, Canvas &to, double magnification) {
     if (slot < SCSetHead || slot > SCSetBack || !cat.finish.wearing()[slot])
         return false;
@@ -1488,7 +1655,8 @@ bool Studio::piece(const Cat &cat, int slot, Canvas &to, double magnification) {
     return render(stage, samples, cat, p, to, x, y, false, false, nullptr, false, true);
 }
 bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait &p, Canvas &to, double x, double y,
-                    bool outline, bool body, const RECT *within, bool mouthInk, bool pieceOnly, int artTool, FrameSelection face) {
+                    bool outline, bool body, const RECT *within, bool mouthInk, bool pieceOnly, int artTool,
+                    FrameSelection face, const Paper *inside) {
     Coat *c = coat(cat);
     if (!c || p.boneCount <= 0 || (pieceOnly && !c->kitCount))
         return false;
@@ -1607,22 +1775,25 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
     }
     if (c->inkV && (c->kitCount || c->wearCount || c->faceCount || held || c->trimCount))
         d->IASetVertexBuffers(2, 1, clearInk.list(), &offset, &offset);
-    if (body && c->faceCount) {
-        Paint features{};
-        features.kind = 9;
-        pour(d, paintData.get(), &features, sizeof features);
-        d->IASetVertexBuffers(0, 1, c->faceV.list(), &stride, &offset);
-        d->IASetIndexBuffer(c->faceI.get(), DXGI_FORMAT_R32_UINT, 0);
-        d->DrawIndexed(c->faceCount, 0, 0);
-    }
-    if (body && c->wearCount) {
-        Paint accessory{};
-        accessory.kind = 9;
-        pour(d, paintData.get(), &accessory, sizeof accessory);
-        d->IASetVertexBuffers(0, 1, c->wearV.list(), &stride, &offset);
-        d->IASetIndexBuffer(c->wearI.get(), DXGI_FORMAT_R32_UINT, 0);
-        d->DrawIndexed(c->wearCount, 0, 0);
-    }
+    const auto drawPersonal = [&] {
+        Paint surface{};
+        surface.kind = 9;
+        pour(d, paintData.get(), &surface, sizeof surface);
+        if (c->faceCount) {
+            d->IASetVertexBuffers(0, 1, c->faceV.list(), &stride, &offset);
+            d->IASetIndexBuffer(c->faceI.get(), DXGI_FORMAT_R32_UINT, 0);
+            d->DrawIndexed(c->faceCount, 0, 0);
+        }
+        if (c->wearCount) {
+            d->IASetVertexBuffers(0, 1, c->wearV.list(), &stride, &offset);
+            d->IASetIndexBuffer(c->wearI.get(), DXGI_FORMAT_R32_UINT, 0);
+            d->DrawIndexed(c->wearCount, 0, 0);
+        }
+    };
+    const bool personal = body && (c->faceCount || c->wearCount);
+    // Preserve the order (including equal-depth ties) of v1–3 designs.
+    if (personal && !c->detailed)
+        drawPersonal();
     if ((body || pieceOnly) && c->kitCount) {
         Paint outfit{};
         outfit.kind = 9;
@@ -1644,6 +1815,14 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
         d->IASetVertexBuffers(0, 1, c->trimVertices.list(), &stride, &offset);
         d->IASetIndexBuffer(c->trimIndices.get(), DXGI_FORMAT_R32_UINT, 0);
         d->DrawIndexed(c->trimCount, 0, 0);
+    }
+    if (personal && c->detailed) {
+        // Slots 49–63 also animate a dog's muzzle. Only after the body,
+        // tongue, normal wardrobe and props have consumed their matrices
+        // may we repurpose those slots on the private drawing copy.
+        sc_detail_pose(cat.model, c->detailStyle, &drawn);
+        pour(d, skinData.get(), drawn.skin, sizeof drawn.skin);
+        drawPersonal();
     }
     if (samples > 1)
         d->ResolveSubresource(easel.clean.get(), 0, easel.rough.get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM);
@@ -1677,10 +1856,14 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
     d->RSSetViewports(1, &window);
     d->RSSetScissorRects(1, &box);
     d->IASetInputLayout(nullptr);
+    // Mask the assembled animal in final canvas coordinates. This includes
+    // the shadow and outline even when the internal render tile is cropped.
+    if (inside)
+        d->PSSetConstantBuffers(5, 1, paperData.list());
     const auto pin = [&](bool behind) {
         d->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
         d->VSSetShader(signVertex.get(), nullptr, 0);
-        d->PSSetShader(signPixel.get(), nullptr, 0);
+        d->PSSetShader(inside ? paperSurface->sign.get() : signPixel.get(), nullptr, 0);
         d->PSSetShaderResources(1, 1, signs.list());
         if (p.impactAlpha > 0) {
             if (behind == (p.impactAge > .345f)) {
@@ -1707,10 +1890,14 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
     pin(true);
     d->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     d->VSSetShader(wholeVertex.get(), nullptr, 0);
-    d->PSSetShader(finishPixel.get(), nullptr, 0);
+    d->PSSetShader(inside ? paperSurface->finish.get() : finishPixel.get(), nullptr, 0);
     d->PSSetShaderResources(0, 1, easel.cleanView.list());
     d->Draw(3, 0);
     pin(false);
+    if (inside) {
+        ID3D11Buffer *empty = nullptr;
+        d->PSSetConstantBuffers(5, 1, &empty);
+    }
     d->PSSetShaderResources(0, c->inkFeatures ? 6 : 3, none);
     ID3D11RenderTargetView *const nowhere = nullptr;
     d->OMSetRenderTargets(1, &nowhere, nullptr);
@@ -1762,7 +1949,10 @@ std::shared_ptr<Studio::Canvas> Studio::bust(const Cat &cat, double brow, int si
             return render(surface, count, cat, p, dest, width * .54, width * .83);
         }
         const bool tall = cat.finish.tall();
-        sc_model_portrait(cat.motion(), SCSit, .02, -.42, width * (cat.finish.silhouette() ? 1.21 : tall ? 1.34 : 1.62), &p);
+        const auto extra = StudioBounds::forPet(cat);
+        const double zoom = (cat.finish.silhouette() ? 1.21 : tall ? 1.34 : 1.62) /
+                            (1. + .31 * extra.crown + .14 * extra.sides);
+        sc_model_portrait(cat.motion(), SCSit, .02, -.42, width * zoom, &p);
         return render(surface, count, cat, p, dest, width * .5 - p.head.x, width * (tall ? .64 : brow) - p.head.y);
     };
     // On some drivers hardware MSAA changes colours between fixed-pose draws.

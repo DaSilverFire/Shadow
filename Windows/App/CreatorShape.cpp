@@ -79,14 +79,6 @@ double CreatorRoom::faceTools(Ui &u, Box b) {
 
 double CreatorRoom::wearTools(Ui &u, Box b) {
     double y = b.y;
-    const int mount = book.mount();
-    const auto selected = u.segments(id("work mount"), row(b, y, 38),
-                                     {L"Hat", L"Glasses", L"Collar", L"Backpack"}, mount - 1);
-    if (selected >= 0 && selected + 1 != mount) {
-        chooseMount(selected + 1);
-        u.again();
-    }
-    y += 46;
     const Box saved = row(b, y, 32);
     if (button(u, id("work drawer"), column(saved, 0, 2), L"Drawer · " + std::to_wstring(drawer.size()), Icon::Layers,
                false, !drawerError, L"Reuse a saved accessory")) open(u, Menu::Shelf);
@@ -112,6 +104,7 @@ double CreatorRoom::wearTools(Ui &u, Box b) {
         if (book.part()) {
             if (button(u, id("work uncover"), row(b, y), L"Use my accessory", Icon::Check)) {
                 requested = book.item();
+                requestedPaint.reset();
                 replace = true;
                 open(u, Menu::Conflict);
             }

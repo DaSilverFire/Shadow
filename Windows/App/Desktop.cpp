@@ -1,4 +1,5 @@
 #include "Desktop.hpp"
+#include "DesktopLiving.hpp"
 #include "PetFiles.hpp"
 #include <dwmapi.h>
 
@@ -348,6 +349,7 @@ void Desktop::run() {
             note("refreshing the desktop layers");
             failed = 0;
             rebuiltLayer = true;
+            company.reset();
             stage.reset();
             stage = std::make_unique<Stage>(*studio);
             stage->protect(displays, blocked);
@@ -359,6 +361,7 @@ void Desktop::run() {
             rebuiltLayer = false;
             if (pointer.worn())
                 pointer.takeOff(dpiAt(display));
+            company.reset();
             stage.reset();
             studio.reset();
             lastReset = t;
@@ -405,6 +408,7 @@ void Desktop::run() {
     isDotted = false;
     voice.quiet();
     gameAudio.follow({}, nullptr);
+    company.reset();
     stage.reset();
     studio.reset();
     survey.reset();
@@ -423,6 +427,7 @@ void Desktop::hear() {
         reduced = !moves;
     }
     if (what & Displays) {
+        company.reset();
         leaveSpare();
         spare.reset(engine);
         edges.stop(engine);
@@ -443,6 +448,8 @@ void Desktop::hear() {
             const std::lock_guard<std::mutex> hold(lock);
             prefs = asked;
         }
+        if (company && (!prefs.living.enabled || prefs.pointerTheme.enabled))
+            company.reset();
         if (outingPet.active() && (before.sight.roam != prefs.sight.roam || before.tricks != prefs.tricks)) {
             leaveSpare();
             setOutAt = now();
@@ -452,7 +459,7 @@ void Desktop::hear() {
         else
             change();
         if (cat && !prefs.pointerTheme.enabled)
-            voice.match(cat, prefs.motion().speed);
+            voice.match(cat, prefs.motion().speed, prefs.cat);
         sc_nap_after(engine, prefs.motion().sleep);
         if (prefs.pointerTheme.enabled || !prefs.sound || prefs.effectsVolume <= 0)
             voice.quiet();
@@ -537,7 +544,7 @@ void Desktop::change() {
     // The engine first, as it looks at the old one until it is told not to.
     sc_use_model(engine, next->motion());
     cat = next;
-    voice.match(cat, prefs.motion().speed);
+    voice.match(cat, prefs.motion().speed, prefs.cat);
     if (other)
         pending = SCPerk;
 }
@@ -609,6 +616,8 @@ void Desktop::enter(Route proposed, const Program &p) {
     artWatch.follow(artDefault && hand->real() && cat && !cat->imported && prefs.drawing.mode == DrawingMode::Auto
                         ? &p : nullptr);
     const Reason next = route.reason;
+    if (solo || next != Active || route.inGame || route.drawing)
+        dragRecovery = {};
     reason = next;
     if (solo) {
         if (other) {
@@ -735,6 +744,8 @@ void Desktop::publish() {
         changed();
 }
 void Desktop::vanish() {
+    if (company)
+        company->pause(prefs, now());
     outingPet.stop();
     pendingCostume = {};
     popWanted = false;
@@ -1121,6 +1132,18 @@ double Desktop::cursorTick() {
     return .06;
 }
 double Desktop::tick() {
+    // Includes every early exit, even a home-window fade, a failed
+    // pointer read or a session switch in the middle of a pickup.
+    struct PauseGroup {
+        Desktop &desk;
+        bool used = false;
+        ~PauseGroup() {
+            if (!used && desk.company && desk.company->active()) {
+                desk.company->pause(desk.prefs, now());
+                desk.stage->protect(desk.displays, desk.blocked);
+            }
+        }
+    } group{*this};
     gameBeat = gameAudio.read(now());
     if (gameBeat.strength <= 0) dance = {};
     if (solo)
@@ -1148,6 +1171,7 @@ double Desktop::tick() {
     if (!hand->pointer(mouse)) {
         // Windows shows something that no program may look at, like the question whether one may
         // change the computer.
+        dragRecovery = {};
         readyToVisit = false;
         deskTricks.pending = {};
         stage->hide();
@@ -1197,6 +1221,7 @@ double Desktop::tick() {
         sc_retarget(engine, mode, prefs.size);
     }
     if (home_) {
+        dragRecovery = {};
         loads.reset();
         stage->chase = {};
         sc_loading(engine, SCWaitOff);
@@ -1266,7 +1291,8 @@ double Desktop::tick() {
     vector<SCDisplay> limits;
     for (const auto &d : displays)
         limits.push_back(d.limits);
-    auto heard = senses->take(hand->held());
+    const auto polled = hand->held();
+    auto heard = senses->take(polled);
     SCGesture touch = prefs.gestures && !route.drawing ? senses->gesture() : SCGesture{};
     SCWorld about = world();
     hand->add(heard, touch, about, t);
@@ -1283,6 +1309,8 @@ double Desktop::tick() {
     in.scroll = heard.scroll / scale;
     in.trail = heard.trail.data();
     in.trailCount = int32_t(heard.trail.size());
+    dragRecovery.apply(in, polled, !home_ && !touch.live && !route.drawing && !route.inGame &&
+                       !blocked.contains(index) && !writing->secret() && !menus.isOpen());
     // Somebody writes, and he is in the way. So he walks out of it, for as long as the mouse rests.
     if (!route.follows() && prefs.typing && goal == 1 && !menus.isOpen() && WritingSpace::isFree(touch, t)) {
         if (const auto seat = writing->step(in, about.typed, portrait.anchor, o.size, displays[size_t(index)].open, [&] { return hand->overText(); }))
@@ -1291,7 +1319,7 @@ double Desktop::tick() {
         writing->clear();
     const bool reading = !route.follows() && (hand->overText() || writing->movedAside());
     const bool free = !home_ && !riding && !route.inGame && !route.follows() && goal == 1 && !menus.isOpen() && !reading;
-    const bool interrupt = in.pressed || in.held || in.scroll != 0 || touch.live;
+    const bool interrupt = in.pressed || in.held || in.hold || in.scroll != 0 || touch.live;
     const bool boot = launches.waiting(t, starting);
     const auto request = loads.step(t, free && (boot || hand->busy()), free && !edges.traveling(), interrupt, reduced);
     // The body stretches even if it borrows another family's gait. A custom mesh keeps its own shape.
@@ -1356,7 +1384,21 @@ double Desktop::tick() {
                    sc_trick_active(engine) || sc_flourish_active(engine) || wait != SCWaitOff);
     noted(f);
     voice.react(f, engine, prefs.sound, prefs.effectsVolume);
-    stage->dreams.update(*cat, portrait, f, limits[size_t(index)], scale, t, prefs.tricks && !home_ && !riding && !reduced);
+    const bool safeDesk = free && !route.drawing && !writing->secret() && !coming && !touch.live &&
+                          !blocked.contains(index) && t - lastTyping >= .8 && !isAway &&
+                          !edges.traveling() && !stage->chase.active() && wait == SCWaitOff &&
+                          !sc_trick_active(engine) && !sc_flourish_active(engine);
+    if (safeDesk && prefs.living.enabled) {
+        if (!company)
+            company = std::make_unique<DesktopLiving>(*studio, GetTickCount64() ^ 0x4c697665);
+        group.used = company->step(prefs, cat, displays, blocked, scene, {f, portrait},
+                                   {at, t, frontApp.window, polled, reduced, battery.saving, hand->real()});
+        if (!group.used)
+            stage->protect(displays, blocked);
+    }
+    const bool driven = group.used && company->driving();
+    stage->dreams.update(*cat, portrait, f, limits[size_t(index)], scale, t,
+                         prefs.tricks && !home_ && !riding && !reduced && !driven);
     const bool overText = !riding && dotted && reading;
     const auto phase = textMouse.sample(mouse, overText, prefs.typing ? std::optional(about.typed) : std::nullopt,
                                         in.held, in.pressed, in.scroll != 0 || in.trailCount > 0);
@@ -1368,8 +1410,10 @@ double Desktop::tick() {
     // 125 of them a second are plenty.
     const bool due = !riding || t - wornAt > .0078;
     const int artTool = drawing ? prefs.drawing.tool(automaticTool, f.clip) : SCArtNone;
-    bool drawn = !due || stage->show(*cat, portrait, f, scale, limits[size_t(index)], riding,
-                                     edges.step() == EdgePlay::Sprinting, edges.repeatY(), nullptr, artTool);
+    bool drawn = group.used ? company->show(*stage, displays)
+                            : !due || stage->show(*cat, portrait, f, scale, limits[size_t(index)], riding,
+                                                 edges.step() == EdgePlay::Sprinting, edges.repeatY(),
+                                                 nullptr, artTool);
     if (drawn && riding) {
         if (due) {
             Size s;
@@ -1387,11 +1431,19 @@ double Desktop::tick() {
     failed = drawn ? 0 : failed + 1;
     if (!drawn)
         return 1. / 60;
-    stage->raise();
-    hand->shown(*stage, f, t);
+    // Raising the lead alone would put it in front of the box lip.
+    if (!group.used)
+        stage->raise();
+    hand->shown(*stage, driven ? company->actors().pose(0) : f, t);
     // Movement, buttons, the wheel and music wake him at once. This is only how long the picture
     // can stay up by itself.
     double delay = f.nextTick;
+    if (group.used)
+        delay = std::min(delay, company->next());
+    // Mouse messages normally wake a resting pet. If Windows withholds
+    // them, a short idle check still notices movement and a held button.
+    if (hand->real() && !route.inGame && !route.drawing && !home_ && !blocked.contains(index))
+        delay = std::min(delay, (polled & SCPrimary) || moved ? 1. / 60 : .10);
     if (gameAudio.tracking())
         delay = std::min(delay, gameBeat.strength > 0 ? 1. / 60 : .10);
     if (drawing && artDefault && prefs.drawing.mode == DrawingMode::Auto)

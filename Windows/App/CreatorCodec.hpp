@@ -12,10 +12,66 @@ constexpr char badCreator[] = "Check the face controls, paint layers and accesso
 constexpr char wrongBody[] =
     "This paint belongs to a different version of the pet. Use the original model to open it. Your file is unchanged.";
 constexpr char badPaint[] = "The paint contains a point outside this pet's coat. Your file is unchanged.";
+constexpr char badDetail[] = "Check the eye, ear, fur and accessory details in this version 4 pet.";
+
+// Read and write from the same table so each optional field has just one
+// spelling. Zero means neutral except for the three RGB fields.
+struct DetailField {
+    const char *name;
+    int CreatorDetail::*field;
+};
+constexpr DetailField detailFields[]{
+    {"eyeL", &CreatorDetail::eyeL}, {"eyeR", &CreatorDetail::eyeR}, {"pupil", &CreatorDetail::pupil},
+    {"brow", &CreatorDetail::brow}, {"lash", &CreatorDetail::lash}, {"browColor", &CreatorDetail::browColor},
+    {"earL", &CreatorDetail::earL}, {"earR", &CreatorDetail::earR},
+    {"lengthL", &CreatorDetail::lengthL}, {"lengthR", &CreatorDetail::lengthR},
+    {"tiltL", &CreatorDetail::tiltL}, {"tiltR", &CreatorDetail::tiltR},
+    {"fur", &CreatorDetail::fur}, {"earTufts", &CreatorDetail::earTufts},
+    {"cheekTufts", &CreatorDetail::cheekTufts}, {"mane", &CreatorDetail::mane},
+    {"hair", &CreatorDetail::hair}, {"furColor", &CreatorDetail::furColor},
+    {"hairColor", &CreatorDetail::hairColor}, {"bounce", &CreatorDetail::bounce}};
+
+CreatorDetail detailFrom(const Json &j) {
+    require(j.is_object() && !j.empty(), badDetail);
+    CreatorDetail d;
+    size_t recognized = 0;
+    for (const auto &[name, field] : detailFields) {
+        if (!j.contains(name)) continue;
+        ++recognized;
+        const bool color = d.*field == -1;
+        d.*field = expressionNumber(j, name, color ? 0 : -100, color ? 0xffffff : 100);
+    }
+    if (j.contains("decals")) {
+        ++recognized;
+        const auto &marks = list(j, "decals");
+        require(!marks.empty() && marks.size() <= SCDecalLimit, badDetail);
+        for (const auto &m : marks) {
+            require(m.is_object() && m.size() == 6, badDetail);
+            d.decals.push_back({expressionNumber(m, "mount", SCWearHat, SCWearBackpack),
+                                expressionNumber(m, "shape", 0, 3), expressionNumber(m, "x", -100, 100),
+                                expressionNumber(m, "y", -100, 100), expressionNumber(m, "size", 20, 160),
+                                expressionNumber(m, "color", 0, 0xffffff)});
+        }
+    }
+    require(recognized == j.size() && !d.empty() && d.valid(), badDetail);
+    return d;
+}
+
+Json detailJSON(const CreatorDetail &d) {
+    Json j = Json::object();
+    const CreatorDetail defaults;
+    for (const auto &[name, field] : detailFields)
+        if (d.*field != defaults.*field) j[name] = d.*field;
+    for (const auto &m : d.decals)
+        j["decals"].push_back({{"mount", m.mount}, {"shape", m.shape}, {"x", m.x}, {"y", m.y},
+                               {"size", m.size}, {"color", m.color}});
+    return j;
+}
 
 CreatorRef creatorFrom(const Json &j) {
     require(j.is_object(), badCreator);
     CreatorDesign d;
+    if (j.contains("detail")) d.detail = detailFrom(j.at("detail"));
     if (j.contains("expressions")) d.expressions = expressionsFrom(j.at("expressions"));
     const auto whole = [](const Json &obj, const char *name) {
         const double n = numberOf(obj.at(name));
@@ -74,6 +130,7 @@ CreatorRef creatorFrom(const Json &j) {
 Json creatorJSON(const CreatorDesign &d) {
     require(d.valid() && !d.empty(), badCreator);
     Json j = Json::object();
+    if (!d.detail.empty()) j["detail"] = detailJSON(d.detail);
     if (!d.expressions.empty()) j["expressions"] = expressionsJSON(d.expressions);
     if (!d.face.empty())
         for (int i = 0; i < FacePlan::Count; ++i)

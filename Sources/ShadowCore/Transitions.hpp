@@ -139,7 +139,10 @@ struct Posture {
 /// Keep one public, continuous wheel phase through all three parts.
 struct Wheel {
     static constexpr double tucked = .15, open = .90;
-    enum Part { Tuck, Turn, Land };
+    enum Part { Tuck, Turn, Land, Stumble };
+    static constexpr double recover = 2.24;
+    double winding = 0;
+    bool dizzy = false;
     Part part = Tuck;
     int way = 1;
     double pace = 0, travel = 0, time = 0;
@@ -159,10 +162,24 @@ struct Wheel {
         return true;
     }
 
+    // Wind up by elapsed input time, not by the number of wheel reports.
+    // A lone large flick and the brisk landing bridge cannot earn a stumble.
     bool advance(double &phase, double dt, double speed, double wanted) {
+        if (part == Stumble) {
+            time += dt * speed;
+            return time >= recover;
+        }
         const bool scrolling = wanted != 0;
+        if (scrolling) {
+            winding = std::min(2.85, winding + dt);
+            wanted = std::copysign(mix(std::abs(wanted), 4.25, ramp(.28, 2.85, winding)), wanted);
+        } else {
+            winding = 0;
+        }
         const double release = std::copysign(std::max(2.8, std::abs(pace)), pace == 0 ? double(way) : pace);
         pace += ((scrolling ? wanted : release) - pace) * closing(dt, .07);
+        if (scrolling && std::abs(pace) >= 3.35)
+            dizzy = true;
         double elapsed = speed * dt;
         if (part == Tuck) {
             const double length = way > 0 ? sc_clip(SCCurl).seconds : .17;
@@ -196,10 +213,62 @@ struct Wheel {
         const double length = way > 0 ? sc_clip(SCUncurl).seconds : .20;
         const double u = std::min(time / length, 1.);
         phase = way > 0 ? open + (1 - open) * ramp(0., .52, u) : tucked * std::pow(1 - u, 1.35);
-        return u >= 1;
+        if (u < 1)
+            return false;
+        if (!dizzy)
+            return true;
+        part = Stumble;
+        time -= length;
+        return false;
     }
 
-    Pose pose(const SCModel &model, double phase) const {
+    // Five uneven corrections. Each diagonal pair lands before the other
+    // leaves the floor. The shoulders overshoot, the hips and ears lag.
+    // All offsets are local to the portrait, never to the cursor or lead.
+    Pose stagger(const SCModel &model, double yaw) const {
+        Pose p = model.at(SCIdle, time / sc_clip(SCIdle).seconds);
+        const V3 across{way * std::cos(yaw), -way * std::sin(yaw), 0};
+        constexpr double beats[] = {0, .37, .82, 1.20, 1.53, 1.85};
+        constexpr double places[] = {0, .36, -.24, .17, -.09, 0};
+        double drift = 0, bob = 0;
+        for (int n = 0; n < 5; ++n) {
+            const double u = (time - beats[n]) / (beats[n + 1] - beats[n]);
+            const double reach = places[n + 1] - places[n];
+            drift += reach * ramp(0., 1., u);
+            for (int pair = 0; pair < 2; ++pair) {
+                const double t = std::clamp(2 * u - pair, 0., 1.);
+                const double lift = 16 * t * t * (1 - t) * (1 - t) * (1 - .14 * n);
+                bob += lift;
+                const int lead = pair ^ (n & 1) ^ (way < 0);
+                const auto step = across * (reach * ramp(0., 1., t));
+                p.shiftPaw(lead, step + V3{0, -.048 * lift, .184 * lift});
+                p.shiftPaw(3 - lead, step + V3{0, .034 * lift, .129 * lift});
+            }
+        }
+        const double dazed = ramp(0., .15, time) * (1 - ramp(1.68, 1.92, time));
+        const double swing = tau * (1.07 * time + .124 * time * time);
+        const double lean = std::sin(swing) * dazed * (1 - .34 * time);
+        const double lag = std::sin(swing - .91) * dazed;
+        const double dip = ramp(1.73, 1.93, time) * (1 - ramp(1.93, recover, time));
+        const double drop = .061 * bob - .083 * dazed - .136 * dip;
+        p.shiftHip(across * (drift + .071 * lag) + V3{0, 0, .49 * drop});
+        p.shiftChest(across * (drift + .145 * lean) + V3{0, 0, drop});
+        p.head = p.head + across * (drift + .248 * lean) + V3{0, 0, 1.44 * drop + .06 * lag};
+        p.bodyTwist += 10 * way * lean;
+        p.face = p.face + V3{15 * dip - 9 * lag, way * (24 * lean + 8 * lag),
+                             -std::clamp(yaw, -.86, .86) * 50 * dazed + 12 * way * lag};
+        p.spiral = dazed;
+        p.jaw = std::max(p.jaw, .32 * dazed);
+        for (int i = 0; i < 2; ++i) {
+            p.ears[i].x -= 17 * dazed + (i ? 12 : -12) * way * lag;
+            p.blink[i] = std::max(p.blink[i] * (1 - dazed), dip);
+        }
+        return p;
+    }
+
+    Pose pose(const SCModel &model, double phase, double yaw) const {
+        if (part == Stumble)
+            return stagger(model, yaw);
         if (part == Tuck)
             return way > 0 ? model.at(SCCurl, time / sc_clip(SCCurl).seconds) : model.at(SCUncurl, 1 - time / .17);
         if (part == Land)

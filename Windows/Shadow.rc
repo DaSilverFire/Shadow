@@ -30,7 +30,11 @@
 27 ICON "Art/Wolf-dark.ico"
 28 ICON "Art/Bear-light.ico"
 29 ICON "Art/Bear-dark.ico"
+#ifdef SHADOW_ROOM_PREVIEW
+1 24 "Preview/Living.manifest"
+#else
 1 24 "Shadow.manifest"
+#endif
 
 SIGNS PNG "Art/Signs.png"
 TOYS PNG "Art/Toys.png"
@@ -59,6 +63,19 @@ ROOM_ACCENTS_NIGHT PNG "../Art/Rooms/accents-night.png"
 BALL PNG "../Assets/Tangerine.png"
 COMPANION SFX "../Art/Audio/Companion.sfx"
 MEOW WAVE "../Assets/Sounds/meow.wav"
+LIVING_1_BACK PNG "../Art/Living/1-back.png"
+LIVING_1_FRONT PNG "../Art/Living/1-front.png"
+LIVING_2_BACK PNG "../Art/Living/2-back.png"
+LIVING_2_FRONT PNG "../Art/Living/2-front.png"
+LIVING_3_BACK PNG "../Art/Living/3-back.png"
+LIVING_3_FRONT PNG "../Art/Living/3-front.png"
+LIVING_4_BACK PNG "../Art/Living/4-back.png"
+LIVING_4_FRONT PNG "../Art/Living/4-front.png"
+LIVING_5_BACK PNG "../Art/Living/5-back.png"
+LIVING_5_FRONT PNG "../Art/Living/5-front.png"
+LIVING_6_BACK PNG "../Art/Living/6-back.png"
+LIVING_6_FRONT PNG "../Art/Living/6-front.png"
+
 PURR WAVE "../Assets/Sounds/purr.wav"
 MEDIUM LETTERS "Art/Nunito-500.ttf"
 SEMIBOLD LETTERS "Art/Nunito-600.ttf"
@@ -81,10 +98,10 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
 #ifdef SHADOW_ROOM_PREVIEW
-      VALUE "FileDescription", "Shadow Faces Preview"
-      VALUE "ProductName", "Shadow Faces Preview"
-      VALUE "OriginalFilename", "Shadow Faces Preview.exe"
-      VALUE "InternalName", "ShadowFacesPreview088"
+      VALUE "FileDescription", "Shadow Drag Preview"
+      VALUE "ProductName", "Shadow Drag Preview"
+      VALUE "OriginalFilename", "Shadow Drag Preview.exe"
+      VALUE "InternalName", "ShadowDragPreview116"
 #else
       VALUE "FileDescription", "Shadow"
       VALUE "ProductName", "Shadow"

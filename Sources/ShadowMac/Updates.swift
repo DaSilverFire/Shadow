@@ -141,7 +141,7 @@ final class ShadowUpdates: NSObject, ObservableObject {
         checked = store.object(forKey: Self.lastKey) as? Date
         // No saved choice on a clean install or an upgrade means daily. Never
         // overwrite a deliberate opt-out or turn installation on with checks.
-        daily = store.object(forKey: Self.dailyKey) == nil || store.bool(forKey: Self.dailyKey)
+        daily = !LivingBuild.preview && (store.object(forKey: Self.dailyKey) == nil || store.bool(forKey: Self.dailyKey))
         super.init()
     }
 
@@ -177,7 +177,7 @@ final class ShadowUpdates: NSObject, ObservableObject {
     }
 
     func enableDaily(_ value: Bool) {
-        guard value != daily else { return }
+        guard !LivingBuild.preview,value != daily else { return }
         daily = value
         store.set(value, forKey: Self.dailyKey)
         if !value && automaticTask { stop() }
@@ -203,6 +203,11 @@ final class ShadowUpdates: NSObject, ObservableObject {
     }
 
     func check(automatic: Bool = false, alert: Bool = false) {
+        if LivingBuild.preview {
+            wantsAlert=alert
+            report("Preview build", "This copy stays on 0.6.0. Use your regular copy of Shadow to check for releases.")
+            return
+        }
         guard !automatic || daily else { return }
         if !mayInterrupt() {
             if automatic { schedule(retry: true); return }

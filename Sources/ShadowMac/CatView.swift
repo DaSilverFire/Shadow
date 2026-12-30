@@ -7,6 +7,27 @@ import SwiftUI
 /// moment, so he can't lag behind a window that is carrying him.
 final class CatView: NSView {
     private let page = CALayer()
+    // The mask is limited to the existing Metal tile. A desktop-sized
+    // offscreen surface for each occupied bed would be wasteful.
+    private var sill:CGFloat?
+    // Only the two corner poses carry this cut. It moves with the same
+    // submitted pose in the live and deterministic render paths.
+    var paperCut: PaperCut?
+    func occludeBelow(_ level:CGFloat?) {
+        if level==nil && sill==nil {return}
+        sill=level
+        alignMask()
+    }
+    private func alignMask() {
+        guard let sill else {page.mask=nil;return}
+        let cut=min(page.bounds.height,max(0,sill-page.position.y))
+        let mask=page.mask ?? CALayer()
+        if page.mask==nil {
+            mask.backgroundColor=CGColor(gray:0,alpha:1)
+            page.mask=mask
+        }
+        mask.frame=CGRect(x:0,y:cut,width:page.bounds.width,height:page.bounds.height-cut)
+    }
     private var crossing: CALayer?
     private var waiting: LoadingArt?
     private var canvases: [CatRenderer.Canvas] = []
@@ -95,7 +116,7 @@ final class CatView: NSView {
         writing.insert(ObjectIdentifier(next))
         drawing = true
         let submitted = studio.draw(model, portrait, on: next, root: here, pixels: k,
-                                    outline: outline, artTool: artTool) {
+                                    outline: outline, artTool: artTool, paperCut: paperCut) {
             [weak self] success in
             guard let self else { return }
             self.writing.remove(ObjectIdentifier(next))
@@ -109,6 +130,7 @@ final class CatView: NSView {
             self.page.contentsScale = k
             self.page.bounds = CGRect(x: 0, y: 0, width: Double(next.wide) / k, height: Double(next.high) / k)
             self.page.position = CGPoint(x: self.latestRoot.x - origin.x, y: self.latestRoot.y - origin.y)
+            if self.sill != nil {self.alignMask()}
             self.page.contents = next.surface
             CATransaction.commit()
         }
@@ -172,7 +194,7 @@ final class CatView: NSView {
         guard let canvas = canvas(studio, wide: wide, high: high) else { return false }
         let here = CGPoint(x: (root.x - x) * k, y: Double(canvas.high) - (root.y - y) * k)
         guard studio.draw(model, portrait, on: canvas, root: here, pixels: k, outline: outline,
-                          artTool: split == nil && repeatY == nil ? artTool : 0) else { return false }
+                          artTool: split == nil && repeatY == nil ? artTool : 0, paperCut: paperCut) else { return false }
         showing = nil
         imageOrigin = origin
         page.contentsScale = k
@@ -248,6 +270,8 @@ final class CatView: NSView {
         page.isHidden = false
     }
     func clear() {
+        paperCut = nil
+        occludeBelow(nil)
         cancelDrawing()
         takeBack()
         guard !isEmpty else { return }

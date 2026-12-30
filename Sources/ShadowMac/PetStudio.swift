@@ -353,7 +353,7 @@ struct PetStudio: View {
                 } else {
                     StudioPreview(model: dressed, clip: clip, yaw: turning, speed: speed,
                                   play: !paused && running, reaction: paws ? 0 : reaction, take:take,
-                                  audible: prefs.sound && !reduced, level: prefs.effectVolume, showPads: paws)
+                                  audible: prefs.sound && !reduced, level: prefs.effectVolume, soundPetID: prefs.cat, showPads: paws)
                 }
             }
             .frame(width: side, height: side).contentShape(Rectangle())

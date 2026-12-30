@@ -1,0 +1,96 @@
+{
+  "format": "shadow.pet",
+  "version": 4,
+  "name": "Bramley",
+  "template": "Biscuit",
+  "movement": "dog",
+  "finish": {
+    "wear": 0,
+    "charm": 0,
+    "pattern": 1,
+    "fabric": 15222864,
+    "creator": {
+      "detail": {
+        "eyeL": 4,
+        "pupil": 4,
+        "brow": 3,
+        "browColor": 7420199,
+        "earL": 3,
+        "earR": 4,
+        "lengthL": -22,
+        "tiltR": 25,
+        "fur": 58,
+        "cheekTufts": 36,
+        "mane": 1,
+        "furColor": 16773076,
+        "hair": 2,
+        "hairColor": 10374171,
+        "bounce": 93,
+        "decals": [
+          {
+            "mount": 4,
+            "shape": 3,
+            "color": 16768890,
+            "x": 0,
+            "y": -28,
+            "size": 132
+          },
+          {
+            "mount": 4,
+            "shape": 2,
+            "color": 16773320,
+            "x": 0,
+            "y": 13,
+            "size": 125
+          },
+          {
+            "mount": 4,
+            "shape": 0,
+            "color": 12246944,
+            "x": 46,
+            "y": 10,
+            "size": 51
+          }
+        ]
+      },
+      "expressions": {
+        "eyes": 2,
+        "mouth": 3,
+        "iris": 9029564,
+        "otherIris": 12351542
+      },
+      "parts": [
+        {
+          "mount": 4,
+          "shape": 0,
+          "color": 4355161,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 0,
+          "color": 2584168,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        },
+        {
+          "mount": 3,
+          "shape": 4,
+          "color": 16239453,
+          "x": 0,
+          "y": 0,
+          "size": 100,
+          "tilt": 0,
+          "depth": 0
+        }
+      ]
+    }
+  }
+}

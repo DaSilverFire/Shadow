@@ -131,7 +131,10 @@ void Pages::exploreSettings(const Box &b) {
         const Box tile{scene.x + n * (width + 6), top, width, 32};
         const Id key = id("roam demo", n);
         const bool toys = move == Wander::Chase;
+        ui.describe(key, tile, move == Wander::Dive ? L"Hide behind the wallpaper" : text);
         const bool click = ui.press(key, tile, Press::pill(7, panel ? 13.5 : 14.), text);
+        if (move == Wander::Dive)
+            ui.help(key, tile, L"Lift a corner, walk under the paper and peek out. Press again to replay.");
         const bool context = toys && ui.enabled && ((ui.over(tile) && (ui.in.released & SCSecondary)) ||
                                                     (ui.focus(key) && (ui.take(VK_APPS) || (ui.in.shift && ui.take(VK_F10)))));
         if (toys)
@@ -205,6 +208,7 @@ void Pages::exploreSettings(const Box &b) {
         ui.enabled = active;
         auto style = Press::bare(high, 14, false);
         style.corner = 12;
+        ui.describe(id("roam switch", i), q, text, Ui::Role::Check, value);
         if (ui.press(id("roam switch", i), q, style, [&](const Box &tile, Colour ink) {
                 ui.words(text, {tile.x + 10, tile.y, tile.w - 44, tile.h}, {14, 700}, ink);
                 const Spot p{tile.right() - 18, tile.middle().y};

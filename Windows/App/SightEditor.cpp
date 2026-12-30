@@ -5,13 +5,13 @@
 namespace win {
 namespace {
 wstring pct(double value) { return number(std::round(value * 10000) / 100) + L"%"; }
-void landscape(Ui &ui, const Box &b) {
+void landscape(Ui &ui, const Box &b, bool corners = false) {
     const Tone sky{.094, .106, .22}, horizon{.245, .273, .465};
     ui.fill(b, with(sky), 19);
     // Rounded ends and a quiet blue field, with a grid and two ridges under a crescent.
     for (int i = 0; i < 64; i++) {
         const double y = b.h * i / 64;
-        const double rise = std::clamp(19 - std::min(y, b.h - y - b.h / 64), 0., 19.);
+        const double rise = std::clamp(19 - (corners ? y : std::min(y, b.h - y - b.h / 64)), 0., 19.);
         const double inset = 19 - std::sqrt(19 * 19 - rise * rise);
         ui.fill({b.x + inset, b.y + y, b.w - 2 * inset, b.h / 64 + .45}, with(mix(sky, horizon, y / b.h)));
     }
@@ -24,17 +24,22 @@ void landscape(Ui &ui, const Box &b) {
             const double u = n / 64., v = .73 + .118 * d - .068 * std::sin(u * 8 + d * 3.4) - .043 * std::sin(u * 17 + d * 4);
             ridge.push_back({b.x + b.w * u, b.y + b.h * v});
         }
-        for (int i = 0; i <= 18; i++) {
-            const double a = i * pi / 36;
-            ridge.push_back({b.right() - 19 + 19 * std::cos(a), b.bottom() - 19 + 19 * std::sin(a)});
-        }
-        for (int i = 0; i <= 18; i++) {
-            const double a = i * pi / 36;
-            ridge.push_back({b.x + 19 - 19 * std::sin(a), b.bottom() - 19 + 19 * std::cos(a)});
+        if (corners) {
+            ridge.push_back({b.right(), b.bottom()});
+            ridge.push_back({b.x, b.bottom()});
+        } else {
+            for (int i = 0; i <= 18; i++) {
+                const double a = i * pi / 36;
+                ridge.push_back({b.right() - 19 + 19 * std::cos(a), b.bottom() - 19 + 19 * std::sin(a)});
+            }
+            for (int i = 0; i <= 18; i++) {
+                const double a = i * pi / 36;
+                ridge.push_back({b.x + 19 - 19 * std::sin(a), b.bottom() - 19 + 19 * std::cos(a)});
+            }
         }
         ui.shape(ridge, with({.055, .068, .159}, .38 + .34 * d));
     }
-    const Spot moon{b.x + .86 * b.w, b.y + .23 * b.h};
+    const Spot moon{b.x + .86 * b.w, b.y + (corners ? .125 : .23) * b.h};
     ui.disc(moon, 10, with({1, .85, .54}));
     ui.disc(moon + Spot{4, -4}, 9, with(mix(sky, horizon, .21)));
 }
@@ -114,9 +119,10 @@ void Pages::sightGames(const Box &b) {
 // The preview is a private, miniature work area. It uses the same planner,
 // poses and compositing as the real display, with two invented windows.
 void Pages::spareScene(const Box &b) {
-    landscape(ui, b);
     const auto &options = prefs.sight.roam;
     const bool running = options.enabled && prefs.enabled && !ui.reduced;
+    const bool corners = running && spareDemo == Wander::Dive && options.wallpaper && prefs.tricks;
+    landscape(ui, b, corners);
     const double w = b.w * k, h = b.h * k;
     const SCDisplay area{0, 0, w, h};
     const double size = std::min({h * .245, w * .15, 66. * k});
@@ -139,8 +145,15 @@ void Pages::spareScene(const Box &b) {
                     ui.fill({r.x + 8, line, text * (.52 + .14 * std::sin(key * 2. + row)), 2.5}, with(colour, .43), 1);
             }
         };
-        window(1, .055, .605, .32, .238, {.642, .826, .974});
-        window(2, .585, .45, .353, .326, {.774, .693, .962});
+        // In the Hide rehearsal, leave both lower corners free. The same
+        // rectangles are drawn and passed to the real occlusion planner.
+        if (corners) {
+            window(1, .08, .115, .36, .29, {.642, .826, .974});
+            window(2, .56, .235, .36, .25, {.774, .693, .962});
+        } else {
+            window(1, .055, .605, .32, .238, {.642, .826, .974});
+            window(2, .585, .45, .353, .326, {.774, .693, .962});
+        }
     }
     if (!sparePreview || sparePreview->pet != current) {
         sparePreview = std::make_unique<SparePreview>();

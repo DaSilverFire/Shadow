@@ -5,7 +5,7 @@
 
 namespace win {
 namespace {
-enum class Pick { Body, Pack, Clips, Geometry };
+enum class Pick { Body, Pack, Clips, Geometry, Visit };
 wstring choosePet(HWND owner, bool save, wstring suggested, Pick kind = Pick::Body) {
     Ref<IFileDialog> dialog;
     const auto openError = "Windows couldn't open the file picker.";
@@ -29,6 +29,11 @@ wstring choosePet(HWND owner, bool save, wstring suggested, Pick kind = Pick::Bo
         while (!suggested.empty() && (suggested.back() == L' ' || suggested.back() == L'.'))
             suggested.pop_back();
         dialog->SetFileName(((suggested.empty() ? L"Pet" : suggested) + L".shadowpet").c_str());
+    } else if (kind == Pick::Visit) {
+        options |= FOS_FILEMUSTEXIST;
+        dialog->SetTitle(L"Invite a guest for a visit");
+        dialog->SetOkButtonLabel(L"Invite");
+        dialog->SetFileTypes(1, choose + 1);
     } else if (kind == Pick::Geometry) {
         static const COMDLG_FILTERSPEC geometry[] = {{L"3D models", L"*.glb;*.obj"}};
         options |= FOS_FILEMUSTEXIST;
@@ -62,7 +67,9 @@ wstring choosePet(HWND owner, bool save, wstring suggested, Pick kind = Pick::Bo
 }
 } // namespace
 
-void Front::petFile(bool save, wstring path, bool geometryOnly) {
+void Front::petFile(bool save, wstring path, bool geometryOnly, int visitor, int minutes) {
+    if (visitor >= 0 && (visitor >= LivingSetup::extra || minutes <= 0 ||
+                         !LivingSetup::validDuration(minutes) || save || geometryOnly)) return;
     if (busy || importing.valid() || !open())
         return;
     if (!save && pages->animating()) {
@@ -75,11 +82,18 @@ void Front::petFile(bool save, wstring path, bool geometryOnly) {
         MessageBoxW(window.handle, L"Finish or cancel the current draft before opening another pet.", L"Import a pet", MB_OK);
         return;
     }
+    if (visitor >= 0 && !pages->inLiving()) {
+        pages->openTool(Pages::Tool::Living);
+        page = Page::Studio;
+    }
     busy = true;
     try {
         const auto draft = save ? pages->portable() : PetDraft{};
         if (path.empty())
-            path = choosePet(window.handle, save, draft.profile.nickname, geometryOnly ? Pick::Geometry : Pick::Body);
+            path = choosePet(window.handle, save, draft.profile.nickname,
+                             visitor >= 0 ? Pick::Visit : geometryOnly ? Pick::Geometry : Pick::Body);
+        if (visitor >= 0 && !path.empty() && _wcsicmp(std::filesystem::path(path).extension().c_str(), L".shadowpet"))
+            throw std::runtime_error("Choose a .shadowpet file to invite a visitor.");
         if (!path.empty() && save) {
             exchange::write(path, draft.profile, draft.mesh, true);
         } else if (!path.empty() && !geometryOnly && !_wcsicmp(std::filesystem::path(path).extension().c_str(), L".shadowpack")) {
@@ -93,6 +107,8 @@ void Front::petFile(bool save, wstring path, bool geometryOnly) {
                 } apartment;
                 return exchange::importPet(path, selected, geometryOnly);
             });
+            guestSlot = visitor;
+            guestDuration = minutes;
             pages->importing = true;
         }
     } catch (const std::exception &e) {
@@ -131,14 +147,21 @@ void Front::finishImport() {
     if (pages)
         pages->importing = false;
     const bool ready = isWindowOpen() && pages && !pages->isCustomizing();
+    const int slot = std::exchange(guestSlot, -1), minutes = std::exchange(guestDuration, 0);
     try {
         auto draft = importing.get();
-        if (ready) {
+        if (ready && slot >= 0) {
+            if (pages->inLiving()) pages->acceptGuest(slot, minutes, std::move(draft));
+        } else if (ready) {
             page = Page::Cats;
             pages->imported(std::move(draft));
         }
     } catch (MissingBody &e) {
-        if (ready) {
+        if (ready && slot >= 0) {
+            MessageBoxW(window.handle, (L"Get " + e.draft.profile.base +
+                         L" in the Pet library first, then invite this guest again. Your companions are unchanged.").c_str(),
+                         L"Invite a guest", MB_OK | MB_ICONINFORMATION);
+        } else if (ready) {
             page = Page::Cats;
             const auto family = prefs.file(e.draft.profile.base)->family;
             pages->browse(int(family), std::move(e.draft));

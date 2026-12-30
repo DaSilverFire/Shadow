@@ -1,4 +1,5 @@
 #include "Stage.hpp"
+#include "PaperBounds.hpp"
 #include "Pointer.hpp"
 #include <dwmapi.h>
 
@@ -258,9 +259,10 @@ bool Stage::paint(const Cat &cat, const SCPortrait &p, const SCOutput &f, double
     if (adventure) {
         const auto &a = *adventure;
         if (a.underground()) {
-            left = std::min(left, a.anchor.x - 1.18 * a.size);
-            right = std::max(right, a.anchor.x + 1.18 * a.size);
-            top = std::min(top, a.anchor.y - 1.45 * a.size);
+            const auto sheet = PaperBounds::around(a.direction, a.move != Wander::Under);
+            left = std::min(left, a.anchor.x - sheet.left * a.size);
+            right = std::max(right, a.anchor.x + sheet.right * a.size);
+            top = std::min(top, a.anchor.y - std::max(sheet.top, 1.45) * a.size);
             bottom = std::max(bottom, a.anchor.y + .96 * a.size);
         }
         if (a.play > 0) {

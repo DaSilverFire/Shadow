@@ -24,7 +24,7 @@ struct PetFile: Codable {
 
     init(name: String, template: String, profile: PetProfile = PetProfile(), mesh: PetMeshSource? = nil) {
         self.format = "shadow.pet"
-        self.version = profile.finish.creator == nil ? 1 : profile.finish.creator?.expressions == nil ? 2 : 3
+        self.version = profile.finish.creator?.version ?? 1
         self.name = name
         self.template = template
         self.movement = profile.movement ?? CatModel.family(named: template)
@@ -113,7 +113,7 @@ struct PetFile: Codable {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
         var data = try encoder.encode(self)
         // Dense freehand paths can be dominated by indentation.
-        if data.count > Self.limit && version == 3 {
+        if data.count > Self.limit && version >= 3 {
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             data = try encoder.encode(self)
         }
@@ -121,7 +121,7 @@ struct PetFile: Codable {
         try data.write(to: url, options: .atomic)
     }
 
-    var supportedRecipe: Bool { version == (finish?.creator == nil ? 1 : finish?.creator?.expressions == nil ? 2 : 3) && (finish?.creator == nil || mesh == nil) }
+    var supportedRecipe: Bool { version == (finish?.creator?.version ?? 1) && (finish?.creator == nil || mesh == nil) }
 
     func draft(files: [URL] = CatModel.files()) throws -> PetDraft {
         guard format == "shadow.pet" else { throw PetFileError.format }

@@ -4,6 +4,7 @@
 // the little signs. A studio belongs to one thread. The app has one for the desktop and one for
 // its window.
 #include "Pets.hpp"
+#include "StudioDetail.h"
 #include "RoomArt.hpp"
 #include <d3d11.h>
 #include <d2d1_1.h>
@@ -39,16 +40,30 @@ class Studio {
               FrameSelection face = {});
     /// The actual accessory on its own, for the piece cards.
     bool piece(const Cat &, int slot, Canvas &, double magnification);
-    // For a single editor interaction. The borrowed paint surface stays
-    // valid until this studio switches to another body or fitted shape.
+    // For a single editor interaction. The paint surface and wearable kit
+    // are borrowed until the next contact, fit change or releaseContact().
     struct Contact {
         SCPortrait pose{};
         SCPaintSurface *surface = nullptr;
         SCFacePoints points{};
         uint64_t topology = 0;
+        // Accessory handles use the same units and root as face handles.
+        // A covered mount has no handle, but keeps its original decal index.
+        std::array<std::optional<SCPoint>, SCDecalLimit> decals{};
+        const SCWearKit *wear = nullptr;
+        double faceWidth = 1;
+        bool pickDecal(int mount, SCPoint offset, SCPoint &ink) const {
+            return wear && sc_detail_pick(wear, &pose, faceWidth, mount, offset, &ink);
+        }
     };
-    bool contact(const Cat &, const SCPortrait &, bool paint, Contact &);
+    bool contact(const Cat &, const SCPortrait &, bool paint, Contact &, bool accessories = false);
     void releaseContact();
+    // Render-thread diagnostics for measuring reuse without GPU readbacks.
+    struct CacheUsage {
+        size_t coats = 0, bodies = 0;
+        uint64_t builds = 0, rasters = 0;
+    };
+    CacheUsage cacheUsage() const;
     /// One moment of a performance, for lists and the sprite sheet.
     std::shared_ptr<Canvas> still(const Cat &, int clip, double phase, double yaw, int side, bool outline = true);
     /// His face the way it is in the round pictures of them, and the same as a PNG.
@@ -73,13 +88,22 @@ class Studio {
     };
     struct Paper {
         float center[4]{};   // local pixel origin, size, motion clock
-        float travel[4]{};   // direction, amount raised, gait, compression
-        float features[4]{}; // ear height, ear width, muzzle, tail
+        float travel[4]{};   // relief amount and pose controls
+        float progress[4]{}; // moving boundary, in local pet units
         float edge[4]{};     // fold, physical side, front layer, occluder count
+        float pressure[4]{}; // travelling X and Y offsets and local pinch
         float windows[64][4]{};
     };
-    bool paper(Canvas &, const Paper &, const RECT &clip);
-    bool hasPaper() const { return bool(paperLight); }
+    bool paper(Canvas &, const Paper &, const RECT &clip, const Cat &, SCRoamFrame);
+    // Composite the finished, outlined animal between the two paper layers.
+    bool paperPet(const Cat &, const SCPortrait &, Canvas &, double x, double y,
+                  const RECT &within, const Paper &);
+    bool hasPaper() const;
+    struct PaperUsage {
+        uint64_t prepared = 0, imprints = 0, profiles = 0;
+    };
+    PaperUsage paperUsage() const;
+    uint64_t paperUpdates() const;
     static void warmLoading();
     bool liquid(Canvas &, const Drops &, ID3D11ShaderResourceView *const (&pictures)[6]);
     /// Clothes will be wanted soon.
@@ -91,7 +115,7 @@ class Studio {
     struct Coat;
     struct Fitting;
     Fitting *fitting(const Cat &, const BodyFit &);
-    bool decorate(Coat &, const Cat &, const Coat *);
+    bool decorate(Coat &, const Cat &, const Coat *, const SCVertex *rest);
     std::unique_ptr<Fitting> work;
     struct FaceCache;
     std::unique_ptr<FaceCache> faces;
@@ -108,10 +132,12 @@ class Studio {
     bool makeSigns();
     bool dressedShader();
     Coat *coat(const Cat &);
+    Coat *remember(std::unique_ptr<Coat>);
     bool ready(Easel &, Size, UINT samples);
     bool render(Easel &, UINT samples, const Cat &, const SCPortrait &, Canvas &, double x, double y,
                 bool outline = true, bool body = true, const RECT *within = nullptr, bool mouthInk = true,
-                bool pieceOnly = false, int artTool = SCArtNone, FrameSelection face = {});
+                bool pieceOnly = false, int artTool = SCArtNone, FrameSelection face = {},
+                const Paper *inside = nullptr);
     bool reducePortrait(Canvas &to);
 
     Ref<ID3D11Device> d3d;
@@ -124,6 +150,8 @@ class Studio {
     bool triedDressed = false, triedLoading = false, triedPaper = false;
     Ref<ID3D11PixelShader> paperLight;
     Ref<ID3D11Buffer> paperData;
+    struct PaperSurface;
+    std::unique_ptr<PaperSurface> paperSurface;
     Ref<ID3D11PixelShader> separation;
     Ref<ID3D11Buffer> dropData;
     Ref<ID3D11SamplerState> transparent;
@@ -136,6 +164,7 @@ class Studio {
     Ref<ID3D11BlendState> over, solid;
     Ref<ID3D11ShaderResourceView> signs;
     vector<std::unique_ptr<Coat>> coats;
+    uint64_t coatBuilds = 0;
     Easel stage, portrait;
     std::shared_ptr<Canvas> portraitImage;
     Ref<ID3D11PixelShader> portraitPixel;

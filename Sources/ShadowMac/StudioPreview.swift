@@ -15,6 +15,7 @@ struct StudioPreview: NSViewRepresentable {
     var take = 0
     var audible = false
     var level = 0.84
+    var soundPetID = ""
     // nil for normal creator views, zero for the pad with the tool put away.
     var artTool: Int32? = nil
     var showPads = false
@@ -189,6 +190,7 @@ struct StudioPreview: NSViewRepresentable {
             cat.clear()
         }
         func update(_ next: StudioPreview) {
+            accents.petID = next.soundPetID
             // Recoloring a pad should never restart a gesture or turn away.
             if !next.play || showing == nil {
                 offer = next.showPads && !next.play ? 1 : 0
@@ -200,7 +202,7 @@ struct StudioPreview: NSViewRepresentable {
                 gesturePhase = next.reaction != 0 && next.play ? 0:1
             }
             if !next.play || !next.audible { accents.quiet() }
-            else if showing?.level != next.level { accents.level(next.level) }
+            if showing?.level != next.level { accents.level(next.level) }
             if showing?.clip != next.clip { phase = StudioPreview.first(next.clip) }
             if let at = next.sample, !next.play || showing?.play != true || showing?.clip != next.clip { phase = at }
             if showing?.clip != next.clip || showing?.yaw != next.yaw || showing?.model.motionHandle != next.model.motionHandle

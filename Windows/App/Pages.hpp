@@ -9,17 +9,28 @@
 #include "PetFiles.hpp"
 #include "PetSupply.hpp"
 #include "CursorDecor.hpp"
+#include "PalettePicker.hpp"
+#include "LivingHost.hpp"
 #include "PhotoBooth.hpp"
 #include "DrawingPad.hpp"
 #include "GameAudio.hpp"
 
 namespace win {
+class LivingPage;
+class SoundPage;
+class ShortcutPage;
+class MovePad;
+namespace sounds { class Library; }
+class LivingScene;
 enum class Page { Cats, Play, Studio, Settings };
 enum class Where { Window, Panel };
 
 /// What the pages want from the app around them.
 struct House {
     bool preview = false;
+    std::shared_ptr<LivingHost> live;
+    std::function<int()> livingDisplays = [] { return 1; };
+    std::function<void(int, int)> inviteGuest = [](int, int) {};
     std::shared_ptr<StudioLife> life = std::make_shared<StudioLife>();
     std::function<void(PhotoOutput)> photo = [](PhotoOutput) {};
     std::function<updates::View()> updateView = [] { return updates::View{}; };
@@ -41,6 +52,8 @@ struct House {
     std::function<vector<std::pair<wstring, wstring>>()> programs = [] { return vector<std::pair<wstring, wstring>>{}; };
     /// There is only room for it in the window. For the pet there is, or for a new one.
     std::function<void(bool)> customize = [](bool) {};
+    std::function<wstring()> soundFile = [] { return wstring{}; };
+    sounds::Library *soundTestDirectory = nullptr; // isolated page fixtures
 };
 
 class Pages {
@@ -67,7 +80,10 @@ class Pages {
     bool inPhoto() const { return booth != nullptr; }
     void photoFeedback(const wstring &text) { if (booth) booth->feedback(text); }
     bool visitSafe(double t) const;
-    enum class Tool { Tricks, Looks, Focus, Desk };
+    enum class Tool { Tricks, Looks, Focus, Desk, Living };
+    bool inLiving() const { return bool(livingRoom); }
+    const LivingScene *livingScene() const;
+    bool acceptGuest(int index, int minutes, PetDraft);
     void openTool(Tool);
     void openPhoto();
     int activeTrick() const { return stage ? stage->activeTrick() : 0; }
@@ -106,11 +122,21 @@ class Pages {
     void openDrawing();
     bool inDrawing() const { return pad.has_value(); }
     bool inRhythm() const { return rhythmOpen; }
+    bool inSounds() const { return bool(soundsPage); }
+    void openSounds();
+    void stopSounds();
+    std::shared_ptr<ShortcutPage> keyPage;
+    void openKeys();
+    std::shared_ptr<MovePad> movePad;
+    void openMoves();
+    void stopMoves();
+    bool inMoves() const { return bool(movePad); }
     void stopRhythmDemo() { liveDemo.reset(); demoWindow = nullptr; }
     void openRhythm();
     double pawPreview() const;
     const DrawingPad *practicePad() const { return pad ? &*pad : nullptr; }
     int spareDemo = -1;
+    Wander::Frame previewRoam() const { return sparePreview ? sparePreview->plan.frame() : Wander::Frame{}; }
     Item previewToy() const { return sparePreview ? Item(sparePreview->plan.frame().item) : SCRoamNone; }
     int previewAct() const { return sparePreview ? sparePreview->plan.frame().meme : 0; }
     void textTab() { editing = true; cursorSheet = 1; }
@@ -176,6 +202,11 @@ class Pages {
     double performedAt = -100, interactedAt = 0;
     DeskTricks occasional;
     void settings();
+    std::shared_ptr<SoundPage> soundsPage;
+    void soundSettings();
+    void chooseSound();
+    void keySettings();
+    void moveSettings();
     void updateButton(const Box &);
     void updatePage();
     void motion(double x, double &y, double w, double h, double gap);
@@ -302,6 +333,7 @@ class Pages {
     std::array<Art, std::size(tipColors)> palettes;
     DotStyle tipStyle;
     CursorEffects accents;
+    PalettePicker picker;
     int previewBeat = -1;
     void styles(const Box &, double gap);
     const Art &sampleTip();
@@ -319,6 +351,7 @@ class Pages {
     double eyeAt = -10;
     Voice voice;
     std::unique_ptr<Performer> stage, small;
+    std::shared_ptr<LivingPage> livingRoom;
     bool gameShelf = false, playVolume = false;
     std::unique_ptr<Room> room;
     std::map<wstring, Art> portraits; // everybody's face

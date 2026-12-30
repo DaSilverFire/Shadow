@@ -20,9 +20,9 @@ BUILD = int(
         if line.startswith("#define SHADOW_BUILD ")
     )
 )
-NAME = "Shadow Faces Preview"
-EXE = "Shadow Faces Preview.exe"
-SUFFIX = f"0.5.2-Windows-x64-{BUILD}.zip"
+NAME = "Shadow Drag Preview"
+EXE = "Shadow Drag Preview.exe"
+SUFFIX = f"0.6.0-Windows-x64-{BUILD}.zip"
 PET_VERSION = json.loads(next(line.split(maxsplit=2)[2] for line in
                               (ROOT / "Windows/Version.h").read_text().splitlines()
                               if line.startswith("#define SHADOW_PET_VERSION ")))
@@ -41,6 +41,39 @@ def digest(stream):
     return h.hexdigest()
 
 
+def imported_names(data):
+    """Exact PE32+ import names keep GetClipCursor distinct from ClipCursor."""
+    def read(fmt, offset):
+        return struct.unpack_from("<" + fmt, data, offset)
+    pe = read("I", 60)[0]
+    sections = read("H", pe + 6)[0]
+    table = pe + 24 + read("H", pe + 20)[0]
+    require(0 < sections <= 96 and read("H", pe + 24)[0] == 0x20B, "Expected PE32+ sections")
+    parts = [read("IIII", table + 40 * i + 8) for i in range(sections)]
+
+    def offset(rva):
+        for _, start, size, raw in parts:
+            if start <= rva < start + size:
+                return raw + rva - start
+        raise ValueError("Import outside raw section")
+
+    names = set()
+    directory, length = read("II", pe + 24 + 112 + 8)
+    start = offset(directory)
+    for row in range(start, start + length, 20):
+        first, _, _, dll, iat = read("IIIII", row)
+        if not dll:
+            break
+        names.add(data[offset(dll):offset(dll)+128].split(b"\0", 1)[0].decode("ascii").lower())
+        index = offset(first or iat)
+        while (entry := read("Q", index)[0]):
+            index += 8
+            if not entry & (1 << 63):
+                pos = offset(entry) + 2
+                names.add(data[pos:data.index(b"\0", pos, pos + 512)].decode("ascii"))
+    return names
+
+
 def check_rooms(app):
     """Catch a stale linked resource after a new Blender export."""
     for room in ("sunroom", "orchard", "coast", "alpine", "pond", "alcove", "accents"):
@@ -49,6 +82,13 @@ def check_rooms(app):
             name = f"{room}-{light}.{extension}"
             raw = (ROOT / "Art/Rooms" / name).read_bytes()
             require(raw and raw in app, f"Missing or outdated 3D room in the preview: {name}")
+    inventory = json.loads((ROOT / "Art/Pipeline/Living/files.json").read_bytes())
+    expected = {f"{n}-{layer}.png" for n in range(1, 7) for layer in ("back", "front")}
+    require(set(inventory) == expected, "Incomplete furniture inventory")
+    for name, expected_hash in inventory.items():
+        raw = (ROOT / "Art/Living" / name).read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == expected_hash and raw in app
+                and struct.unpack_from(">II", raw, 16) == (512, 512), f"Invalid furniture layer {name}")
 
 
 def check_pack(app, data):
@@ -86,22 +126,35 @@ def make(app, out):
     )
     for text in (
         EXE,
-        "0.5.2",
-        "ShadowFacesPanel088",
-        r"Local\ShadowFacesPreview088",
-        "ShadowFacesWindow088",
-        "FacesPreview088",
-        "Shadow Faces Preview 0.5.2 (88)",
+        "0.6.0",
+        "ShadowDragPanel116",
+        r"Local\ShadowDragPreview116",
+        "ShadowDragWindow116",
+        "DragPreview116",
+        "Shadow Drag Preview 0.6.0 (116)",
     ):
         require(
             (text + "\0").encode("utf-16le") in data, f"Missing preview identity {text}"
         )
     require(
-        struct.pack("<6I", 0xFEEF04BD, 0x10000, 5, 0x20000 | BUILD, 5, 0x20000 | BUILD)
+        struct.pack("<6I", 0xFEEF04BD, 0x10000, 6, BUILD, 6, BUILD)
         in data,
         f"Expected preview build {BUILD}",
     )
-    for old in (r"Software\ShadowCat\Companion", r"Local\ShadowCatCompanion", "RoomPreview044", "RoomPreview050",
+    for old in (r"Software\ShadowCat\SoundLibraryPreview106", "ShadowSoundLibraryWindow106",
+                "ShadowSoundLibraryPanel106", "Shadow Sound Library Preview 0.6.0 (106)",
+                r"Software\ShadowCat\LiftPreview104", "ShadowLiftWindow104",
+                "ShadowLiftPanel104", "Shadow Lift Preview 0.6.0 (104)",
+                r"Software\ShadowCat\ImprintPreview102", "ShadowImprintWindow102",
+                "ShadowImprintPanel102", "Shadow Imprint Preview 0.6.0 (102)",
+                r"Software\ShadowCat\UndercoverPreview100", "ShadowUndercoverWindow100",
+                "ShadowUndercoverPanel100", "Shadow Undercover Preview 0.6.0 (100)",
+                r"Software\ShadowCat\TrailPreview098", "ShadowTrailWindow098",
+                "ShadowTrailPanel098", "Shadow Paper Trail Preview 0.6.0 (98)",
+                r"Software\ShadowCat\WallpaperPreview096", "ShadowWallpaperWindow096",
+                "ShadowWallpaperPanel096", "Shadow Wallpaper Preview 0.6.0 (96)",
+                r"Software\ShadowCat\LivingPreview094", "ShadowLivingWindow094", "ShadowLivingPanel094",
+                "Shadow Living Desktop Preview 0.6.0 (94)", r"Software\ShadowCat\Companion", "FacesPreview088", "ShadowFacesWindow088", "ShadowFacesPanel088", "Shadow Faces Preview 0.5.2 (88)", "RoomPreview044", "RoomPreview050",
                 "ShadowRoomPreview050", "Shadow Room Preview 0.4.4", "Shadow Room Preview 0.5.0",
                 "RoomPreview3D050", "ShadowRooms3D050", "Shadow 3D Rooms 0.5.0",
                 "SoundPreview050", "ShadowSoundPreview050", "Shadow Sound Preview 0.5.0",
@@ -118,18 +171,35 @@ def make(app, out):
             old.encode("utf-16le") not in data,
             "An existing profile or singleton was linked",
         )
-    # The preview draws a sample pointer over its own windows. It must have
-    # no imports for desktop cursor replacement, raw input or helper launches.
+    # Observe the installed app's mutex, but never create or wait on it.
+    # The preview keeps a normal pointer on the desktop, even when active.
+    imports = imported_names(data)
+    require("RegisterHotKey" in imports and "UnregisterHotKey" in imports and
+            all((arg + "\0").encode("utf-16le") in data
+                for arg in ("--hide-pet", "--show-pet", "--toggle-pet", "--check-library", "--check-moves")),
+            "Missing shortcut, sound or movement checks")
+    require("OpenMutexW" in imports and all((key + "\0").encode("utf-16le") in data for key in
+            (r"Local\ShadowCatCompanion", r"Local\ShadowLivingPreview094", r"Local\ShadowWallpaperPreview096",
+             r"Local\ShadowTrailPreview098", r"Local\ShadowUndercoverPreview100", r"Local\ShadowImprintPreview102", r"Local\ShadowLiftPreview104", r"Local\ShadowSoundLibraryPreview106")),
+            "Missing simultaneous-launch interlock")
     for name in (
         "SetSystemCursor",
+        "SetCursorPos",
+        "SetPhysicalCursorPos",
+        "SendInput",
+        "mouse_event",
+        "SetWindowsHookExW",
+        "SetWindowsHookExA",
+        "ClipCursor",
         "RegisterRawInputDevices",
         "GetRawInputData",
         "CreateProcessW",
         "WinHttpOpen",
         "WinHttpSendRequest",
+        "winhttp.dll",
     ):
         require(
-            name.encode("ascii") + b"\0" not in data,
+            name not in imports,
             f"Desktop-only import found in the preview ({name})",
         )
     bank = (ROOT / "Art/Audio/Companion.sfx").read_bytes()
@@ -158,8 +228,8 @@ def make(app, out):
         else:
             continue
         if item == "Creator/README.md":
-            guide = path.read_text().replace(r".\Shadow.exe", '& ".\\Shadow Faces Preview.exe"')
-            files[item] = guide.replace("containing Shadow.exe", "containing Shadow Faces Preview.exe").encode()
+            guide = path.read_text().replace(r".\Shadow.exe", '& ".\\Shadow Drag Preview.exe"')
+            files[item] = guide.replace("containing Shadow.exe", "containing Shadow Drag Preview.exe").encode()
         else:
             files[item] = path.read_bytes()
     require(len(files) == 14 and all(files.values()), "Expected 14 preview files")
@@ -235,9 +305,23 @@ def make(app, out):
         files["Creator/Faces/" + sample.name] = raw
     files["Creator/Faces/README.md"] = Path(__file__).with_name("FacesGuide.md").read_bytes()
     files["Creator/AGENTS.md"] = Path(__file__).with_name("CreatorGuide.md").read_bytes()
-    require(len(files) == 43 and all(files.values()), "Incomplete Windows Faces preview")
+    require(len(files) == 43 and all(files.values()), "Incomplete previous templates")
+    details = ROOT / "Art/Creator/Details"
+    models = {"Bramley": "Biscuit", "Juliet": "Mochi", "Maple tea": "Latte", "Nova": "Shadow"}
+    require({p.stem for p in details.glob("*.shadowpet")} == set(models), "Missing v4 examples")
+    for name, body in models.items():
+        sample = details / (name + ".shadowpet")
+        raw = sample.read_bytes()
+        obj = json.loads(raw)
+        detail = obj["finish"]["creator"]["detail"]
+        require(obj["format"] == "shadow.pet" and obj["version"] == 4 and obj["name"] == name
+                and obj["template"] == body and body in starters and "mesh" not in obj
+                and 0 < len(detail["decals"]) <= 32, f"Unexpected detail recipe {name}")
+        files["Creator/Details/" + sample.name] = raw
+    files["Creator/Details/README.md"] = Path(__file__).with_name("DetailsGuide.md").read_bytes()
+    require(len(files) == 48 and all(files.values()), "Incomplete Windows Drag preview")
     out.mkdir(parents=True, exist_ok=True)
-    archive = out / ("Shadow-Faces-Preview-" + SUFFIX)
+    archive = out / ("Shadow-Drag-Preview-" + SUFFIX)
     with ZipFile(archive, "x", compression=ZIP_DEFLATED) as z:
         for name, payload in files.items():
             entry = ZipInfo(f"{NAME}/{name}", (2026, 12, 29, 0, 0, 0))
@@ -261,7 +345,7 @@ def make(app, out):
             require(z.read(f"{NAME}/{name}") == data, name)
         with z.open(f"{NAME}/{PACK}") as stream:
             require(digest(stream) == pack_hash, "Offline pack changed during packaging")
-    print("PASS", len(files) + 1, "verified preview files, 97 offline pets, 12 starters, 14 room images and 145 sounds")
+    print("PASS", len(files) + 1, "verified files, 97 offline pets, 12 starters, 14 room images, 12 furniture layers, 4 detail recipes and 145 sounds")
     print(pack_hash, PACK)
     with archive.open("rb") as stream:
         print(digest(stream), archive.name)

@@ -15,10 +15,17 @@ struct CreatorInspector: View {
                 switch doc.mode {
                 case .paint: paint
                 case .face:
-                    PetSegments(title:"Edit face",items:[false,true],selection:Binding(get:{doc.designingFace},set:{
-                        doc.designingFace=$0;doc.message="";doc.invalidate()
-                    }),label:{$0 ? "Custom face":"Shape"},height:30)
-                    if doc.designingFace { ExpressionEditor(doc:doc) } else { face }
+                    PetSegments(title:"Edit face",items:[0,1,2],selection:Binding(get:{
+                        doc.grooming ? 2:doc.designingFace ? 1:0
+                    },set:{ value in
+                        doc.finishDrag()
+                        doc.designingFace=value==1;doc.grooming=value==2
+                        doc.pan = .zero;doc.zoom=value==2 ? 1.22:1.72
+                        doc.message="";doc.invalidate()
+                    }),label:{["Shape","Custom face","Fur & ears"][$0]},height:30)
+                    if doc.grooming {DetailInspector(doc:doc,tab:.grooming)}
+                    else if doc.designingFace {ExpressionEditor(doc:doc)}
+                    else {face}
                 case .wear: wear
                 }
             }
@@ -77,7 +84,8 @@ struct CreatorInspector: View {
                 func channel(_ n:CGFloat)->UInt32 { UInt32((max(0,min(1,n))*255).rounded()) }
                 apply(channel(rgb.redComponent)<<16 | channel(rgb.greenComponent)<<8 | channel(rgb.blueComponent))
             }),supportsOpacity:false)
-            .labelsHidden().frame(width:30).help("Choose any color").accessibilityLabel("Custom color")
+            .labelsHidden().frame(width:46).help("Choose any color").accessibilityLabel("Custom color")
+            PaletteButton(doc:doc,color:code,apply:apply)
         }.frame(maxHeight:40)
     }
     private var rule:some View {look.groove.frame(height:1)}
@@ -213,6 +221,17 @@ struct CreatorInspector: View {
         if showDrawer { drawer }
         PetSegments(title:"Wear on",items:[1,2,3,4],
             selection:Binding(get:{doc.mount},set:{doc.chooseMount($0)}),label:{WearPart.mounts[$0]},height:30)
+        PetSegments(title:"Accessory editor",items:[false,true],selection:Binding(get:{doc.coloringPiece},set:{ink in
+            doc.finishDrag();doc.coloringPiece=ink;doc.selectStamp(at:nil)
+            doc.angle=doc.mount==4 ? .pi:0
+            doc.zoom=ink ? 1.27:1
+            doc.orbit=false;doc.reposition=false;doc.pan = .zero;doc.invalidate()
+        }),label:{$0 ? "Paint decals":"Pieces"},height:28)
+        if doc.coloringPiece {
+            DetailInspector(doc:doc,tab:.decals)
+        } else { pieces }
+    }
+    @ViewBuilder private var pieces:some View {
         LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:4),spacing:6) {
             ForEach(0..<8,id:\.self) { shape in
                 option(shape==0 ? WearPart.mounts[doc.mount] : WearPart.shapes[shape],
@@ -248,6 +267,8 @@ struct CreatorInspector: View {
         }
         if doc.style.parts.contains(where:{$0.mount==doc.mount}) {
             rule
+            slider("Bounce",Double(doc.style.details[.bounce]),0...100,suffix:"%") {doc.update(.bounce,Int($0))}
+            Text("Try a walk or run to see the movement.").font(.round(12,.medium)).foregroundStyle(look.soft)
             heading("Pieces",detail:"\(doc.style.parts.count) / 24")
             ForEach(doc.style.parts.indices.reversed(),id:\.self) { index in
                 partRow(index)
@@ -290,7 +311,7 @@ struct CreatorInspector: View {
         }
         ForEach(doc.drawer) { saved in
             HStack {
-                Button {doc.attach(saved.parts,replace:true);showDrawer=false} label:{
+                Button {doc.attach(saved.parts,replace:true,saved:saved);showDrawer=false} label:{
                     HStack {
                         Text(saved.title).lineLimit(1)
                         Spacer()

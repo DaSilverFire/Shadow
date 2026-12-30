@@ -3,7 +3,7 @@ import SwiftUI
 
 final class ShadowDelegate: NSObject, NSApplicationDelegate {
     let sounds = Soundboard()
-    let prefs = Preferences()
+    let prefs = Preferences(library:LivingBuild.storage)
     var menuBar: MenuBar?
     var desktop: Desktop?
     /// The app, as a window or hanging from the menu bar. Never both.
@@ -27,14 +27,19 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let login = LoginItem.loginLaunch(NSAppleEventManager.shared().currentAppleEvent)
         let own = ProcessInfo.processInfo.processIdentifier
         if let id = Bundle.main.bundleIdentifier,
             let other = NSRunningApplication.runningApplications(withBundleIdentifier: id)
                 .first(where: { $0.processIdentifier != own && $0.isFinishedLaunching && !$0.isTerminated })
         {
-            other.activate(options: [.activateAllWindows])
+            if !login { other.activate(options: [.activateAllWindows]) }
             NSApp.terminate(nil)
             return
+        }
+        if LivingBuild.preview {
+            prefs.studio.roomPreview=true
+            prefs.page = .studio
         }
         let cats = CatModel.files()
         if prefs.downloads.supply.catalog != nil && !prefs.downloads.installed.contains(prefs.base),
@@ -94,6 +99,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
         }
         prefs.onChange = { [weak self] in
             self?.desktop?.refresh()
+            PetShortcuts.shared.refresh()
             self?.menuBar?.update()
         }
         prefs.studio.celebrate = { [weak engine] id in engine?.perform(id) }
@@ -107,11 +113,12 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector:#selector(clockChanged),
             name:NSNotification.Name.NSSystemClockDidChange, object:nil)
         engine.start()
-        ShadowUpdates.shared.start { [weak self] in
+        PetShortcuts.shared.start(prefs)
+        if !LivingBuild.preview { ShadowUpdates.shared.start { [weak self] in
             guard let prefs = self?.prefs else { return false }
             return !prefs.customizing && prefs.gameFollower == nil
                 && (prefs.suspension == .active || prefs.suspension == .disabled)
-        }
+        }}
         #if SHADOW_AUDIT
             // Test builds can be told what to do, as nothing here may press a button.
             DistributedNotificationCenter.default().addObserver(
@@ -136,7 +143,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
             opening = nil
             show(.cats)
             PetExchange.load(url,into:prefs)
-        } else if !ProcessInfo.processInfo.arguments.contains("--quiet") { show() }
+        } else if !login && !ProcessInfo.processInfo.arguments.contains("--quiet") { show() }
     }
     /// The app as a window. This is what opening it means, from the Finder or the Dock.
     func show(_ page: WindowPage? = nil) {
@@ -250,6 +257,7 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) {
+        PetShortcuts.shared.stop()
         ShadowUpdates.shared.stop()
         window?.activity.visible = false
         transport.visible(false)
@@ -260,13 +268,15 @@ final class ShadowDelegate: NSObject, NSApplicationDelegate {
         termination?.cancel()
         menuBar?.remove()
         sounds.quiet()
+        try? SoundLibrary.shared.flush()
     }
 }
 
 @main struct ShadowApp {
     @MainActor static func main() {
-        let app = NSApplication.shared
         let args = Array(CommandLine.arguments.dropFirst())
+        if let status = PetMacro.sendIfRequested(args) { exit(status) }
+        let app = NSApplication.shared
         if args.first == "--check-pet" || args.first == "--check-clips" || args.first == "--pet-guide" {
             app.setActivationPolicy(.prohibited)
             exit(PetCheck.run(args))

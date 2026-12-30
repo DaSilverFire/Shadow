@@ -8,7 +8,7 @@ namespace win {
 class CreatorBook {
     struct Page {
         Finish finish;
-        int layer = 0, mount = SCWearCollar, selected = -1;
+        int layer = 0, mount = SCWearCollar, selected = -1, decal = -1;
     };
     Page page;
     std::deque<Page> past, next;
@@ -53,13 +53,25 @@ class CreatorBook {
     bool replacePart(const WearPart &);
     static WearPart newPart(int mount, int shape);
     enum class Fit { Ready, Conflict, Full, Invalid };
-    Fit add(const vector<WearPart> &, bool replace, bool confirmed);
+    Fit add(const vector<WearPart> &, bool replace, bool confirmed,
+            const std::optional<vector<EnamelMark>> &paint = {});
     bool duplicate(bool mirror);
+
+    int selectedDecal() const { return page.decal; }
+    const EnamelMark *decal() const;
+    vector<int> decalIndices() const;
+    vector<EnamelMark> enamel() const;
+    void selectDecal(int);
+    bool addDecal(const EnamelMark &);
+    bool replaceDecal(const EnamelMark &);
+    void moveDecal(int step);
+    void deleteDecal(bool all = false);
 };
 
 struct DrawerItem {
     wstring name;
     vector<WearPart> parts;
+    vector<EnamelMark> decals;
     bool operator==(const DrawerItem &) const = default;
 };
 struct CreatorStore {

@@ -25,7 +25,8 @@ void CreatorRoom::actions(Ui &u, Stage &s) {
         if ((u.in.pressed & SCMiddle) || u.in.shift) drag = Drag::Pan;
         else if ((u.in.pressed & SCSecondary) || u.in.space || camera == Camera::Turn) drag = Drag::Turn;
         else if (camera == Camera::Pan) drag = Drag::Pan;
-        else if (compare || fullLook || moving || editor->active()) drag = Drag::Turn;
+        else if (compare || fullLook || moving || editor->active() || editingDetail() ||
+                 (mode == Wearables && accessory == AccessoryTab::Motion)) drag = Drag::Turn;
     }
     if (drag == Drag::Turn) {
         yaw = std::remainder(startYaw + (u.in.at.x - down.x) * 4.4 / s.side, 2 * BrushMark::pi);
@@ -36,8 +37,9 @@ void CreatorRoom::actions(Ui &u, Stage &s) {
         u.again();
     } else if (!compare && !moving && !fullLook && camera == Camera::Edit) {
         if (mode == Paint && s.hit.surface) paintDrag(u, s);
-        if (mode == Face && !editor->active() && s.hit.pose.boneCount) faceDrag(u, s);
-        if (mode == Wearables) wearDrag(u, s);
+        if (mode == Face && !editor->active() && !editingDetail() && s.hit.pose.boneCount) faceDrag(u, s);
+        if (paintingItem()) decalDrag(u, s);
+        else if (mode == Wearables && accessory == AccessoryTab::Build) wearDrag(u, s);
     }
     if (!u.in.held && drag != Drag::None) {
         if (book.stamping() < 0) book.end();

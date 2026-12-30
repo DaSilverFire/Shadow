@@ -1,6 +1,8 @@
 // Run only in a disposable Windows profile. The caller must name an empty
 // preview root below LocalAppData. The regular Shadow data is never opened.
 #include "Front.hpp"
+#include "LivingHost.hpp"
+#include "MovePad.hpp"
 #include "ProfileRoot.hpp"
 #include "StudioPresets.hpp"
 #include <shlobj.h>
@@ -45,10 +47,18 @@ void run(const Path &root, const Path &sample, bool all) {
     constexpr auto wild = L"Software\\ShadowCat\\Preview078";
     constexpr auto prior = L"Software\\ShadowCat\\Preview084";
     constexpr auto workshop = L"Software\\ShadowCat\\CreatorPreview086";
-    constexpr auto preview = L"Software\\ShadowCat\\FacesPreview088";
+    constexpr auto faces = L"Software\\ShadowCat\\FacesPreview088";
+    constexpr auto living = L"Software\\ShadowCat\\LivingPreview094";
+    constexpr auto wallpaper = L"Software\\ShadowCat\\WallpaperPreview096";
+    constexpr auto trail = L"Software\\ShadowCat\\TrailPreview098";
+    constexpr auto undercover = L"Software\\ShadowCat\\UndercoverPreview100";
+    constexpr auto imprint = L"Software\\ShadowCat\\ImprintPreview102";
+    constexpr auto lift = L"Software\\ShadowCat\\LiftPreview104";
+    constexpr auto library106 = L"Software\\ShadowCat\\SoundLibraryPreview106";
+    constexpr auto preview = L"Software\\ShadowCat\\DragPreview116";
     PWSTR app = nullptr;
     require(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &app)), "local profile");
-    const auto expected = Path(app) / L"Shadow Faces Preview 0.5.2 (88)";
+    const auto expected = Path(app) / L"Shadow Drag Preview 0.6.0 (116)";
     CoTaskMemFree(app);
     require(root == expected && !updates::fs::exists(root), "use a fresh preview profile");
     const DWORD previousSize = 58;
@@ -69,10 +79,15 @@ void run(const Path &root, const Path &sample, bool all) {
                             sizeof previousSize) == ERROR_SUCCESS, "seed Art Studio 72");
     require(RegSetKeyValueW(HKEY_CURRENT_USER, previous, L"Size", REG_DWORD, &previousSize,
                             sizeof previousSize) == ERROR_SUCCESS, "seed Custom Studio 74");
-    for (auto key : {wild, prior, workshop})
+    for (auto key : {wild, prior, workshop, faces, living, wallpaper, trail, undercover, imprint, lift, library106})
         require(RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Size", REG_DWORD, &previousSize,
                                 sizeof previousSize) == ERROR_SUCCESS, "seed previous preview");
     Prefs p = Prefs::load();
+    require(p.living.residents[0] == L"Biscuit" && p.living.residents[1].empty() &&
+            !p.living.button && !p.living.pointerPlay, "first preview has a practice companion only");
+    p.living.dismiss(0);
+    p.save();
+    require(Prefs::load().living.residents[0].empty(), "saved empty room is intentional");
     require(!p.pointerTheme.enabled, "cursor-only mode is opt-in");
     p.pointerTheme = {true, 5, 14};
     require(p.size != previousSize && p.cat == L"Shadow" && !p.sound &&
@@ -136,7 +151,9 @@ void run(const Path &root, const Path &sample, bool all) {
         return value;
     };
     require(readSize(preview) == 84 && readSize(sentinel) == previousSize && readSize(earlier) == previousSize &&
-                readSize(wild) == previousSize && readSize(prior) == previousSize && readSize(workshop) == previousSize &&
+                readSize(wild) == previousSize && readSize(prior) == previousSize && readSize(workshop) == previousSize && readSize(faces) == previousSize && readSize(living) == previousSize &&
+                readSize(wallpaper) == previousSize && readSize(trail) == previousSize && readSize(undercover) == previousSize &&
+                readSize(imprint) == previousSize && readSize(lift) == previousSize && readSize(library106) == previousSize &&
                 readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
                 readSize(firstArt) == previousSize && readSize(art) == previousSize && readSize(previous) == previousSize,
             "separate size");
@@ -237,7 +254,7 @@ void run(const Path &root, const Path &sample, bool all) {
     require(updates::isPlain(root / L"Models" / (id.substr(7) + L".mesh"), false) &&
                 bool(exchange::stored(id)),
             "preview model location");
-    std::puts("PASS isolated data, desktop and ten earlier profiles unchanged, 6 records, focus, rotation, "
+    std::puts("PASS isolated data, desktop and eighteen earlier profiles unchanged, 6 records, focus, rotation, "
               "trick, cursor, named looks, deletion, undo, Jun from offline pack and Acorn model.");
     if (all) {
         size_t included = 0, optional = 0;
@@ -254,12 +271,33 @@ void run(const Path &root, const Path &sample, bool all) {
             require(supply.ready(entry.name), "reopen every local body");
         }
         require(included == 12 && optional == 97 && readSize(sentinel) == previousSize &&
-                    readSize(wild) == previousSize && readSize(prior) == previousSize && readSize(workshop) == previousSize &&
+                    readSize(wild) == previousSize && readSize(prior) == previousSize && readSize(workshop) == previousSize && readSize(faces) == previousSize && readSize(living) == previousSize &&
+                    readSize(wallpaper) == previousSize && readSize(trail) == previousSize && readSize(undercover) == previousSize &&
+                    readSize(imprint) == previousSize && readSize(lift) == previousSize && readSize(library106) == previousSize &&
                     readSize(earlier) == previousSize && readSize(illustrated) == previousSize && readSize(threeD) == previousSize && readSize(sound) == previousSize &&
                     readSize(firstArt) == previousSize && readSize(art) == previousSize && readSize(previous) == previousSize,
                 "separate full library");
         std::puts("PASS 12 starters and 97 optional pets through the preview offline reader.");
     }
+    const auto path = sample.parent_path() / L"Details" / L"Nova.shadowpet";
+    const auto bytes = exchange::readBytes(path.wstring());
+    auto imported = exchange::importPet(path.wstring(), restored);
+    require(imported.pet && restored.living.guest(0, imported.pet, L"Nova", 15, now()), "invite Nova");
+    auto &visitor = restored.living.visitors[0];
+    visitor.recipe = std::make_shared<PetDraft>(std::move(imported));
+    require(restored.living.schedule(0,15,true,now()), "store repeating visit");
+    const auto copy = root / L"Visitors" / (visitor.token + L".shadowpet");
+    require(updates::isPlain(copy,false), "private visit directory");
+    restored.save();
+    auto reopened = Prefs::load();
+    const auto &nova = reopened.living.visitors[0];
+    require(nova.token == visitor.token && nova.repeats() && nova.active(now()) && nova.pet &&
+            nova.pet->finish == visitor.pet->finish, "read back the guest and timer in this profile");
+    require(reopened.living.dismiss(0) && !updates::fs::exists(copy) &&
+            exchange::readBytes(path.wstring()) == bytes, "only private schedule copy removed");
+    reopened.save();
+    require(Prefs::load().living.visitors[0].id.empty(), "no repeat after dismissal");
+    std::puts("PASS isolated return visit, exact design after restart and removal, original intact.");
 }
 } // namespace
 
@@ -269,6 +307,24 @@ namespace win {
 struct PreviewWindowTests {
     static void run() {
         ScratchKey isolate;
+        {
+            auto practice = Prefs::load();
+            auto host = std::make_shared<LivingHost>();
+            Front preview(practice, {[] {}, [] {}, [] {}, nullptr, [] {}, host});
+            require(preview.wake() && preview.pages->inMoves() && preview.page == Page::Settings &&
+                    !host->enabled() && host->status() == LiveHold::Off && !preview.desktop &&
+                    !preview.program.updates && !Voice::previewing(), "preview opens silently into the isolated movement pad");
+            preview.pages->turn(Page::Cats);
+            preview.pages->openSounds();
+            require(preview.pages->inSounds() && !preview.pages->inMoves(), "sound library remains available");
+            preview.pages->openTool(Pages::Tool::Living);
+            require(preview.pages->inLiving() && !preview.pages->inSounds(), "Living Desktop is still available");
+            preview.pages->turn(Page::Cats);
+            preview.page = Page::Cats;
+            preview.sleep();
+            require(preview.wake() && !preview.pages->inLiving() && !host->enabled(),
+                    "reopening does not reopen the room or start an overlay");
+        }
         Prefs prefs;
         int changed = 0;
         Front f(prefs, {[&] { ++changed; }, [] {}, [] {}, nullptr});
@@ -311,6 +367,30 @@ struct PreviewWindowTests {
         require(!prefs.enabled && changed, "pause the preview");
         press(window, id("pause"));
         require(prefs.enabled, "resume the preview");
+        // Route a wheel report directly through our own hidden window. No
+        // pointer movement is needed, including on the horizontal axis.
+        f.pages->openMoves();
+        paint(window);
+        POINT center{window.size.wide / 2, window.size.high / 2};
+        require(ClientToScreen(window.handle, &center), "convert practice point");
+        for (const UINT axis : {WM_MOUSEWHEEL, WM_MOUSEHWHEEL}) {
+            press(window, id("move replay", 0));
+            require(f.pages->movePad->demonstrating(), "hidden replay button");
+            f.pages->ui.feed({Event::Leave});
+            SendMessageW(window.handle, axis, MAKEWPARAM(0, WHEEL_DELTA), MAKELPARAM(center.x, center.y));
+            paint(window);
+            const auto &input = f.pages->ui.in;
+            require(!input.inside && !f.pages->movePad->demonstrating() &&
+                        (axis == WM_MOUSEWHEEL ? input.wheel == -100 : input.across == 100),
+                    "stationary wheel takes over on either axis");
+        }
+        press(window, id("move replay", MovePad::roll));
+        require(f.pages->movePad->demonstrating(), "start roll");
+        f.event(window, WM_ACTIVATE, WA_INACTIVE, 0);
+        require(!f.pages->movePad->demonstrating(), "deactivation cancels rehearsal");
+        f.pages->turn(Page::Cats);
+        paint(window);
+        std::puts("PASS both stationary wheel routes and canceled replay in the hidden window");
         f.pages->customize(true);
         paint(window);
         press(window, id("rename pet"));
@@ -363,12 +443,21 @@ struct PreviewWindowTests {
         require(!f.life->focus.running() && f.timerLabel().empty(), "stop timer");
         const HMENU menu = CreatePopupMenu();
         f.studioMenu(menu);
-        require(GetMenuItemCount(menu) == 3 && GetMenuItemCount(GetSubMenu(menu, 1)) == sc_trick_count(),
-                "manual tray trick choices");
-        const auto command = GetMenuItemID(GetSubMenu(menu, 2), 2);
+        wchar_t label[64]{};
+        require(GetMenuItemCount(menu) == 4 && GetMenuStringW(menu, 1, label, 64, MF_BYPOSITION) &&
+                    wstring(label)==L"Living Desktop" && GetMenuItemCount(GetSubMenu(menu, 2)) == sc_trick_count(),
+                "Living room and manual tray trick choices");
+        const auto command = GetMenuItemID(GetSubMenu(menu, 3), 2);
         require(f.studioCommand(command) && f.life->focus.running(), "start from hidden tray menu");
         f.life->focus.reset();
         DestroyMenu(menu);
+        f.pages->openTool(Pages::Tool::Living);
+        paint(window);
+        require(f.pages->inLiving() && !f.program.live, "private room without a desktop permission");
+        press(window, id("living member", 1));
+        press(window, id("living invite back"));
+        press(window, id("living back"));
+        require(!f.pages->inLiving() && !f.program.live, "leaving the room keeps desktop mode off");
         for (const auto destination : {Page::Cats, Page::Play, Page::Studio, Page::Settings}) {
             f.pages->turn(destination);
             f.page = destination;

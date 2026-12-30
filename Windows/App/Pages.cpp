@@ -46,6 +46,10 @@ void Pages::turn(Page p) {
 }
 void Pages::leave() { tidy(); }
 void Pages::tidy() {
+    soundsPage.reset();
+    movePad.reset();
+    keyPage.reset();
+    livingRoom.reset();
     pad.reset();
     stopRhythmDemo();
     rhythmOpen = confirmAudio = false;
@@ -66,6 +70,7 @@ void Pages::tidy() {
     closeLibrary();
     updatesOpen = help = programs = aiming = edging = zooming = editing = dragging = known = false;
     cursorSheet = 0;
+    picker = {};
     topic = -1;
     accents.stop();
     previewBeat = -1;
@@ -168,6 +173,7 @@ double Pages::draw(Studio::Canvas &c, double scale, double t, Where w, bool dark
     if (choosingFamily())
         familyPicker();
     fine = ui.end();
+    if (soundsPage) chooseSound();
     const double rest = ui.wait;
     // The list of programs has pictures of its own drawn while it is open, so this one has to be
     // done first.
@@ -230,11 +236,19 @@ void Pages::names() {
         boxes.push_back(
             {left + portions[i] * width, group.y + 4, (portions[i + 1] - portions[i]) * width, 34});
     top = boxes;
-    if (!panel && page == Page::Settings && !editing && !updatesOpen && !aiming && !edging && !pad && !rhythmOpen)
+    const bool homeSettings = page == Page::Settings && !editing && !updatesOpen && !aiming &&
+                              !edging && !pad && !rhythmOpen && !soundsPage && !keyPage && !movePad;
+    if (!panel && homeSettings)
         top.push_back({all.w - 3 * buttonWide - 138, 8, 128, 40});
-    if (house.preview && !panel && all.w >= 850 && !(page == Page::Cats && browsing)) {
-        const Box badge{group.right() + 11, 12, 112, 31};
-        ui.words(L"Faces preview", badge, {13, 750}, ui.look.soft(), Side::Middle);
+    if (homeSettings && !panel && all.w >= 850 && !draft) {
+        const Box shortcut{group.right() + 10, 10, 150, 36};
+        top.push_back(shortcut);
+        ui.describe(id("sound shortcut"), shortcut, L"Sound library");
+        if (ui.press(id("sound shortcut"), shortcut, Press::pill(10, 14.5), L"Sound library", Icon::Wave))
+            openSounds();
+    } else if (house.preview && !panel && all.w >= 850 && !(page == Page::Cats && browsing)) {
+        const Box badge{group.right() + 11, 12, 145, 31};
+        ui.words(L"Drag preview", badge, {13, 750}, ui.look.soft(), Side::Middle);
     }
     const int was = int(page);
     const int next = ui.choice(
@@ -304,7 +318,7 @@ const wchar_t *Pages::petStatus() const {
     if (!prefs.enabled)
         return L"Preview paused";
     if (where == Where::Panel)
-        return L"In Faces Preview";
+        return L"In Living Preview";
     constexpr const wchar_t *views[] = {L"In the sunroom", L"In the orchard", L"By the sea",
                                         L"In the mountains", L"By the pond"};
     return views[std::clamp(prefs.playScene, 0, int(std::size(views)) - 1)];
@@ -636,6 +650,12 @@ void Pages::howTo() {
 
 // ---- Settings ------------------------------------------------------------------------------------------------------------
 void Pages::settings() {
+    if (movePad)
+        return moveSettings();
+    if (soundsPage)
+        return soundSettings();
+    if (keyPage)
+        return keySettings();
     if (rhythmOpen)
         return rhythmSettings();
     if (pad)

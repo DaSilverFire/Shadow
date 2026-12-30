@@ -32,6 +32,8 @@ for suite in ShadowMacTests ShadowCoreTests; do
 done
 cp -X script/{build_and_run.sh,Info.plist,pack.py} "$src/script/"
 ln -s "$root/Assets" "$src/Assets"
+# The app stages the same two-layer furniture assets in local and distribution builds.
+ln -s "$root/Art" "$src/Art"
 # Keep development and full-collection builds independent of the distribution
 # layout. Only replace the asset copy step in this disposable source copy.
 if [[ "${SHADOW_ALL_PETS:-0}" != 1 ]]; then

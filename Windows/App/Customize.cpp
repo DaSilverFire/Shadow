@@ -208,8 +208,13 @@ void Pages::imported(PetDraft incoming) {
     d.base = d.profile.base;
     d.mesh = std::move(incoming.mesh);
     d.dressed = std::move(incoming.pet);
-    d.sheet = d.mesh ? Sheet::Model : !d.profile.finish.creator->expressions.empty() ? Sheet::Features
-                                      : d.profile.finish.creator ? Sheet::Colours : Sheet::Personality;
+    const auto &art = d.profile.finish.creator;
+    const auto &detail = art->detail;
+    d.sheet = d.mesh ? Sheet::Model
+              : !art->expressions.empty() || detail.ears() || detail.furStyle() || detail.faceStyle()
+                  ? Sheet::Features
+              : !detail.empty() ? Sheet::Outfit
+              : art ? Sheet::Colours : Sheet::Personality;
     d.paused = ui.reduced;
     d.yaw = -.84;
     ui.again();
@@ -615,7 +620,7 @@ void Pages::tailor() {
                 d.silence();
                 const auto keyName = d.fresh ? L"new-" + d.profile.nickname : d.who;
                 d.workshop = std::make_unique<CreatorRoom>(d.dressed, d.profile, keyName, prefs.modelDirectory, tab,
-                                  d.fresh && !d.profile.nickname.empty() ? d.profile.nickname : prefs.newName());
+                                  d.fresh && !d.profile.nickname.empty() ? d.profile.nickname : prefs.newName(), &prefs.swatches);
                 ui.forget();
                 ui.again();
                 ui.look = outer;
@@ -889,7 +894,7 @@ void Pages::preview(const Box &b) {
             d.progress = std::min(1., d.progress + dt * d.profile.motion.value_or(prefs.shared).speed / std::max(.01, sc_flourish_seconds(d.reaction)));
             const auto cue = d.beats.accent(d.reaction, d.progress);
             if (audible && cue != Noise::None) {
-                d.heard |= Foley::play(cue, prefs.effectsVolume, true);
+                d.heard |= Foley::play(cue, prefs.effectsVolume, true, 1., d.fresh ? L"" : d.who);
             }
         }
         sc_model_flourish(d.dressed->motion(), d.reaction, d.progress, -1, d.phase, d.yaw, d.framing.scale * side * k, &p);
@@ -941,7 +946,11 @@ bool Pages::blend() {
     ui.enabled = true;
     bool open = true;
     const Tone before = mixing.tone;
-    const bool other = ui.palette(id("palette", mixing.row), mixing.well, mixing.tone, open) && !(before == mixing.tone);
+    const auto key = id("palette", mixing.row);
+    const bool picked = draft || editing
+        ? picker.draw(ui, key, mixing.well, mixing.tone, open, prefs.swatches, house.changed, editing)
+        : ui.palette(key, mixing.well, mixing.tone, open);
+    const bool other = picked && !(before == mixing.tone);
     if (!open)
         mixing.row = -1;
     ui.enabled = true;
@@ -2571,6 +2580,8 @@ void Pages::editDot() {
     Press bare = Press::bare(36, 15, false);
     bare.side = 12;
     const double done_ = ui.widthOf(strong, L"Done"), reset = ui.widthOf(bare, L"Reset");
+    ui.describe(id("dot reset"), {left + w - done_ - 8 - reset, y, reset, 36}, L"Reset this cursor tab");
+    ui.describe(id("dot done"), {left + w - done_, y, done_, 36}, L"Done editing the cursor");
     if (ui.press(id("dot reset"), {left + w - done_ - 8 - reset, y, reset, 36}, bare, L"Reset", Icon::None,
                  cursorSheet == 3 ? L"Reset shape, palette and effects" : cursorSheet == 2 ? L"Restore the arrows" :
                  cursorSheet == 1 ? L"Restore the text cursor" : L"Restore the gold dot")) {
@@ -2596,9 +2607,11 @@ void Pages::editDot() {
     if (cursorSheet == 2 || cursorSheet == 3) {
         if (cursorSheet == 2) arrowControls({left, y, w, shown}, gap);
         else styles({left, y, w, shown}, gap);
-        if (!(s == before))
+        if (cursorSheet == 3 && mixing.row == 17 && blend())
+            s.decor.ink = PalettePicker::rgb(mixing.tone);
+        if (!(s == before) && !ui.isDown(id("effect intensity")))
             changed();
-        if (leave_ || ui.take(VK_ESCAPE) || ui.take(VK_RETURN)) {
+        if (mixing.row < 0 && (leave_ || ui.take(VK_ESCAPE) || ui.take(VK_RETURN))) {
             editing = false;
             cursorSheet = 0;
             divider = {};
