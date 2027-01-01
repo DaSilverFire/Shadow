@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 DaSilverFire (original Shadow source code only, see NOTICE.md)
+Copyright (c) 2026-2027 DaSilverFire (original Shadow source code only, see NOTICE.md)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
