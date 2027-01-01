@@ -138,9 +138,15 @@ final class PointerGuide {
     private var lastOrder = -Double.infinity
     private var lastWindow = 0
     private let movement = SelectionMotion()
+    private let follower = GuideFollower()
+    private var path = DialogTrack()
     private var lastCheck = -Double.infinity
     private var aboveTarget = false
     private var active = false
+
+    func note(_ event: NSEvent, target: Int, context: Context?) {
+        follower.note(event, target: target, context: context)
+    }
 
     private func setup(_ display: Display) -> CompanionPanel {
         if let panel, panel.frame == display.frame { return panel }
@@ -157,10 +163,13 @@ final class PointerGuide {
     func show(_ context: Context, at mouse: CGPoint, display: Display, ceiling: Double,
               model: CatModel, size: Double, pet: Bool, held: Bool, now: Double,
               target: Int, reduced: Bool, style: DotStyle = DotStyle(), theme: PointerTheme? = nil,
-              customPointer: Bool = true) {
+              customPointer: Bool = true, interactive: Bool = true, buttons: UInt32 = 0,
+              options: SCOptions = sc_defaults(), nap: Double = 0, world: SCWorld = SCWorld()) {
         guard context != .systemOnly else { clear(); return }
         let page = setup(display)
-        if context != .selection || !pet { movement.reset() }
+        let responsive = pet && interactive && !reduced && context.canReplacePointer
+        if !responsive { follower.reset() }
+        if target != lastWindow { path = DialogTrack(); dragStart = nil }
         let dialog: CGRect?
         switch context {
         case .dialog(let r):
@@ -176,23 +185,39 @@ final class PointerGuide {
         case .systemOnly: return
         }
         let scale = Self.portraitSize(size, in: display.frame, dialog: dialog)
-        let spot = context == .selection
-            ? Self.selectionPosition(at: mouse, in: display.frame, size: scale,
-                                     dragStart: dragStart, cursorRadius: customPointer ? style.radius : 11)
-            : Self.position(at: mouse, in: display.frame, size: scale, avoiding: dialog)
+        let spot: CGPoint?
+        if let dialog, pet {
+            spot = path.follow(mouse, around: dialog, in: display.frame, size: scale, now: now, reduced: reduced)
+        } else {
+            path = DialogTrack()
+            spot = context == .selection
+                ? Self.selectionPosition(at: mouse, in: display.frame, size: scale,
+                                         dragStart: dragStart, cursorRadius: customPointer ? style.radius : 11)
+                : Self.position(at: mouse, in: display.frame, size: scale, avoiding: nil)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         let hotspot = CGPoint(x:mouse.x-display.frame.minX, y:mouse.y-display.frame.minY)
         if pet, let center = spot {
-            let yaw = center.x < mouse.x ? 0.57 : -0.57
-            let phase = reduced ? 0.1 : now.truncatingRemainder(dividingBy: 3.6) / 3.6
-            let pose = context == .selection
-                ? movement.pose(model: model, at: mouse, center: center, size: scale, held: held, now: now, reduced: reduced)
-                : model.portrait(.idle, phase:phase, yaw:yaw, size:scale)
+            var settings = options
+            settings.size = scale
+            let pose: SCPortrait
+            if responsive, let frame = follower.pose(model: model, context: context, target: target,
+                mouse: mouse, screen: display.limits, options: settings, buttons: buttons | (held ? 1 : 0),
+                now: now, nap: nap, world: world, center: center) {
+                movement.reset()
+                pose = frame
+            } else {
+                // Secure fields can follow position without sampling input.
+                pose = movement.pose(model: model, at: mouse, center: center, size: scale, held: false,
+                                     now: now, reduced: reduced)
+            }
             let root = CGPoint(x:center.x-display.frame.minX,y:center.y-display.frame.minY-scale*0.31)
             page.surface.showGuide(model, pose, at:root)
         } else {
+            movement.reset()
+            follower.reset()
             page.surface.hideGuidePet()
         }
         // Keep the saved shape, size and palette. Decorative motion stays
@@ -231,6 +256,8 @@ final class PointerGuide {
     func clear() {
         guard active || panel != nil else { return }
         movement.reset()
+        follower.reset()
+        path = DialogTrack()
         lastCheck = -.infinity
         aboveTarget = false
         panel?.hideCat()

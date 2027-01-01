@@ -74,6 +74,7 @@ struct TrickRequest {
     wstring pet;
     int kind = 0;
     double until = 0;
+    bool sparkles = false;
 };
 struct DeskTricks {
     TrickRequest pending;

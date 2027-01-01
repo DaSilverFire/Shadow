@@ -1,0 +1,22 @@
+{
+  "finish" : {
+    "additions" : {
+      "clothes" : "Golden tux",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Fireworks crown",
+      "mark" : "Original",
+      "spectacles" : "2027",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Ball drop",
+  "template" : "Shadow",
+  "version" : 1
+}

@@ -107,9 +107,11 @@ import ShadowCore
             precondition(!a.active && a.root.isHidden && a.madeClicks == 1)
             view.show(at: spot, away: 0, style: style, mark: .tool(.busy), clicked: true, time: 6.04)
             precondition(!a.active && a.root.isHidden && a.madeClicks == 1)
+            var combinations = 0
             for fx in CursorDetails.Trail.allCases {
                 for click in CursorDetails.Click.allCases {
                     for animation in CursorDetails.Motion.allCases {
+                        combinations += 1
                         style.details = .init(shape: .star, animation: animation, trail: fx, click: click)
                         let before = a.madeClicks
                         for i in 0..<40 {
@@ -123,7 +125,7 @@ import ShadowCore
                 }
             }
             print(
-                "One click, \(count) spaced steps in six seconds, 64 motion combinations, bounded layer count"
+                "One click, \(count) spaced steps in six seconds, \(combinations) motion combinations, bounded layer count"
             )
         } else {
             precondition(view.accents == nil)

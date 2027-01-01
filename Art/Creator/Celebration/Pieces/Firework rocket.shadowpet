@@ -1,0 +1,22 @@
+{
+  "finish": {
+    "wear": 0,
+    "pattern": 1,
+    "charm": 0,
+    "fabric": 15222864,
+    "additions": {
+      "face": "Original",
+      "ears": "Original",
+      "mark": "Original",
+      "tail": "Original",
+      "pack": "Firework",
+      "clothes": "None",
+      "hat": "None"
+    }
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Firework rocket",
+  "template": "Shadow",
+  "version": 1
+}

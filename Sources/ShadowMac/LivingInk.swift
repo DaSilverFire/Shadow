@@ -5,6 +5,7 @@ import ShadowCore
 /// intercepts an event. Each trail lives only for a fraction of a second.
 final class LivingInk:NSView {
     private struct Point {var point:CGPoint; var time:Double;var angle:Double}
+    private var meteor:ShootingStarTrail?
     private var crumbs=[Point]()
     private var bursts=[Point]()
     private var pool=[CAShapeLayer]()
@@ -13,7 +14,7 @@ final class LivingInk:NSView {
     private var previousTime=0.0
     private var step=1.0
     private var style=CursorFinish()
-    var animating:Bool {!crumbs.isEmpty || !bursts.isEmpty}
+    var animating:Bool {!crumbs.isEmpty || !bursts.isEmpty || meteor?.active == true}
     override init(frame:NSRect) {
         super.init(frame:frame);wantsLayer=true;setAccessibilityElement(false)
     }
@@ -53,6 +54,7 @@ final class LivingInk:NSView {
     }()
     static func symbol(_ n:Int)->CGPath { switch n {case 1:return spark;case 2:return paw;case 3:return heart;default:return disc} }
     func clear() {
+        meteor?.clear()
         previous=nil;crumbs.removeAll(keepingCapacity:true);bursts.removeAll(keepingCapacity:true)
         for p in pool where !p.isHidden {p.isHidden=true}
     }
@@ -74,16 +76,25 @@ final class LivingInk:NSView {
         v.strokeColor=ring ? ink:nil
         v.lineWidth=ring ? min(0.28,1.9/radius):0
     }
-    func update(at point:CGPoint,click:Bool,now:Double,style next:CursorFinish,reduced:Bool) {
+    func update(at point:CGPoint,click:Bool,now:Double,style next:CursorFinish,reduced:Bool,
+                dotRadius:Double=4.5) {
         CATransaction.begin();CATransaction.setDisableActions(true);defer{CATransaction.commit()}
         if next != style || now<previousTime || now-previousTime>0.6 {
             clear();style=next
         }
-        guard style.active && !reduced else {if animating {clear()};return}
+        guard style.active && !reduced else {clear();return}
         let ink=Self.color(style.tint), highlight=CGColor(gray:1,alpha:0.94)
         let paw=style.trail == .paws
         let distance=paw ? 22.0:style.trail == .dust ? 10:4
-        if style.trail != .off,let old=previous {
+        if style.trail == .shootingStar {
+            if meteor == nil {
+                let next=ShootingStarTrail()
+                layer?.insertSublayer(next.layer,at:0)
+                meteor=next
+            }
+            meteor?.update(at:point,now:now,tint:ink,strength:style.intensity,
+                           gap:ShootingStarTrail.clearance(dotRadius),autonomous:false)
+        } else if style.trail != .off,let old=previous {
             let dx=point.x-old.x,dy=point.y-old.y,len=hypot(dx,dy)
             if len<320 {
                 if len>=distance {
@@ -113,7 +124,7 @@ final class LivingInk:NSView {
         for (i,c) in crumbs.enumerated() {
             let age=(now-c.time)/duration,f=(1-age)*min(1,Double(i+2)/6)
             switch style.trail {
-            case .off:break
+            case .off,.shootingStar:break
             case .glow:
                 pose(c.point,radius:6*f+1.9,alpha:0.26*f,glyph:0,ink:ink)
                 pose(c.point,radius:2.4*f+0.4,alpha:0.72*f,glyph:0,ink:ink)

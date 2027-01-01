@@ -16,7 +16,7 @@ Build the portable folder with `script/windows.sh`. Set the version and build in
 
 Windows 0.4.4 uses the unchanged 0.4.3 catalog. The ZIP version and the pet archive version are independent in `Version.h`. Keep that older archive available. Both 59 and 60 recognize 0.4.4. The separate room preview uses a different entry point, keeps its own profile and has no scheduled check or install action.
 
-**Desktop 0.7.0 build 142.** Keep Setup and the ZIP on the same 16-file payload. Publish the 0.7.0 pack and Creator Kit as separate assets. The 118 models include 12 starter pets and 106 optional downloads. Keep 0.6.1’s separate pack available to earlier releases.
+**Desktop 0.7.1 build 150.** Keep Setup and the ZIP on the same 16-file payload. Publish the 0.7.1 pack and Creator Kit as separate assets. The 118 models include 12 starter pets and 106 optional downloads. Keep 0.6.1’s separate pack available to earlier releases.
 
 **Desktop 0.6.1 build 130.** The updater uses the signed record and the same 16-file package for portable and installed copies. Setup is a separate per-user installer. Keep the versioned pet pack and Creator Kit alongside both downloads. The 109 models match 0.5.2 and the new catalog points at v0.6.1.
 
@@ -31,14 +31,14 @@ The separate Custom Studio Preview 74 R2 is an isolated application with a priva
 To create just the ZIP for a private handoff, choose a fresh output directory.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-070-build142 0.7.0 142 --package-only
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/portable-071-build150 0.7.1 150 --package-only
 ```
 
 For a distribution release, use the release Mac and the [Sparkle tools](../../Art/Pipeline/Updates/README.md) for this project. Verify the tested folder first. This example assumes that the release owner has authorized signing the update record, and that the short, plain-text notes are ready.
 
 ```sh
-python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-070-build142 0.7.0 142 \
-  --tag v0.7.0 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
+python3 -B Windows/Updates/feed.py "dist/Shadow for Windows" /tmp/verified-071-build150 0.7.1 150 \
+  --tag v0.7.1 --notes /path/to/notes.txt --tools /path/to/sparkle/bin
 ```
 
 The signing tool uses the existing project account in Keychain. The public key must match [Shadow.pub](../../Art/Pipeline/Updates/Shadow.pub) and the Windows verifier. The tool signs a Windows-specific message, verifies its signature and writes the release record. It never reads a private key into Python or uploads anything.
@@ -47,7 +47,7 @@ For an authorized publication, attach the generated ZIP and `Shadow-Windows.json
 
 ## Optional pet archive
 
-The Windows and Mac builds use the same `Shadow-Pets-0.7.0.shadowpack`. Keep it separate from the 16-file desktop updater ZIP. The build writes it in the Windows build directory. The app pins the catalog inside the executable. For a specific pet it accepts only its assigned range, size and SHA-256. `Transfers.exe` tests the Windows HTTP path entirely in memory.
+The Windows and Mac builds use the same `Shadow-Pets-0.7.1.shadowpack`. Keep it separate from the 16-file desktop updater ZIP. The build writes it in the Windows build directory. The app pins the catalog inside the executable. For a specific pet it accepts only its assigned range, size and SHA-256. `Transfers.exe` tests the Windows HTTP path entirely in memory.
 
 ## What gets checked
 

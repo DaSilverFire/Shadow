@@ -1,0 +1,21 @@
+{
+  "finish": {
+    "wear": 0,
+    "pattern": 1,
+    "charm": 0,
+    "fabric": 15222864,
+    "additions": {
+      "face": "Original",
+      "ears": "Original",
+      "mark": "Original",
+      "tail": "Original",
+      "hat": "Fireworks crown",
+      "clothes": "None"
+    }
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Fireworks crown",
+  "template": "Shadow",
+  "version": 1
+}

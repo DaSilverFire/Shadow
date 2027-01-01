@@ -12,13 +12,13 @@ python3 -B Windows/Setup/build.py "path/to/Shadow Playroom Preview" "path/to/new
 
 The output is `Product/Shadow-Playroom-Preview-0.7.0-Windows-x64-138-Setup.exe`. The executable embeds the full Windows Installer package and verifies its SHA-256 before installation. For an offline readback, invoke Setup with `--verify-only`. This command verifies the embedded bytes and exits without displaying a window or installing anything.
 
-For the 0.7.0 desktop release, use the extracted updater ZIP.
+For the 0.7.1 desktop release, use the extracted updater ZIP.
 
 ```sh
-python3 -B Windows/Setup/build.py "path/to/Shadow for Windows" "path/to/new-build" --version 0.7.0 --build 142
+python3 -B Windows/Setup/build.py "path/to/Shadow for Windows" "path/to/new-build" --version 0.7.1 --build 150
 ```
 
-Run the resulting `Shadow-0.7.0-Windows-x64-Setup.exe` without arguments for the installer dialog. The production executable supports `--check-target` for a read-only package and destination check. For an explicitly requested unattended installation, `--install-quiet` uses the same safeguards, preserves the sign-in choice and leaves the app closed. It returns zero only after verification. Unexpected arguments return 2.
+Run the resulting `Shadow-0.7.1-Windows-x64-Setup.exe` without arguments for the installer dialog. The production executable supports `--check-target` for a read-only package and destination check. For an explicitly requested unattended installation, `--install-quiet` uses the same safeguards, preserves the sign-in choice and leaves the app closed. It returns zero only after verification. Unexpected arguments return 2.
 
 For a regular release, omit `--preview` and supply the real version and build of the verified release folder. The build script checks the existing 16-file list from `Windows/Updates/feed.py` and the version of `Shadow.exe`. It keeps the same file names, bytes and application identity. The ordinary ZIP and signed update record remain the inputs to Shadow's updater. Publish Setup separately if a release is authorized. Never put the setup program into the signed ZIP or use it as the update payload.
 

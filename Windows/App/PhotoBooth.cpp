@@ -1,5 +1,6 @@
 #include "PhotoBooth.hpp"
 #include "Letters.hpp"
+#include "NewYearArt.hpp"
 #include "PictureCorners.hpp"
 
 namespace win {
@@ -54,12 +55,50 @@ void PhotoBooth::feedback(const wstring &message) {
 
 void PhotoBooth::reset() {
     shot = {};
+    shot.year = celebrationYear();
+    stopFireworks();
     letters::replace(shot.caption, 0, 0, called, 32, 1024);
     tab = group = 0;
     chooser = dragging = false;
     last.reset();
     print.reset();
     feedback({});
+}
+
+void PhotoBooth::animate(Ui &u, Box controls) {
+    // Keep the frame being viewed when Reduce Motion changes or a picker
+    // opens. A replay uses the same still as the original print at both ends.
+    if (u.reduced || chooser || pending)
+        stopFireworks();
+    if (playingFrom) {
+        const double elapsed = u.now - *playingFrom;
+        if (!(elapsed >= 0 && elapsed < double(SCNewYearSeconds))) {
+            shot.fireworks = 0;
+            stopFireworks();
+        } else {
+            shot.fireworks = elapsed;
+            u.again(1. / 30);
+        }
+    }
+    const wstring action = u.reduced ? L"Next sky" : playingFrom ? L"Pause" :
+                           shot.fireworks > 0 ? L"Resume" : L"Play";
+    const auto title = u.reduced ? action : action + L" fireworks";
+    const auto icon = u.reduced ? Icon::Sparkle : playingFrom ? Icon::Pause : Icon::Play;
+    const Id key = id("photo fireworks");
+    if (u.press(key, controls, {Press::Strong, 32, 8, controls.w < 100 ? 13. : 14.},
+                controls.w < 100 ? action : title, icon,
+                u.reduced ? L"Choose another still sky" : L"Pause the sky to keep this moment")) {
+        if (u.reduced) {
+            shot.fireworks += 1.5;
+            if (shot.fireworks >= double(SCNewYearSeconds))
+                shot.fireworks = 0;
+        } else if (playingFrom)
+            stopFireworks();
+        else
+            playingFrom = u.now - shot.fireworks;
+        u.again();
+    }
+    u.describe(key, controls, title);
 }
 
 void PhotoBooth::preview(Ui &u, Studio &s, const CatRef &cat, Box area) {
@@ -88,7 +127,8 @@ void PhotoBooth::preview(Ui &u, Studio &s, const CatRef &cat, Box area) {
         feedback({});
         Offscreen pause(u);
         print = cat ? lens.preview(s, *cat, shot) : nullptr;
-        u.again();
+        if (!playingFrom)
+            u.again();
     }
     if (!print) {
         const auto retry = Box::around(b.middle() + Spot{0, 13}, std::min(132., b.w), 30);
@@ -120,8 +160,8 @@ void PhotoBooth::backdrops(Ui &u, Box area) {
     std::array<ID2D1Bitmap1 *, count> thumbnails{};
     for (int i = 0; i < count; ++i)
         boxes.push_back({area.x + i * (width + gap), area.y, width, area.h});
-    for (int i = 0; i < photo::Sticker; ++i)
-        thumbnails[i] = lens.tile(u, photo::Scene(i));
+    for (int i = 0; i < count; ++i)
+        thumbnails[i] = lens.tile(u, photo::Scene(i), shot.year);
     const auto key = id("photo scene");
     const auto next =
         u.choice(key, boxes, shot.scene, [&](int i, Box b, bool on, double lit, bool focus) {
@@ -132,7 +172,7 @@ void PhotoBooth::backdrops(Ui &u, Box area) {
                 u.icon(Icon::Paw, image.middle(), 22, with(white));
             } else {
                 u.clip(image);
-                u.picture(thumbnails[i], RoomArt::cover(image, RoomArt::panorama));
+                u.picture(thumbnails[i], i == photo::NewYear ? image : RoomArt::cover(image, RoomArt::panorama));
                 u.unclip();
             }
             pictureCorners(u, image, 9, u.look.raised ? u.look.card() : u.look.page());
@@ -150,7 +190,11 @@ void PhotoBooth::backdrops(Ui &u, Box area) {
                 u.focusRing(image, 9, 0);
             u.describe(Ui::choiceKey(key, i), b, label, Ui::Role::Option, on, key);
         });
-    shot.scene = photo::Scene(next);
+    if (next != shot.scene) {
+        shot.scene = photo::Scene(next);
+        stopFireworks();
+        u.again();
+    }
     if (shot.sticker() && tab == 2)
         tab = 0;
 }
@@ -347,6 +391,7 @@ void PhotoBooth::actions(Ui &u, Studio &s, const CatRef &cat, Box area, bool com
                         u.take('S', true);
     if (u.enabled && (copying || saving)) {
         Offscreen pause(u);
+        stopFireworks();
         auto png = lens.png(s, *cat, shot);
         if (png.empty())
             feedback(L"Try another pose");
@@ -381,8 +426,12 @@ bool PhotoBooth::draw(Ui &u, Studio &s, const CatRef &cat, const wstring &name, 
     u.fill(area, u.look.page());
     const bool close = button(u, id("photo close"), back, Press::disc(32), L"",
                               compact ? Icon::Cross : Icon::Previous, L"Close Photo studio");
-    u.words(L"Photo studio", {back.right() + 10, top.y, top.w - 120, top.h}, {compact ? 19. : 22., 800},
+    const double playWidth = shot.scene != photo::NewYear ? 0 : compact ? 89 : 170;
+    const Box title{back.right() + 9, top.y, top.w - 125 - playWidth, top.h};
+    u.words(L"Photo studio", title, u.fitted(L"Photo studio", {compact ? 19. : 22., 800}, title.w, .72),
             u.look.ink());
+    if (playWidth)
+        animate(u, {top.right() - 81 - playWidth, back.y, playWidth, 32});
     if (button(u, id("photo reset"), {top.right() - 74, back.y, 74, 32}, Press::pill(), L"Reset")) {
         reset();
         u.again();

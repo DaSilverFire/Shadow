@@ -23,16 +23,20 @@ extension PetTrim {
         let style = outfit.wardrobe
         let tag = outfit.wear == .bow || outfit.wear == .scarf || (outfit.wear == .collar && outfit.charm != .none)
         guard tag || style.hat != .none || style.glasses != .none || style.back != .none
-            || style.clothes == .rain || style.clothes == .sailor else { return nil }
+            || style.clothes == .rain || style.clothes == .sailor || style.clothes == .gala else { return nil }
 
         // The coat is cut to a different depth for each pet. Sample the breastbone
         // directly on this mesh and bind the trim to the same joint as the fur.
         let mesh = sc_model_mesh(pet.handle)
         guard mesh.partCount > 0 else { return nil }
         var meshwork = PetTrim()
-        if style.glasses != .none { meshwork.eyewear(style.glasses, on: mesh, canine: pet.isDog) }
+        meshwork.celebration(mesh, pet.isDog, style.hat == .fireworks, style.hat == .sparkler,
+                             style.glasses == .year, style.back == .confetti, style.back == .firework,
+                             outfit.wear == .collar && outfit.charm == .clock,
+                             style.clothes == .gala && outfit.wear == .none)
+        if style.glasses != .none && style.glasses != .year { meshwork.eyewear(style.glasses, on: mesh, canine: pet.isDog) }
         if style.back != .none { meshwork.carry(style.back, on: mesh) }
-        if style.hat != .none && mesh.partCount >= 3 {
+        if style.hat != .none && style.hat != .fireworks && style.hat != .sparkler && mesh.partCount >= 3 {
             // Find the fur between the ears. A folded ear, a retriever's
             // rounder forehead and a dachshund all need different heights.
             let skull = mesh.parts[2]
@@ -61,6 +65,7 @@ extension PetTrim {
             }
         }
         if !tag && style.clothes != .sailor { return meshwork }
+        if outfit.wear == .collar && outfit.charm == .clock { return meshwork }
         let body = mesh.parts[0]
         var y: Float = 0
         var joint: UInt8?

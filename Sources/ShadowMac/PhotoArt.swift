@@ -28,16 +28,17 @@ enum PhotoArt {
             : CGRect(x: 14, y: 14, width: 612, height: caption.isEmpty ? 452 : 394)
         if !sticker {
             room.rect(0, 0, 640, 480, 0, paper)
-            background(shot.scene, c, bounds: pic)
+            background(shot.scene, c, bounds: pic, card: shot.newYear)
             if !caption.isEmpty { write(caption, in: room) }
         }
         let ratio = Double(pet.image.width) / Double(pet.image.height)
         let magnification = min(1, max(0.55, shot.size))
+        let festive = shot.scene == .newYear
         let h =
-            min(pic.height * (sticker ? 0.94 : 0.825), pic.width * (sticker ? 0.94 : 0.76) / ratio)
+            min(pic.height * (sticker ? 0.94 : festive ? 0.625 : 0.825), pic.width * (sticker ? 0.94 : 0.76) / ratio)
             * magnification
         let w = h * ratio
-        let feet = pic.maxY - pic.height * 0.133
+        let feet = pic.maxY - pic.height * (festive ? 0.09 : 0.133)
         let box: CGRect
         if shot.portrait && !sticker {
             // Follow the posed head. The top of the measured silhouette includes tall
@@ -45,8 +46,8 @@ enum PhotoArt {
             let wide = Double(pet.image.width), high = Double(pet.image.height)
             let x = min(wide * 0.88, max(wide * 0.12, pet.head.x))
             let y = min(high * 0.75, max(high * 0.19, pet.head.y))
-            let scale = pic.height * magnification / max(y / 0.62, pet.span * 1.78, high * 0.50)
-            let top = max(pic.minY + pic.height * 0.035, pic.maxY - (y + 0.69 * pet.span) * scale)
+            let scale = pic.height * (festive ? 0.71 : 1) * magnification / max(y / 0.62, pet.span * 1.78, high * 0.50)
+            let top = max(pic.minY + pic.height * (festive ? 0.29 : 0.035), pic.maxY - (y + 0.69 * pet.span) * scale)
             box = CGRect(x: pic.midX - x * scale, y: top, width: wide * scale, height: high * scale)
         } else {
             box = CGRect(x: pic.midX - w / 2, y: sticker ? pic.midY - h / 2 : feet - h, width: w, height: h)
@@ -88,7 +89,7 @@ enum PhotoArt {
     }
 
     /// The scene buttons are real miniature prints without a second pet.
-    static func background(_ scene: PhotoScene, _ c: CGContext, bounds: CGRect) {
+    static func background(_ scene: PhotoScene, _ c: CGContext, bounds: CGRect, card: NewYearCard? = nil) {
         guard bounds.width > 0 && bounds.height > 0 else { return }
         c.saveGState()
         defer { c.restoreGState() }
@@ -98,6 +99,9 @@ enum PhotoArt {
         case .coast: location = .coast
         case .meadow: location = .orchard
         case .moon: location = .pond
+        case .newYear:
+            (card ?? NewYearCard()).paint(in: bounds, on: c)
+            return
         case .sticker: location = nil
         }
         if let location, RoomPlates.landscape(location, night: scene == .moon, in: bounds, on: c) {
@@ -117,7 +121,7 @@ enum PhotoArt {
             art.seat(
                 x: 306, y: 354, space: .panel, scene: .orchard,
                 look: Look(eye: SIMD3(1, 0.64, 0.32), dark: false))
-        case .sticker: break
+        case .sticker, .newYear: break
         }
     }
 

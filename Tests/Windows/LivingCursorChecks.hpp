@@ -2,6 +2,7 @@
 // Offscreen proof of the cursor editor and the actual overlay painter. No
 // desktop window, simulated OS input, system cursor or profile is needed.
 #include "Pages.hpp"
+#include "LivingInkPanel.hpp"
 #include "Pointer.hpp"
 #include <filesystem>
 #include <stdexcept>
@@ -92,7 +93,7 @@ struct Trial {
         DotStyle dot;
         check(dot.decor.intensity == 75 && !dot.decor.animated() && !dot.decor.ink, "defaults");
         const auto stock = Pointer::picture(32, dot);
-        for (int trail = 0; trail < 5; ++trail) {
+        for (int trail = 0; trail < 6; ++trail) {
             for (int click = 0; click < 5; ++click) {
                 CursorEffects fx;
                 dot.decor.trail = TipTrail(trail);
@@ -133,6 +134,36 @@ struct Trial {
         check(!fx.visit({20, 30}, dot, true, .12) && !fx.tracks() && !fx.clicks(),
               "off takes effect immediately");
     }
+    void room(bool compact) {
+        const Size size = compact ? Size{306, 205} : Size{568, 365};
+        const double dpi = compact ? 1.5 : 1.;
+        const auto canvas = studio.canvas({int(std::ceil(dpi * size.wide)), int(std::ceil(dpi * size.high))});
+        check(bool(canvas), "room effect target");
+        const Look appearance{{1, .8235, .3412}, compact};
+        LivingInkPanel panel;
+        Prefs prefs;
+        Ui ui(studio);
+        int changed = 0;
+        auto frame = [&] {
+            studio.clear(*canvas, appearance.page());
+            ui.begin(*canvas, dpi, 12., appearance);
+            panel.draw(ui, prefs, {5., 5., size.wide - 10., size.high - 10.}, compact, [&] { ++changed; });
+            check(ui.end(), "room controls rendered");
+        };
+        frame();
+        const auto key = Ui::choiceKey(id("living trail"), 5);
+        check(ui.assist(key, true), "room shooting star control");
+        frame();
+        frame();
+        check(changed == 1 && prefs.dot.decor.trail == TipTrail::ShootingStar,
+              "room choice applies once");
+        bool named = false;
+        for (const auto &c : ui.controls)
+            if (c.key == key)
+                named = c.checked && c.name.find(L"Shooting star") != wstring::npos;
+        check(named, "room announces Shooting star in full");
+        save(*canvas, compact ? L"Compact-room" : L"Wide-room");
+    }
     void paint() {
         auto surface = studio.canvas({256, 128});
         check(bool(surface), "effects canvas");
@@ -140,8 +171,8 @@ struct Trial {
         const auto ink = [&](int i, int intensity, int rgb, Spot origin, bool quiet) {
             DotStyle dot;
             dot.diameter = 14;
-            dot.decor.trail = i <= 4 ? TipTrail(i) : TipTrail::Off;
-            dot.decor.click = i > 4 ? TipClick(i - 4) : TipClick::Off;
+            dot.decor.trail = i == 9 ? TipTrail::ShootingStar : i <= 4 ? TipTrail(i) : TipTrail::Off;
+            dot.decor.click = i > 4 && i <= 8 ? TipClick(i - 4) : TipClick::Off;
             dot.decor.ink = rgb;
             dot.decor.intensity = intensity;
             CursorEffects fx;
@@ -163,7 +194,7 @@ struct Trial {
                 sum += pixels[i];
             return sum;
         };
-        for (int i = 1; i <= 8; ++i) {
+        for (int i = 1; i <= 9; ++i) {
             const auto strong = ink(i, 100, 0xf06339, {}, false);
             const auto soft = ink(i, 25, 0xf06339, {}, false);
             check(alpha(strong) > alpha(soft) && alpha(soft) > 0, "intensity reaches each effect");
@@ -172,8 +203,48 @@ struct Trial {
                   "local and negative desktop origins match");
             check(alpha(ink(i, 100, 0xf06339, {}, true)) == 0, "reduced motion leaves the canvas empty");
         }
-        if (folder.empty())
-            return;
+        DotStyle falling;
+        falling.decor.trail = TipTrail::ShootingStar;
+        CursorEffects meteor;
+        meteor.visit({105, 20}, falling, false, 10);
+        meteor.visit({105, 80}, falling, false, 10.02);
+        const auto fall = [&](double age) {
+            studio.clear(*surface);
+            ui.reduced = false;
+            ui.begin(*surface, 1, 10.02 + age, {});
+            meteor.draw(ui, {}, {105, 80}, 10.02 + age);
+            check(ui.end(), "shooting star pass");
+            const auto px = read(*surface);
+            for (int y = -3; y <= 3; ++y)
+                for (int x = -3; x <= 3; ++x)
+                    check(!px[4 * ((80 + y) * 256 + 105 + x) + 3], "keep the click target clear");
+            return alpha(px);
+        };
+        const auto initial = fall(0), mid = fall(.19);
+        check(initial > mid && mid > 0 && !fall(.39), "shooting star settles and fades");
+        check(!meteor.visit({500, -300}, falling, false, 10.42) && !meteor.tracks(),
+              "no shooting star bridge across displays");
+        if (folder.empty()) return;
+        auto strip = studio.canvas({960, 300});
+        check(bool(strip), "shooting star comparison");
+        studio.clear(*strip);
+        ui.begin(*strip, 2, 2., {});
+        for (int i = 0; i < 4; ++i) {
+            DotStyle style;
+            style.decor.trail = TipTrail::ShootingStar;
+            style.decor.ink = i % 2 ? 0x35dece : 0xffbe31;
+            style.decor.intensity = 100;
+            const int col = i % 2, row = i / 2;
+            ui.fill({240. * col, 75. * row, 240, 75}, col ? Colour{.94f, .95f, .98f} : Colour{.09f, .07f, .15f});
+            const Spot end{184. + 240 * col, 40. + 75 * row};
+            CursorEffects path;
+            for (int j = 0; j <= 14; ++j)
+                path.visit(end - Spot{10. * (14-j), (col ? 2. : -2.) * (14-j)}, style, false, 1. + j / 60.);
+            path.draw(ui, {}, end, 1. + 14. / 60. + row * .16);
+            ui.place(tipArt(ui, style), end);
+        }
+        check(ui.end(), "shooting star proof");
+        save(*strip, L"Shooting-star");
         auto sheet = studio.canvas({1232, 720});
         check(bool(sheet), "effect comparison canvas");
         ui.reduced = false;
@@ -252,11 +323,11 @@ struct Trial {
         fresh.load(root);
         check(fresh.trail == TipTrail::Stardust && fresh.click == TipClick::Hearts,
               "read legacy choices");
-        for (int i = 0; i < 25; ++i) {
+        for (int i = 0; i < 30; ++i) {
             CursorDecor chosen;
-            chosen.trail = TipTrail(i % 5);
-            chosen.click = TipClick(i / 5);
-            chosen.intensity = i == 24 ? 100 : 25 + 3 * i;
+            chosen.trail = TipTrail(i % 6);
+            chosen.click = TipClick(i / 6);
+            chosen.intensity = i == 29 ? 100 : 25 + 2 * i;
             if (i % 3)
                 chosen.ink = i == 1 ? 0u : 0xc0ffeeu;
             chosen.save(root);
@@ -361,7 +432,7 @@ struct Trial {
               "legacy keyboard path");
         for (const auto *group : {"tip trail", "tip click"}) {
             double end = 0;
-            for (int i = 0; i < 5; ++i) {
+            for (int i = 0; i < (id(group) == id("tip trail") ? 6 : 5); ++i) {
                 const auto c = find(Ui::choiceKey(id(group), i));
                 check(c.box.x >= end && c.box.w > 25 && c.enabled && c.group == id(group),
                       "effect row geometry");
@@ -372,6 +443,8 @@ struct Trial {
         invoke(Ui::choiceKey(id("tip click"), 4));
         check(prefs.dot.decor.trail == TipTrail::Ribbon && prefs.dot.decor.click == TipClick::Paw,
               "new choices by assist");
+        invoke(Ui::choiceKey(id("tip trail"), 5));
+        check(prefs.dot.decor.trail == TipTrail::ShootingStar, "Shooting star by assist");
         ui.focusKey(id("effect intensity"));
         key(VK_LEFT);
         check(prefs.dot.decor.intensity == 74, "keyboard intensity");
@@ -486,10 +559,12 @@ inline void livingCursorChecks(Studio &studio, const wstring &folder) {
     test.storage();
     test.state();
     test.paint();
+    test.room(true);
+    test.room(false);
     for (bool panel : {false, true})
         for (bool dark : {false, true})
             test.editor(panel, dark);
-    std::printf("PASS %d cursor checks, 25 combinations, 8 painted effects, 12 palettes x 12 colors, "
+    std::printf("PASS %d cursor checks, 30 combinations, 9 painted effects, 12 palettes x 12 colors, "
                 "both layouts and themes, %d images\n",
                 test.checks, test.renders);
 }

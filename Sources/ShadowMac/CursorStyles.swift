@@ -101,13 +101,31 @@ struct CursorStyles: View {
                 height: 28)
         }
     }
+    private var trails: some View {
+        HStack(spacing: 6) {
+            Text("Trail").font(.round(14, .bold)).frame(width: panel ? 54 : 68, alignment: .leading)
+            Choice(name: "Trail", items: CursorDetails.Trail.allCases, chosen: $style.details.trail,
+                   gap: 2, words: { $0.rawValue }) { item, chosen, lit, focused in
+                Text(item.rawValue).font(.round(14, .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                    .padding(.horizontal, 3)
+                    .frame(minWidth: item == .shootingStar ? 87 : nil, maxWidth: .infinity)
+                    .frame(height: 28)
+                    .foregroundStyle(chosen ? look.onStrong : look.ink)
+                    .background(chosen ? look.strong : lit ? look.paleLit : .clear,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(FocusRing(on: focused, corner: 10, gap: 1))
+            }
+            .padding(4)
+            .background(look.pale, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: panel ? 13 : 9) {
             demo
             shapes
             palettes
             setting("Motion", $style.details[dynamicMember: \.animation])
-            setting("Trail", $style.details.trail)
+            trails
             setting("Click", $style.details.click)
             Text(
                 reduced

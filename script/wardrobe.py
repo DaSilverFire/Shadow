@@ -247,7 +247,7 @@ def racks():
     studio = (MAC / 'PetStudio.swift').read_text(); labels = re.findall(r'"([^"]+)"', re.search(r'selection: \$draft\.finish\.pattern,\s*label: \{ \[([^\]]+)\]', studio)[1])
     for name, table in [('Wear', 'wears'), ('Pattern', 'patterns'), ('Charm', 'charms')]:
         cases = [c.strip() for c in re.search(rf'enum {name}: UInt32, Codable, CaseIterable \{{ case ([^}}]+)\}}', s)[1].split(',')]
-        said = labels if name == 'Pattern' else [c.capitalize() for c in cases]; assert len(said) == len(cases), name
+        said = labels if name == 'Pattern' else ['Midnight' if name == 'Charm' and c == 'clock' else c.capitalize() for c in cases]; assert len(said) == len(cases), name
         out.append(f"enum class {name} : uint32_t {{ {', '.join(cases)} }};")
         tables.append(f"constexpr const wchar_t *{table}[] = {{" + ', '.join(f'L"{x}"' for x in said) + '};')
     c = (MAC / 'PetChristmas.swift').read_text(); cases = re.findall(r'(\w+) = "([^"]+)"', body(c, 'enum ChristmasLook: String, CaseIterable {'))
@@ -311,6 +311,18 @@ Trim::Point simd_min(Trim::Point a, Trim::Point b) { return {std::min(a.x, b.x),
 Trim::Point simd_max(Trim::Point a, Trim::Point b) { return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)}; }
 
 struct Gear : Trim {
+    void celebration(const SCMesh &mesh, bool dog, bool crown, bool band, bool year, bool cape, bool rocket, bool clock, bool bow) {
+        if (!(crown || band || year || cape || rocket || clock || bow))
+            return;
+        SCMemeMesh extra{};
+        if (auto *owner = sc_gala_make(&mesh, dog, {crown, band, year, cape, rocket, clock, bow}, &extra)) {
+            const auto base = uint32_t(vertices.size());
+            vertices.insert(vertices.end(), extra.vertices, extra.vertices + extra.vertexCount);
+            for (int i = 0; i < extra.indexCount; ++i)
+                indices.push_back(base + extra.indices[i]);
+            sc_gala_free(owner);
+        }
+    }
 ''' + shapes() + '''
 };
 } // namespace

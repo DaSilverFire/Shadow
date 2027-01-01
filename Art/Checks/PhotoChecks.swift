@@ -47,13 +47,13 @@ import SwiftUI
         precondition(shot.pose == cycle.first)
         for (index, scene) in PhotoScene.allCases.enumerated() {
             try autoreleasepool {
-                let subject = [cat, rabbit, dressed, dog, dressed][index]
-                var d = PhotoShot(caption: ["Shadow", "Clover", "Going places", "Biscuit", ""][index])
+                let subject = [cat, rabbit, dressed, dog, dressed, cat][index]
+                var d = PhotoShot(caption: ["Shadow", "Clover", "Going places", "Biscuit", "", "First night"][index])
                 d.scene = scene
                 // A portrait draft can be switched to Sticker without resetting its stored camera.
                 d.portrait = scene.transparent
-                d.choose([.clip(.sit), .clip(.both), .trick(2), .clip(.sleep), .trick(8)][index])
-                d.degrees = [-18, 15, 0, 48, -10][index]
+                d.choose([.clip(.sit), .clip(.both), .trick(2), .clip(.sleep), .trick(8), .trick(5)][index])
+                d.degrees = [-18, 15, 0, 48, -10, -15][index]
                 let data = lens.png(subject, shot: d)!
                 let reader = CGImageSourceCreateWithData(data as CFData, nil)!
                 let printImage = CGImageSourceCreateImageAtIndex(reader, 0, nil)!
@@ -301,12 +301,15 @@ import SwiftUI
             let text = try save("-caption")
             precondition(text != next)
             click(72, 343)
-            click(332, 420)
+            click(335, 420)
+            let festive = try save("-new-year")
+            precondition(festive != initial)
+            click(275, 420)
             let cutout = try save("-sticker")
-            precondition(initial != cutout)
+            precondition(initial != cutout && festive != cutout)
             click(324, 26)
         } else if !compact && size.width > 820 {
-            click(660, 144)
+            click(632, 144)
             let scene = try save("-scene")
             precondition(scene != initial)
             click(735, 196)
@@ -320,7 +323,7 @@ import SwiftUI
                 return image.cropping(to: crop)!
             }
             precondition(difference(preview(scene), preview(portrait)) > 0.02, "Portrait button did not reframe the preview")
-            click(790, 144)
+            click(740, 144)
             let sticker = try save("-sticker")
             precondition(sticker != portrait && sticker != scene && sticker != initial)
             click(806, 31)
@@ -340,6 +343,26 @@ import SwiftUI
             let rotation = try save("-turn")
             precondition(rotation != reset)
             print("Window scene, portrait, sticker, reset and drag events passed.")
+            click(806, 31)
+            click(794, 144)
+            let midnight = try save("-new-year")
+            precondition(difference(preview(midnight),preview(reset)) > 0.04)
+            click(694, 30)
+            let early = try save("-fireworks")
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.45))
+            let later = try save("-later")
+            precondition(difference(preview(early),preview(later)) > 0.001, "Fireworks did not advance")
+            click(694, 30)
+            let frozen = try save("-paused")
+            let paused = try save("-frozen")
+            precondition(difference(preview(frozen),preview(paused)) == 0, "Pause drifted")
+            click(694, 30)
+            let resumed = try save("-resumed")
+            precondition(difference(preview(resumed),preview(paused)) > 0.0005, "Resume failed")
+            click(806, 31)
+            let clean = try save("-normal")
+            precondition(difference(preview(clean),preview(reset)) == 0, "Reset retained the fireworks")
+            print("New Year still, play, pause, resume and clean reset passed.")
         }
         click(compact ? 32 : 110, compact ? 26 : 30)
         precondition(closed, "Photo toolbar did not dismiss")

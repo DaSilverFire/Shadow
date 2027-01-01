@@ -47,6 +47,7 @@ enum PhotoScene: String, CaseIterable {
     case coast = "Sundown"
     case cabin = "Cabin"
     case sticker = "Sticker"
+    case newYear = "New Year"
     var transparent: Bool { self == .sticker }
     var aspect: Double { transparent ? 1 : 4.0 / 3 }
 }
@@ -59,6 +60,7 @@ struct PhotoShot: Equatable {
     var size = 0.90
     var portrait = false
     var caption = ""
+    var newYear = NewYearCard()
 
     var aspect: Double { scene.aspect }
     var output: Int { scene.transparent ? 1536 : 2048 }

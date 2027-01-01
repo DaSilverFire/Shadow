@@ -1,4 +1,4 @@
-// Isolated rig and Metal checks. Pass the folder containing all 109 catalog bodies.
+// Isolated rig and Metal checks. Pass the folder containing all 118 catalog bodies.
 import AppKit
 import ShadowCore
 @testable import ShadowMac
@@ -128,13 +128,13 @@ import ShadowCore
         }
         print("Metal frames",rendered,"nominal hotspot min clearance",minClear,"max axis extent",maxRad)
         verify(minClear>5.5,"overlapped cursor rim")
-        print("109 bodies swept")
+        print(files.count, "bodies swept")
     }
     static func main()throws {
         let dir=URL(fileURLWithPath:CommandLine.arguments.dropFirst().first ?? "Assets/Cats")
         checkOwnership(dir)
         let files=try FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:nil).filter{$0.pathExtension=="cat"}.sorted{$0.path<$1.path}
-        verify(files.count==109,"catalog count")
+        verify(files.count==118,"catalog count")
         for file in files {
             let name=file.deletingPathExtension().lastPathComponent
             let a=actor(dir,name)

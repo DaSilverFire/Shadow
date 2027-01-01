@@ -1,6 +1,7 @@
-// The four photo scenes use the same room camera as Play. The caption,
+// The four room photo scenes use the same room camera as Play. The caption,
 // paper border and the pet's contact shadows are rendered separately.
 #include "PhotoLens.hpp"
+#include "NewYearArt.hpp"
 
 namespace win::photo {
 namespace {
@@ -64,6 +65,63 @@ struct Artist {
     }
 };
 } // namespace
+
+bool paintNewYear(Ui &u, const Box &b, int year, double seconds) {
+    if (!(b.w > 0 && b.h > 0))
+        return false;
+    vector<SCNewYearMark> marks(SCNewYearLimit);
+    const int n = sc_new_year_draw(marks.data(), SCNewYearLimit, seconds, year, 0);
+    if (!n)
+        return false;
+
+    // One stroke style for the hundreds of individual comets and window lights.
+    // The photo can be generated many times while the user previews a burst.
+    auto pen = static_cast<ID2D1RenderTarget *>(u.studio.pen());
+    Ref<ID2D1SolidColorBrush> brush;
+    Ref<ID2D1StrokeStyle> stroke;
+    const auto style = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+                                                   D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
+    if (FAILED(pen->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0), brush.put())) ||
+        FAILED(static_cast<ID2D1Factory *>(u.studio.shapes())->CreateStrokeStyle(style, nullptr, 0, stroke.put())))
+        return false;
+    Artist art(u);
+    Matrix saved;
+    pen->GetTransform(&saved);
+    u.clip(b);
+    pen->SetTransform(Matrix::Scale(float(b.w / 612), float(b.h / 400)) *
+                      Matrix::Translation(float(b.x), float(b.y)) * saved);
+    for (int i = 0; i < n; ++i) {
+        const auto &m = marks[size_t(i)];
+        const auto ink = rgb(m.rgb, m.alpha);
+        const D2D1_POINT_2F center{m.x, m.y};
+        switch (m.kind) {
+        case SCNewYearLine:
+            brush->SetColor(D2D1::ColorF(ink.r, ink.g, ink.b, ink.a));
+            pen->DrawLine(center, {m.u, m.v}, brush.get(), m.width, stroke.get());
+            // Some D2D implementations ignore the cap on a single segment.
+            // Explicit endpoints close gaps where one gold stroke meets another.
+            if (m.alpha == 1 && m.width >= 1) {
+                u.disc({m.x, m.y}, m.width * .5, ink);
+                u.disc({m.u, m.v}, m.width * .5, ink);
+            }
+            break;
+        case SCNewYearDisc: u.oval({m.x, m.y}, m.u, m.v, ink); break;
+        case SCNewYearRect: u.fill({m.x, m.y, m.u, m.v}, ink); break;
+        case SCNewYearTri: u.shape({{m.x, m.y}, {m.u, m.v}, {m.width, m.height}}, ink); break;
+        case SCNewYearSpark: art.spark(m.x, m.y, m.u, m.rgb, m.alpha); break;
+        case SCNewYearWash: u.blend({m.x, m.y, m.u, m.v}, ink, rgb(m.endRGB, m.alpha), true); break;
+        case SCNewYearGlow:
+            // Premultiplied masks keep the same soft falloff on renderers
+            // that ignore the transparent outer stop of a radial brush.
+            if (m.u > 0 && m.v > 0)
+                art.glow(m.x, m.y, m.u, m.rgb, m.alpha, m.v / m.u);
+            break;
+        }
+    }
+    pen->SetTransform(saved);
+    u.unclip();
+    return true;
+}
 
 bool backdrop(RoomArt &art, Ui &u, Scene scene, const Box &bounds) {
     static constexpr RoomArt::Scene views[]{RoomArt::Pond, RoomArt::Orchard, RoomArt::Coast,

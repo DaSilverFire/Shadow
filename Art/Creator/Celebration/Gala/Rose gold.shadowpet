@@ -1,0 +1,25 @@
+{
+  "finish" : {
+    "additions" : {
+      "backTint" : 11809904,
+      "clothes" : "Golden tux",
+      "clothTint" : 16221558,
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Fireworks crown",
+      "hatTint" : 16749188,
+      "mark" : "Original",
+      "pack" : "Confetti cape",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Rose gold",
+  "template" : "Shadow",
+  "version" : 1
+}

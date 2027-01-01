@@ -544,7 +544,7 @@ extension PetTrim {
         let m = Mount(bone: joint, at: Point(0,0.218,height-0.074))
         let sides: [Float] = [-1,1]
         switch type {
-        case .none: break
+        case .none, .confetti, .firework: break
         case .pack:
             oval(m,.seam,Point(0,0,0.079),Point(0.358,0.274,0.151),box:0.58,steps:28)
             oval(m,.bag,Point(0,0.013,0.179),Point(0.344,0.275,0.166),box:0.50,steps:28)

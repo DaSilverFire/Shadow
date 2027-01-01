@@ -295,6 +295,27 @@ float3 clothes(float3 fur, float3 p, float3 n, uint choice) {
         c = lerp(c, dye * 0.60, 1 - smoothstep(-0.96, -0.73, ribbing));
         c = lerp(c, float3(0.157, 0.24, 0.274), 1 - smoothstep(0.113, 0.137, edge));
         c = lerp(c, milk, max(front * stroke(x, 0.02), stroke(edge - 0.068, 0.014)));
+    } else if (cut == 24) {
+        // Satin dinner jacket. Folded ink lapels edged in gold, an
+        // ivory shirt and double piping that follows the sleeve cut.
+        float3 velvet = float3(0.10, 0.066, 0.184);
+        float3 foil = float3(1, 0.84, 0.38);
+        float fold = 0.5 + 0.5 * cos(15 * (p.x + 0.55 * y - 0.33 * z));
+        float sheen = pow(saturate(dot(n, float3(-0.24, 0.38, 0.885))), 9);
+        c = lerp(dye * (0.83 + 0.16 * fold), milk, 0.36 * sheen);
+        float bib = x - 0.51 * (z - 0.476);
+        float notch = smoothstep(0.70, 0.73, z) * (1 - smoothstep(0.73, 0.788, z));
+        float lapel = bib - 0.099 + 0.053 * notch;
+        c = lerp(c, velvet, front * (1 - smoothstep(-0.014, 0.014, lapel)));
+        c = lerp(c, foil, front * stroke(lapel, 0.012));
+        c = lerp(c, milk, front * (1 - smoothstep(-0.017, 0.015, bib)));
+        float stud = length(float2(p.x, frac((z - 0.012) * 8) * 0.125 - 0.0625));
+        c = lerp(c, velvet, (1 - smoothstep(0.014, 0.029, stud)) * front);
+        c = lerp(c, velvet, max(1 - smoothstep(0.083, 0.102, hem), stroke(neck - 0.031, 0.028)));
+        c = lerp(c, foil, max(stroke(hem - 0.041, 0.012), stroke(hem - 0.113, 0.01)));
+        float2 facet = abs(frac(float2(4 * (y - 0.32 * z), 4 * (z + 0.25 * x))) - 0.5);
+        float glint = 0.14 - facet.x - facet.y + 0.052 * abs(facet.x - facet.y);
+        c = lerp(c, milk, 0.83 * smoothstep(-0.032, 0.04, glint) * (1 - front) * smoothstep(0.14, 0.2, edge));
     }
     float lit = saturate(dot(n, float3(-0.46, 0.60, 0.69)) * 0.68 + 0.36);
     c = (c * (0.68 + 0.36 * lit) + 0.09 * pow(saturate(1 - n.z), 2.5)) * (0.76 + 0.24 * smoothstep(0.0, 0.042, edge));

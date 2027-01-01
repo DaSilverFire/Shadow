@@ -13,6 +13,7 @@ constexpr auto home = SHADOW_SETTINGS, apart = SHADOW_SETTINGS L"\\MakeWay",
                pound = SHADOW_SETTINGS L"\\Pets", grove = SHADOW_SETTINGS L"\\Grove.v1",
                hearts = SHADOW_SETTINGS L"\\FavoritePets.v1",
                looks = SHADOW_SETTINGS L"\\Lookbook.v1",
+               gala = SHADOW_SETTINGS L"\\Gala.v1",
                outfits = SHADOW_SETTINGS L"\\MixedOutfits.v1";
 std::optional<uint32_t> ask(const wstring &key, const wchar_t *name) {
     DWORD v = 0, size = sizeof v;
@@ -449,6 +450,65 @@ void readGrove(const wstring &id, Profile &p) {
         }
     }
 }
+// Older releases rewrite edited profiles, so keep just the new accessories
+// separately and show ordinary empty slots there. A deliberate replacement
+// on the older client wins for that slot without removing other Gala pieces.
+wstring galaKey(const wstring &id) { return wstring(gala) + L"\\" + id; }
+uint32_t galaMask(const Finish &f) {
+    return (f.hat == Hat::fireworks || f.hat == Hat::sparkler ? 1u : 0u) |
+           (f.clothes == Clothes::gala ? 2u : 0u) | (f.glasses == Eyewear::year ? 4u : 0u) |
+           (f.back == Back::confetti || f.back == Back::firework ? 8u : 0u) |
+           (f.charm == Charm::clock ? 16u : 0u);
+}
+void saveGala(const wstring &id, Profile &legacy) {
+    auto &f = legacy.finish;
+    const auto mask = galaMask(f);
+    const auto key = galaKey(id);
+    const auto removed = RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
+    if (!mask || (removed != ERROR_SUCCESS && removed != ERROR_FILE_NOT_FOUND)) return;
+    Profile keep;
+    keep.base = legacy.base;
+    keep.made = legacy.made;
+    keep.fit = legacy.fit;
+    auto &saved = keep.finish;
+    if (mask & 1) saved.hat = f.hat, saved.hatDye = f.hatDye;
+    if (mask & 2) saved.clothes = f.clothes, saved.clothDye = f.clothDye;
+    if (mask & 4) saved.glasses = f.glasses, saved.glassDye = f.glassDye;
+    if (mask & 8) saved.back = f.back, saved.backDye = f.backDye;
+    if (mask & 16) saved.charm = f.charm;
+    write(key, keep);
+    const auto check = profile(key, id);
+    if (check.finish != saved || check.base != keep.base || check.made != keep.made ||
+        bool(check.fit) != bool(keep.fit)) return;
+    write(key, L"Complete", mask);
+    if (ask(key, L"Complete") != mask) return;
+    if (mask & 1) f.hat = Hat::none, f.hatDye.reset();
+    if (mask & 2) f.clothes = Clothes::none, f.clothDye.reset();
+    if (mask & 4) f.glasses = Eyewear::none, f.glassDye.reset();
+    if (mask & 8) f.back = Back::none, f.backDye.reset();
+    if (mask & 16) f.charm = Charm::disc;
+}
+void readGala(const wstring &id, Profile &p) {
+    const auto key = galaKey(id);
+    const auto mask = ask(key, L"Complete").value_or(0);
+    if (!mask || mask > 31) return;
+    const auto keep = profile(key, id);
+    const auto &saved = keep.finish;
+    if (galaMask(saved) != mask || p.base != keep.base || p.made != keep.made ||
+        bool(p.fit) != bool(keep.fit)) return;
+    auto &f = p.finish;
+    if ((mask & 1) && f.hat == Hat::none && !f.hatDye)
+        f.hat = saved.hat, f.hatDye = saved.hatDye;
+    if ((mask & 2) && f.clothes == Clothes::none && !f.clothDye)
+        f.clothes = saved.clothes, f.clothDye = saved.clothDye;
+    if ((mask & 4) && f.glasses == Eyewear::none && !f.glassDye)
+        f.glasses = saved.glasses, f.glassDye = saved.glassDye;
+    if ((mask & 8) && f.back == Back::none && !f.backDye)
+        f.back = saved.back, f.backDye = saved.backDye;
+    if ((mask & 16) && f.charm == Charm::disc)
+        f.charm = saved.charm;
+}
+
 void forgetDeletedOutfits(const wchar_t *parent) {
     for (const auto &id : within(parent)) {
         HKEY pet{};
@@ -753,11 +813,13 @@ Prefs Prefs::load() {
         p.lastPet[family] = words(home, speciesInfo(family).lastKey, speciesInfo(family).favorite);
     forgetDeletedOutfits(outfits);
     forgetDeletedOutfits(grove);
+    forgetDeletedOutfits(gala);
     for (const auto &id : within(pound)) {
         const auto key = wstring(pound) + L"\\" + id;
         auto one = win::profile(key, id);
         readOutfit(key, id, one);
         readGrove(id, one);
+        readGala(id, one);
         if (!(one == Profile{}))
             p.pets[id] = std::move(one);
     }
@@ -945,6 +1007,7 @@ void Prefs::save() const {
         if (!pets.count(id)) {
             RegDeleteTreeW(HKEY_CURRENT_USER, outfitKey(id).c_str());
             RegDeleteTreeW(HKEY_CURRENT_USER, groveKey(id).c_str());
+            RegDeleteTreeW(HKEY_CURRENT_USER, galaKey(id).c_str());
             RegDeleteTreeW(HKEY_CURRENT_USER, (wstring(pound) + L"\\" + id).c_str());
         }
     for (const auto &[id, p] : pets) {
@@ -953,9 +1016,11 @@ void Prefs::save() const {
             continue;
         const wstring key = wstring(pound) + L"\\" + id;
         RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
-        const auto legacy = compatible(p);
+        Profile regular = p;
+        saveGala(id, regular);
+        const auto legacy = compatible(regular);
         write(key, legacy);
-        saveGrove(id, p);
+        saveGrove(id, regular);
         if (outfitMask(legacy.finish)) {
             // Snapshot the values as stored. For example, a free-form pace
             // is persisted to hundredths, even when the draft has more digits.

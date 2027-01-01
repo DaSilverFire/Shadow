@@ -1,4 +1,5 @@
 #include "Stage.hpp"
+#include "NewYearArt.hpp"
 #include "PaperBounds.hpp"
 #include "Pointer.hpp"
 #include <dwmapi.h>
@@ -202,13 +203,17 @@ void Stage::marker(const Cat &cat, const GameSight &style, HWND game, const vect
         unmark();
 }
 bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display,
-                 bool aside, bool confined, double repeatY, const Wander::Frame *adventure, int artTool) {
-    const bool plain = !aside && !confined && !repeatY && !adventure && artTool == SCArtNone &&
+                 bool aside, bool confined, double repeatY, const Wander::Frame *adventure, int artTool, JumpSparks sparkles) {
+    if (aside || adventure || repeatY || artTool != SCArtNone || !protectedScreens.empty() ||
+        !(sparkles.phase >= 0 && sparkles.phase < 1) ||
+        !(std::hypot(sparkles.origin.x - f.anchor.x, sparkles.origin.y - f.anchor.y) < p.span * 8))
+        sparkles = {};
+    const bool plain = sparkles.phase < 0 && !aside && !confined && !repeatY && !adventure && artTool == SCArtNone &&
                        protectedScreens.empty() && !dreams.active() && !chase.active() &&
                        p.desk <= 0 && f.speech <= .01 &&
                        std::none_of(std::begin(f.rings), std::end(f.rings),
                                     [](const SCRing &ring) { return ring.age >= 0; });
-    if (paint(cat, p, f, scale, display, aside, confined, repeatY, adventure, artTool)) {
+    if (paint(cat, p, f, scale, display, aside, confined, repeatY, adventure, artTool, sparkles)) {
         if (plain && drawn && him.shown)
             last = {cat.serial, scale, display, f.anchor, him.at};
         else
@@ -240,7 +245,7 @@ bool Stage::show(const Cat &cat, const SCPortrait &p, const SCOutput &f, double 
     return false;
 }
 bool Stage::paint(const Cat &cat, const SCPortrait &p, const SCOutput &f, double scale, const SCDisplay &display,
-                  bool aside, bool confined, double repeatY, const Wander::Frame *adventure, int artTool) {
+                  bool aside, bool confined, double repeatY, const Wander::Frame *adventure, int artTool, JumpSparks sparkles) {
     drawn = false;
     if (!protectedScreens.empty()) {
         // A trailing paw or tail must not cross the monitor seam either.
@@ -256,6 +261,13 @@ bool Stage::paint(const Cat &cat, const SCPortrait &p, const SCOutput &f, double
     // He himself, with ears, tail, a hop and the little signs over his head.
     const double tile = p.span * 4.76;
     double left = f.anchor.x - .64 * tile, top = f.anchor.y - .88 * tile, right = f.anchor.x + .64 * tile, bottom = f.anchor.y + .42 * tile;
+    const double sparkUnit = std::clamp(tile / 1.54, 44 * scale, 132 * scale);
+    if (sparkles.phase >= 0) {
+        left = std::min(left, sparkles.origin.x - sparkUnit);
+        right = std::max(right, sparkles.origin.x + sparkUnit);
+        top = std::min(top, sparkles.origin.y - sparkUnit);
+        bottom = std::max(bottom, sparkles.origin.y + sparkUnit);
+    }
     if (adventure) {
         const auto &a = *adventure;
         if (a.underground()) {
@@ -314,6 +326,15 @@ bool Stage::paint(const Cat &cat, const SCPortrait &p, const SCOutput &f, double
     studio.clear(*him.canvas);
     auto *pen = studio.pen();
     const auto root = place(f.anchor);
+    if (sparkles.phase >= 0) {
+        if (!paints)
+            paints = std::make_unique<Ui>(studio);
+        paints->begin(*him.canvas, 1, sparkles.phase, {});
+        const auto origin = place(sparkles.origin);
+        jumpSparks(*paints, {origin.x, origin.y}, sparkUnit, sparkles.phase);
+        if (!paints->end())
+            return false;
+    }
     if (p.desk > 0 || with) {
         pen->SetTarget(him.canvas->page.get());
         pen->BeginDraw();

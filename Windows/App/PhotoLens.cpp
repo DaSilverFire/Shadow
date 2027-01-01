@@ -1,5 +1,6 @@
 #include "PhotoLens.hpp"
 #include "Letters.hpp"
+#include "NewYearArt.hpp"
 
 namespace win::photo {
 const vector<Pose> &poses() {
@@ -231,9 +232,10 @@ void place(Ui &u, const Cutout &pet, const Shot &shot, Box scene) {
     const double w = pet.actor->size.wide, h = pet.actor->size.high;
     const bool sticker = shot.sticker();
     const double size = std::clamp(shot.size, .55, 1.);
-    const double scale =
-        std::min(scene.h * (sticker ? .94 : .825) / h, scene.w * (sticker ? .94 : .76) / w) * size;
-    const double feet = scene.bottom() - scene.h * .133;
+    const bool festive = shot.scene == NewYear;
+    const double scale = std::min(scene.h * (sticker ? .94 : festive ? .625 : .825) / h,
+                                  scene.w * (sticker ? .94 : .76) / w) * size;
+    const double feet = scene.bottom() - scene.h * (festive ? .09 : .133);
     Box box = Box::around(scene.middle(), w * scale, h * scale);
     if (sticker) {
         for (int i = 0; i < 24; ++i) {
@@ -245,9 +247,10 @@ void place(Ui &u, const Cutout &pet, const Shot &shot, Box scene) {
         // posed head while reserving the full height of the ears or headwear.
         const double headX = std::clamp(pet.head.x, w * .12, w * .88);
         const double headY = std::clamp(pet.head.y, h * .19, h * .75);
-        const double k = scene.h * size / std::max({headY / .62, pet.span * 1.78, h * .50});
+        const double room = festive ? .71 * scene.h : scene.h;
+        const double k = room * size / std::max({headY / .62, pet.span * 1.78, h * .50});
         const double y =
-            std::max(scene.y + scene.h * .035, scene.bottom() - (headY + .69 * pet.span) * k);
+            std::max(scene.y + scene.h * (festive ? .29 : .035), scene.bottom() - (headY + .69 * pet.span) * k);
         box = {scene.middle().x - headX * k, y, w * k, h * k};
     } else
         box.y = feet - box.h;
@@ -275,23 +278,29 @@ Image badge(Studio &studio, const Cat &pet, int trick) {
     return expose(studio, pet, sample, 112).actor;
 }
 
-ID2D1Bitmap1 *Lens::tile(Ui &u, Scene scene) {
+ID2D1Bitmap1 *Lens::tile(Ui &u, Scene scene, int year) {
     if (scene == Sticker)
         return nullptr;
     auto &image = tiles[scene];
+    if (scene == NewYear && year != tileYear) {
+        image.reset();
+        tileYear = year;
+    }
     if (!image) {
         u.lift();
         // A small independent copy for the chooser. Generating the other
         // three choices must not evict the full-size image under the pet.
         // Retain the full panorama. A wide chooser must not crop a second
         // time from a thumbnail already cut to the shape of a print.
-        constexpr Size tileSize{640, 200};
+        const Size tileSize = scene == NewYear ? Size{306, 200} : Size{640, 200};
         image = u.studio.canvas(tileSize);
         if (image && image->page) {
             Ui tile(u.studio);
             tile.begin(*image, 1, 0, {});
             RoomArt art;
-            const bool ok = backdrop(art, tile, scene, {0, 0, tileSize.wide, tileSize.high});
+            const Box bounds{0, 0, double(tileSize.wide), double(tileSize.high)};
+            const bool ok = scene == NewYear ? paintNewYear(tile, bounds, year, 0)
+                                             : backdrop(art, tile, scene, bounds);
             if (!tile.end() || !ok)
                 image.reset();
         }
@@ -326,7 +335,10 @@ Image Lens::picture(Studio &studio, const Cat &cat, const Shot &shot, bool large
     if (!shot.sticker()) {
         // Crop directly into the print. Removing a caption reveals more
         // height without stretching the horizon or changing the lens.
-        if (!backdrop(studio.rooms, u, shot.scene, scene)) {
+        const bool ready = shot.scene == NewYear
+                               ? paintNewYear(u, scene, shot.year ? shot.year : celebrationYear(), shot.fireworks)
+                               : backdrop(studio.rooms, u, shot.scene, scene);
+        if (!ready) {
             u.end();
             return {};
         }

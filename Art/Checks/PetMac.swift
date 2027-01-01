@@ -115,12 +115,14 @@ import SwiftUI
         look.wardrobe.backTint = 0x73fdea
         look.coat = 0x435578
         look.otherEye = 0x0faded
-        let sets = OutfitSet.fresh + OutfitSet.winter
-        precondition(Set(sets.map(\.id)).count == 12)
-        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.hat)) == Set(PetFinish.Hat.allCases.suffix(6)))
-        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.clothes)) == Set(PetFinish.Clothes.allCases.suffix(6)))
-        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.back)) == Set(PetFinish.Back.allCases.suffix(6)))
-        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.glasses)) == Set(PetFinish.Eyewear.allCases.suffix(6)))
+        let sets = OutfitSet.Collection.allCases.flatMap(\.outfits)
+        precondition(sets.count == 24 && Set(sets.map(\.id)).count == sets.count)
+        // Everyday gear precedes Orange and Gala. Keep the original IDs
+        // under test even as additional pieces are appended to each rack.
+        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.hat)) == Set(PetFinish.Hat.allCases[30..<36]))
+        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.clothes)) == Set(PetFinish.Clothes.allCases[18..<24]))
+        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.back)) == Set(PetFinish.Back.allCases[18..<24]))
+        precondition(Set(OutfitSet.fresh.map(\.clothes.wardrobe.glasses)) == Set(PetFinish.Eyewear.allCases[18..<24]))
         for set in sets {
             let trial = look.withOutfit(set.clothes)
             precondition(trial.coat == look.coat && trial.otherEye == look.otherEye)
@@ -581,7 +583,7 @@ import SwiftUI
         testDot()
         print("Dot colors, sizes, exact center, typing, persistence and reset checked")
         let files = CatModel.files()
-        precondition(files.count == 109)
+        precondition(files.count == 118)
         SpaceChecks.check(CatModel(url: files[0])!)
         EdgeChecks.check(files)
         ZoomChecks.check(files)
@@ -603,7 +605,7 @@ import SwiftUI
     }
 
     static func checkProfiles(_ files: [URL]) {
-        let totals = [18, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4]
+        let totals = [18, 21, 11, 11, 6, 6, 7, 7, 6, 4, 6, 7, 4, 4]
         precondition(totals.reduce(0, +) == files.count)
         precondition(totals.count == PetSpecies.allCases.count)
         for (family, total) in zip(PetSpecies.allCases, totals) {

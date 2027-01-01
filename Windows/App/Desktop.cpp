@@ -223,13 +223,13 @@ void Desktop::playCostume(const wstring &pet, int kind) {
     }
     SetEvent(senses->stir);
 }
-bool Desktop::perform(const wstring &pet, int kind) {
+bool Desktop::perform(const wstring &pet, int kind, bool sparkles) {
     {
         const std::lock_guard<std::mutex> hold(lock);
         if (kind < 1 || kind > sc_trick_count() || !clearForVisit() || told.reason != Active ||
             told.reduced || told.inGame || told.follower != GameMode::Away)
             return false;
-        trickRequest = {pet, kind, now() + 5};
+        trickRequest = {pet, kind, now() + 5, sparkles && kind == SCTrickStarJump};
         readyToVisit = false;
         requestedCostume = {};
     }
@@ -537,6 +537,7 @@ void Desktop::change() {
     next = forProfile(next, prefs.profile(), prefs.cat, prefs.modelDirectory);
     if (next == cat)
         return;
+    sparkleOrigin.reset();
     edges.stop(engine);
     leaveSpare();
     spare.reset(engine);
@@ -749,6 +750,7 @@ void Desktop::publish() {
         changed();
 }
 void Desktop::vanish() {
+    sparkleOrigin.reset();
     if (company)
         company->pause(prefs, now());
     outingPet.stop();
@@ -1365,8 +1367,11 @@ double Desktop::tick() {
     }
     const int trick = deskTricks.decide(t, still, prefs.cat, prefs.routines, stand, safe, input, automatic);
     readyToVisit = quiet && !input && still > 1 && !deskTricks.pending.kind && !trick && !popWanted;
-    if (trick)
+    const bool celebrate = trick == SCTrickStarJump && deskTricks.pending.sparkles;
+    if (trick) {
+        sparkleOrigin.reset();
         sc_trick(engine, trick, -1);
+    }
     edges.prepare(engine, in, o, limits[size_t(index)], limits, prefs.edges,
                   allowed && !region.skipEdge && !pendingCostume.kind && !deskTricks.pending.kind && !trick && !sc_trick_active(engine));
     // Keep the application's exact cursor and feed strokes to the quiet
@@ -1390,6 +1395,20 @@ double Desktop::tick() {
     if (was != edges.step())
         note("edge step %d", int(edges.step()));
     sc_portrait(engine, &portrait);
+    // Only the explicit New Year request may decorate a jump. The sound
+    // cursor reads the engine's current phase without triggering any audio.
+    JumpSparks sparks;
+    if (celebrate || sparkleOrigin) {
+        SCTrickSound clock{};
+        sc_sound_trick(engine, &clock);
+        if (clock.kind == SCTrickStarJump && allowed && !input && !route.drawing && !coming &&
+            clearForVisit() && !writing->secret() && !edges.traveling() && !region.taskbar) {
+            if (celebrate)
+                sparkleOrigin = SCPoint{f.anchor.x + portrait.head.x, f.anchor.y + portrait.head.y};
+            sparks = {*sparkleOrigin, clock.phase};
+        } else
+            sparkleOrigin.reset();
+    }
     if (gameAudio.tracking() && !home_ && !riding && goal == 1 && !writing->secret())
         dance.pose(cat->motion(), gameBeat, portrait, f, elapsed,
                    input || reading || menus.isOpen() || edges.traveling() ||
@@ -1426,7 +1445,7 @@ double Desktop::tick() {
     bool drawn = group.used ? company->show(*stage, displays)
                             : !due || stage->show(*cat, portrait, f, scale, limits[size_t(index)], riding,
                                                  edges.step() == EdgePlay::Sprinting, edges.repeatY(),
-                                                 nullptr, artTool);
+                                                 nullptr, artTool, sparks);
     if (drawn && riding) {
         if (due) {
             Size s;

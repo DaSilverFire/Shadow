@@ -1,5 +1,5 @@
 #!/bin/bash
-# Native, offline verification for the small 0.7.0 Mac distribution.
+# Native, offline verification for the small 0.7.1 Mac distribution.
 # Pass a folder produced by bundle.py and an unused review directory.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

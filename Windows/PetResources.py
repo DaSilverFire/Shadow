@@ -20,6 +20,7 @@ FAMILIES = {
     "0.6.0": (18, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4),
     "0.6.1": (18, 21, 11, 11, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4),
     "0.7.0": (18, 21, 11, 11, 6, 6, 7, 7, 6, 4, 6, 7, 4, 4),
+    "0.7.1": (18, 21, 11, 11, 6, 6, 7, 7, 6, 4, 6, 7, 4, 4),
 }
 PLAYROOM = {"Lotus": 6, "Kiwi": 7, "Shelly": 11, "Oat": 11, "Clove": 11,
             "Nimbus": 8, "Lilac": 8, "Burr": 10, "Posy": 10}
@@ -27,7 +28,8 @@ PLAYROOM = {"Lotus": 6, "Kiwi": 7, "Shelly": 11, "Oat": 11, "Clove": 11,
 
 def main(source, dest, preview=False):
     header = (ROOT / "Windows/Version.h").read_text().splitlines()
-    version = json.loads(next(s.split(maxsplit=2)[2] for s in header if s.startswith("#define SHADOW_PET_VERSION ")))
+    key = "SHADOW_PLAYROOM_PET_VERSION" if preview else "SHADOW_PET_VERSION"
+    version = json.loads(next(s.split(maxsplit=2)[2] for s in header if s.startswith(f"#define {key} ")))
     if preview and version != "0.7.0":
         raise ValueError("The Playroom preview requires the 0.7.0 collection")
     flags = ["--playroom"] if preview else []
@@ -50,7 +52,7 @@ def main(source, dest, preview=False):
         if (
             Counter(e["species"] for e in entries) != dict(enumerate(FAMILIES[version]))
             or Counter(e["species"] for e in entries if e["included"]) != starters
-            or (version == "0.7.0" and {e["name"]: e["species"] for e in entries
+            or (version in ("0.7.0", "0.7.1") and {e["name"]: e["species"] for e in entries
                 if e["name"] in PLAYROOM and e["included"] == preview} != PLAYROOM)
             or names != sorted(p.stem for p in source.glob("*.cat"))
             or len(set(name.upper() for name in names)) != len(names)

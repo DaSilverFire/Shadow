@@ -195,6 +195,7 @@ struct CursorDetails: Equatable, Codable {
         case comet = "Comet"
         case sparkle = "Stars"
         case prints = "Tracks"
+        case shootingStar = "Shooting star"
     }
     enum Click: String, CaseIterable, Codable {
         case off = "Off"
@@ -230,6 +231,28 @@ struct CursorDetails: Equatable, Codable {
         }
     }
 }
+// Keep older builds able to read all the other cursor settings on downgrade.
+extension CursorDetails {
+    private enum Key: CodingKey { case shape, animation, trail, click, shootingStar }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        shape = try c.decode(CursorShape.self, forKey: .shape)
+        animation = try c.decode(Motion.self, forKey: .animation)
+        trail = try c.decode(Trail.self, forKey: .trail)
+        click = try c.decode(Click.self, forKey: .click)
+        if trail == .off, try c.decodeIfPresent(Bool.self, forKey: .shootingStar) == true {
+            trail = .shootingStar
+        }
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        try c.encode(shape, forKey: .shape)
+        try c.encode(animation, forKey: .animation)
+        try c.encode(trail == .shootingStar ? .off : trail, forKey: .trail)
+        try c.encode(click, forKey: .click)
+        if trail == .shootingStar { try c.encode(true, forKey: .shootingStar) }
+    }
+}
 extension DotStyle {
     var details: CursorDetails {
         get { ornaments ?? CursorDetails() }
@@ -253,6 +276,7 @@ extension DotStyle {
 @MainActor final class CursorAccents {
     let root = CALayer()
     private var tracks: [CAShapeLayer] = []
+    private var meteor: ShootingStarTrail?
     private var touches: [CAShapeLayer] = []
     private var tracksIndex = 0, touchIndex = 0
     private let orbit = CALayer()
@@ -275,6 +299,8 @@ extension DotStyle {
         if !active { return }
         root.isHidden = true
         for p in tracks + touches { p.removeAllAnimations() }
+        meteor?.clear()
+        meteor?.layer.removeFromSuperlayer()
         orbit.removeAllAnimations()
         orbit.isHidden = true
         prior = nil
@@ -322,6 +348,14 @@ extension DotStyle {
             lastStyle = style
             active = true
             root.isHidden = false
+            if fx.trail == .shootingStar {
+                for p in tracks { p.removeFromSuperlayer() }
+                tracks.removeAll()
+                tracksIndex = 0
+                let next = meteor ?? ShootingStarTrail()
+                root.insertSublayer(next.layer, at: 0)
+                meteor = next
+            }
             if fx.animation == .orbit || (fx.animation == .spin && fx.shape == .circle) {
                 let r = max(1.4, style.radius * 0.28)
                 moon.path = CursorShape.circle.path(r)
@@ -360,6 +394,13 @@ extension DotStyle {
             }
         }
         guard fx.trail != .off else { return }
+        if fx.trail == .shootingStar {
+            if meteor?.update(at: point, now: time, tint: style.center, strength: 1,
+                              gap: ShootingStarTrail.clearance(style.radius), autonomous: true) == true {
+                madeTracks &+= 1
+            }
+            return
+        }
         guard let before = prior, time >= lastStamp, time - lastStamp < 0.125 else {
             prior = point
             lastStep = time

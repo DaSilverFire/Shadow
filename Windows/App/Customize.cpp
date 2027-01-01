@@ -4,6 +4,7 @@
 // PetColors.swift. And at the end where the dot gets its colours, as in DotEditor.swift.
 #include "Pages.hpp"
 #include "NewPets.hpp"
+#include "NewYearLooks.hpp"
 #include "PetFraming.hpp"
 #include "PoseEditor.hpp"
 #include "PetFiles.hpp"
@@ -109,7 +110,7 @@ struct Pages::Draft {
             pictures.assign(many, nullptr);
             on = f, body = c.body, side = s;
         }
-    } samples[int(Rack::Pieces) + 1], winter, motions, shapes[5], builds;
+    } samples[int(Rack::Pieces) + 1], winter, newYear, gala, motions, shapes[5], builds;
     // Cache a cropped still of each performance for the current pet and outfit.
     struct {
         vector<Art> pictures;
@@ -2152,6 +2153,40 @@ void Pages::outfit(const Box &b) {
     else
         was == Rack::Sets ? outfits(rest) : was == Rack::Neck ? neckwear(rest) : shelf(rest);
 }
+// Fit by the actual labels. A fixed sixth of the compact editor clips
+// "Midnight" even though the shorter names leave enough room beside it.
+static int outfitTabs(Ui &ui, Id group, Box row, const vector<wstring> &labels, int selected) {
+    Type font{14., 700};
+    const double available = row.w - 8 - 2 * (labels.size() - 1);
+    double sum;
+    for (;;) {
+        sum = 0;
+        for (const auto &label : labels) sum += ui.wide(label, font);
+        if (sum + 9 * labels.size() <= available || font.size <= 11) break;
+        font.size -= .5;
+    }
+    const double pad = (available - sum) / labels.size();
+    ui.fill(row, ui.look.pale(), row.h * .36);
+    vector<Box> tiles;
+    double x = row.x + 4;
+    for (const auto &label : labels) {
+        const double w = ui.wide(label, font) + pad;
+        tiles.push_back({x, row.y + 4, w, row.h - 8});
+        x += w + 2;
+    }
+    return ui.choice(group, tiles, selected, [&](int i, Box tile, bool on, double lit, bool focus) {
+        ui.fill(tile, on ? ui.look.strong() : ui.look.ink(.10 * lit), 10);
+        ui.words(labels[i], tile, ui.fitted(labels[i], font, tile.w - 4, .88),
+                 on ? ui.look.onStrong() : ui.look.ink(), Side::Middle);
+        ui.describe(Ui::choiceKey(group, i), tile, labels[i], Ui::Role::Tab, on, group);
+        if (focus) ui.focusRing(tile, 10, 1);
+    }, labels);
+}
+// Lotus's near-side gills cover the front of the pendant at the usual
+// three-quarter angle. Adjust just the selection moment, never a later drag.
+static bool midnightClock(const Finish &f) {
+    return f.wear == Wear::collar && f.charm == Charm::clock;
+}
 void Pages::neckwear(const Box &b) {
     Draft &d = *draft;
     Finish &f = d.profile.finish;
@@ -2159,12 +2194,20 @@ void Pages::neckwear(const Box &b) {
     double y = b.y;
     const bool covered = d.dressed->costumesAllowed() &&
                          (f.wearing()[SCSetNeck] || (f.meme && f.appearance(d.dressed->family).wear != f.wear));
-    const int chosen = covered ? -1 : int(f.wear);
-    const int next = ui.segments(id("wear"), {b.x, y, b.w, 40}, namesOf(racks::wears), chosen);
+    constexpr int midnight = int(std::size(racks::wears));
+    auto choices = namesOf(racks::wears);
+    choices.emplace_back(racks::charms[int(Charm::clock)]);
+    const bool hadClock = !covered && midnightClock(f);
+    const int chosen = covered ? -1 : hadClock ? midnight : int(f.wear);
+    const int next = outfitTabs(ui, id("wear"), {b.x, y, b.w, 40}, choices, chosen);
     if (next >= 0 && next != chosen) {
         if (d.dressed->costumesAllowed())
             f.equip(SCSetNeck, nullptr);
-        f.wear = Wear(next);
+        f.wear = next == midnight ? Wear::collar : Wear(next);
+        if (next == midnight)
+            f.charm = Charm::clock;
+        else if (f.wear == Wear::collar && f.charm == Charm::clock)
+            f.charm = Charm::disc;
     } else if (covered) {
         ui.words(L"Choose neckwear to replace the set piece.", {b.x, y + 54, b.w, 28}, {14, 600}, ui.look.ink(.78), Side::Middle);
         return;
@@ -2181,7 +2224,9 @@ void Pages::neckwear(const Box &b) {
         if (f.wear == Wear::collar) {
             ui.words(L"Tag", {b.x, y, b.w, 18}, {15, 700}, ui.look.ink());
             y += 18 + gap;
-            f.charm = Charm(ui.segments(id("tag"), {b.x, y, b.w, 40}, namesOf(racks::charms), int(f.charm)));
+            f.charm = Charm(outfitTabs(ui, id("tag"), {b.x, y, b.w, 40}, namesOf(racks::charms), int(f.charm)));
+            if (!hadClock && midnightClock(f) && !d.mesh && d.base == L"Lotus")
+                d.yaw = -1.4;
         }
         return;
     }
@@ -2257,20 +2302,30 @@ void Pages::outfits(const Box &b) {
     Finish &f = d.profile.finish;
     constexpr int many = int(std::size(freshSets));
     static_assert(std::size(racks::christmas) == many);
+    static_assert(std::size(newYearLooks) == many && std::size(galaLooks) == many);
     if (d.setPage < 0) {
-        d.setPage = 0;
-        for (int i = 0; i < many; ++i)
-            if (f.in(Finish::christmas(ChristmasLook(i))) == f)
-                d.setPage = 1;
+        SYSTEMTIME local{};
+        GetLocalTime(&local);
+        d.setPage = outfitPage(f, local.wMonth, local.wDay);
     }
-    const bool winter = d.setPage == 1;
-    d.setPage = ui.segments(id("outfit collection"), {b.x, b.y, b.w, 32}, {L"Everyday", L"Christmas"}, d.setPage);
-    const auto recipe = [&](int i) { return winter ? Finish::christmas(ChristmasLook(i)) : freshSets[i].outfit(); };
-    const auto name = [&](int i) { return winter ? racks::christmas[i] : freshSets[i].name; };
+    d.setPage = outfitTabs(ui, id("outfit collection"), {b.x, b.y, b.w, 32},
+                            {L"Everyday", L"Christmas", L"New Year", L"Gala"}, d.setPage);
+    const bool winter = d.setPage == 1, newYear = d.setPage == 2, gala = d.setPage == 3;
+    const auto recipe = [&](int i) {
+        if (gala)
+            return galaLooks[i].outfit();
+        return newYear ? newYearLooks[i].outfit()
+                       : winter ? Finish::christmas(ChristmasLook(i)) : freshSets[i].outfit();
+    };
+    const auto name = [&](int i) {
+        if (gala)
+            return galaLooks[i].pieces.name;
+        return newYear ? newYearLooks[i].pieces.name : winter ? racks::christmas[i] : freshSets[i].name;
+    };
     constexpr double gap = 6, header = 32 + gap;
     const double wide = (b.w - 2 * gap) / 3, high = (b.h - header - 8 - 36 - gap) / 2, side = std::min(high - 25, wide);
     const int pixels = std::max(8, int(std::lround(side * k)));
-    auto &s = winter ? d.winter : d.samples[int(Rack::Sets)];
+    auto &s = gala ? d.gala : newYear ? d.newYear : winter ? d.winter : d.samples[int(Rack::Sets)];
     s.of(*d.dressed, f.in({}), pixels, many);
     int chosen = -1, made_ = 0;
     vector<Box> boxes;
@@ -2287,7 +2342,8 @@ void Pages::outfits(const Box &b) {
         }
         ui.lift();
         set.wearMeme(nullptr);
-        s.pictures[size_t(i)] = sample(*dressed(d.dressed, set), SCIdle, -.54, pixels);
+        const bool showClock = gala && !d.mesh && d.base == L"Lotus" && midnightClock(set);
+        s.pictures[size_t(i)] = sample(*dressed(d.dressed, set), SCIdle, showClock ? -1.4 : -.54, pixels);
         ui.lower();
     }
     const auto put = [&](const Finish &outfit) {
@@ -2297,15 +2353,19 @@ void Pages::outfits(const Box &b) {
         ui.again();
     };
     const int next = ui.choice(
-        id("outfit set", winter), boxes, chosen,
+        id("outfit set", d.setPage), boxes, chosen,
         [&](int i, const Box &c, bool on, double lit, bool focused) {
-            ui.describe(Ui::choiceKey(id("outfit set", winter), i), c, name(i), Ui::Role::Option, on,
-                        id("outfit set", winter));
+            ui.describe(Ui::choiceKey(id("outfit set", d.setPage), i), c, name(i), Ui::Role::Option, on,
+                        id("outfit set", d.setPage));
             tile(c, s.pictures[size_t(i)], pixels, name(i), on, lit, focused);
         },
         {}, 3);
-    if (next != chosen && next >= 0)
-        put(recipe(next));
+    if (next != chosen && next >= 0) {
+        const auto newLook = recipe(next);
+        if (gala && !midnightClock(f) && midnightClock(newLook) && !d.mesh && d.base == L"Lotus")
+            d.yaw = -1.4;
+        put(newLook);
+    }
     const Box row{b.x, b.bottom() - 36, b.w, 36};
     const double y = row.middle().y;
     ui.icon(winter ? Icon::Flake : Icon::Sparkle, {row.x + 9, y}, 16, ui.look.ink());
@@ -2447,6 +2507,16 @@ void Pages::shelf(const Box &b) {
             y += beside + gap;
             for (int i = 0; i < sheets; i++, y += 17) {
                 const Box dot{x - 12, y, 24, 17};
+                if (i + 1 == sheets) {
+                    const auto key = id("gala page", int(d.rack));
+                    const bool tapped = ui.hit(key, dot);
+                    ui.icon(Icon::Sparkle, dot.middle(), 14,
+                            i == sheet || ui.over(dot) ? ui.look.strong() : ui.look.ink(.72));
+                    ui.describe(key, dot, L"Jump to Gala pieces");
+                    ui.help(key, dot, L"Jump to Gala pieces");
+                    if (tapped) open(i), ui.again();
+                    continue;
+                }
                 const bool there = ui.over(dot);
                 ui.disc(dot.middle(), 3.5 + .8 * ui.lit(id("sheet", i), there && i != sheet), i == sheet ? ui.look.strong() : [&] { Colour c = ui.look.soft(); c.a *= .37f; return c; }());
                 if (there && (ui.in.pressed & SCPrimary) && !ui.caught())

@@ -1,6 +1,61 @@
-// Direct clicks on the two real creator shelves. No external window or profile.
-void collectionChecks(Studio &studio) {
+// Direct clicks on all four real creator shelves. No external window or profile.
+void collectionChecks(Studio &studio, const wstring &proofs = L"") {
     const int begin = checks;
+    expect(outfitPage({}, 12, 25) == 0 && outfitPage({}, 12, 26) == 3 &&
+           outfitPage({}, 1, 7) == 3 && outfitPage({}, 1, 8) == 0, "New Year shelf calendar");
+    expect(outfitPage(freshSets[0].outfit(), 1, 1) == 0 && outfitPage(Finish::christmas(ChristmasLook::snow), 12, 31) == 1,
+           "worn collections win over the festive suggestion");
+    if (!proofs.empty())
+        expect(CreateDirectoryW(proofs.c_str(), nullptr) != FALSE, "fresh private outfit proof folder");
+    const auto checkItem = [&](const NewYearLook &item, int page) {
+        const auto finish = item.outfit();
+        expect(outfitPage(finish, 5, 6) == page, "saved New Year outfits work after January");
+        if (!proofs.empty()) {
+            Profile p;
+            p.nickname = item.pieces.name;
+            p.base = L"Shadow";
+            p.movement = SCSpeciesCat;
+            p.finish = finish;
+            const auto file = proofs + L"\\" + p.nickname + L".shadowpet";
+            exchange::write(file, p, {});
+            expect(exchange::read(file, SCSpeciesDog).profile.finish == finish, "New Year file round trip");
+        }
+    };
+    for (const auto &item : newYearLooks) checkItem(item, 2);
+    for (const auto &item : galaLooks) checkItem(item, 3);
+
+    // Change only the cape phase on an otherwise stationary pose. Other
+    // trim, face ink, body and every non-cape vertex must stay unchanged.
+    auto subject = CatFile::named(L"Shadow")->open();
+    expect(bool(subject), "cape subject");
+    for (int index : {1, 2, 3, 4}) {
+        const auto model = dressed(subject, galaLooks[index].outfit());
+        const bool cape = model->finish.back == Back::confetti;
+        const auto tile = studio.canvas({448, 448});
+        expect(tile && tile->page, "cape target");
+        SCPortrait pose{};
+        sc_model_portrait(model->motion(), SCIdle, .18, -2.09, 244., &pose);
+        const auto frame = [&](double phase) {
+            pose.expressionPhase = phase;
+            vector<uint8_t> data(448 * 448 * 4);
+            studio.clear(*tile);
+            expect(studio.draw(*model, pose, *tile, 224., 448 * sc_pivot_y(), false) &&
+                   studio.read(*tile, tile->size, data.data(), 448 * 4), "capture fixed cape pose");
+            return data;
+        };
+        const auto first = frame(0.), last = frame(.5), again = frame(0.);
+        int moving = 0, control = 0;
+        for (size_t i = 0; i < first.size(); ++i) {
+            moving += std::abs(int(first[i]) - last[i]) > 24;
+            control += std::abs(int(first[i]) - again[i]) > 24;
+        }
+        expect(cape ? moving > control + 60 : moving <= control + 30, "only the confetti cape moves");
+        if (!proofs.empty()) {
+            const auto prefix = proofs + L"\\" + galaLooks[index].pieces.name;
+            expect(encode(prefix + L"-0.png", first.data(), 448, 448) &&
+                   encode(prefix + L"-1.png", last.data(), 448, 448), "write comparison");
+        }
+    }
     expect(sc_look_count() == 32 && PetDesign::all().size() == 32 && CatFile::all().size() == 118,
            "all looks are available without growing the built-in list");
     int atlasW = 0, atlasH = 0;
@@ -63,14 +118,25 @@ void collectionChecks(Studio &studio) {
         s.frame();
         s.sheet(L"Outfit");
         const auto original = s.pages.portable().profile.finish;
-        for (int page = 0; page <= 1; ++page) {
-            if (page)
-                s.click(s.center(Ui::choiceKey(id("outfit collection"), 1)));
+        for (int page = 0; page <= 3; ++page) {
+            s.click(s.center(Ui::choiceKey(id("outfit collection"), page)));
             for (int n = 0; n < 6; ++n) {
                 s.click(s.center(Ui::choiceKey(id("outfit set", page), n)));
-                const auto expected = page ? Finish::christmas(ChristmasLook(n)) : freshSets[n].outfit();
+                const auto expected = page == 3 ? galaLooks[n].outfit()
+                                     : page == 2 ? newYearLooks[n].outfit()
+                                     : page == 1 ? Finish::christmas(ChristmasLook(n)) : freshSets[n].outfit();
                 const auto f = s.pages.portable().profile.finish;
                 expect(f == original.in(expected) && f.lookKey == look, "apply one matching set and keep the coat");
+                if (page == 3 && n == 0 && !proofs.empty()) {
+                    s.settle();
+                    expect(s.save(proofs + (dog ? L"\\GalaDog.png" : L"\\GalaCat.png")),
+                           "write Gala shelf");
+                }
+                if (page == 2 && n == 0 && !proofs.empty()) {
+                    s.settle();
+                    expect(s.save(proofs + (dog ? L"\\NewYearDog.png" : L"\\NewYearCat.png")),
+                           "write the actual New Year shelf");
+                }
             }
         }
         s.click(s.center(id("undo set")));
@@ -83,10 +149,44 @@ void collectionChecks(Studio &studio) {
         expect(s.pages.portable().profile.finish == original.in({}), "remove the outfit, keep the model");
         s.click(s.center(id("undo set")));
         expect(s.pages.portable().profile.finish == original, "undo returns to the pre-set outfit");
+        const auto select = [&](const char *group, int item) {
+            s.click(s.center(Ui::choiceKey(id(group), item)));
+        };
+        select("rack", 2);
+        select("wear", 5);
+        auto f = s.pages.portable().profile.finish;
+        expect(f.wear == Wear::collar && f.charm == Charm::clock && f.fabric == original.fabric,
+               "the Midnight shortcut preserves the neck color");
+        if (!proofs.empty())
+            expect(s.save(proofs + (dog ? L"\\ClockDog.png" : L"\\ClockCat.png")), "save Midnight choice");
+        select("wear", 1);
+        expect(s.pages.portable().profile.finish.charm == Charm::disc, "plain Collar removes the clock");
+        select("tag", 5);
+        expect(s.pages.portable().profile.finish.charm == Charm::clock, "Midnight is also a tag");
+        for (int rack = 2; rack <= 5; ++rack) {
+            select("rack", rack + 1);
+            s.click(s.center(id("gala page", rack)));
+            // Moving across seven pages uses the editor's 55 ms easing.
+            // Reach the last row before asking for its clickable rectangle.
+            for (int i = 0; i < 6; ++i) s.frame(.1);
+            const int start = rack == 2 ? 37 : 24;
+            for (int j = 0; j < (rack == 2 || rack == 5 ? 2 : 1); ++j) {
+                const int index = start + j;
+                s.click(s.center(Ui::choiceKey(id("piece", rack), index)));
+                const auto selected = s.pages.portable().profile.finish;
+                const int value = rack == 2 ? int(selected.hat) : rack == 3 ? int(selected.clothes)
+                                : rack == 4 ? int(selected.glasses) : int(selected.back);
+                expect(value == index, "choose the new Gala item from its own section");
+            }
+            if (!proofs.empty() && !dog) {
+                for (int i = 0; i < 4; ++i) s.frame();
+                expect(s.save(proofs + L"\\Rack" + std::to_wstring(rack) + L".png"), "write individual rack");
+            }
+        }
         s.key(VK_ESCAPE);
     }
     expect(distinguished == alternateNames.size(), "all five shared breed names");
-    std::puts("32 coat tiles in the unified grid and both outfit preset pages, keyboard selection, cancel, save, reopen and undo passed");
+    std::puts("32 coat tiles in the unified grid and all four outfit preset pages, keyboard selection, cancel, save, reopen and undo passed");
     for (auto family : families) {
         const bool panel = int(family) % 2;
         Scene s(studio, false, panel ? Where::Panel : Where::Window, panel, panel ? 2 : 1.25, Page::Settings);
@@ -109,4 +209,39 @@ void collectionChecks(Studio &studio) {
         expect(!s.pages.previewAct(), "pausing interrupts the preview");
     }
     std::printf("PASS %d Creator and movement menu checks at 100, 125, 150 and 200 percent\n", checks - begin);
+}
+
+void galaClockChecks(Studio &studio, const wstring &folder) {
+    expect(CreateDirectoryW(folder.c_str(), nullptr) != FALSE, "fresh Gala UI proof directory");
+    Scene s(studio, false, Where::Window, true, 1.25, Page::Cats, {762, 500});
+    s.pages.ui.reduced = true;
+    s.prefs.choose(L"Lotus");
+    expect(s.prefs.cat == L"Lotus", "Lotus in the offline fixture");
+    s.frame();
+    s.pages.customize();
+    s.frame();
+    s.sheet(L"Outfit");
+    const auto choose = [&](const char *name, int item) {
+        s.click(s.center(Ui::choiceKey(id(name), item)));
+    };
+    const auto proof = [&](const wchar_t *name) {
+        for (int i = 0; i < 5; ++i) s.frame();
+        expect(s.save(folder + L"\\" + name + L".png"), "Gala proof");
+    };
+    choose("outfit collection", 3);
+    s.click(s.center(Ui::choiceKey(id("outfit set", 3), 3)));
+    expect(s.pages.portable().profile.finish.charm == Charm::clock, "Last chime chooses the clock");
+    proof(L"Last chime");
+    choose("rack", 2);
+    choose("wear", 1);
+    choose("wear", 5);
+    expect(s.pages.portable().profile.finish.charm == Charm::clock, "Midnight on Lotus");
+    proof(L"Midnight");
+    choose("rack", 3);
+    s.click(s.center(id("gala page", int(Pages::Rack::Hats))));
+    for (int i = 0; i < 5; ++i) s.frame();
+    s.click(s.center(Ui::choiceKey(id("piece", int(Pages::Rack::Hats)), int(Hat::fireworks))));
+    expect(s.pages.portable().profile.finish.hat == Hat::fireworks, "Fireworks crown on narrow panel");
+    proof(L"Fireworks");
+    std::puts("PASS Lotus clock, direct neck choice, Gala and Fireworks crown at 762 x 500");
 }

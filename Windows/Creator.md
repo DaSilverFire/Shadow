@@ -6,7 +6,7 @@ Open **Pets → Import** or press **Ctrl+O**. Dropping one file on the window wo
 
 Open **Shape → Face studio → 3D & drawn**. Choose **Original**, **3D** or **Draw** separately for the eyes, nose and mouth. A single Rest drawing follows your pet through actions you haven't drawn. You can replace a blink, a happy expression, a voice or a particular move with your own timed frames.
 
-The separate **Shadow-Creator-Kit-0.7.0.zip** includes Solstice for a six-frame voice, Truffle for three 3D features and Sorbet for a mix of both. All three use starter pets.
+The separate **Shadow-Creator-Kit-0.7.1.zip** includes Solstice for a six-frame voice, Truffle for three 3D features and Sorbet for a mix of both. All three use starter pets.
 
 To edit Solstice, choose **Mouth → Draw**, open **Rest** and choose **Voice**. Use the play button to loop the drawings or **Preview Voice** to see them on your pet. **Duration** gives a frame more or less time relative to the others. **Trace** shows the previous drawing as a guide. **Expand** opens a larger pad. Clear a frame to leave it blank or choose **Restore automatic animation** to remove the override for that action. Switching to **3D** keeps your drawings for later.
 
@@ -38,11 +38,13 @@ Use Shadow 0.5.2 or later on both computers for version 3 designs. Workshop edit
 
 The starter includes six cats and six dogs. The other 106 pets are optional. Open **Pets → Pet library → New** to find Lotus, Kiwi, Shelly, Oat, Clove, Nimbus, Lilac, Burr and Posy.
 
+Open **Customize → Outfit → Presets → Gala** for six celebration outfits. Select the star on the right of a clothing grid to jump to its final page. **Hats** includes Fireworks crown and Sparkler band. **Glasses** has 2027, **Clothes** has Golden tux, and **Back** has Confetti cape and Firework. For the clock pendant, choose **Neck → Midnight**. You can change each piece and its color after applying a preset. Use Shadow 0.7.1 or later when opening designs with these pieces.
+
 To try the new fruit hat, choose **Customize → Outfit → Hats → Orange** on the last page. The Creator Kit’s **Orange hat** folder has examples for Oat, Clove and Lotus. Choose **Get** if the template is missing.
 
 Paint follows the original mesh. If you painted a different version of a body in a private Playroom preview, keep the original app and export a copy before trying a newer version.
 
-For Fig, choose **Get Clover** when prompted. Acorn’s saved recipe needs Jun. Shadow holds the draft while you get its body. You can also open **Pets → Pet library → Choose pack** and pick `Shadow-Pets-0.7.0.shadowpack` to work offline.
+For Fig, choose **Get Clover** when prompted. Acorn’s saved recipe needs Jun. Shadow holds the draft while you get its body. You can also open **Pets → Pet library → Choose pack** and pick `Shadow-Pets-0.7.1.shadowpack` to work offline.
 
 To create a pet, choose **+** or **Make a copy**. In **Looks**, search one grid of breeds and coats by name. The caption names the underlying pet. **Shiba Inu** uses Yuzu’s body and **Shiba coat** uses Koda’s. A download arrow lets you check the size before getting a missing body. Trying another look keeps your draft’s name and movement. Choose **Create** or **Done** to save.
 

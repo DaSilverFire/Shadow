@@ -54,6 +54,16 @@ void lifeChecks() {
                "manual choice survives closing menu");
         tricks.started(SCTrickWiggle, time);
         expect(!tricks.pending.kind, "consume only when started");
+        tricks.pending = {L"Shadow", SCTrickStarJump, time + 5, true};
+        expect(!ask(.19, false) && ask(.19) == SCTrickStarJump && tricks.pending.sparkles,
+               "the manual New Year action waits for a clear desktop");
+        tricks.started(SCTrickStarJump, time);
+        expect(!tricks.pending.sparkles && !tricks.pending.kind, "sparkles are single use");
+        tricks.pending = {L"Shadow", SCTrickStarJump, time + 5, true};
+        expect(!ask(.25, true, true) && !tricks.pending.sparkles, "interruption cancels the whole request");
+        tricks.pending = {L"Shadow", SCTrickStarJump, time + 5};
+        expect(ask(.22) == SCTrickStarJump && !tricks.pending.sparkles, "ordinary jumps stay undecorated");
+        tricks.started(SCTrickStarJump, time);
         for (const auto pet : {L"Shadow", L"Biscuit"}) {
             tricks.pending = {pet, SCTrickStarJump, time + 3};
             expect(!ask(.4, true, wstring(pet) == L"Shadow") && !tricks.pending.kind,

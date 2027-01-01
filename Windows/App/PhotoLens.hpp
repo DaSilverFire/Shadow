@@ -3,8 +3,8 @@
 
 namespace win::photo {
 // The order, suggested instants and output dimensions are shared with PhotoLens.swift.
-enum Scene { Moonrise, Meadow, Sundown, Cabin, Sticker };
-inline constexpr const wchar_t *scenes[]{L"Moonrise", L"Meadow", L"Sundown", L"Cabin", L"Sticker"};
+enum Scene { Moonrise, Meadow, Sundown, Cabin, Sticker, NewYear };
+inline constexpr const wchar_t *scenes[]{L"Moonrise", L"Meadow", L"Sundown", L"Cabin", L"Sticker", L"New Year"};
 inline constexpr const wchar_t *groups[]{L"Favorites", L"Tricks", L"Everyday", L"Reactions",
                                          L"Gestures",  L"Rest",   L"Play"};
 
@@ -21,6 +21,8 @@ struct Shot {
     double phase = poses().front().peak(), degrees = -18, size = .90;
     wstring caption;
     bool portrait = false;
+    int year = 0; // local celebration year, frozen for the lifetime of this draft
+    double fireworks = 0; // still and end frame share the zero-time drawing
 
     bool operator==(const Shot &) const = default;
     bool sticker() const { return scene == Sticker; }
@@ -56,13 +58,14 @@ class Lens {
         bool operator==(const Sample &) const = default;
     } sample;
     Cutout cutout;
-    std::array<Image, Sticker> tiles;
+    std::array<Image, std::size(scenes)> tiles;
+    int tileYear = 0;
     Image picture(Studio &, const Cat &, const Shot &, bool large);
 
   public:
     Image preview(Studio &s, const Cat &c, const Shot &shot) { return picture(s, c, shot, false); }
     vector<uint8_t> png(Studio &, const Cat &, const Shot &);
-    ID2D1Bitmap1 *tile(Ui &, Scene);
+    ID2D1Bitmap1 *tile(Ui &, Scene, int year);
 };
 
 // Each print uses the same 640 by 480 drawing, including the type and trim.

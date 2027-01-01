@@ -1,8 +1,12 @@
 # Make a companion
 
+## Celebration · 0.7.1
+
+Try [12 outfits and seven individual pieces](Celebration/README.md) on Shadow. Open [Night sky](Celebration/Gala/Night%20sky.shadowpet) to start with a sparkler band and confetti cape. To dress your own pet, choose **Customize → Outfit → Presets → Gala** or **New Year**. Both collections stay available year round.
+
 ## Workshop · 0.7.0
 
-In **Customize → Outfit → Hats**, go to the last page to try **Orange**. You can change the peel color or take the hat off. The [Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Creator-Kit-0.7.0.zip) includes Orange designs for Oat, Clove and Lotus. Install each matching pet first. Use Shadow 0.7.0 on both computers when sharing these looks.
+In **Customize → Outfit → Hats**, go to the last page to try **Orange**. You can change the peel color or take the hat off. The [Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Creator-Kit-0.7.1.zip) includes Orange designs for Oat, Clove and Lotus. Install each matching pet first. Use Shadow 0.7.0 or later on both computers when sharing these looks.
 
 [Try the four example designs](Details/README.md) to customize ears, pupils, fur and decals. These use version 4 of the pet format. Share them with someone using Shadow 0.6.0 or later. Invite a saved design to visit in [Living Desktop](LivingDesktop.md).
 
@@ -37,7 +41,7 @@ A fresh installation has six cats, six dogs and all fourteen movement families. 
 
 In **Pets**, pick a family and choose **+**. The **Looks** tab puts breeds, original bodies and alternate coats in one gallery. A download arrow marks a missing body. Choose the portrait to see the size and choose **Get** to install it. Your saved pet and the desktop stay unchanged until you choose **Create** or **Done**.
 
-A template recipe, including [Fig](Fig.shadowpet), needs its named body on the receiving computer. For Fig, get Clover first. The optional `Shadow-Pets-0.7.0.shadowpack` contains the 106 additional bodies. If you already have the file, open the options menu in the library and choose **Use a local pack…**. You can install a single pet from that file. A pet with imported geometry includes its model in the export.
+A template recipe, including [Fig](Fig.shadowpet), needs its named body on the receiving computer. For Fig, get Clover first. The optional `Shadow-Pets-0.7.1.shadowpack` contains the 106 additional bodies. If you already have the file, open the options menu in the library and choose **Use a local pack…**. You can install a single pet from that file. A pet with imported geometry includes its model in the export.
 
 ## Mix pieces
 

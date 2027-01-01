@@ -8,10 +8,13 @@ import UniformTypeIdentifiers
     @ObservedObject var prefs: Preferences
     @ObservedObject var album: CatAlbum
     let compact: Bool
+    let running: Bool
     let close: () -> Void
 
     @State private var draftID = UUID()
     @State private var shot: PhotoShot
+    @State private var playing = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var lens = PhotoLens()
     @State private var image: CGImage?
     @State private var status: String?
@@ -27,10 +30,11 @@ import UniformTypeIdentifiers
         case caption = "Caption"
     }
 
-    init(prefs: Preferences, album: CatAlbum, compact: Bool, close: @escaping () -> Void) {
+    init(prefs: Preferences, album: CatAlbum, compact: Bool, running: Bool = true, close: @escaping () -> Void) {
         self.prefs = prefs
         self.album = album
         self.compact = compact
+        self.running = running
         self.close = close
         _shot = State(initialValue: PhotoShot(caption: prefs.displayName))
     }
@@ -66,11 +70,26 @@ import UniformTypeIdentifiers
             .background(look.page)
         }
         .onAppear { prefs.studio.beginPhoto(draftID) }
-        .onDisappear { prefs.studio.endPhoto(draftID) }
+        .onDisappear { playing = false; prefs.studio.endPhoto(draftID) }
+        .task(id: playing && running && !reduced && shot.scene == .newYear) {
+            guard playing && running && !reduced && shot.scene == .newYear else { return }
+            let start = ProcessInfo.processInfo.systemUptime - shot.newYear.time
+            while !Task.isCancelled && playing && running && !reduced && shot.scene == .newYear {
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                shot.newYear.seek(elapsed)
+                if elapsed >= NewYearCard.duration { playing = false; return }
+                do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
+            }
+        }
+        .onChange(of: running) { _, active in if !active { playing = false } }
+        .onChange(of: reduced) { _, reduce in if reduce { playing = false } }
         .onChange(of: shot, initial: true) { _, _ in render() }
         .onChange(of: ObjectIdentifier(album.model)) { _, _ in render() }
         .onChange(of: prefs.cat) { _, _ in reset() }
-        .onChange(of: shot.scene) { _, scene in if scene.transparent { editing = false } }
+        .onChange(of: shot.scene) { _, scene in
+            playing = false
+            if scene.transparent { editing = false }
+        }
         .onExitCommand { if editing { editing = false } else { close() } }
         .task(id: status) {
             guard status != nil else { return }
@@ -97,9 +116,29 @@ import UniformTypeIdentifiers
             .press(.disc(34, size: 14)).accessibilityLabel("Close Photo studio")
             Text("Photo studio").font(.round(compact ? 19 : 22, .heavy))
             Spacer(minLength: 4)
+            if shot.scene == .newYear { fireworksButton }
             Button("Reset", action: reset).press(.pill(side: 14))
         }
         .padding(.leading, compact ? 15 : 94).padding(.trailing, compact ? 15 : 22)
+    }
+
+    private var fireworksButton: some View {
+        let action = reduced ? "Next sky" : playing ? "Pause" : shot.newYear.time > 0 ? "Resume" : "Play"
+        let icon = reduced ? "sparkles" : playing ? "pause.fill" : "play.fill"
+        let title = reduced ? action : action + " fireworks"
+        return Button {
+            if reduced {
+                shot.newYear.seek(shot.newYear.time + 1.5)
+            } else {
+                playing.toggle()
+            }
+        } label: {
+            Label(compact ? action : title, systemImage: icon).lineLimit(1).minimumScaleFactor(0.78)
+        }
+        .press(Press(kind: .strong, height: 32, side: compact ? 9 : 14, size: compact ? 13 : 14))
+        .disabled(!running)
+        .accessibilityLabel(title)
+        .help(reduced ? "Choose a different still of the fireworks" : "Pause to save the sky at this moment")
     }
 
     @ViewBuilder private func compactStudio(height: Double) -> some View {
@@ -375,6 +414,7 @@ import UniformTypeIdentifiers
         image = lens.image(album.model, shot: shot)
     }
     private func reset() {
+        playing = false
         editing = false
         tab = .scene
         shot = PhotoShot(caption: prefs.displayName)
@@ -382,6 +422,7 @@ import UniformTypeIdentifiers
         render()
     }
     private func copy() {
+        playing = false
         guard let data = lens.png(album.model, shot: shot) else {
             issue = "The image could not be rendered. Try a different pose."
             return
@@ -393,6 +434,7 @@ import UniformTypeIdentifiers
         status = "Copied"
     }
     private func save() {
+        playing = false
         let draft = shot
         let subject = album.model
         let panel = NSSavePanel()

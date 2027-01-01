@@ -108,7 +108,7 @@ struct AppPages: View {
             .accessibilityHidden(takingPhoto)
             .overlay {
                 if takingPhoto {
-                    PhotoStudio(prefs:prefs,album:album,compact:place == .panel) { takingPhoto = false }
+                    PhotoStudio(prefs:prefs,album:album,compact:place == .panel,running:running) { takingPhoto = false }
                 }
             }
             .disabled(familyPicker != nil)

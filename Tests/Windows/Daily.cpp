@@ -17,7 +17,7 @@ void get(const string &url, uint64_t, const Work &job, const Sink &write) {
     if (simulateOffline)
         throw std::runtime_error("offline fixture");
     constexpr char listing[] =
-        R"([{"draft":false,"prerelease":false,"tag_name":"v0.7.0","assets":[{"name":"Shadow-0.7.0-Windows-x64.zip","state":"uploaded"},{"name":"Shadow-Windows.json","state":"uploaded"}]}])";
+        R"([{"draft":false,"prerelease":false,"tag_name":"v0.7.1","assets":[{"name":"Shadow-0.7.1-Windows-x64.zip","state":"uploaded"},{"name":"Shadow-Windows.json","state":"uploaded"}]}])";
     write(reinterpret_cast<const uint8_t *>(listing), sizeof listing - 1);
 }
 

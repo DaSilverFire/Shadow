@@ -1,6 +1,7 @@
 // Offscreen input tests. Feed the app's own controls without a desktop window, SendInput,
 // screenshots, or access to anyone's profile. The regular bitmap tests are in Features.
 #include "Front.hpp"
+#include "NewYearLooks.hpp"
 #include "StudioPresets.hpp"
 #include "Encode.hpp"
 #include <cstdarg>
@@ -631,7 +632,7 @@ void wearAndRemove(Studio &studio, SCSpecies family) {
     expect(s.prefs.profile().finish.ownMemeCoat && s.prefs.profile().finish.coat == 0x8c533e, "editing a covered colour reveals it");
     open(L"Outfit");
     s.click(s.center(Ui::choiceKey(win::id("rack"), 2))); // Neck
-    s.click(s.center(Ui::choiceKey(win::id("wear"), 1))); // Collar, the second of five neckwear buttons
+    s.click(s.center(Ui::choiceKey(win::id("wear"), 1))); // Collar, the second neckwear button
     save();
     expect(!s.prefs.profile().finish.meme && s.prefs.profile().finish.wear == Wear::collar,
            "editing a covered outfit reveals it");
@@ -822,8 +823,12 @@ int wmain(int argc, wchar_t **argv) {
             riversideUI(*studio);
             return 0;
         }
-        if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--collections")) {
-            collectionChecks(*studio);
+        if (argc == 3 && !std::wcscmp(argv[1], L"--gala-clock")) {
+            galaClockChecks(*studio, argv[2]);
+            return 0;
+        }
+        if (argc > 1 && (!std::wcscmp(argv[1], L"--collections") || !std::wcscmp(argv[argc - 1], L"--collections"))) {
+            collectionChecks(*studio, argc > 2 && !std::wcscmp(argv[1], L"--collections") ? argv[2] : L"");
             return 0;
         }
         if (argc > 1 && !std::wcscmp(argv[argc - 1], L"--divider")) {

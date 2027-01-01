@@ -24,9 +24,13 @@ Your pointer pet has room for two companions. **Natural** balances rest and play
 
 To invite a guest, open **Company** on Mac or **Pets** on Windows and choose a local `.shadowpet` file. If its starting pet is missing, install it in **Pets → Pet library** first. A guest can stay for a timed visit. With repeat visits on, the guest returns after 15 minutes away. Shadow keeps a local copy for return visits. Ending the visit leaves the original file alone.
 
+## Celebration · 0.7.1
+
+Open the [Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Creator-Kit-0.7.1.zip), import [Ball drop](Celebration/Gala/Ball%20drop.shadowpet) and choose **Create**. Invite the new pet to Living Desktop. To dress an existing pet, choose **Customize → Outfit → Presets → Gala**.
+
 ## Playroom · 0.7.0
 
-Find nine new pets under **Pets → Pet library → New**. Choose **Get** to download one, or open the 0.7.0 offline pack. Oat and Clove are capybaras, Nimbus and Lilac are chinchillas, and Burr and Posy are hedgehogs. Their movement families are guinea pig, squirrel and hamster respectively. Watch a capybara close its eyes in the sun, a chinchilla listen with each ear or a hedgehog tuck its nose.
+Find the nine Playroom pets under **Pets → Pet library**. Choose **Get** to download one, or open the [0.7.1 offline pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Pets-0.7.1.shadowpack). Oat and Clove are capybaras, Nimbus and Lilac are chinchillas, and Burr and Posy are hedgehogs. Their movement families are guinea pig, squirrel and hamster respectively. Watch a capybara close its eyes in the sun, a chinchilla listen with each ear or a hedgehog tuck its nose.
 
 Open **Studio → Living Desktop → Tricks** on Mac or **Studio → Living Desktop → Acts → New** on Windows.
 

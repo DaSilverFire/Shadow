@@ -11,6 +11,7 @@ struct PetSegments<Value: Hashable>: View {
     var spoken: ((Value) -> String)? = nil
     var icon: (Value) -> String? = { _ in nil }
     var height = 32.0
+    var minWidth: (Value) -> CGFloat? = { _ in nil }
     @Environment(\.look) private var look
 
     var body: some View {
@@ -20,7 +21,8 @@ struct PetSegments<Value: Hashable>: View {
                 if let symbol = icon(value) { Image(systemName: symbol).font(.system(size: 13, weight: .bold)) }
                 Text(label(value)).font(.round(14, .bold)).lineLimit(1).minimumScaleFactor(0.75)
             }
-            .padding(.horizontal, items.count >= 5 ? 3:6).frame(maxWidth: .infinity).frame(height: height)
+            .padding(.horizontal, items.count >= 5 ? 3:6)
+            .frame(minWidth: minWidth(value), maxWidth: .infinity).frame(height: height)
             .foregroundStyle(chosen ? look.onStrong : look.ink)
             .background(chosen ? look.strong : lit ? look.paleLit : .clear,
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -256,6 +258,10 @@ struct PetStudio: View {
                     || new.furColors != old.furColors) {
                     draft.finish.keepMemeCoat = true
                 }
+            }
+            if page == .outfit, rack == .neck || rack == .sets, old.neckChoice != new.neckChoice,
+               let yaw = OutfitShelf.midnightYaw(for: model, wearing: new) {
+                turning = yaw
             }
             dressed = dressed.wearing(draft.finish)
         }
@@ -624,8 +630,9 @@ struct PetStudio: View {
         let dressed: CatModel
         var body: some View {
             VStack(alignment: .leading, spacing: 6) {
-                PetSegments(title: "Neckwear", items: PetFinish.Wear.allCases,
-                            selection: $draft.finish.wear, label: { String(describing: $0).capitalized })
+                PetSegments(title: "Neckwear", items: PetFinish.NeckChoice.all,
+                            selection: $draft.finish.neckChoice, label: \.label,
+                            minWidth: { $0 == .midnight || $0 == .standard(.bandana) ? 58 : nil })
                 if draft.finish.wear != .none {
                     DyeRow(name: "Fabric", family: .fabric, tint: Binding(
                         get: { draft.finish.fabric }, set: { draft.finish.fabric = $0 ?? PetFinish().fabric }),
@@ -636,13 +643,15 @@ struct PetStudio: View {
                     if draft.finish.wear == .collar {
                         Text("Tag").font(.round(15, .bold))
                         PetSegments(title: "Tag", items: PetFinish.Charm.allCases,
-                                    selection: $draft.finish.charm, label: { String(describing: $0).capitalized })
+                                    selection: $draft.finish.charm,
+                                    label: { $0 == .clock ? "Midnight" : String(describing: $0).capitalized },
+                                    minWidth: { $0 == .clock ? 58 : nil })
                     }
                 } else {
                     Spacer()
                     HStack(spacing: 22) {
                         ForEach([PetFinish.Wear.collar, .bandana, .bow], id: \.self) { style in
-                            Button { draft.finish.wear = style } label: {
+                            Button { draft.finish.neckChoice = .standard(style) } label: {
                                 OutfitSample(model: dressed, style: style).frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.plain).accessibilityLabel("Try " + String(describing: style))

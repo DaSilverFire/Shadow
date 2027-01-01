@@ -52,6 +52,9 @@ struct Library {
         }
     }
 };
+#if SHADOW_BUILD >= 142
+#include "GalaCompat.hpp"
+#endif
 #if SHADOW_BUILD == 56
 void older(const wstring &id, const wstring &operation) {
     Library registry(id, false);
@@ -183,6 +186,19 @@ int wmain(int argc, wchar_t **argv) {
         need(argc == 3, "reader arguments");
         older(argv[1], argv[2]);
 #else
+#if SHADOW_BUILD >= 142
+        if (argc >= 2 && wstring(argv[1]) == L"--gala") {
+            preloadTestLibrary = false;
+#ifdef SHADOW_GALA_READER
+            need(argc == 3, "Gala reader arguments");
+            oldGala(argv[2]);
+#else
+            need(argc == 2, "Gala driver arguments");
+            galaBridge();
+#endif
+            return 0;
+        }
+#endif
         (void)argv;
         need(argc == 1, "driver arguments");
         preloadTestLibrary = false;

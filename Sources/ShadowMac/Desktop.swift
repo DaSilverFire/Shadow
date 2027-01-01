@@ -152,6 +152,7 @@ final class Desktop: NSObject {
     private var pendingPop = false
     private var pendingMeme: (PetMeme, Double)?
     private var deskTricks = DeskTricks()
+    private var newYear = NewYearSparkles.off
     private var readyToVisit = false
     private var menuDepth = 0
     /// He came from a window of ours, to be on a menu that covers it.
@@ -349,6 +350,7 @@ final class Desktop: NSObject {
         refresh()
     }
     private func hideCat() {
+        cancelSparkles()
         pointerGuide.clear()
         for panel in panels.values { panel.hideCat() }
         #if SHADOW_AUDIT
@@ -443,6 +445,7 @@ final class Desktop: NSObject {
         refresh(foreground: active)
     }
     @objc private func rebuildDisplays() {
+        cancelSparkles()
         pointerGuide.clear()
         company.reset();ledges=LivingWindowTrack();availableDesks=[]
         explorer.leave(engine)
@@ -730,8 +733,29 @@ final class Desktop: NSObject {
     func perform(_ id: Int32) {
         guard reason == .active, route.follower == nil, !route.inGame,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        newYear = .off
         deskTricks.picked = (id,preferences.cat,ProcessInfo.processInfo.systemUptime+5)
         expedite()
+    }
+
+    var canCelebrateNewYear: Bool {
+        reason == .active && preferences.enabled && !solo && !route.inGame && !route.drawing &&
+            route.follower == nil && !lofty && !locked && !away && !screenAsleep &&
+            !selectingScreenshot && !surroundings.awaitingGuide && !IsSecureEventInputEnabled() &&
+            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    func celebrateNewYear() {
+        guard canCelebrateNewYear else { return }
+        perform(NewYearSparkles.jump)
+        newYear = .waiting
+    }
+
+    private func cancelSparkles() {
+        guard newYear != .off else { return }
+        if newYear == .waiting { deskTricks.picked = nil }
+        newYear = .off
+        for panel in panels.values { panel.surface.clearSparkles() }
     }
 
     var canVisit: Bool {
@@ -764,8 +788,11 @@ final class Desktop: NSObject {
             if self.selectingScreenshot || self.lofty || IsSecureEventInputEnabled() {
                 if self.selectingScreenshot, !self.surroundings.awaitingGuide,
                    self.surroundings.guide?.canReplacePointer == true, !self.lofty,
-                   !IsSecureEventInputEnabled(), self.cursor.owned {
-                    self.cursor.reassert()
+                   !IsSecureEventInputEnabled(), !self.locked, !self.away, !self.screenAsleep {
+                    if self.cursor.owned { self.cursor.reassert() }
+                    if !self.solo, self.preferences.pointerTheme == nil {
+                        self.pointerGuide.note(e, target: self.surroundings.number, context: self.surroundings.guide)
+                    }
                 }
                 self.expedite()
                 return
@@ -890,6 +917,7 @@ final class Desktop: NSObject {
     /// The arrow stays hidden here as well. The dot by itself is the pointer, except in his
     /// room, where he carries one along.
     private func stayHome(_ home: NSWindow?, _ mouse: NSPoint, on index: Int, now: Double) {
+        cancelSparkles()
         edges.stop(engine)
         typingSpace.clear()
         company.pause(now:now)
@@ -1002,6 +1030,7 @@ final class Desktop: NSObject {
         selectingScreenshot = false
         transition = WorkspaceTransition()
         deskTricks = DeskTricks()
+        newYear = .off
         readyToVisit = false
         forgetArrows()
         clearLoading()
@@ -1273,7 +1302,8 @@ final class Desktop: NSObject {
     private func present(_ frame: SCOutput, dotted: Bool, home: Int?, now: Double,
                          only: Int? = nil, repeatY: Double? = nil, text: TextMouse.Phase = .plain,
                          mark: CursorGlyph? = nil, roaming: SCRoamFrame? = nil, clicked: Bool = false,
-                         artTool: Int32 = 0, group:LivingScene?=nil, finish:CursorFinish=CursorFinish())
+                         artTool: Int32 = 0, group:LivingScene?=nil, finish:CursorFinish=CursorFinish(),
+                         sparklePhase: Double? = nil)
         -> (any: Bool, first: Int?, onSpace: Bool, playing: Bool)
     {
         let room = CatView.room(tile: frame.tile)
@@ -1318,7 +1348,8 @@ final class Desktop: NSObject {
                     foresee: { [engine] in Self.foresee(engine, $0) }, repeatY:repeatY,
                     chase:chase.active && !route.inGame ? chase:nil, cushion:scene?.cushion(0) ?? 0, roaming: roaming,
                     work: roaming == nil ? nil : display.open,
-                    covers: roaming == nil ? nil : explorer.covers, clicked: clicked && i == home, place: display.local)
+                    covers: roaming == nil ? nil : explorer.covers, clicked: clicked && i == home,
+                    sparklePhase: i == home ? sparklePhase : nil, place: display.local)
             } else {
                 panel.surface.clearPrimary()
             }
@@ -1395,12 +1426,14 @@ final class Desktop: NSObject {
         let mouse = NSEvent.mouseLocation
         let point = SCPoint(x: mouse.x, y: -mouse.y)
         guard let index = displayIndex(at: mouse) else {
+            cancelSparkles()
             if selectingScreenshot { cursor.release(revoke: true, preserveShape: true) }
             pointerGuide.clear()
             return
         }
         if displays.count > 1 { pulse.follow(screen(of: index)) }
         if survey.plan.movies.blocked.contains(index) {
+            cancelSparkles()
             if selectingScreenshot { cursor.release(revoke: true, preserveShape: true) }
             pointerGuide.clear()
             refresh()
@@ -1425,14 +1458,18 @@ final class Desktop: NSObject {
                 secureInput: secureInput, systemSession: lofty || locked || away || screenAsleep || surroundings.awaitingGuide) {
                 let theme = preferences.pointerTheme
                 let selecting = context == .selection
-                let replace = context.canReplacePointer && wantsDot && !secureInput && cursor.pointerIsVisible != nil
+                let interactive = context.canReplacePointer && !secureInput
+                let buttons = interactive ? UInt32(NSEvent.pressedMouseButtons & 7) : 0
+                let replace = interactive && wantsDot && cursor.pointerIsVisible != nil
                 if !replace { cursor.release(revoke: true, preserveShape: true) }
                 pointerGuide.show(context, at: mouse, display: displays[index], ceiling: ceiling,
                     model: model, size: preferences.size, pet: !solo && theme == nil,
-                    held: context == .selection && NSEvent.pressedMouseButtons & 1 != 0, now: now,
+                    held: selecting && buttons & 1 != 0, now: now,
                     target: surroundings.number, reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
                     style: theme?.style(size: preferences.themeSize) ?? preferences.dotStyle, theme: theme,
-                    customPointer: replace)
+                    customPointer: replace, interactive: interactive, buttons: buttons,
+                    options: preferences.options, nap: preferences.activeNap,
+                    world: interactive ? world(typing: false) : SCWorld())
                 if selecting {
                     // The selector can pause a display link. Keep a short
                     // fallback active only while this surface is in use.
@@ -1455,7 +1492,7 @@ final class Desktop: NSObject {
                         pointerGuide.suppressPointer(now: now)
                     }
                 }
-                pulse.next(after: context == .systemOnly ? 0.05 : 1.0 / 60, moving: selecting)
+                pulse.next(after: context == .systemOnly ? 0.05 : 1.0 / 60, moving: interactive)
                 return
             }
             pointerGuide.clear()
@@ -1597,6 +1634,10 @@ final class Desktop: NSObject {
             let busy = $0.pressed != 0 || $0.held != 0 || $0.scroll != 0
             let life = preferences.studio
             let priorTrick = sc_trick_active(engine)
+            if newYear != .off && (!canCelebrateNewYear || transitioning ||
+                survey.plan.occupied.contains(index) || typingSpace.recentlyTyped(now)) {
+                cancelSparkles()
+            }
             if let id = deskTricks.decide(now: now, idle: now - lastMoved, pet: preferences.cat,
                 automatic: preferences.tricks && life.occasional && life.session?.until == nil,
                 pose: life.favorite, stand: preferences.activeDelay,
@@ -1617,6 +1658,10 @@ final class Desktop: NSObject {
             }
             let result = route.drawing ? sc_art_step(engine, options, $0) : sc_step(engine, options, $0)
             let playing = sc_trick_active(engine)
+            if newYear != .off {
+                newYear.advance(picked: deskTricks.picked?.id, previous: priorTrick,
+                                playing: playing, allowed: quiet && !busy)
+            }
             if playing > 0 && playing != priorTrick { deskTricks.started(playing, now: now) }
             let resting = result.clip == Clip.idle.rawValue || result.clip == Clip.sit.rawValue
             readyToVisit = quiet && resting && !busy && now-lastMoved >= 0.75 && playing == 0 &&
@@ -1667,7 +1712,8 @@ final class Desktop: NSObject {
         contact=0;lastPickup=held
         let seen = present(frame, dotted:cursorMode, home:index, now:now,
                            only:self.edges.step == .sprinting ? index:nil,repeatY:self.edges.repeatY,text:text,mark:hint,
-                           clicked:input.pressed & 7 != 0,artTool:tool,group:extras ? company:nil,finish:finish)
+                           clicked:input.pressed & 7 != 0,artTool:tool,group:extras ? company:nil,finish:finish,
+                           sparklePhase: safeDesk ? newYear.phase(engine) : nil)
         if let here = panels[index], surroundings.overDialog {
             surroundings.confirmDialogOrder(here, now: now)
         }
@@ -1689,7 +1735,8 @@ final class Desktop: NSObject {
         if finish.active && panels[index]?.surface.animatingInk==true {delay=min(delay,1.0/60)}
         if cursorMode { delay = min(delay, 0.12) }
         if loads.needsFrames || chase.active { delay = min(delay,1.0/60) }
-        if pendingMeme != nil { delay = min(delay, 1.0/30) }
+        if pendingMeme != nil || newYear == .waiting { delay = min(delay, 1.0/30) }
+        if newYear == .playing { delay = min(delay, 1.0/60) }
         if stature != goal || menuDepth > 0 { delay = 0 }
         if !menus.open.isEmpty || menus.isExpecting(now: now) || surroundings.overDialog {
             delay = min(delay, 0.05)

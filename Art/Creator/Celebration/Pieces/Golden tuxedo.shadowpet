@@ -1,0 +1,21 @@
+{
+  "finish": {
+    "wear": 0,
+    "pattern": 1,
+    "charm": 0,
+    "fabric": 15222864,
+    "additions": {
+      "face": "Original",
+      "ears": "Original",
+      "mark": "Original",
+      "tail": "Original",
+      "clothes": "Golden tux",
+      "hat": "None"
+    }
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Golden tuxedo",
+  "template": "Shadow",
+  "version": 1
+}

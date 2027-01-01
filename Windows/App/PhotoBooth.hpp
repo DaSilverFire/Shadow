@@ -25,7 +25,11 @@ class PhotoBooth {
     int tab = 0, group = 0;
     bool chooser = false, dragging = false;
     double startX = 0, startAngle = 0;
+    // The animation clock is deliberately separate from the selected pose.
+    std::optional<double> playingFrom;
     void reset();
+    void animate(Ui &, Box controls);
+    void stopFireworks() { playingFrom.reset(); }
     void preview(Ui &, Studio &, const CatRef &, Box area);
     void backdrops(Ui &, Box area);
     void framing(Ui &, Box area);

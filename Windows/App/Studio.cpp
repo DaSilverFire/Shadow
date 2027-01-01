@@ -18,7 +18,7 @@ cbuffer View : register(b0) {
     uint4 featureFlags; float4 eyeMotion, mouthMotion;
 };
 cbuffer Skin : register(b1) { float4 skin[192]; };
-cbuffer Paint : register(b2) { float4 colour; uint kind; uint picture; uint2 room; uint2 extra; uint partHint; float muzzleTone, muzzleScale, noseScale; uint hasDetail; };
+cbuffer Paint : register(b2) { float4 colour; uint kind; uint picture; uint2 room; uint2 extra; uint partHint; float muzzleTone, muzzleScale, noseScale; uint hasDetail; float capePhase; };
 cbuffer Pools : register(b3) { float4 poolAt[16]; float4 poolWeight[16]; };
 cbuffer Sign : register(b4) { float4 signAt, signLook; };
 SamplerState smooth_ : register(s0);
@@ -66,6 +66,15 @@ Posed poseVertex(Rest v) {
         const float amount = shape.z == 1 ? -0.027 : shape.z == 2 ? 0.098 * smoothstep(0, 5, along)
             : 0.016 + 0.077 * smoothstep(0, 4.9, along) * (1 - smoothstep(5.6, 11, along));
         fitted += normalize(v.normal) * amount;
+    }
+    // Only the celebration cape and its stitched confetti have this tag.
+    // The expression clock also drives stills, pauses and exported pictures.
+    if (kind == 8 && capePhase >= 0 && v.uv.y < -1.5) {
+        float u = saturate(-v.uv.y - 2.);
+        float wave = 6.2831853 * capePhase - 3.8 * u + 2.4 * v.position.x;
+        fitted.z += .054 * u * sin(wave);
+        fitted.x += .042 * u * u * cos(wave);
+        fitted.y += .025 * u * sin(wave + .8);
     }
     const float4 rest = float4(fitted, 1);
     float3 p = float3(dot(a, rest), dot(b, rest), dot(c, rest));
@@ -568,7 +577,8 @@ struct Paint {
     uint32_t partHint = 0; // heads (1–2, 6), irises (3–4), fitted canine (5) or pond (7) muzzle
     float muzzleTone = 0;
     float muzzleScale = 1, noseScale = 1;
-    uint32_t hasDetail = 0, padding = 0;
+    uint32_t hasDetail = 0;
+    float capePhase = -1;
 };
 struct Pools {
     float at[16][4], weight[16][4];
@@ -1450,6 +1460,7 @@ Studio::Coat *Studio::coat(const Cat &cat) {
             return nullptr;
         c->trimCount = UINT(cat.trim.indices.size());
         c->trim.kind = 8;
+        c->trim.capePhase = f.back == Back::confetti ? 0.f : -1.f;
         tint(c->trim.colour, f.fabric);
         c->trim.room[0] = f.hatColour(), c->trim.room[1] = f.clothColour(), c->trim.extra[0] = f.glassColour(), c->trim.extra[1] = f.backColour();
     }
@@ -1723,6 +1734,7 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
     d->RSSetState(both.get());
     d->VSSetConstantBuffers(0, 1, viewData.list());
     d->VSSetConstantBuffers(1, 1, skinData.list());
+    d->VSSetConstantBuffers(2, 1, paintData.list());
     d->VSSetConstantBuffers(4, 1, signData.list());
     d->PSSetConstantBuffers(0, 1, viewData.list());
     d->PSSetConstantBuffers(2, 1, paintData.list());
@@ -1820,7 +1832,10 @@ bool Studio::render(Easel &easel, UINT samples, const Cat &cat, const SCPortrait
         d->DrawIndexed(held->count, 0, 0);
     }
     if (body && c->trimCount) {
-        pour(d, paintData.get(), &c->trim, sizeof c->trim);
+        auto trim = c->trim;
+        if (trim.capePhase >= 0 && std::isfinite(p.expressionPhase))
+            trim.capePhase = float(std::clamp(p.expressionPhase, 0., 1.));
+        pour(d, paintData.get(), &trim, sizeof trim);
         d->IASetVertexBuffers(0, 1, c->trimVertices.list(), &stride, &offset);
         d->IASetIndexBuffer(c->trimIndices.get(), DXGI_FORMAT_R32_UINT, 0);
         d->DrawIndexed(c->trimCount, 0, 0);

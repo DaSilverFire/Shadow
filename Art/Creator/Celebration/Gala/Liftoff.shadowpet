@@ -1,0 +1,25 @@
+{
+  "finish" : {
+    "additions" : {
+      "clothes" : "Equalizer",
+      "clothTint" : 3614307,
+      "ears" : "Original",
+      "eyeTint" : 4383966,
+      "face" : "Original",
+      "hat" : "None",
+      "mark" : "Original",
+      "pack" : "Firework",
+      "spectacles" : "2027",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Liftoff",
+  "template" : "Shadow",
+  "version" : 1
+}

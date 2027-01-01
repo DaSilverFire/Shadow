@@ -2,6 +2,7 @@
 #define SHADOW_CORE_H
 // Plain C ABI for the AppKit and Win32 adapters. No input hooks in this library.
 #include <stdint.h>
+#include "NewYear.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -606,6 +607,16 @@ typedef struct {
     const uint32_t *indices;
     int32_t vertexCount, indexCount;
 } SCMemeMesh;
+
+// Celebration accessories use PetTrim's swatches. Cape vertices reserve
+// negative uv[1] for distance down the cloth. The caller copies the result
+// once into its normal accessory buffer before releasing the owner.
+typedef struct SCGala SCGala;
+typedef struct {
+    uint8_t fireworks, sparkler, year, confetti, firework, clock, tuxBow;
+} SCGalaItems;
+SCGala *sc_gala_make(const SCMesh *, int32_t canine, SCGalaItems, SCMemeMesh *);
+void sc_gala_free(SCGala *);
 int32_t sc_meme_species(int32_t kind); // SCSpecies, or -1 for a non-costume gesture
 SCMemeKit *sc_meme_make(const SCModel *, int32_t kind, const SCVertex *fitted, int32_t count, SCMemeMesh *);
 // Transient drawing tools use the same dyed mesh layout as a costume.

@@ -1,8 +1,8 @@
-SHADOW FOR WINDOWS 0.7.0 (BUILD 142)
+SHADOW FOR WINDOWS 0.7.1 (BUILD 150)
 =====================================
 
 START HIM
-  To find Shadow in Start, run Shadow-0.7.0-Windows-x64-Setup.exe.
+  To find Shadow in Start, run Shadow-0.7.1-Windows-x64-Setup.exe.
   Setup installs for your Windows account. Open at sign-in is optional.
   Change it later in Settings > Apps. Uninstall from Windows Settings
   to remove the app and its shortcuts. Your pet library stays on this PC.
@@ -99,7 +99,7 @@ CREATE A PET
   your accessories and set their bounce. These changes save as version 4
   and require Shadow 0.6.0. Saved palettes stay local.
 
-  The separate Shadow-Creator-Kit-0.7.0.zip includes examples. Try
+  The separate Shadow-Creator-Kit-0.7.1.zip includes examples. Try
   Solstice for a six-frame voice or Truffle for a 3D grin. Open a file
   with Ctrl+O. See Creator\README.md for more on drawing and sharing.
 
@@ -162,7 +162,7 @@ UPDATES
   Update from file works with a Windows ZIP and its matching Shadow-Windows.json
   together in a folder. Choose either file to check the update before installing.
   An ordinary ZIP without the matching record can still be opened by hand.
-  Windows 0.6.0 and 0.6.1 can update directly to 0.7.0. To update by hand,
+  Shadow 0.7.0 can update directly to 0.7.1. To update by hand,
   quit Shadow, extract the complete ZIP into a new folder and start the new copy.
   Your pets and settings carry over. Keep the old folder as a backup.
   The updater also understands four-part fixes.
@@ -198,7 +198,7 @@ PET LIBRARY
 
   Shadow reads just the selected pets from GitHub or an offline pack. To use
   the pack, select Choose pack, drop the file on Shadow or put the matching
-  Shadow-Pets-0.7.0.shadowpack next to Shadow.exe. The pack contains the 106
+  Shadow-Pets-0.7.1.shadowpack next to Shadow.exe. The pack contains the 106
   additional bodies. Each pet is verified before being added. All 14 ways
   of moving are built in, even when the matching bodies are still available
   to download.
@@ -218,6 +218,21 @@ STUDIO
   Choose Photo studio to set a scene, pose and camera angle. Add a caption,
   then Save PNG or Copy. Scenes are 2048 × 1536. Stickers have a transparent
   background and measure 1536 × 1536. Press Esc to return.
+
+  Pick New Year in Photo studio to make a fireworks card. Play the sky,
+  then Pause on your favorite moment before saving. Resume finishes the
+  six-second show. With Reduce Motion, Next sky steps through still skies.
+  The year follows the local calendar and rolls ahead in December.
+
+  Customize > Outfit > Presets keeps the six New Year looks. Gala adds
+  six more. Choose a preset, then open the individual sections to swap
+  a piece or try a new color. Click the star by the page dots to reach
+  Fireworks crown and Sparkler band under Hats, 2027 under Glasses,
+  Golden tux under Clothes, or Confetti cape and Firework under Back.
+  For the clock necklace, choose Neck > Midnight. The cape follows your
+  pet's motion and holds still for pictures.
+
+  Right-click Shadow in the tray and choose New Year Sparkles for one jump.
 
   Looks saves a named collection of colors and clothing for this pet.
   Try any of the 12 outfits, then Undo look to switch back. You can save
@@ -243,7 +258,7 @@ WHAT YOU SHOULD SEE
   Escape cancels the rename. Shape compares faces, ears, tails and markings.
   Use the section list to switch between colors, details, outfits and motion.
   Under Outfit there are hats, clothes, glasses, scarves and bows, things to carry on his
-  back, and whole matching outfits. In Outfit > Presets, try Everyday or Christmas.
+  back, and whole matching outfits. In Outfit > Presets, try Everyday, Christmas, New Year or Gala.
   Tea time, Air mail, Record shop, In bloom, Stargazer and Trail guide each add
   four pieces. Recolour or swap a piece, take it off or choose Undo set.
   Choose + or Make a copy to design a pet. Looks brings every breed, coat
@@ -284,6 +299,10 @@ WHAT YOU SHOULD SEE
   In Cursor dot > Styles, pick a shape and palette, then try a motion, a
   trail and a click effect. Click the preview to test it. Reduce motion keeps
   your choices but pauses the effects. Text and cursor tools stay precise.
+  Try Shooting star in the Trail row. It appears as Star in small
+  windows. Move across the preview to see it sweep behind your dot,
+  then stop moving to watch it fall. Ink and intensity adjust its color
+  and brightness. Your pointer stays in the same place.
   In Cursor dot > Arrows, choose solid or open tips and change their size. The arrows
   use your dot colours. Drag the example divider to try them. Look for horizontal
   or vertical arrows on edges, diagonals on corners and four points for moving.

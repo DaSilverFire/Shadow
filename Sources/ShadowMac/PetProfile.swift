@@ -106,6 +106,79 @@ struct PetProfileArchive: Codable {
         let created: Date?
         let tint: UInt32?
     }
+    // Even one unknown enum value can stop older readers from opening
+    // every pet. Remove Gala choices before writing any shared dictionary.
+    // The original recipe and individually stored SavedLook rows stay whole.
+    private static let galaKey = "petProfiles.gala.v1"
+    private struct Gala: Codable {
+        let template: String?
+        let created: Date?
+        private var pieces = PetFinish.Wardrobe()
+        private var clockWear: PetFinish.Wear?
+
+        init?(takingFrom profile: inout PetProfile) {
+            template = profile.template
+            created = profile.created
+            var w = profile.finish.wardrobe
+            if w.hat == .fireworks || w.hat == .sparkler {
+                pieces.hat = w.hat
+                pieces.hatTint = w.hatTint
+                w.hat = .none
+                w.hatTint = nil
+            }
+            if w.clothes == .gala {
+                pieces.clothes = w.clothes
+                pieces.clothTint = w.clothTint
+                w.clothes = .none
+                w.clothTint = nil
+            }
+            if w.glasses == .year {
+                pieces.glasses = w.glasses
+                pieces.eyeTint = w.eyeTint
+                w.glasses = .none
+                w.eyeTint = nil
+            }
+            if w.back == .confetti || w.back == .firework {
+                pieces.back = w.back
+                pieces.backTint = w.backTint
+                w.back = .none
+                w.backTint = nil
+            }
+            if profile.finish.charm == .clock {
+                clockWear = profile.finish.wear
+                profile.finish.charm = .none
+            }
+            guard !pieces.isPlain || clockWear != nil else { return nil }
+            profile.finish.wardrobe = w
+        }
+
+        func restore(into profile: inout PetProfile) {
+            guard profile.template == template, profile.created == created else { return }
+            // Honor each slot changed in an older installation independently.
+            var w = profile.finish.wardrobe
+            if w.hat == .none, w.hatTint == nil, pieces.hat == .fireworks || pieces.hat == .sparkler {
+                w.hat = pieces.hat
+                w.hatTint = pieces.hatTint
+            }
+            if w.clothes == .none, w.clothTint == nil, pieces.clothes == .gala {
+                w.clothes = pieces.clothes
+                w.clothTint = pieces.clothTint
+            }
+            if w.glasses == .none, w.eyeTint == nil, pieces.glasses == .year {
+                w.glasses = pieces.glasses
+                w.eyeTint = pieces.eyeTint
+            }
+            if w.back == .none, w.backTint == nil, pieces.back == .confetti || pieces.back == .firework {
+                w.back = pieces.back
+                w.backTint = pieces.backTint
+            }
+            if let clockWear, profile.finish.charm == .none, profile.finish.wear == clockWear {
+                profile.finish.charm = .clock
+            }
+            profile.finish.wardrobe = w
+        }
+    }
+
     // 0.4.2 decodes all families together. Protect its two archives from
     // future enum cases and keep editor tracks through an older app's save.
     private static let groveKey = "petProfiles.grove.v1"
@@ -212,8 +285,15 @@ struct PetProfileArchive: Codable {
         var extra = Self()
         var grove = Grove()
         var compatible = profiles
+        var gala = [String: Gala]()
         var oranges = [String: Orange]()
-        for (id, profile) in profiles where profile.finish.wardrobe.hat == .orange {
+        for (id, original) in profiles {
+            var profile = original
+            if let layer = Gala(takingFrom: &profile) {
+                gala[id] = layer
+                compatible[id] = profile
+            }
+            guard profile.finish.wardrobe.hat == .orange else { continue }
             oranges[id] = Orange(template: profile.template, created: profile.created,
                                  tint: profile.finish.wardrobe.hatTint)
             compatible[id]?.finish.wardrobe.hat = .none
@@ -235,7 +315,10 @@ struct PetProfileArchive: Codable {
         guard let prior = try? encoder.encode(classic), let more = try? encoder.encode(extra),
               let modern = try? encoder.encode(grove),
               let hats = try? encoder.encode(oranges),
+              let party = try? encoder.encode(gala),
               saveOutfits(compatible.compactMapValues(MixedOutfit.init), to: store) else { return false }
+        if gala.isEmpty { store.removeObject(forKey: galaKey) }
+        else { store.set(party, forKey: galaKey) }
         if oranges.isEmpty { store.removeObject(forKey: orangeKey) }
         else { store.set(hats, forKey: orangeKey) }
         if grove.bodies.isEmpty && grove.layers.isEmpty { store.removeObject(forKey: groveKey) }
@@ -284,6 +367,13 @@ struct PetProfileArchive: Codable {
                   profile.created == hat.created, profile.finish.wardrobe.hat == .none else { continue }
             profiles[id]?.finish.wardrobe.hat = .orange
             profiles[id]?.finish.wardrobe.hatTint = hat.tint
+        }
+        if let data = store.data(forKey: galaKey), let layers = try? decoder.decode([String: Gala].self, from: data) {
+            for (id, layer) in layers {
+                guard var profile = profiles[id] else { continue }
+                layer.restore(into: &profile)
+                profiles[id] = profile
+            }
         }
         // A preview may have saved the new cases to the original key. Make
         // those libraries safe for rollback even without a subsequent edit.

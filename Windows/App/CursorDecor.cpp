@@ -26,6 +26,7 @@ void CursorDecor::load(HKEY root) {
     trail = oldTrail <= 3 ? TipTrail(oldTrail) : TipTrail::Off;
     click = oldClick <= 3 ? TipClick(oldClick) : TipClick::Off;
     if (!oldTrail && read(L"DotRibbon.v1") == 1) trail = TipTrail::Ribbon;
+    else if (!oldTrail && read(L"DotShootingStar.v1") == 1) trail = TipTrail::ShootingStar;
     if (!oldClick && read(L"DotPawClick.v1") == 1) click = TipClick::Paw;
     const auto rgb = read(L"DotEffectInk.v1", 0xffffffff);
     ink = rgb <= 0xffffff ? std::optional<uint32_t>(rgb) : std::nullopt;
@@ -42,6 +43,7 @@ void CursorDecor::save(HKEY root) const {
     write(L"DotTrail", DWORD(trail) <= 3 ? DWORD(trail) : 0);
     write(L"DotClick", DWORD(click) <= 3 ? DWORD(click) : 0);
     write(L"DotRibbon.v1", trail == TipTrail::Ribbon);
+    write(L"DotShootingStar.v1", trail == TipTrail::ShootingStar);
     write(L"DotPawClick.v1", click == TipClick::Paw);
     if (ink && *ink <= 0xffffff) write(L"DotEffectInk.v1", *ink);
     else RegDeleteValueW(root, L"DotEffectInk.v1");
@@ -61,6 +63,7 @@ double CursorEffects::trailTime() const {
     switch (style.decor.trail) {
     case TipTrail::PawPrints: return .52;
     case TipTrail::Stardust: return .37;
+    case TipTrail::ShootingStar: return .38;
     default: return .21;
     }
 }
@@ -72,6 +75,7 @@ void CursorEffects::stop() {
     touches.clear();
     prior.reset();
     step = 1;
+    meteorSpeed = meteorTravel = 0;
     last = stamp = -1;
 }
 bool CursorEffects::visit(Spot at, const DotStyle &s, bool clicked, double time) {
@@ -92,6 +96,36 @@ bool CursorEffects::visit(Spot at, const DotStyle &s, bool clicked, double time)
     if (fx.trail == TipTrail::Off) {
         if (prior && std::hypot(at.x - prior->x, at.y - prior->y) > 135) touches.clear();
         prior = at;
+    } else if (fx.trail == TipTrail::ShootingStar) {
+        const Spot delta = at - prior.value_or(at);
+        const double length = std::hypot(delta.x, delta.y), dt = time - stamp;
+        // The shooting star keeps one filtered heading, never a trail of
+        // independent sprites. Direction snaps on a deliberate reversal.
+        if (!prior || length > 135 || (dt > .125 && length >= 1)) {
+            if (length > 135) touches.clear();
+            prints.clear();
+            prior = at;
+            stamp = time;
+            meteorSpeed = meteorTravel = 0;
+        } else if (length >= 1) {
+            const Spot next{delta.x / length, delta.y / length};
+            const Spot before = prints.empty() ? next : prints.back().direction;
+            const bool turning = before.x * next.x + before.y * next.y < -.35;
+            const double k = prints.empty() || turning ? 1. : 1. - std::exp(-std::max(dt / .031, length / 15));
+            const Spot v{mix(before.x, next.x, k), mix(before.y, next.y, k)};
+            const double magnitude = std::max(.0001, std::hypot(v.x, v.y));
+            const Spot direction{v.x / magnitude, v.y / magnitude};
+            const double speed = std::min(1., length / std::max(dt, 1. / 240) / 400);
+            meteorSpeed = mix(meteorSpeed, speed, k);
+            meteorTravel = std::fmod(meteorTravel + length, 144.);
+            const double gap = 11 + style.radius();
+            prints.clear();
+            prints.push_back({at - Spot{gap * direction.x, gap * direction.y}, direction, time});
+            prior = at;
+            stamp = time;
+        } else if (prints.empty()) {
+            meteorSpeed = meteorTravel = 0;
+        }
     } else {
         const bool paw = fx.trail == TipTrail::PawPrints, star = fx.trail == TipTrail::Stardust;
         const double gap = paw ? 22 : star ? 10 : 4;
@@ -177,6 +211,68 @@ void CursorEffects::ribbon(Ui &ui, Spot origin, Spot current, double time, uint3
     ui.line(thread, {highlight.r, highlight.g, highlight.b, float(.80 * fade)}, 1.05);
 }
 
+void CursorEffects::meteor(Ui &ui, Spot origin, Spot current, double time, uint32_t color) const {
+    if (prints.empty()) return;
+    const auto &head = prints.back();
+    const double t = std::clamp((time - head.time) / trailTime(), 0., 1.);
+    const double fade = style.decor.strength() * (1 - t * t * (3 - 2 * t));
+    if (fade <= .001) return;
+    const Spot d = head.direction;
+    // Positive Y points down in the Windows overlay. Let a stopped
+    // downward stroke drift sideways, clear of the click target.
+    const double drift = std::clamp(d.y * 2, 0., 1.) * (d.x > 0 ? -22 : 22);
+    Spot center = head.at + Spot{drift * t * (2 - t), 17 * t * t};
+    const auto delta = center - current;
+    const double distance = std::hypot(delta.x, delta.y);
+    const double radius = 9.5 + style.radius();
+    if (distance < radius && distance > .01)
+        center = current + Spot{delta.x * radius / distance, delta.y * radius / distance};
+    center = center - origin;
+    const double phase = meteorTravel * pi / 72, stretch = .34 + .76 * meteorSpeed, height = .78 + .22 * meteorSpeed;
+    const auto pen = pigment(0x1f1738, .85 * fade), ink = pigment(color, fade), ivory = pigment(0xfffadb, fade);
+    const auto at = [&](double x, double y) {
+        return center + Spot{d.x * x * stretch + d.y * y * height, d.y * x * stretch - d.x * y * height};
+    };
+    // Filled rims keep sharp tips bounded on fractional-DPI screens.
+    const auto band = [&](Spot a, Spot b, Spot c, Spot e, Colour fill) {
+        for (double edge : {.8, 0.}) {
+            constexpr int n = 18;
+            vector<Spot> curve(2 * (n + 1));
+            for (int i = 0; i <= n; ++i) {
+                const double u = double(i) / n, v = 1 - u;
+                const auto p = [&](Spot m, double offset) {
+                    return at(v*v*a.x + 2*u*v*m.x + u*u*c.x, v*v*a.y + 2*u*v*m.y + u*u*c.y + offset);
+                };
+                curve[i] = p(b, edge);
+                curve[2*n+1-i] = p(e, -edge);
+            }
+            ui.shape(curve, edge ? pen : fill);
+        }
+    };
+    band({-65, -2}, {-27, 16}, {-1, 2.8}, {-24, 7}, ink);
+    band({-49, -5}, {-19, 6}, {-2, 1}, {-14, 0}, ivory);
+    const auto star = [&](Spot p, int count, double radius, double angle, Colour tint) {
+        vector<Spot> path;
+        for (int i = 0; i < 2 * count; ++i) {
+            const double a = i * pi / count - angle;
+            const double r = radius * (i % 2 ? count == 5 ? .5 : .29 : 1.);
+            path.push_back(p + Spot{std::sin(a) * r, -std::cos(a) * r});
+        }
+        ui.shape(path, tint);
+    };
+    for (int i = 0; i < 3; ++i) {
+        const double w = phase + i * 2.1, angle = .4 * std::sin(w) - std::atan2(d.y, d.x);
+        const double r = (i == 2 ? 2.7 : 3.7) * (.82 + .18 * std::sin(w));
+        const auto p = at(-17 - 15*i, (i == 1 ? -6.5 : 10.5) + 1.3 * std::cos(w));
+        star(p, 4, r + .9, angle, pen);
+        star(p, 4, r, angle, i == 1 ? ink : ivory);
+    }
+    const double angle = .25 * std::sin(phase);
+    star(center, 5, 9.1, angle, pen);
+    star(center, 5, 7.7, angle, ink);
+    star(center, 5, 4.6, angle, ivory);
+}
+
 void CursorEffects::draw(Ui &ui, Spot origin, Spot current, double time) {
     if (last < 0 || ui.reduced || style.theme >= 0 || !std::isfinite(time) || time < last ||
         !std::isfinite(origin.x + origin.y + current.x + current.y)) {
@@ -210,7 +306,9 @@ void CursorEffects::draw(Ui &ui, Spot origin, Spot current, double time) {
         ui.disc(at, r + .44, pigment(line));
         ui.disc(at, r - .44, pigment(core));
     }
-    if (fx.trail == TipTrail::Ribbon || fx.trail == TipTrail::Glow) {
+    if (fx.trail == TipTrail::ShootingStar) {
+        meteor(ui, origin, current, time, color);
+    } else if (fx.trail == TipTrail::Ribbon || fx.trail == TipTrail::Glow) {
         ribbon(ui, origin, current, time, color, edge);
     } else for (const auto &p : prints) {
         const bool paw = fx.trail == TipTrail::PawPrints;

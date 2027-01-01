@@ -152,6 +152,9 @@ import UniformTypeIdentifiers
             Optional finish.groom integers are head (0 original, 1 apple, 2 wedge, 3 square, 4 heart), tail (0 original, 1 fan, 2 taper, 3 paddle, 4 pom), pattern (0 original, 1 tiger, 2 rosettes, 3 saddle, 4 dapple, 5 tuxedo, 6 marble), fluff (0–100) and pigment (0–16777215). Omit pigment to have Shadow choose a contrasting color.
             Optional finish.proportions accepts signed integers from -100 through 100 for build, chest, belly, hips, legs, paws, head, ears and tail. Optional finish.regions uses integer RGB for light, dark, head, muzzle, nose, ears, innerEars, chest, belly, back, frontLegs, backLegs, frontPaws, backPaws and tail.
 
+            Gala pieces require Shadow 0.7.1 or later. Use hat "Fireworks crown" or "Sparkler band", clothes "Golden tux", spectacles "2027" or pack "Confetti cape" or "Firework". Wear 1 and charm 5 select the Midnight clock necklace.
+            {"format":"shadow.pet","version":1,"name":"Gala","template":"Shadow","finish":{"wear":1,"pattern":1,"charm":5,"fabric":8202317,"additions":{"hat":"Sparkler band","clothes":"Golden tux","spectacles":"2027","pack":"Confetti cape","ears":"Original","tail":"Original","face":"Original","mark":"Original"}}}
+
             In 0.4.2 or later, mix set pieces on a built-in body. Example with a Clap Club bow and a Bongo Beat jacket
             {"format":"shadow.pet","version":1,"name":"Pep","template":"Shadow","movement":"cat","finish":{"wear":0,"pattern":1,"charm":0,"fabric":15222864,"setPieces":{"head":"cheer","clothes":"bongo"}}}
             Use only listed slots with their lowercase set keys, one item per slot, from the template's own family. Omit empty slots. Do not combine setPieces with the legacy full-set field memeKey. All pieces of one set must match to unlock its reaction. For Happy Claps use cheer for both head and clothes. A different movement family suspends set items. Free Roam acts are independent.

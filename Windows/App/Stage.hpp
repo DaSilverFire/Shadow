@@ -42,6 +42,11 @@ class Glass {
     HBITMAP bitmap = nullptr;
     HGDIOBJ before = nullptr;
 };
+struct JumpSparks {
+    SCPoint origin{};
+    double phase = -1;
+};
+
 class Stage {
   public:
     explicit Stage(Studio &);
@@ -56,7 +61,7 @@ class Stage {
     bool decorate(POINT, UINT dpi, const DotStyle &, bool click, double now);
     /// With `aside` he is only drawn, for the pointer to wear. The window stays as it is.
     bool show(const Cat &, const SCPortrait &, const SCOutput &, double scale, const SCDisplay &display, bool aside = false,
-              bool confined = false, double repeatY = 0, const Wander::Frame *adventure = nullptr, int artTool = SCArtNone);
+              bool confined = false, double repeatY = 0, const Wander::Frame *adventure = nullptr, int artTool = SCArtNone, JumpSparks sparkles = {});
     void hide();
     /// Only his window, as he can be seen elsewhere. A ring that is still spreading stays.
     void withdraw() { him.hide(); }
@@ -73,7 +78,7 @@ class Stage {
 
   private:
     bool paint(const Cat &, const SCPortrait &, const SCOutput &, double, const SCDisplay &,
-               bool aside, bool confined, double repeatY, const Wander::Frame *, int artTool);
+               bool aside, bool confined, double repeatY, const Wander::Frame *, int artTool, JumpSparks sparkles);
     // Only a plain, unconfined pet can move on a repeated picture. Never
     // carry a pose to a different screen, pet, tool or protected route.
     struct LastPicture {

@@ -136,7 +136,7 @@ class Desktop {
     void use(const Prefs &);
     void request(int clip);
     void playCostume(const wstring &pet, int kind);
-    bool perform(const wstring &pet, int kind);
+    bool perform(const wstring &pet, int kind, bool sparkles = false);
     void focus(bool active) { inFocus = active; }
     bool clearForVisit() const { return !protectedDisplay && !isAway; }
     bool mayRotate() const { return clearForVisit() && readyToVisit && !inFocus; }
@@ -250,6 +250,7 @@ class Desktop {
     uint32_t reports = 0, front = 0;
     CostumeRequest pendingCostume;
     DeskTricks deskTricks;
+    std::optional<SCPoint> sparkleOrigin;
     double lastInteraction = -10, lastTyping = -10;
     int pending = -1, display = 0, mode = -1, failed = 0, saidClip = -1;
     bool saidMenu = false;

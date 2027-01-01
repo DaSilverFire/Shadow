@@ -828,13 +828,15 @@ struct LivingControls: View {
 
     // MARK: Cursor
 
-    private func trailIcon(_ kind: TrailKind) -> String {
+    // Keep all six titles legible in the narrowest controls column.
+    private func trailIcon(_ kind: TrailKind) -> (symbol: String?, width: CGFloat) {
         switch kind {
-        case .off: return "circle.slash"
-        case .glow: return "sun.max.fill"
-        case .dust: return "sparkles"
-        case .paws: return "pawprint.fill"
-        case .ribbon: return "scribble"
+        case .off: return ("circle.slash", 21)
+        case .glow: return ("sun.max.fill", 25)
+        case .dust: return ("sparkles", 41)
+        case .paws: return ("pawprint.fill", 51)
+        case .ribbon: return ("scribble", 35)
+        case .shootingStar: return (nil, 64)
         }
     }
 
@@ -849,19 +851,26 @@ struct LivingControls: View {
     }
 
     private func options<T: Identifiable & Hashable & RawRepresentable>(
-        _ label: String, values: [T], selection: Binding<T>, icon: @escaping (T) -> String
+        _ label: String, values: [T], selection: Binding<T>,
+        icon: @escaping (T) -> (symbol: String?, width: CGFloat)
     ) -> some View where T.RawValue == String {
         HStack(spacing: 4) {
             ForEach(values) { item in
                 let picked = selection.wrappedValue == item
+                let (symbol, width) = icon(item)
                 Button { selection.wrappedValue = item } label: {
                     VStack(spacing: compact ? 3 : 5) {
-                        Image(systemName: icon(item)).font(.system(size: compact ? 14 : 17, weight: .semibold))
+                        if let symbol {
+                            Image(systemName: symbol).font(.system(size: compact ? 14 : 17, weight: .semibold))
+                        } else {
+                            ShootingStarSymbol().frame(width: compact ? 23 : 28, height: compact ? 14 : 17)
+                        }
                         Text(item.rawValue).minimumScaleFactor(0.77)
+                            .frame(minWidth: width)
                     }
                 }
                 .press(Press(kind: picked ? .strong : .pale, height: compact ? 40 : 52,
-                             side: 4, size: 11.5, wide: true))
+                             side: width > 0 ? 3 : 4, size: width > 0 ? 11 : 11.5, wide: true))
                 .accessibilityLabel(label + " · " + item.rawValue)
                 .accessibilityAddTraits(picked ? .isSelected : [])
                 .accessibilityIdentifier("living.\(label).\(item.rawValue)")
@@ -881,7 +890,7 @@ struct LivingControls: View {
         }
         options("Trail", values: TrailKind.allCases, selection: $book.layout.cursor.trail, icon: trailIcon)
         title("On click")
-        options("Click", values: ClickKind.allCases, selection: $book.layout.cursor.click, icon: clickIcon)
+        options("Click", values: ClickKind.allCases, selection: $book.layout.cursor.click, icon: { (clickIcon($0), 0) })
         if !compact { rule }
         DyeRow(name: "Color", family: .pointer, tint: Binding(get: {
             book.layout.cursor.tint == original.tint ? nil : book.layout.cursor.tint
@@ -890,5 +899,24 @@ struct LivingControls: View {
                value: $book.layout.cursor.intensity, range: 0.25...1)
         if reduceMotion { note("Pointer effects pause while Reduce Motion is on.") }
         else if !book.layout.cursor.active { note("Choose a trail or click effect, then try it in the room.") }
+    }
+}
+
+private struct ShootingStarSymbol: Shape {
+    func path(in rect: CGRect) -> Path {
+        let h = rect.height
+        var transform = CGAffineTransform(translationX: rect.maxX - h * 0.49, y: rect.midY)
+            .scaledBy(x: 1, y: -1)
+        let head = ShootingStarTrail.points(5, radius: h * 0.49)
+        var path = Path(head.copy(using: &transform) ?? head)
+        for i in 0..<2 {
+            let y = rect.midY + (i == 0 ? -0.07 : 0.22) * h
+            let x = rect.minX + (i == 0 ? 0 : 0.16 * h)
+            path.move(to: CGPoint(x: x, y: y + 0.17 * h))
+            path.addQuadCurve(to: CGPoint(x: rect.midX, y: y), control: CGPoint(x: rect.midX * 0.6, y: y - 0.2 * h))
+            path.addQuadCurve(to: CGPoint(x: x, y: y + 0.17 * h), control: CGPoint(x: rect.midX * 0.6, y: y + 0.14 * h))
+            path.closeSubpath()
+        }
+        return path
     }
 }

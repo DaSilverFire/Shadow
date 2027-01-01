@@ -12,6 +12,7 @@ enum Action : UINT {
     EndTimer,
     OpenLiving,
     StopLiving,
+    NewYearSparkles,
     FirstTrick = 560
 };
 void item(HMENU menu, UINT code, const wstring &label, bool checked = false, bool enabled = true) {
@@ -62,6 +63,10 @@ void Front::studioMenu(HMENU menu) {
         item(tricks, FirstTrick + k, wide(sc_trick_name(k)), prefs.routines.favorite == k, ready);
     AppendMenuW(menu, MF_POPUP, UINT_PTR(tricks),
                 desktop ? L"Perform a trick" : L"Play a trick in Studio");
+#ifndef SHADOW_ROOM_PREVIEW
+    if (desktop)
+        item(menu, NewYearSparkles, L"New Year Sparkles", false, ready);
+#endif
     const auto timerMenu = CreatePopupMenu();
     item(timerMenu, Timer, L"Open focus timer");
     AppendMenuW(timerMenu, MF_SEPARATOR, 0, nullptr);
@@ -93,6 +98,12 @@ bool Front::studioCommand(UINT command) {
     auto &f = life->focus;
     const auto t = now();
     switch (command) {
+#ifndef SHADOW_ROOM_PREVIEW
+    case NewYearSparkles:
+        if (desktop && prefs.enabled && !prefs.pointerTheme.enabled)
+            desktop->perform(prefs.cat, SCTrickStarJump, true);
+        return true;
+#endif
     case OpenLiving:
         showStudio(Pages::Tool::Living);
         return true;

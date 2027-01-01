@@ -26,6 +26,18 @@ void glyph(Ui &u, Spot p, bool trail, int i, double size, Colour color) {
             star.push_back(p + Spot{radius * std::sin(a), -radius * std::cos(a)});
         }
         u.shape(star, color);
+    } else if (i == 5 && trail) {
+        const Spot head = p + Spot{.4 * r, -.25 * r};
+        for (int j = 0; j < 2; ++j) {
+            const double y = (.32 + .45 * j) * r;
+            u.shape({head, p + Spot{-1.15 * r, y}, p + Spot{-.50 * r, y + 1.1}}, color);
+        }
+        vector<Spot> star;
+        for (int j = 0; j < 10; ++j) {
+            const double a = j * pi * .2, radius = r * (j % 2 ? .42 : .9);
+            star.push_back(head + Spot{radius * std::sin(a), -radius * std::cos(a)});
+        }
+        u.shape(star, color);
     } else if (i == 4 && trail) {
         // A filled strip has bounded edges at fractional origins. Some
         // Direct2D backends spike above a tiny stroked path at the inflection.
@@ -48,7 +60,7 @@ void glyph(Ui &u, Spot p, bool trail, int i, double size, Colour color) {
 }
 
 int choices(Ui &u, Box row, bool trail, int selected, bool compact) {
-    static const vector<wstring> paths{L"Off", L"Glow", L"Stardust", L"Paw prints", L"Ribbon"};
+    static const vector<wstring> paths{L"Off", L"Glow", L"Stardust", L"Paw prints", L"Ribbon", L"Shooting star"};
     static const vector<wstring> clicks{L"Off", L"Ripple", L"Stars", L"Hearts", L"Paw"};
     const auto &names = trail ? paths : clicks;
     const auto group = trail ? id("living trail") : id("living click");
@@ -62,7 +74,10 @@ int choices(Ui &u, Box row, bool trail, int selected, bool compact) {
         const Spot center{tile.middle().x, tile.y + tile.h * .32};
         glyph(u, center, trail, i, compact ? 15. : 18., ink);
         const Box text{tile.x, tile.middle().y, tile.w, tile.h * .43};
-        u.words(names[i], text, u.fitted(names[i], {11.5, 770}, tile.w - 4, .78), ink, Side::Middle);
+        const wstring label = trail && i == 5 && tile.w < 82 ? L"Star"
+                            : trail && i == 3 && tile.w < 55 ? L"Paws" : names[i];
+        u.words(label, text, u.fitted(label, {11.5, 770}, tile.w - 4, .78), ink, Side::Middle);
+        if (label != names[i]) u.help(Ui::choiceKey(group, i), tile, names[i]);
         u.describe(Ui::choiceKey(group, i), tile, (trail ? L"Trail · " : L"Click · ") + names[i],
                    Ui::Role::Option, on, group);
         if (focus) u.focusRing(tile.in(1), 10, 1);

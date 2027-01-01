@@ -234,6 +234,48 @@ inline void photoChecks(Studio &studio, const wstring &folder = L"", const wstri
     shot.caption.clear();
     require(full != pixels(lens.preview(studio, *custom, shot)), "caption and border reflow");
 
+    require(sc_new_year_number(2026, 12) == 2027 && sc_new_year_number(2027, 1) == 2027 &&
+                sc_new_year_number(2027, 11) == 2027 && sc_new_year_number(2027, 12) == 2028,
+            "local calendar rollover");
+    photo::Shot festive;
+    festive.year = 2027;
+    festive.degrees = -14;
+    festive.scene = photo::NewYear;
+    festive.caption = L"Shadow";
+    const auto confetti = dressed(base, newYearLooks[0].outfit());
+    const auto first = lens.preview(studio, *confetti, festive);
+    const auto still = pixels(first);
+    checkImage(still, first->size, false);
+    const auto card = lens.png(studio, *confetti, festive);
+    require(!card.empty(), "New Year render");
+    save(L"Confetti-2027", card);
+    // A solid radial stop turns the horizon and snow into flat, blown-out
+    // discs. Sample clear patches beyond the subject in the exported image.
+    int width = 0, height = 0;
+    const auto lights = win::decode({card.data(), card.size()}, width, height);
+    require(width == 2048 && height == 1536 && lights.size() == 4 * size_t(width) * height,
+            "New Year export dimensions");
+    const auto red = [&](int x, int y) { return lights[4 * (y * width + x) + 2]; };
+    require(red(988, 460) > 60 && red(988, 460) < 134 &&
+                red(620, 1244) > 120 && red(620, 1244) < 210,
+            "firelight fades smoothly into the evening and snow");
+    festive.fireworks = 1.5;
+    require(still != pixels(lens.preview(studio, *confetti, festive)), "sky changes with time");
+    festive.fireworks = double(SCNewYearSeconds);
+    require(still == pixels(lens.preview(studio, *confetti, festive)), "hero at loop boundary");
+    festive.fireworks = 0;
+    festive.year = 2028;
+    require(still != pixels(lens.preview(studio, *confetti, festive)), "year changes in artwork");
+    festive.year = 2027;
+    festive.portrait = true;
+    const auto portrait = lens.preview(studio, *confetti, festive);
+    auto framed = pixels(portrait);
+    require(still != framed, "New Year portrait camera");
+    require(!std::memcmp(still.data(), framed.data(), 4 * first->size.wide * 146),
+            "greeting stays clear of the portrait");
+    record(L"NewYear-Portrait", portrait);
+    require(base->finish == original, "postcard does not affect the active pet");
+
     // All pointer events go to a private Ui. The four layouts each save a
     // different postcard and copy a sticker through the same user actions.
     struct Layout {
@@ -408,7 +450,59 @@ inline void photoChecks(Studio &studio, const wstring &folder = L"", const wstri
         else
             click(id("photo copy"));
         get(true, photo::Sticker);
+        choose(photo::NewYear);
+        const auto fireworks = id("photo fireworks");
+        const auto label = [&] { return control(fireworks).name; };
+        require(label() == L"Next sky", "motion preference offers a frame at a time");
+        record(L"NewYear-" + prefix, target, int(56 * dpi));
+        const auto capture = [&] {
+            click(id("photo save"));
+            require(editor.pending && !editor.pending->copy && !editor.pending->png.empty(),
+                    "full-size festive print");
+            auto data = std::move(editor.pending->png);
+            editor.pending.reset();
+            ++exports;
+            return data;
+        };
+        const auto hero = capture();
+        click(fireworks);
+        const auto other = capture();
+        require(hero != other && other == capture(), "Next sky holds a distinct frame");
+        for (int j = 0; j < 3; ++j)
+            click(fireworks);
+        require(hero == capture(), "four stills cycle");
+        u.reduced = false;
+        frame();
+        require(label() == L"Play fireworks", "fireworks are opt-in");
+        record(L"NewYear-Play-" + prefix, target, int(56 * dpi));
+        click(fireworks);
+        for (int i = 0; i < 9; ++i)
+            frame();
+        require(label() == L"Pause fireworks", "play fireworks");
+        record(L"NewYear-Playing-" + prefix, target, int(56 * dpi));
+        click(fireworks);
+        require(label() == L"Resume fireworks", "pause fireworks");
+        record(L"NewYear-Paused-" + prefix, target, int(56 * dpi));
+        const auto paused = capture();
+        clock += 10;
+        frame();
+        require(paused != hero && paused == capture(), "exact paused export despite elapsed time");
+        click(fireworks);
+        clock += double(SCNewYearSeconds);
+        frame();
+        require(label() == L"Play fireworks" && hero == capture(), "replay restores hero print");
+        click(fireworks);
+        frame();
+        click(id("photo copy"));
+        require(editor.pending && editor.pending->copy, "copy freezes sky");
+        const auto copied = std::move(editor.pending->png);
+        editor.pending.reset();
+        frame();
+        require(label() == L"Resume fireworks" && copied == capture(), "clipboard and file agree");
+        u.reduced = true;
         choose(photo::Meadow);
+        for (const auto &c : u.controls)
+            require(c.key != fireworks, "fireworks controls hidden on other backdrops");
         tab(2);
         require(control(id("photo caption")).name == L"Caption, Shadow", "caption restored");
         actor = base;
@@ -422,7 +516,7 @@ inline void photoChecks(Studio &studio, const wstring &folder = L"", const wstri
     require(base->finish == original && pet->finish == clothes,
             "original and custom wardrobe unchanged");
     std::printf(
-        "PASS Photo studio: %d checks, %zu poses (%zu tricks), 5 scenes, %d full PNGs, "
+        "PASS Photo studio: %d checks, %zu poses (%zu tricks), 6 scenes, %d full PNGs, "
         "%d offscreen frames, 4 layouts, both themes, 8 badges, custom motion, portrait, die-cut alpha, "
         "save and copy requests, PNG and DIBV5 pixels\n",
         checks, all.size(), tricks.size(), exports, frames);

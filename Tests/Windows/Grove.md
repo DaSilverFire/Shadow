@@ -1,4 +1,4 @@
-# Testing Shadow 0.7.0 on Windows
+# Testing Shadow 0.7.1 on Windows
 
 ## Playroom preview 138
 
@@ -13,7 +13,7 @@ Build 138 shares the isolated Playroom profile, window classes, single-instance 
 Use a clean source copy, MinGW-w64 and an empty output directory. From the project root, run
 `script/test_core.sh` and set `SHADOW_WINDOWS_AREA` to an absolute build path. If the shared library has
 already been built, point `SHADOW_PETS_BUNDLE` at the folder containing `Cats/PetCatalog.json` and
-`Shadow-Pets-0.7.0.shadowpack`. The resource builder checks that folder against all 118 source models.
+`Shadow-Pets-0.7.1.shadowpack`. The resource builder checks that folder against all 118 source models.
 With the variable unset it builds a fresh library from the same sources.
 
 ```bash
@@ -30,7 +30,7 @@ the full pack, while the starter tests begin with six cats and six dogs.
 ## Living Desktop release checks
 
 Use `make -C Windows OUT="$SHADOW_WINDOWS_AREA" living-tests` for both room drivers.
-Run `DeskGroup.exe <new-folder>` with the 0.7.0 pack beside the executable. It exercises the
+Run `DeskGroup.exe <new-folder>` with the 0.7.1 pack beside the executable. It exercises the
 production controller's shared stage, consent in the main window and panel, pickup, release,
 negative monitor coordinates, the cursor hotspot and suspension on a protected display.
 It never launches the desktop controller or registers shortcuts. The regular profile stays unchanged.
@@ -52,7 +52,7 @@ Use `Custom.exe --rhythm-ui <Creator> <new-folder>` for Music, Games and the Too
 The synthetic `RhythmDevice.exe` worker checks foreground loss, background playback, an active call,
 manual tempo, automatic opt-in, game priority and revocation without opening a real audio endpoint.
 
-Build 142 uses the desktop entry point, existing profile and 16-file updater layout. Run the CreatorTools cases below with `CreatorDesktop.exe` to exercise the regular desktop objects using a private test library and offscreen targets. The harness keeps the production launcher out of the test. Give each invocation its own new output directory. Keep test executables out of the portable ZIP.
+Build 150 uses the desktop entry point, existing profile and 16-file updater layout. Run the CreatorTools cases below with `CreatorDesktop.exe` to exercise the regular desktop objects using a private test library and offscreen targets. The harness keeps the production launcher out of the test. Give each invocation its own new output directory. Keep test executables out of the portable ZIP.
 
 Use `CreatorDesktop.exe --citrus "<Orange hat>" <new-output>` to re-export Oat, Clove and Lotus from the Creator Kit through the same CLI with a private library. It also tests the Crown handles on Kiwi and Shelly and the unchanged Ears controls on Lotus and Shadow. The standalone application reads its usual optional models and reports which body to get if one is missing.
 
@@ -182,7 +182,13 @@ For a rollback trial, compile `GroveBridge.cpp` against the archived 0.4.2 build
 own resources. Name that helper `Reader56.exe` and place it beside the current `GroveBridge.exe`
 target. Run the latter once. Both helpers share only a disposable, redirected HKCU test key.
 
-For each optional frame export, supply an existing empty folder. Only the offscreen app canvas is exported. The queue test belongs in its own `remote` subdirectory with the 0.7.0 pack one level above. It links the local test transport in place of WinHTTP.
+For each optional frame export, supply an existing empty folder. Only the offscreen app canvas is exported. The queue test belongs in its own `remote` subdirectory with the 0.7.1 pack one level above. It links the local test transport in place of WinHTTP.
+
+## Celebration
+
+- Run `Creator.exe --collections <fresh-folder>` for the 12 paired seasonal recipes, costume controls, cape animation and static controls. `Creator.exe --gala-clock <fresh-folder>` covers the Lotus camera and direct Midnight shortcut in the smallest window.
+- Run `Creator.exe --photo <fresh-folder>` for all six scenes, the six-second replay, paused PNG and Copy payloads, reduced motion and both layouts. Run `Overlay.exe --hardware` on a private test rig to exercise manual sparkles on a hidden surface.
+- For the profile fallback check, compile the current `GroveBridge.cpp` and `GalaCompat.hpp` with `SHADOW_GALA_READER` against the previous 0.7.0 build's original objects and version header. Place that helper as `GalaReader.exe` beside the current `GroveBridge.exe` and run `GroveBridge.exe --gala`. The test redirects HKCU, reopens an edited profile with the older reader, and checks which slots changed.
 
 ## Packaged app
 
@@ -200,8 +206,8 @@ leave production signing and release publication separate.
 For a local compatibility check, pass the portable folder to the fixture script in place of
 `Future.exe`. Compare the resulting ZIP with the private portable ZIP byte for byte. Use
 `Updates.exe --next-package <fixture folder> <new trial path>` with the production readers from
-earlier builds using the current fixture test and each reader's own version header. The 0.6.1 desktop
-reader should accept 0.7.0. Build 142 must reject reinstallation of the same version.
+earlier builds using the current fixture test and each reader's own version header. The 0.7.0 desktop
+reader should accept 0.7.1. Build 150 must reject reinstallation of the same version.
 The fixture key stays in the disposable test directory. Keep this record out of releases.
 
 After authorized signing, use `Updates.exe --inspect-pair <extracted portable folder> <folder with JSON and ZIP>`

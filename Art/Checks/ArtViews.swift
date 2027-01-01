@@ -88,7 +88,7 @@ import ShadowCore
             try save(c, close ? "Grips" : "Turns")
         }
         if CommandLine.arguments.contains("--quick") { return }
-        precondition(names.count == 109)
+        precondition(names.count == 118)
         let batch = 14
         for first in stride(from: 0, to: names.count, by: batch) {
             let count = min(batch, names.count - first)

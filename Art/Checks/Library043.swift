@@ -18,7 +18,7 @@ import ShadowCore
     static func reopen(assets: URL, installed: URL) {
         let cold = PetSupply(bundled: assets, root: installed)
         guard let catalog = cold.catalog else { preconditionFailure("missing catalog on reopen") }
-        let expected = catalog.version == "0.7.0" ? 118 : 109
+        let expected = ["0.7.0", "0.7.1"].contains(catalog.version) ? 118 : 109
         precondition(catalog.pets.count == expected && cold.files().count == expected)
         precondition(cold.updates().isEmpty)
         for entry in catalog.pets {
@@ -53,7 +53,7 @@ import ShadowCore
         defer { try? FileManager.default.removeItem(at: temp) }
         let supply = PetSupply(bundled: assets, root: data)
         guard let catalog = supply.catalog else { preconditionFailure("missing signed index") }
-        let expected = catalog.version == "0.7.0" ? 118 : 109
+        let expected = ["0.7.0", "0.7.1"].contains(catalog.version) ? 118 : 109
         precondition(catalog.pets.count == expected && supply.files().count == 12)
         precondition(catalog.filename == pack.lastPathComponent)
         precondition(catalog.pets.filter(\.included).count == 12)

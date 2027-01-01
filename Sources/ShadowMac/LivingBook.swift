@@ -58,6 +58,7 @@ enum CarryButton:Int,Codable,CaseIterable,Identifiable {
 }
 enum TrailKind:String,Codable,CaseIterable,Identifiable {
     case off="Off", glow="Glow", dust="Stardust", paws="Paw prints", ribbon="Ribbon"
+    case shootingStar="Shooting star"
     var id:Self {self}
 }
 enum ClickKind:String,Codable,CaseIterable,Identifiable {
@@ -70,6 +71,29 @@ struct CursorFinish: Codable, Equatable {
     var tint:UInt32=0xffc354
     var intensity:Double=0.75
     var active:Bool {trail != .off || click != .off}
+}
+
+// An older version should still load the room, occupants and click effect.
+extension CursorFinish {
+    private enum Key: CodingKey { case trail, click, tint, intensity, shootingStar }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        trail = try c.decode(TrailKind.self, forKey: .trail)
+        click = try c.decode(ClickKind.self, forKey: .click)
+        tint = try c.decode(UInt32.self, forKey: .tint)
+        intensity = try c.decode(Double.self, forKey: .intensity)
+        if trail == .off, try c.decodeIfPresent(Bool.self, forKey: .shootingStar) == true {
+            trail = .shootingStar
+        }
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        try c.encode(trail == .shootingStar ? .off : trail, forKey: .trail)
+        try c.encode(click, forKey: .click)
+        try c.encode(tint, forKey: .tint)
+        try c.encode(intensity, forKey: .intensity)
+        if trail == .shootingStar { try c.encode(true, forKey: .shootingStar) }
+    }
 }
 
 struct PlacedItem: Codable, Identifiable, Equatable {

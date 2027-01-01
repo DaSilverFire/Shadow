@@ -25,7 +25,7 @@ EXE = "Shadow Playroom Preview.exe"
 SUFFIX = f"0.7.0-Windows-x64-{BUILD}.zip"
 PET_VERSION = json.loads(next(line.split(maxsplit=2)[2] for line in
                               (ROOT / "Windows/Version.h").read_text().splitlines()
-                              if line.startswith("#define SHADOW_PET_VERSION ")))
+                              if line.startswith("#define SHADOW_PLAYROOM_PET_VERSION ")))
 PACK = f"Shadow-Pets-{PET_VERSION}.shadowpack"
 
 

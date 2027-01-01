@@ -1,0 +1,23 @@
+{
+  "finish" : {
+    "additions" : {
+      "clothes" : "Comet",
+      "clothTint" : 2108259,
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Sparkler band",
+      "mark" : "Original",
+      "pack" : "Confetti cape",
+      "tail" : "Original"
+    },
+    "charm" : 0,
+    "fabric" : 15222864,
+    "pattern" : 1,
+    "wear" : 0
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Night sky",
+  "template" : "Shadow",
+  "version" : 1
+}

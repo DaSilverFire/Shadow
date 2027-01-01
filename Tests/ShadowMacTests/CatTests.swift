@@ -57,7 +57,8 @@ final class CatTests: XCTestCase {
     }
 
     @MainActor func testOutfitShelfStops() {
-        XCTAssertEqual(PetFinish.Hat.allCases.last, .orange)
+        XCTAssertEqual(PetFinish.Hat.allCases.firstIndex(of: .orange), 36)
+        XCTAssertEqual(PetFinish.Hat.allCases.suffix(2), [.fireworks, .sparkler])
         for count in 1...PetFinish.Hat.allCases.count {
             let rows = (count + 2) / 3
             let pages = (rows + 1) / 2

@@ -1,6 +1,8 @@
 # Workshop details
 
-Open a sample in Shadow 0.7.0 using **File → Import Pet**. Each design uses a starter body. In **Workshop**, go to **Face** and switch between **Custom face** and **Fur & ears**. Both sides follow the pet's perspective. Click **Try moves** for a walk, a turn or a nap. **Apply** returns you to the draft. Choose **Create** to keep your own copy.
+The [0.7.1 Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Creator-Kit-0.7.1.zip) also includes [12 New Year outfits and seven separate pieces](../Celebration/README.md). Try **Customize → Outfit → Presets → Gala** on one of the designs below.
+
+Open a sample in Shadow 0.7.1 using **File → Import Pet** on Mac or **Ctrl+O** on Windows. Each design uses a starter body. In **Workshop**, go to **Face** and switch between **Custom face** and **Fur & ears**. Both sides follow the pet's perspective. Click **Try moves** for a walk, a turn or a nap. **Apply** returns you to the draft. Choose **Create** to keep your own copy.
 
 | Sample | Features to try |
 | --- | --- |

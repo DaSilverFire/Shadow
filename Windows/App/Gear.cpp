@@ -19,19 +19,33 @@ Trim::Point simd_min(Trim::Point a, Trim::Point b) { return {std::min(a.x, b.x),
 Trim::Point simd_max(Trim::Point a, Trim::Point b) { return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)}; }
 
 struct Gear : Trim {
+    void celebration(const SCMesh &mesh, bool dog, bool crown, bool band, bool year, bool cape, bool rocket, bool clock, bool bow) {
+        if (!(crown || band || year || cape || rocket || clock || bow))
+            return;
+        SCMemeMesh extra{};
+        if (auto *owner = sc_gala_make(&mesh, dog, {crown, band, year, cape, rocket, clock, bow}, &extra)) {
+            const auto base = uint32_t(vertices.size());
+            vertices.insert(vertices.end(), extra.vertices, extra.vertices + extra.vertexCount);
+            for (int i = 0; i < extra.indexCount; ++i)
+                indices.push_back(base + extra.indices[i]);
+            sc_gala_free(owner);
+        }
+    }
     void make(const Finish &f, const SCMesh &mesh, const wstring &who, bool canine) {
         const auto tag = f.wear == Wear::bow || f.wear == Wear::scarf || (f.wear == Wear::collar && f.charm != Charm::none);
-        if (!(tag || f.hat != Hat::none || f.glasses != Eyewear::none || f.back != Back::none || f.clothes == Clothes::rain || f.clothes == Clothes::sailor))
+        if (!(tag || f.hat != Hat::none || f.glasses != Eyewear::none || f.back != Back::none || f.clothes == Clothes::rain || f.clothes == Clothes::sailor || f.clothes == Clothes::gala))
             return;
         // The coat is cut to a different depth for each pet. Sample the breastbone
         // directly on this mesh and bind the trim to the same joint as the fur.
         if (!(mesh.partCount > 0))
             return;
-        if (f.glasses != Eyewear::none)
+        celebration(mesh, canine, f.hat == Hat::fireworks, f.hat == Hat::sparkler, f.glasses == Eyewear::year, f.back == Back::confetti,
+            f.back == Back::firework, f.wear == Wear::collar && f.charm == Charm::clock, f.clothes == Clothes::gala && f.wear == Wear::none);
+        if (f.glasses != Eyewear::none && f.glasses != Eyewear::year)
             eyewear(f.glasses, mesh, canine);
         if (f.back != Back::none)
             carry(f.back, mesh);
-        if (f.hat != Hat::none && mesh.partCount >= 3) {
+        if (f.hat != Hat::none && f.hat != Hat::fireworks && f.hat != Hat::sparkler && mesh.partCount >= 3) {
             // Find the fur between the ears. A folded ear, a retriever's
             // rounder forehead and a dachshund all need different heights.
             const auto &skull = mesh.parts[2];
@@ -59,6 +73,8 @@ struct Gear : Trim {
             });
         }
         if (!tag && f.clothes != Clothes::sailor)
+            return;
+        if (f.wear == Wear::collar && f.charm == Charm::clock)
             return;
         const auto &body = mesh.parts[0];
         float y = 0;
@@ -733,7 +749,7 @@ struct Gear : Trim {
         const auto m = Mount{uint8_t(joint), Point(0, 0.218f, height - 0.074f)};
         const std::array<float, 2> sides{-1, 1};
         switch (type) {
-        case Back::none:
+        case Back::none: case Back::confetti: case Back::firework:
             break;
         case Back::pack:
             oval(m, Ink::seam, Point(0, 0, 0.079f), Point(0.358f, 0.274f, 0.151f), {.box = 0.58f, .steps = 28});

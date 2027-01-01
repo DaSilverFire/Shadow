@@ -1,3 +1,4 @@
+import Foundation
 import ShadowCore
 import simd
 
@@ -52,7 +53,40 @@ enum ChristmasLook: String, CaseIterable {
 /// Presets use the ordinary saved pieces. There are no all-or-nothing
 /// costumes or extra profile fields, so a single item can be swapped later.
 struct OutfitSet: Identifiable {
-    enum Collection: String, CaseIterable { case fresh = "New sets", christmas = "Christmas" }
+    enum Collection: String, CaseIterable {
+        case fresh = "Everyday", christmas = "Christmas", newYear = "New Year", gala = "Gala"
+
+        var outfits: [OutfitSet] {
+            switch self {
+            case .fresh: return OutfitSet.fresh
+            case .christmas: return OutfitSet.winter
+            case .newYear: return OutfitSet.newYear
+            case .gala: return OutfitSet.gala
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .fresh: return "hanger"
+            case .christmas: return "snowflake"
+            case .newYear: return "sparkles"
+            case .gala: return "party.popper.fill"
+            }
+        }
+
+        /// A match takes precedence over the seasonal suggestion. Only the
+        /// initially visible page changes. Every look stays available year round.
+        static func suggested(for finish: PetFinish, at date: Date = Date(), zone: TimeZone = .current) -> Self {
+            if finish.pieceKeys.isEmpty, let match = allCases.first(where: { page in
+                page.outfits.contains { finish.withOutfit($0.clothes) == finish }
+            }) { return match }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let parts = calendar.dateComponents([.month, .day], from: date)
+            guard let day = parts.day else { return .fresh }
+            return (parts.month == 12 && day >= 26) || (parts.month == 1 && day <= 7) ? .gala : .fresh
+        }
+    }
     let id: String
     let clothes: PetFinish
 
@@ -78,9 +112,81 @@ struct OutfitSet: Identifiable {
         Self("Trail guide", .trail, .quilt, .peak, .bedroll),
     ]
     static let winter = ChristmasLook.allCases.map { Self($0.rawValue, $0.clothes) }
+
+    private static func party(
+        _ name: String, hat: (PetFinish.Hat, UInt32?) = (.none, nil),
+        coat: (PetFinish.Clothes, UInt32?) = (.none, nil),
+        glasses: (PetFinish.Eyewear, UInt32?) = (.none, nil), back: (PetFinish.Back, UInt32?) = (.none, nil),
+        neck: (PetFinish.Wear, UInt32, PetFinish.Charm)? = nil
+    ) -> Self {
+        var outfit = PetFinish()
+        var pieces = PetFinish.Wardrobe()
+        pieces.hat = hat.0
+        pieces.hatTint = hat.1
+        pieces.clothes = coat.0
+        pieces.clothTint = coat.1
+        pieces.glasses = glasses.0
+        pieces.eyeTint = glasses.1
+        pieces.back = back.0
+        pieces.backTint = back.1
+        outfit.wardrobe = pieces
+        if let neck { (outfit.wear, outfit.fabric, outfit.charm) = neck }
+        return Self(name, outfit)
+    }
+
+    static let newYear: [Self] = [
+        party("Confetti", hat: (.party, 0x26cec8), coat: (.stars, 0xca367c),
+              glasses: (.star, 0xffd04a), back: (.gift, 0x754bd6)),
+        party("Midnight", hat: (.top, 0x453574), coat: (.tux, 0x253056),
+              glasses: (.monocle, 0xffd172), back: (.windup, 0xf6ae44), neck: (.bow, 0xffc44b, .disc)),
+        party("Skyrocket", hat: (.planet, 0x577cff), coat: (.comet, 0x182f61), back: (.rocket, 0x34c6da)),
+        party("Encore", hat: (.propeller, 0xff922b), coat: (.spectrum, 0x3d2474),
+              glasses: (.remix, 0xff508a), back: (.stereo, 0x2fbfaf)),
+        party("Jubilee", hat: (.crown, 0xffc447), coat: (.tinsel, 0x127664),
+              back: (.angel, 0xfff0ca), neck: (.collar, 0xb92650, .bell)),
+        party("First light", hat: (.ribbon, 0xff6a60), coat: (.meadow, 0x278a85), back: (.bouquet, 0xffb55a)),
+    ]
+
+    static let gala: [Self] = [
+        party("Ball drop", hat: (.fireworks, nil), coat: (.gala, nil), glasses: (.year, nil)),
+        party("Night sky", hat: (.sparkler, nil), coat: (.comet, 0x202b63), back: (.confetti, nil)),
+        party("Liftoff", coat: (.spectrum, 0x372663), glasses: (.year, 0x42e4de), back: (.firework, nil)),
+        party("Last chime", hat: (.top, 0x453574), coat: (.gala, nil), neck: (.collar, 0x7d284d, .clock)),
+        party("Rose gold", hat: (.fireworks, 0xff9284), coat: (.gala, 0xf78576), back: (.confetti, 0xb43470)),
+        party("Finale", hat: (.sparkler, 0x324960), glasses: (.year, nil), back: (.firework, 0x18a897),
+              neck: (.collar, 0x124d61, .clock)),
+    ]
 }
 
 extension PetFinish {
+    /// Midnight is a shortcut for two existing fields. A plain collar
+    /// deselects the clock without changing a different tag or the fabric.
+    enum NeckChoice: Hashable {
+        case standard(Wear), midnight
+        static let all = Wear.allCases.map(Self.standard) + [.midnight]
+
+        var label: String {
+            switch self {
+            case .standard(let item): return String(describing: item).capitalized
+            case .midnight: return "Midnight"
+            }
+        }
+    }
+
+    var neckChoice: NeckChoice {
+        get { wear == .collar && charm == .clock ? .midnight : .standard(wear) }
+        set {
+            switch newValue {
+            case .midnight:
+                wear = .collar
+                charm = .clock
+            case .standard(let item):
+                wear = item
+                if item == .collar && charm == .clock { charm = .disc }
+            }
+        }
+    }
+
     func withOutfit(_ outfit: Self) -> Self {
         var next = self
         next.wear = outfit.wear

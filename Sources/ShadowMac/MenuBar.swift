@@ -170,6 +170,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         parent.submenu = menu
         return parent
     }
+    @objc private func celebrate() { desktop.celebrateNewYear() }
     @objc private func playTrick(_ row:NSMenuItem) { desktop.perform(Int32(row.tag)) }
     @objc private func focusStart() { prefs.studio.start(.focus) }
     @objc private func focusToggle() { prefs.studio.toggle() }
@@ -253,6 +254,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
         perform.submenu = moves
         menu.addItem(perform)
+        let sparkles = action("New Year Sparkles", "sparkles", #selector(celebrate))
+        sparkles.toolTip = "Let the pointer rest for a star jump with fireworks."
+        sparkles.isEnabled = desktop.canCelebrateNewYear
+        menu.addItem(sparkles)
         if let session = prefs.studio.session {
             if !session.done {
                 menu.addItem(action(session.paused ? "Resume Timer":"Pause Timer","timer",#selector(focusToggle)))

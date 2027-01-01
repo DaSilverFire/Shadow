@@ -1,0 +1,22 @@
+{
+  "finish" : {
+    "additions" : {
+      "clothes" : "Golden tux",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Top hat",
+      "hatTint" : 4535668,
+      "mark" : "Original",
+      "tail" : "Original"
+    },
+    "charm" : 5,
+    "fabric" : 8202317,
+    "pattern" : 1,
+    "wear" : 1
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Last chime",
+  "template" : "Shadow",
+  "version" : 1
+}

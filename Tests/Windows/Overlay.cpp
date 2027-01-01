@@ -107,6 +107,50 @@ void resize(Studio &studio) {
     check(!before || after <= before + 1, "resizing does not leak GDI handles");
     std::printf("32 surface replacements, GDI objects %lu before and %lu after\n", before, after);
 }
+void fireworks(Studio &studio, const Cat &cat) {
+    Stage stage(studio);
+    const SCDisplay screen{-1920, 0, 1920, 1080};
+    SCOutput f{};
+    f.anchor = {-815, 460};
+    f.opacity = 1;
+    f.tile = sc_tile_for_size(108);
+    for (auto &r : f.rings)
+        r.age = -1;
+    SCPortrait p{};
+    sc_model_trick(cat.motion(), SCTrickStarJump, .54, -1, .085, -.08, 108, &p);
+    const SCPoint origin{f.anchor.x, f.anchor.y - 42};
+    const auto draw = [&](double phase) {
+        return stage.show(cat, p, f, 1, screen, false, false, 0, nullptr, SCArtNone, {origin, phase});
+    };
+    require(control(studio, [&] { return draw(-1); }), "ordinary star jump");
+    const Image ordinary(stage);
+    const auto area = [](const Image &frame) {
+        int count = 0;
+        for (size_t i = 3; i < frame.data.size(); i += 4)
+            count += frame.data[i] >= 32;
+        return count;
+    };
+    for (double phase : {.36, .50, .62, .74}) {
+        require(control(studio, [&] { return draw(phase); }), "New Year sparkle stage");
+        const Image burst(stage);
+        check(burst.transparent() && area(burst) > area(ordinary) + 10,
+              "the manual jump has visible sparks on transparent glass");
+        bool clipped = false;
+        for (int y = 0; y < burst.size.high; ++y)
+            for (int x = 0; x < burst.size.wide; ++x)
+                if (!x || !y || x == burst.size.wide - 1 || y == burst.size.high - 1)
+                    clipped |= burst.data[4 * (y * burst.size.wide + x) + 3] >= 32;
+        check(!clipped, "sparkles clear the edges");
+    }
+    Stage::refuse = 1;
+    check(!draw(.65) && !stage.visible(), "no stale fireworks after a missed frame");
+    require(control(studio, [&] { return draw(1); }), "ordinary pose after the show");
+    check(area(Image(stage)) == area(ordinary), "no leftover pixels after a show");
+    const vector<Display> displays{{screen, screen, 1}};
+    stage.protect(displays, {0});
+    check(draw(.65) && !stage.visible() && !IsWindowVisible(stage.handle()), "no sparks on protected screens");
+}
+
 void misses(Studio &studio, const Cat &cat) {
     Stage stage(studio);
     const SCDisplay screen{-1920, 0, 1920, 1080};
@@ -189,6 +233,7 @@ int wmain(int argc, wchar_t **argv) {
         alpha(*studio, *cat);
         resize(*studio);
         misses(*studio, *cat);
+        fireworks(*studio, *cat);
         std::printf("%s %d checks, %d failures, %s, private surfaces only\n",
                     failures ? "FAIL" : "PASS", checks, failures, warp ? "WARP" : "default adapter");
     } catch (const std::exception &e) {

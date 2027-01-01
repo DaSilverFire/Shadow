@@ -72,7 +72,7 @@ import SwiftUI
         let catalog=supply.catalog!
         let all=catalog.pets
         let preinstalled=shelf.installed
-        let playroom = catalog.version == "0.7.0"
+        let playroom = ["0.7.0", "0.7.1"].contains(catalog.version)
         let expected = playroom ? 118 : 109
         precondition(preinstalled.count == 12 && all.count == expected)
         let newPets: Set<String> = ["Lotus", "Kiwi", "Shelly", "Oat", "Clove", "Nimbus", "Lilac", "Burr", "Posy"]

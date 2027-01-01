@@ -19,7 +19,7 @@ import ShadowCore
         let roots = (1...3).map { URL(fileURLWithPath:args[$0],isDirectory:true) }
         let files = try FileManager.default.contentsOfDirectory(at:roots[0],includingPropertiesForKeys:nil)
             .filter{$0.pathExtension=="cat"}.sorted{$0.lastPathComponent<$1.lastPathComponent}
-        if !args.contains("--quick") {expect(files.count==109,"complete catalog")}
+        if !args.contains("--quick") {expect(files.count==118,"complete catalog")}
         let samples=try examples.map { try PetFile.read(roots[1].appendingPathComponent($0+".shadowpet"),starting:.cat) }
         let suite="local.shadowcat.details."+UUID().uuidString
         let store=UserDefaults(suiteName:suite)!

@@ -121,22 +121,33 @@ void Pages::styles(const Box &demo, double gap) {
     // Give "Paw prints" and "Stardust" more room than "Off" in the panel.
     const auto setting = [&](Id group, const wchar_t *title, const vector<wstring> &choices, int selected) {
         heading(title);
-        const Type type{narrow ? 12.5 : 14., 760};
+        auto labels = choices;
+        if (group == id("tip trail")) {
+            if (available < 372) labels.back() = L"Star";
+            if (available < 278) labels[3] = L"Paws";
+        }
+        Type type{narrow ? 12.5 : 14., 760};
         const Box row{start, y, available, 32};
         ui.fill(row, ui.look.pale(), 12);
         double sum = 0;
-        for (const auto &item : choices) sum += ui.wide(item, type);
+        for (;;) {
+            sum = 0;
+            for (const auto &item : labels) sum += ui.wide(item, type);
+            if (sum + 8 + 8 * labels.size() <= available || type.size <= 10.5) break;
+            type.size -= .5;
+        }
         const double pad = (available - 8 - 2 * (choices.size() - 1) - sum) / choices.size();
         vector<Box> tiles;
         double x = start + 4;
-        for (const auto &item : choices) {
+        for (const auto &item : labels) {
             const double w = ui.wide(item, type) + pad;
             tiles.push_back({x, y + 3, w, 26});
             x += w + 2;
         }
         const int index = ui.choice(group, tiles, selected, [&](int i, Box tile, bool on, double lit, bool focus) {
             ui.fill(tile, on ? ui.look.strong() : ui.look.ink(.10 * lit), 10);
-            ui.words(choices[i], tile, ui.fitted(choices[i], type, tile.w - 7, .8),
+            if (choices[i] != labels[i]) ui.help(Ui::choiceKey(group, i), tile, choices[i]);
+            ui.words(labels[i], tile, ui.fitted(labels[i], type, tile.w - 7, .8),
                      on ? ui.look.onStrong() : ui.look.ink(), Side::Middle);
             ui.describe(Ui::choiceKey(group, i), tile, wstring(title) + L" · " + choices[i], Ui::Role::Option, on, group);
             if (focus) ui.focusRing(tile, 10, 1);
@@ -145,7 +156,7 @@ void Pages::styles(const Box &demo, double gap) {
         return index >= 0 ? index : selected;
     };
     fx.motion = TipMotion(setting(id("tip motion"), L"Motion", {L"Still", L"Pulse", L"Orbit", L"Spin"}, int(fx.motion)));
-    fx.trail = TipTrail(setting(id("tip trail"), L"Trail", {L"Off", L"Glow", L"Stardust", L"Paw prints", L"Ribbon"}, int(fx.trail)));
+    fx.trail = TipTrail(setting(id("tip trail"), L"Trail", {L"Off", L"Glow", L"Stardust", L"Paw prints", L"Ribbon", L"Shooting star"}, int(fx.trail)));
     fx.click = TipClick(setting(id("tip click"), L"Click", {L"Off", L"Ripple", L"Stars", L"Hearts", L"Paw"}, int(fx.click)));
 
     heading(L"Ink");

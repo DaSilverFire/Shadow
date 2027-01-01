@@ -1,0 +1,25 @@
+{
+  "finish" : {
+    "additions" : {
+      "backTint" : 1616023,
+      "clothes" : "None",
+      "ears" : "Original",
+      "face" : "Original",
+      "hat" : "Sparkler band",
+      "hatTint" : 3295584,
+      "mark" : "Original",
+      "pack" : "Firework",
+      "spectacles" : "2027",
+      "tail" : "Original"
+    },
+    "charm" : 5,
+    "fabric" : 1199457,
+    "pattern" : 1,
+    "wear" : 1
+  },
+  "format" : "shadow.pet",
+  "movement" : "cat",
+  "name" : "Finale",
+  "template" : "Shadow",
+  "version" : 1
+}

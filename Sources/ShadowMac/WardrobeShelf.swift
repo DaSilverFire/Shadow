@@ -173,13 +173,21 @@ struct WardrobeShelf: View {
             VStack(spacing: 0) {
                 ForEach(0..<pages, id: \.self) { n in
                     Button { show(n) } label: {
-                        Circle().fill(n == page ? look.strong : look.soft.opacity(0.37))
-                            .frame(width: 7, height: 7)
-                            .frame(width: 24, height: 17)
-                            .contentShape(Rectangle())
+                        Group {
+                            if n == pages - 1 {
+                                Image(systemName: "sparkles").font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(n == page ? look.strong : look.soft)
+                            } else {
+                                Circle().fill(n == page ? look.strong : look.soft.opacity(0.37))
+                                    .frame(width: 7, height: 7)
+                            }
+                        }
+                        .frame(width: 24, height: 17)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Page \(n+1) of \(pages)")
+                    .help(n == pages - 1 ? "New Year pieces" : "Page \(n+1)")
+                    .accessibilityLabel(n == pages - 1 ? "New Year pieces, page \(pages)" : "Page \(n+1) of \(pages)")
                     .accessibilityAddTraits(n == page ? .isSelected : [])
                 }
             }
@@ -205,7 +213,8 @@ struct WardrobeShelf: View {
             } else {
                 Color.clear
             }
-            Text(names[i]).font(.round(13, selected ? .heavy : .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+            Text(names[i]).font(.round(13, selected ? .heavy : .semibold))
+                .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.72).padding(.horizontal, 5)
         }
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -265,10 +274,15 @@ struct OutfitShelf: View {
     @State private var images: [String: CGImage] = [:]
     @State private var chosenPage: OutfitSet.Collection?
 
-    private var page: OutfitSet.Collection {
-        chosenPage ?? (OutfitSet.winter.contains { finish.withOutfit($0.clothes) == finish } ? .christmas : .fresh)
+    // Lotus's gills cover the watch from the usual three-quarter angle.
+    static func midnightYaw(for pet: CatModel, wearing finish: PetFinish) -> Double? {
+        pet.name == "Lotus" && finish.neckChoice == .midnight ? -1.4 : nil
     }
-    private var outfits: [OutfitSet] { page == .fresh ? OutfitSet.fresh : OutfitSet.winter }
+
+    private var page: OutfitSet.Collection {
+        chosenPage ?? .suggested(for: finish)
+    }
+    private var outfits: [OutfitSet] { page.outfits }
     private var selected: String? {
         guard finish.pieceKeys.isEmpty else { return nil }
         return outfits.first { finish.withOutfit($0.clothes) == finish }?.id
@@ -315,7 +329,7 @@ struct OutfitShelf: View {
                 }
             }
             HStack(spacing: 7) {
-                Image(systemName: page == .christmas ? "snowflake" : "hanger")
+                Image(systemName: page.symbol)
                 Text(selected ?? "Mix & match").font(.round(14, .bold))
                     .lineLimit(1).minimumScaleFactor(0.78)
                 Spacer(minLength: 2)
@@ -341,7 +355,8 @@ struct OutfitShelf: View {
                 var regular = finish
                 regular.wearMeme(nil)
                 let pet = model.wearing(regular.withOutfit(item.clothes))
-                images[item.id] = StudioPreview.image(pet, clip: .idle, yaw: -0.67, pixels: 246)
+                let yaw = Self.midnightYaw(for: model, wearing: item.clothes) ?? -0.67
+                images[item.id] = StudioPreview.image(pet, clip: .idle, yaw: yaw, pixels: 246)
                 await Task.yield()
             }
         }

@@ -46,7 +46,7 @@ struct ArrowStyle {
 enum class TipShape { Dot, Diamond, Square, Spark, Bloom, Heart, Paw };
 enum class TipMotion { Still, Pulse, Orbit, Spin };
 // Preserve the first four stored IDs and the names used by older presets.
-enum class TipTrail { Off, Glow, Stardust, PawPrints, Ribbon, Comet = Glow, Stars = Stardust, Tracks = PawPrints };
+enum class TipTrail { Off, Glow, Stardust, PawPrints, Ribbon, ShootingStar, Comet = Glow, Stars = Stardust, Tracks = PawPrints };
 enum class TipClick { Off, Ripple, Stars, Hearts, Paw, Spark = Stars };
 struct CursorDecor {
     TipShape shape = TipShape::Dot;

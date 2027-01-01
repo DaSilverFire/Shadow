@@ -1,0 +1,13 @@
+{
+  "finish": {
+    "wear": 1,
+    "pattern": 1,
+    "charm": 5,
+    "fabric": 8202317
+  },
+  "format": "shadow.pet",
+  "movement": "cat",
+  "name": "Midnight clock",
+  "template": "Shadow",
+  "version": 1
+}

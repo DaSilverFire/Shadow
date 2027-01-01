@@ -1,12 +1,36 @@
 # A tour of Shadow
 
-[Home](../README.md) · [Get Shadow](https://github.com/DaSilverFire/Shadow/releases/tag/v0.7.0) · [Creator guide](../Art/Creator/README.md)
+[Home](../README.md) · [Get Shadow](https://github.com/DaSilverFire/Shadow/releases/tag/v0.7.1) · [Creator guide](../Art/Creator/README.md)
+
+## New Year in 0.7.1
+
+Right-click Shadow’s menu bar or tray icon and choose **New Year Sparkles**. Let the pointer rest for a moment. Your pet springs up between two fireworks, then the confetti falls. The trick uses your current sound and motion settings.
+
+**Customize → Outfit → Presets** has two year-round party collections. **New Year** keeps the original six outfits. **Gala** adds Ball drop, Night sky, Liftoff, Last chime, Rose gold and Finale. If you aren't wearing a preset, Gala opens first from December 26 through January 7. Nothing changes until you choose a piece or an outfit.
+
+### Wear just one piece
+
+In **Outfit**, pick a section below. Use the sparkle shortcut by the page dots to jump to the new pieces. You can change their colors, swap them individually or use **Undo set** after trying a preset.
+
+| Section | What to try |
+| --- | --- |
+| Glasses | **2027** puts the date over open rims so your pet can still blink. The year on the glasses stays fixed. |
+| Hats | Try the **Fireworks crown** or the twin sparklers on the **Sparkler band**. |
+| Neck | **Midnight** adds a clock pendant to the collar. Turn your pet to see it from the side. |
+| Clothes | **Golden tux** includes a bow tie that makes room for your own neck accessory. |
+| Back | **Confetti cape** ripples with your pet's movement. **Firework** has three striped rockets. |
+
+For **Shooting star**, open **Settings → Cursor → Trails & clicks** on Mac or **Settings → Cursor → Cursor dot → Styles** on Windows. Select the star trail, move the pointer and let it rest. The star drops away. With reduced motion, the effect stays off and your choice is remembered.
+
+### Send a postcard
+
+In **Studio → Photo studio**, choose **New Year**. Start the fireworks and pause on your favorite burst. Pick a pose, add a caption, then copy or save the 2048 × 1536 PNG. With reduced motion, **Next sky** steps through still pictures instead. December cards welcome the coming year. From January through November they show the current year.
 
 ## Playroom
 
-Open **Pets → Pet library → New** and choose **Get** to bring a pet home. The [0.7.0 offline pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Pets-0.7.0.shadowpack) also works on both platforms.
+Open **Pets → Pet library → New** and choose **Get** to bring a pet home. The [0.7.1 offline pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Pets-0.7.1.shadowpack) also works on both platforms.
 
-[![Oat and Clove with the new Orange hat](../Art/Preview/Capybaras070.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Playroom.mp4)
+[![Oat and Clove with the new Orange hat](../Art/Preview/Capybaras070.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Playroom.mp4)
 
 In **Studio → Living Desktop**, give a housemate a favorite spot. Invite a second pet for a high five or a dance. [Try the ten new tricks](../Art/Creator/LivingDesktop.md), including two gestures you can turn on under **Play with the pointer**.
 
@@ -26,9 +50,9 @@ Open **Settings → Reactions → Beats → Music** and choose a player or brows
 
 ## Living Desktop
 
-[![Shadow and Biscuit in the Living Desktop practice room](../Art/Preview/Friends060.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Living-Desktop.mp4)
+[![Shadow and Biscuit in the Living Desktop practice room](../Art/Preview/Friends060.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Living-Desktop.mp4)
 
-[Meet the roommates](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Living-Desktop.mp4) · [Watch the four grips](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Drag.mp4) · [Compare short and long scrolls](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Scroll.mp4) · [Follow Shadow under the wallpaper](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Wallpaper.mp4)
+[Meet the roommates](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Living-Desktop.mp4) · [Watch the four grips](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Drag.mp4) · [Compare short and long scrolls](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Scroll.mp4) · [Follow Shadow under the wallpaper](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Wallpaper.mp4)
 
 Give your pointer pet some company. Open **Studio → Living Desktop** and try a playdate in the practice room. You can have three pets together, each with a personality of its own.
 
@@ -52,7 +76,7 @@ Open **Settings → Cursor → Try moves**. Drag, release and repeat. Shadow cyc
 
 [![Workshop details for eyes, ears, fur and accessories](../Art/Preview/Details060.png)](../Art/Creator/Details/README.md)
 
-Open [Nova](../Art/Creator/Details/Nova.shadowpet) from the [Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Creator-Kit-0.7.0.zip) with **File → Import Pet** on Mac or **Ctrl+O** on Windows. Try changing the star pupils, shaping the ears separately or moving the stars on the cap. Turn [Bramley](../Art/Creator/Details/Bramley.shadowpet) around to see the painted satchel. Save favorite colors in named palettes and adjust how much a handmade accessory bounces.
+Open [Nova](../Art/Creator/Details/Nova.shadowpet) from the [Creator Kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Creator-Kit-0.7.1.zip) with **File → Import Pet** on Mac or **Ctrl+O** on Windows. Try changing the star pupils, shaping the ears separately or moving the stars on the cap. Turn [Bramley](../Art/Creator/Details/Bramley.shadowpet) around to see the painted satchel. Save favorite colors in named palettes and adjust how much a handmade accessory bounces.
 
 [Try all four designs](../Art/Creator/Details) · [Workshop details guide](../Art/Creator/Details/README.md)
 
@@ -67,11 +91,11 @@ Open [Nova](../Art/Creator/Details/Nova.shadowpet) from the [Creator Kit](https:
 
 Your clicks still reach the app underneath. Try **Pets → Customize** to paint a marking, give Shadow a wink or build a tiny hat. Prefer a dog, a fox or a rabbit? Open **Pets → Pet library** to meet the rest of the collection.
 
-[Try the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Creator-Kit-0.7.0.zip) · [Choose a pet](#meet-your-new-neighbors) · [Teach a move](#make-a-pet-and-teach-it-a-move)
+[Try the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Creator-Kit-0.7.1.zip) · [Choose a pet](#meet-your-new-neighbors) · [Teach a move](#make-a-pet-and-teach-it-a-move)
 
 ## Workshop
 
-Give Shadow a crescent moon, a white sock or a wink you drew yourself. In **Pets**, choose **Customize** or **+** to start. You can also [download the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Creator-Kit-0.7.0.zip) and open **Solstice** to try a six-frame meow.
+Give Shadow a crescent moon, a white sock or a wink you drew yourself. In **Pets**, choose **Customize** or **+** to start. You can also [download the creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Creator-Kit-0.7.1.zip) and open **Solstice** to try a six-frame meow.
 
 | [Paint a coat ▶](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Workshop.mp4) | [Animate a face ▶](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Faces.mp4) |
 | --- | --- |
@@ -95,7 +119,7 @@ Meet **Sola**, **Lumi** and **Leo** in **Pets → Pet library**. If **Update** a
 
 **Playing a rhythm game?** Open **Settings → Reactions → Beats → Games**. Choose a game and tap the tempo. Optional beat detection uses the selected game's audio locally. Shadow leaves the microphone alone and never saves the audio.
 
-[Watch the tails move](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Fluff.mp4) · [Hear the new voices](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Wild-Studio.mp3) · [Get the offline collection](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Pets-0.7.0.shadowpack)
+[Watch the tails move](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Fluff.mp4) · [Hear the new voices](https://github.com/DaSilverFire/Shadow/releases/download/v0.5.2/Shadow-Wild-Studio.mp3) · [Get the offline collection](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Pets-0.7.1.shadowpack)
 
 ## Make a pet your own
 
@@ -150,7 +174,7 @@ Start with **six cats and six dogs**. In [Pets → Pet library](../Art/Preview/L
 <details>
 <summary><strong>Taking Shadow offline?</strong></summary>
 
-Already installed pets carry over. For offline installs, download the [0.7.0 pet pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Pets-0.7.0.shadowpack). On Mac, open the Pet library menu and choose **Use a local pack…**. On Windows, select **Choose pack** or put the file beside `Shadow.exe`. Pick the pets you want to keep. You can remove unused downloads from the library.
+Already installed pets carry over. For offline installs, download the [0.7.1 pet pack](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Pets-0.7.1.shadowpack). On Mac, open the Pet library menu and choose **Use a local pack…**. On Windows, select **Choose pack** or put the file beside `Shadow.exe`. Pick the pets you want to keep. You can remove unused downloads from the library.
 
 </details>
 
@@ -164,13 +188,13 @@ When a fullscreen app or custom cursor takes over, a free display becomes a play
 
 ## One bow, two jackets
 
-[![Shadow in Clap Club, Shadow wearing just the bow with a sweater, Flynn in Lead Singer and Noodle in Disco Dook](../Art/Preview/Sets042.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Wardrobe-0.7.0.zip)
+[![Shadow in Clap Club, Shadow wearing just the bow with a sweater, Flynn in Lead Singer and Noodle in Disco Dook](../Art/Preview/Sets042.png)](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Wardrobe-0.7.1.zip)
 
 Open **Pets → Customize → Outfit → Pieces**. Give Shadow the **Ribbon bow** from Clap Club and the **Teal varsity** jacket from Bongo Beat. Switch to **Red varsity** to complete Clap Club and watch him jump up to clap. You can replay the reaction from **Sets**.
 
 Mix **130 pieces from 54 sets** across fourteen pet families. Only a complete set unlocks its special reaction. The regular Free Roam tricks work in any outfit.
 
-[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Wardrobe-0.7.0.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Mixes-0.7.0.zip) · [See the set catalog](../Art/Creator/SetCatalog.json)
+[Download the offline wardrobe](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Wardrobe-0.7.1.zip) · [Try eight ready-made mixes](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Mixes-0.7.1.zip) · [See the set catalog](../Art/Creator/SetCatalog.json)
 
 Extract the wardrobe and open **Meet the pets.html**. Watch all 54 reactions, save a piece or an outfit, then open its `.shadowpet` file in Shadow and choose **Create**.
 
@@ -254,7 +278,7 @@ During Mac screenshot selection, your pet follows the selection point at a small
 Open **Customize → Animate**. Add a pose, tilt the head or raise a paw, then drag the timeline to try it out. Import a clip or save a take to try later. The other actions keep their family movement. [See the Windows editor](../Art/Preview/WindowsAnimate043.png). Try [Mittens and a little wave](../Art/Creator/Mittens.shadowpet) or [the motion-only GLB](../Art/Creator/Hello.glb).
 
 
-Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.0/Shadow-Creator-Kit-0.7.0.zip) includes [Acorn](../Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](../Art/Creator/Fig.shadowpet), a rabbit with fox movement. Get Clover first to open Fig.
+Import a **GLB**, **OBJ** or **.shadowpet** in Pets. Choose **Moves like**, preview your pet and export a shareable `.shadowpet`. The [Creator kit](https://github.com/DaSilverFire/Shadow/releases/download/v0.7.1/Shadow-Creator-Kit-0.7.1.zip) includes [Acorn](../Art/Creator/Acorn.shadowpet), a chipmunk with red panda movement, and [Fig](../Art/Creator/Fig.shadowpet), a rabbit with fox movement. Get Clover first to open Fig.
 
 [Creator guide](../Art/Creator/README.md) · [Instructions for AI agents](../Art/Creator/AGENTS.md) · [Editable Blender files](../Art/Blender)
 

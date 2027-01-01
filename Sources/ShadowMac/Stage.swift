@@ -8,6 +8,8 @@ import ShadowCore
 final class StageView: NSView {
     private var friends:LivingLayers?
     private var trail:LivingInk?
+    private var fireworks: JumpSparks?
+    func clearSparkles() { fireworks?.clear() }
     var animatingInk:Bool {trail?.animating == true}
     func decorate(_ scene:LivingScene?,style:CursorFinish,point:CGPoint,click:Bool,
                   now:Double,reduced:Bool,place:(SCPoint)->CGPoint) {
@@ -18,12 +20,18 @@ final class StageView: NSView {
             if friends==nil {friends=LivingLayers(self,primary:cat)}
             friends?.show(scene,primary:cat,place:place)
         } else {friends?.clear();cat.occludeBelow(nil)}
+        // A visible dot can already be drawing this exact trail. Preserve the
+        // Living Desktop click effect without drawing a second shooting star.
+        var style = style
+        if style.trail == .shootingStar, dotStyle.details.trail == .shootingStar, dot.accents?.active == true {
+            style.trail = .off
+        }
         if style.active {
             if trail==nil {
                 let v=LivingInk(frame:bounds);v.autoresizingMask=[.width,.height]
                 addSubview(v,positioned:.below,relativeTo:dot);trail=v
             }
-            trail?.update(at:point,click:click,now:now,style:style,reduced:reduced)
+            trail?.update(at:point,click:click,now:now,style:style,reduced:reduced,dotRadius:dotStyle.radius)
         } else {trail?.clear()}
     }
     private let keyboard = Keyboard(frame: .zero)
@@ -77,7 +85,7 @@ final class StageView: NSView {
         at spot: CGPoint? = nil, now: Double = 0, outline: Bool = true, foresee: Reel.Foresight? = nil,
         repeatY: Double? = nil, chase: LoadingChase? = nil, cushion:CGFloat=0,
         roaming: SCRoamFrame? = nil, work: SCDisplay? = nil,
-        covers: [SCDisplay]? = nil, clicked: Bool = false,
+        covers: [SCDisplay]? = nil, clicked: Bool = false, sparklePhase: Double? = nil,
         place: (SCPoint) -> CGPoint
     ) {
         alone = false
@@ -123,6 +131,15 @@ final class StageView: NSView {
         } else {
             endRoam()
         }
+        if let sparklePhase {
+            if fireworks == nil {
+                let layer = JumpSparks(frame: bounds)
+                addSubview(layer, positioned: .below, relativeTo: cat)
+                fireworks = layer
+            }
+            let head = CGPoint(x: drawAt.x + portrait.head.x, y: drawAt.y - portrait.head.y)
+            fireworks?.show(phase: sparklePhase, head: head, tile: f.tile)
+        } else { fireworks?.clear() }
         keyboard.show(portrait, at: root)
         marks.update(f, place: place)
         if let scene = roaming, scene.sink >= 0.999 {
@@ -186,6 +203,7 @@ final class StageView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        fireworks?.clear()
         keyboard.clear()
         endRoam()
         marks.clear()
@@ -197,6 +215,8 @@ final class StageView: NSView {
     func rest() {
         clear()
         friends?.remove();friends=nil;trail?.removeFromSuperview();trail=nil
+        fireworks?.removeFromSuperview()
+        fireworks = nil
         cat.rest()
     }
 }

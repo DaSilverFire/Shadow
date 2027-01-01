@@ -1,8 +1,8 @@
 import Foundation
 import ShadowCore
 
-/// Only the rig is animated here. PointerGuide owns placement and the exact
-/// selection hotspot. Changing sides of a selection must not spin up the gait.
+/// Passive motion for surfaces where only pointer position is available.
+/// No clicks, wheel events or keyboard input are needed here.
 final class SelectionMotion {
     // The core borrows its model, including any custom animation actor.
     private var owner: CatModel?
@@ -18,6 +18,7 @@ final class SelectionMotion {
     deinit { sc_destroy(engine) }
 
     func reset() {
+        guard owner != nil else { return }
         sc_destroy(engine)
         engine = nil
         owner = nil

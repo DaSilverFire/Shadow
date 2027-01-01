@@ -9,7 +9,7 @@ import simd
 struct PetFinish: Equatable, Codable {
     enum Wear: UInt32, Codable, CaseIterable { case none, collar, bandana, bow, scarf }
     enum Pattern: UInt32, Codable, CaseIterable { case plain, edge, dots, plaid, chevron }
-    enum Charm: UInt32, Codable, CaseIterable { case disc, heart, star, none, bell }
+    enum Charm: UInt32, Codable, CaseIterable { case disc, heart, star, none, bell, clock }
     enum Hat: String, Codable, CaseIterable {
         case none = "None", beanie = "Beanie", cap = "Cap", crown = "Crown", top = "Top hat", sprout = "Sprout"
         case beret = "Beret", wizard = "Wizard", mushroom = "Mushroom", daisy = "Daisy", frog = "Frog", chef = "Chef"
@@ -17,6 +17,7 @@ struct PetFinish: Equatable, Codable {
         case duck = "Duckling", hearts = "Hearts", halo = "Halo", saucer = "UFO", night = "Nightcap", ribbon = "Ribbon"
         case santa = "Santa hat", deer = "Antlers", elf = "Elf hat", frost = "Snow hat", cookie = "Cookie", pine = "Fir tree"
         case teacup = "Teacup", post = "Post cap", vinyl = "Vinyl", tulip = "Tulip", planet = "Planet", trail = "Trail hat", orange = "Orange"
+        case fireworks = "Fireworks crown", sparkler = "Sparkler band"
         var color: UInt32 {
             switch self {
             case .beanie: return 0xd84255
@@ -55,6 +56,8 @@ struct PetFinish: Equatable, Codable {
             case .planet: return 0x8961db
             case .trail: return 0xb97446
             case .orange: return 0xff901e
+            case .fireworks: return 0xffbc35
+            case .sparkler: return 0x5663db
             case .none: return 0
             }
         }
@@ -64,6 +67,7 @@ struct PetFinish: Equatable, Codable {
         case tux = "Tuxedo", bee = "Bumblebee", stars = "Pajamas", argyle = "Argyle", explorer = "Explorer", check = "Gingham"
         case claus = "Santa coat", nordic = "Snowflakes", elf = "Elf tunic", snow = "Snow coat", icing = "Icing", tinsel = "Tinsel"
         case cafe = "Cafe apron", courier = "Courier", spectrum = "Equalizer", meadow = "Meadow", comet = "Comet", quilt = "Puffer"
+        case gala = "Golden tux"
         var color: UInt32 {
             switch self {
             case .knit: return 0xd44451
@@ -89,6 +93,7 @@ struct PetFinish: Equatable, Codable {
             case .meadow: return 0x15826c
             case .comet: return 0x5840a6
             case .quilt: return 0xe76733
+            case .gala: return 0xffb838
             case .none: return 0
             }
         }
@@ -100,6 +105,7 @@ struct PetFinish: Equatable, Codable {
         case rudolf = "Red nose", candy = "Peppermint", holly = "Holly", ice = "Frost"
         case lights = "Lights", snowball = "Snowballs"
         case sugar = "Sugar rings", wings = "Wing tips", remix = "Remix", vine = "Vines", astral = "Starlight", peak = "Alpine"
+        case year = "2027"
         var color: UInt32 {
             switch self {
             case .none: return 0
@@ -125,6 +131,7 @@ struct PetFinish: Equatable, Codable {
             case .vine: return 0x317350
             case .astral: return 0x7b54cb
             case .peak: return 0x264957
+            case .year: return 0xffc336
             }
         }
     }
@@ -135,6 +142,7 @@ struct PetFinish: Equatable, Codable {
         case sack = "Toy sack", sleigh = "Sleigh", snow = "Snow pal", canes = "Candy canes"
         case wreath = "Wreath", stocking = "Stocking"
         case teapot = "Teapot", mail = "Mailbag", stereo = "Stereo", bouquet = "Bouquet", scope = "Telescope", bedroll = "Bedroll"
+        case confetti = "Confetti cape", firework = "Firework"
         var color: UInt32 {
             switch self {
             case .none: return 0
@@ -161,6 +169,8 @@ struct PetFinish: Equatable, Codable {
             case .bouquet: return 0xffaa56
             case .scope: return 0x6352be
             case .bedroll: return 0x35795a
+            case .confetti: return 0x753bc7
+            case .firework: return 0xf04460
             }
         }
     }
@@ -1267,10 +1277,21 @@ final class CatRenderer {
         }
         if coat.paintLayer != nil { inkLayer(nil) }
         if whole, var extra = coat.accessory {
+            // Only this draw uses negative accessory UVs. A paused or exported
+            // portrait always shows the same folds, including on a second GPU.
+            let flutter = model.appearance.wardrobe.back == .confetti
+            if flutter {
+                view.socket.w = 1 + Float(min(1, max(0, p.expressionPhase)))
+                body.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 1)
+            }
             body.setVertexBuffer(extra.vertices, offset: 0, index: 0)
             body.setFragmentBytes(&extra.paint, length: MemoryLayout<Paint>.stride, index: 0)
             body.drawIndexedPrimitives(type: .triangle, indexCount: extra.count, indexType: .uint32,
                                        indexBuffer: extra.indices, indexBufferOffset: 0)
+            if flutter {
+                view.socket.w = 0
+                body.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 1)
+            }
         }
         func drawKit(_ kit: Costume) {
             var material = Paint(colour: .zero, kind: 9, picture: 0, room: .zero)
@@ -1477,6 +1498,13 @@ final class CatRenderer {
                 float amount=view.shape.z==1 ? -.027 : view.shape.z==2
                     ? .098*smoothstep(0.,5.,arc) : brush;
                 fitted += normalize(v.normal)*amount;
+            }
+            if (view.socket.w > 0. && v.uv.y < -1.5) {
+                float u = saturate(-v.uv.y - 2.);
+                float wave = 6.2831853*(view.socket.w-1.) - 3.8*u + 2.4*v.position.x;
+                fitted.z += .054*u*sin(wave);
+                fitted.x += .042*u*u*cos(wave);
+                fitted.y += .025*u*sin(wave+.8);
             }
             const float4 rest = float4(fitted, 1);
             float3 p = float3(dot(a, rest), dot(b, rest), dot(c, rest));
@@ -1873,6 +1901,27 @@ final class CatRenderer {
                 c=mix(c,dye*.60,1.-smoothstep(-.96,-.73,ribbing));
                 c=mix(c,float3(.157,.24,.274),1.-smoothstep(.113,.137,edge));
                 c=mix(c,milk,max(front*stroke(x,.02),stroke(edge-.068,.014)));
+            } else if(cut==24) {
+                // Satin dinner jacket. Folded ink lapels edged in gold, an
+                // ivory shirt and double piping that follows the sleeve cut.
+                float3 velvet=float3(.10,.066,.184);
+                float3 foil=float3(1.,.84,.38);
+                float fold=.5+.5*cos(15.*(p.x+.55*y-.33*z));
+                float sheen=pow(saturate(dot(n,float3(-.24,.38,.885))),9.);
+                c=mix(dye*(.83+.16*fold),milk,.36*sheen);
+                float bib=x-.51*(z-.476);
+                float notch=smoothstep(.70,.73,z)*(1.-smoothstep(.73,.788,z));
+                float lapel=bib-.099+.053*notch;
+                c=mix(c,velvet,front*(1.-smoothstep(-.014,.014,lapel)));
+                c=mix(c,foil,front*stroke(lapel,.012));
+                c=mix(c,milk,front*(1.-smoothstep(-.017,.015,bib)));
+                float stud=length(float2(p.x,fract((z-.012)*8.)*.125-.0625));
+                c=mix(c,velvet,(1.-smoothstep(.014,.029,stud))*front);
+                c=mix(c,velvet,max(1.-smoothstep(.083,.102,hem),stroke(neck-.031,.028)));
+                c=mix(c,foil,max(stroke(hem-.041,.012),stroke(hem-.113,.01)));
+                float2 facet=abs(fract(float2(4.*(y-.32*z),4.*(z+.25*x)))-.5);
+                float glint=.14-facet.x-facet.y+.052*abs(facet.x-facet.y);
+                c=mix(c,milk,.83*smoothstep(-.032,.04,glint)*(1.-front)*smoothstep(.14,.2,edge));
             }
             float lit=saturate(dot(n,float3(-.46,.60,.69))*.68+.36);
             c=(c*(.68+.36*lit)+.09*pow(saturate(1.-n.z),2.5))*(.76+.24*smoothstep(.0,.042,edge));
